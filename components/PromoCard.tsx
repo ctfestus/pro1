@@ -296,7 +296,7 @@ export function PromoCard({ placement, light = false }: {
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 24 }}
           transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-          className="fixed left-4 right-4 sm:left-auto sm:right-5 sm:w-[380px]"
+          className="fixed left-4 right-4 sm:left-auto sm:right-5 sm:w-[520px]"
           style={{
             bottom: 16, zIndex: 45,
             // Six event cards can outgrow a short phone screen; they then scroll inside. The cap

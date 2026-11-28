@@ -181,7 +181,7 @@ export default function CreatePromotionPage() {
             </button>
           } />
 
-        <div className="mt-4 grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="mt-4 grid gap-4 items-start lg:grid-cols-[minmax(0,1fr)_560px]">
           {/* Preview: drawn by the same component visitors see. Beside the form on a wide screen,
               above it on a phone, so it is in view while typing. */}
           <Card C={C} className="lg:order-2 lg:sticky lg:top-4">
