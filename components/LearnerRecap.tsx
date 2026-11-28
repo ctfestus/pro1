@@ -12,7 +12,7 @@ import { useTenant } from '@/components/TenantProvider';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import { recapWording, type Recap, type RecapPeriod } from '@/lib/learner-recap';
 import {
-  buildScenes, Backdrop, SceneCard, SceneDeco, SlideImage, SlideStyles, StoryCard, PostCard, LandscapeCard,
+  Avatar, buildScenes, Backdrop, SceneCard, SceneDeco, SlideImage, SlideStyles, StoryCard, PostCard, LandscapeCard,
   CARD_W, CARD_H, SLIDE_W, SLIDE_H, POST_H, LAND_W, LAND_H, type Brand,
 } from '@/components/LearnerRecapSlides';
 
@@ -80,7 +80,7 @@ function alignText(root: HTMLElement) {
   }
 }
 
-function useBrand(name: string | null): Brand {
+function useBrand(name: string | null, avatarUrl?: string | null): Brand {
   const { appName, faviconUrl, appUrl, brandColor } = useTenant();
   return useMemo(() => {
     const learner = (name ?? '').trim();
@@ -95,8 +95,9 @@ function useBrand(name: string | null): Brand {
       first: words[0] ?? '',
       initials: (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? 'L').slice(0, 2)).toUpperCase(),
       ground: brandColor || '#1713F1',
+      avatarUrl: avatarUrl ?? '',
     };
-  }, [name, appName, faviconUrl, appUrl, brandColor]);
+  }, [name, avatarUrl, appName, faviconUrl, appUrl, brandColor]);
 }
 
 /** "9 courses, 3 certificates and a 23-day streak", from whatever the learner has. */
@@ -119,7 +120,7 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
     try { return typeof window !== 'undefined' && window.sessionStorage.getItem(LATER_KEY) === '1'; } catch { return false; }
   });
   const [open, setOpen] = useState(false);
-  const brand = useBrand(name);
+  const brand = useBrand(name, review?.avatarUrl);
 
   useEffect(() => {
     let cancelled = false;
@@ -194,7 +195,7 @@ export function RecapPreviewButton({ period, className, style }: { period: Recap
   const [state, setState] = useState<{ recap: Recap; name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const brand = useBrand(state?.name ?? null);
+  const brand = useBrand(state?.name ?? null, state?.recap.avatarUrl);
   const open = async () => {
     setBusy(true);
     setError('');
@@ -235,12 +236,12 @@ const PLAYER_CSS = `
 .rp-cam.pull { transition-duration: 1.6s }
 .rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease, filter .6s ease }
 .rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 4; stroke-dasharray: 14 12 }
-.rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, .55s) }
+.rp-links path.on { stroke: #fff; stroke-width: 7; animation: rp-flow .5s linear infinite } @keyframes rp-flow { to { stroke-dashoffset: -26 } }
+.rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, 1.05s) }
 @keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
 .rp-top { position: absolute; z-index: 10; left: 20px; right: 20px; top: 16px; display: grid; gap: 10px }
 .rp-bars { display: flex; gap: 4px } .rp-bars i { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden } .rp-bars i b { display: block; height: 100%; width: 0; background: #fff }
 .rp-who { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 800 } .rp-who > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
-.rp-who .av { width: 28px; height: 28px; border-radius: 50%; background: #fff; color: ${INK}; display: grid; place-items: center; font-size: 11px; font-weight: 900; flex-shrink: 0 }
 .rp-x { width: 34px; height: 34px; border: 0; background: none; color: #fff; display: grid; place-items: center; cursor: pointer }
 .rp-ctrl { position: absolute; z-index: 10; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; border-radius: 18px; background: #fff; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 6px 9px 0 rgba(22,22,22,.35); white-space: nowrap }
 .rp-ctrl button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; background: #F4F6F9; color: ${INK} }
@@ -277,7 +278,8 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const PULL = scenes.length;
   const CARD = scenes.length + 1;
   const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  // Plays from the start, like a story; not for anyone who has asked their device to reduce motion.
+  const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [size, setSize] = useState<Size>('story');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
@@ -285,7 +287,21 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const exportRef = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement | null>(null);
 
-  const go = useCallback((i: number) => setStep(Math.max(0, Math.min(CARD, i))), [CARD]);
+  // A move between two cards: the camera first eases out to show both and the line between them
+  // (out), then into the new card; the card being left stays visible until the camera arrives.
+  const [move, setMove] = useState<{ from: number; to: number; out: boolean } | null>(null);
+  const stepRef = useRef(0);
+  useEffect(() => { stepRef.current = step; }, [step]);
+  const go = useCallback((i: number) => {
+    const to = Math.max(0, Math.min(CARD, i));
+    const from = stepRef.current;
+    if (from !== to && from < PULL && to < PULL && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMove({ from, to, out: true });
+      setTimeout(() => setMove(m => (m && m.to === to ? { ...m, out: false } : m)), 520);
+      setTimeout(() => setMove(m => (m && m.to === to ? null : m)), 1200);
+    } else setMove(null);
+    setStep(to);
+  }, [CARD, PULL]);
 
   useEffect(() => {
     const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
@@ -340,6 +356,15 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     const top = 236, z = Math.min((W - 48) / CARD_W, (H - top - 100) / CARD_H);
     cam = { z, x: W / 2 - (pos[step].x + 300) * z, y: top + (H - top - 100) / 2 - (pos[step].y + 320) * z };
   }
+
+  if (move?.out) {
+    // frame both cards and the line between them
+    const a = pos[move.from], c = pos[move.to];
+    const bw = Math.abs(c.x - a.x) + CARD_W, bh = Math.abs(c.y - a.y) + CARD_H;
+    const z = Math.min(W * 0.8 / bw, (H - 180) * 0.85 / bh);
+    cam = { z, x: W / 2 - ((a.x + c.x) / 2 + 300) * z, y: (H + 40) / 2 - ((a.y + c.y) / 2 + 320) * z };
+  }
+  const moving = move ? `M${pos[move.from].x + 300} ${pos[move.from].y + 320} L${pos[move.to].x + 300} ${pos[move.to].y + 320}` : '';
 
   const links = pos.slice(1).map((p, i) => `M${pos[i].x + 300} ${pos[i].y + 320} L${p.x + 300} ${p.y + 320}`).join(' ');
   const hlFont = wide ? Math.round(Math.max(40, Math.min(64, (left - 100) / 7))) : Math.round(Math.min(38, W * 0.095));
@@ -429,14 +454,14 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
       <style>{PLAYER_CSS}</style>
 
       {/* The wall: every card on one ground, joined by dashed lines; the camera moves over it. */}
-      <div className={`rp-cam${step >= PULL ? ' pull' : ''}`} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
+      <div className={`rp-cam${step >= PULL ? ' pull' : ''}`} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`, ...(move ? { transitionDuration: move.out ? '.52s' : '.68s', transitionTimingFunction: 'cubic-bezier(.45,0,.25,1)' } : {}) }}>
         <div className="rp-wall" style={{ position: 'absolute', left: 0, top: 0 }}>
           <Backdrop pos={pos} />
           {/* On the card screen the slides clear away, so only the card and its options show. */}
-          <svg className="rp-links" width="1" height="1" style={{ opacity: step === CARD ? 0 : 1, transition: 'opacity .5s' }}><path d={links} /></svg>
+          <svg className="rp-links" width="1" height="1" style={{ opacity: step === CARD ? 0 : 1, transition: 'opacity .5s' }}><path d={links} />{moving && <path className="on" d={moving} />}</svg>
           {scenes.map((s, i) => (
             <SceneCard key={i === step && step < PULL ? `${s.key}-on` : s.key} scene={s} play={i === step && step < PULL}
-              style={{ left: pos[i].x, top: pos[i].y, ...(step === CARD ? { opacity: 0 } : i === step || step >= PULL ? {} : { opacity: 0.05, transform: 'scale(.96)', filter: 'blur(2px)' }) }} />
+              style={{ left: pos[i].x, top: pos[i].y, ...(step === CARD ? { opacity: 0 } : i === step || step >= PULL || i === move?.from ? {} : { opacity: 0.05, transform: 'scale(.96)', filter: 'blur(2px)' }) }} />
           ))}
           {scenes.map((s, i) => s.deco.map((d, j) => <SceneDeco key={`${s.key}-${j}`} d={d} at={pos[i]} on={step !== CARD && (i === step || step >= PULL)} />))}
         </div>
@@ -455,7 +480,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           {Array.from({ length: CARD + 1 }, (_, j) => <i key={j}><b ref={j === step ? (el => { bar.current = el; }) : undefined} style={{ width: j < step || (j === step && step === CARD) ? '100%' : 0 }} /></i>)}
         </div>
         <div className="rp-who">
-          <span><span className="av">{b.initials}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
+          <span><Avatar b={b} size={28} bg="#fff" fg={INK} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
           <button type="button" className="rp-x" onClick={onClose} aria-label="Close"><X size={20} weight="bold" /></button>
         </div>
       </div>

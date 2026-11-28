@@ -56,7 +56,7 @@ export async function GET(req: NextRequest) {
   const to = `${addDays(period.to, 1)}T00:00:00Z`;
 
   try {
-    const [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes] = await Promise.all([
+    const [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes, meRes] = await Promise.all([
       db.from('course_attempts').select('course_id, score, completed_at')
         .eq('student_id', id).eq('passed', true).gte('completed_at', from).lt('completed_at', to),
       db.from('guided_project_attempts').select('ve_id, completed_at')
@@ -78,8 +78,9 @@ export async function GET(req: NextRequest) {
       allTime ? db.from('student_xp').select('total_xp').eq('student_id', id).maybeSingle() : { data: null, error: null },
       db.from('certification_attempts').select('certification_id, score')
         .eq('student_id', id).eq('passed', true).gte('completed_at', from).lt('completed_at', to),
+      db.from('students').select('avatar_url').eq('id', id).maybeSingle(),
     ]);
-    const failed = [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes].find(r => r.error);
+    const failed = [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes, meRes].find(r => r.error);
     if (failed) throw failed.error;
 
     const monthKeys = periodMonths(period.from, period.to);
@@ -158,6 +159,7 @@ export async function GET(req: NextRequest) {
       xp,
       topPercent: topPercent(xp, aboveRes.count ?? 0, totalRes.count ?? 0),
       badgeCount: badgeRes.count ?? 0,
+      avatarUrl: meRes.data?.avatar_url || null,
     };
 
     return NextResponse.json({ recap: preview || hasRecap(recap) ? recap : null }, { headers: NO_STORE });

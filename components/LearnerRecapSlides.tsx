@@ -32,6 +32,8 @@ export interface Brand {
   learner: string;
   first: string;
   initials: string;
+  /** The learner's profile photo; initials show when it is empty or does not load. */
+  avatarUrl: string;
   /** The tenant's brand colour: the background of the story, saved slides and cards. */
   ground: string;
 }
@@ -57,7 +59,7 @@ const CSS = `
 @keyframes rc-rise { from { transform: scaleY(0) } }
 /* Welcome */
 .rc-cover { font-size: 210px; font-weight: 900; letter-spacing: -.08em; line-height: .8; margin-top: 30px }
-.rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto } .rc-me .rc-av { width: 56px; height: 56px; border-radius: 50%; background: ${INK}; color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 20px; flex-shrink: 0 }
+.rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto }
 .rc-me b { display: block; font-size: 22px } .rc-me small { display: block; font-size: 15px; color: var(--cmuted); font-weight: 600 }
 /* Courses: a playlist of finished courses on ruled lines, the best one stamped */
 .rc-big { display: flex; align-items: baseline; gap: 14px; margin-top: 12px } .rc-big b { font-size: 120px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 24px; font-weight: 800; line-height: 1.15 }
@@ -140,6 +142,16 @@ function N({ v, run }: { v: number; run: boolean }) {
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+
+/** The learner's photo in a circle, over their initials, which show if there is no photo. */
+export function Avatar({ b, size, bg, fg }: { b: Brand; size: number; bg: string; fg: string }) {
+  return (
+    <span style={{ position: 'relative', width: size, height: size, borderRadius: '50%', background: bg, color: fg, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: size * 0.34, flexShrink: 0, overflow: 'hidden' }}>
+      {b.initials}
+      {b.avatarUrl && <img src={b.avatarUrl} alt="" crossOrigin="anonymous" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} onError={e => { e.currentTarget.style.display = 'none'; }} />}
+    </span>
+  );
+}
 const STAR_PATH = 'M50 4l13 31 33 3-25 22 8 33-29-17-29 17 8-33L4 38l33-3z';
 const SPARK_PATH = 'M50 2c4 28 20 44 48 48-28 4-44 20-48 48-4-28-20-44-48-48 28-4 44-20 48-48z';
 
@@ -187,7 +199,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
         <p style={{ margin: '26px 0 0', fontSize: 22, lineHeight: 1.45, fontWeight: 600, color: '#2b1600' }}>
           Everything you learned, built and earned on {b.appName} {w.when}.
         </p>
-        <div className="rc-me"><span className="rc-av">{b.initials}</span><div><b>{b.learner}</b><small>Learner at {b.appName}</small></div></div>
+        <div className="rc-me"><Avatar b={b} size={56} bg={INK} fg="#fff" /><div><b>{b.learner}</b><small>Learner at {b.appName}</small></div></div>
       </>
     ),
   });
@@ -437,7 +449,7 @@ function CardTitle({ r, b, size }: { r: Recap; b: Brand; size: number }) {
 function Me({ b, size }: { b: Brand; size: number }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-      <span style={{ width: size, height: size, borderRadius: '50%', background: ORANGE, color: INK, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: size * 0.34, flexShrink: 0 }}>{b.initials}</span>
+      <Avatar b={b} size={size} bg={ORANGE} fg={INK} />
       <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: size * 0.4 }}>{b.learner}</b><small style={{ display: 'block', fontSize: size * 0.31, opacity: 0.8, fontWeight: 600 }}>Learner at {b.appName}</small></span>
     </div>
   );
