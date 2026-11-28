@@ -178,8 +178,7 @@ export function PromoCard({ placement, light = false }: {
   light?: boolean;
 }) {
   const themed = useC();
-  const { primaryColor } = useTenant();
-  const C = light ? { ...LIGHT_C, cta: primaryColor || LIGHT_C.cta } : themed;
+  const C = light ? LIGHT_C : themed;
   const [promo, setPromo] = useState<ActivePromotion | null>(null);
   const [visible, setVisible] = useState(false);
   // The viewer's date, captured once and used for both the request and the row check, so the two

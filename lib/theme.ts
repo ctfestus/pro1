@@ -5,7 +5,8 @@ import { useTheme } from '@/components/ThemeProvider';
 import { useTenant } from '@/components/TenantProvider';
 
 // --- Canonical design tokens (single source of truth) ---
-// Light = professional/neutral with a green CTA (#00bf63); Dark = ocean accent (#3E93FF).
+// Light = professional/neutral; Dark = ocean accent. Buttons and selectors (`cta`) are the shared
+// control blue #3E93FF in both themes -- never the tenant's primary colour, by the owner's decision.
 // This is the superset of every page's palette. Pages with fewer keys simply ignore the extras.
 // Reconciled values (where pages had drifted): dark `text` is #f8fafc (near-white), not the
 // older #A8B5C2 grey some pages used.
@@ -22,7 +23,7 @@ export const LIGHT_C = {
   hoverShadow:   '0 8px 28px rgba(0,0,0,0.14)',
   green:         '#00bf63',
   lime:          '#dcfce7',
-  cta:           '#00bf63',
+  cta:           '#3E93FF',
   accent:        '#f59e0b',
   ctaText:       'white',
   text:          '#111',
@@ -94,19 +95,18 @@ export type ThemeColors = typeof LIGHT_C;
 
 /**
  * Returns the active palette for the current theme.
- * In light mode the primary CTA (`cta`) is branded with the tenant's primary colour;
- * dark mode keeps the canonical ocean accent. Memoized so the returned object identity
- * is stable across renders (only changes when theme or tenant colour changes).
+ * Buttons and selectors (`cta`) are the shared control blue in both themes; the tenant's primary
+ * colour is not used for them (it stays for branding, such as emails and the public pages).
+ * Memoized so the returned object identity is stable across renders.
  */
 export function useC(): ThemeColors {
   const { theme } = useTheme();
-  const { primaryColor, accentColor } = useTenant();
+  const { accentColor } = useTenant();
   return useMemo(() => {
     const palette = theme === 'dark' ? DARK_C : LIGHT_C;
-    const cta = theme === 'dark' ? palette.cta : primaryColor || palette.cta;
     const accent = accentColor || palette.accent;
-    return cta !== palette.cta || accent !== palette.accent ? { ...palette, cta, accent } : palette;
-  }, [theme, primaryColor, accentColor]);
+    return accent !== palette.accent ? { ...palette, accent } : palette;
+  }, [theme, accentColor]);
 }
 
 /**

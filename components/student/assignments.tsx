@@ -1098,7 +1098,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
               </div>
               <button onClick={() => setLinks(prev => [...prev, ''])}
                 className="mt-2 text-xs font-semibold flex items-center gap-1"
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.cta, padding: 0 }}>
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: C.text, padding: 0 }}>
                 <Plus weight="bold" className="w-3.5 h-3.5"/> Add another link
               </button>
             </div>

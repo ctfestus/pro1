@@ -97,7 +97,8 @@ export default function StandardAssignmentPlayer({
   // meaning (a task or scenario that is done).
   const scenarioAccent = C.cta;
   const scenarioAccentSoft = `${C.cta}17`;
-  const scenarioAccentText = C.cta;
+  // Text stays neutral: blue is for buttons and fills only.
+  const scenarioAccentText = C.text;
   const doneGreen = '#16a34a';
   const [activeTab, setActiveTab] = useState<string>(() => config.scenarios[0]?.id ?? RESOURCES_TAB);
   // Below 900px: the details panel becomes one line above the brief, padding tightens, and the
