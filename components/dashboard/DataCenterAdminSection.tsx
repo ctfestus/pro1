@@ -3,11 +3,16 @@
 // Extracted verbatim from app/dashboard/page.tsx -- no behavior or styling changes.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { ArrowLeft, Check, ChevronDown, ChevronUp, Copy, Database, Download, Edit2, Eye, FileCode, FileText, GripVertical, Loader2, Plus, Sparkles, Trash2, Upload, Video, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Database, Download, Edit2, Eye, Plus, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { uploadToStorage } from '@/lib/uploadToStorage';
-import { safeEmbedUrl, isHtmlEmbedUrl, HTML_EMBED_SANDBOX } from '@/lib/safe-embed-url';
+import { safeEmbedUrl } from '@/lib/safe-embed-url';
 import { downloadJSON } from '@/lib/dashboard-export';
+import {
+  ArrowDown, ArrowLeft as PhArrowLeft, ArrowRight, ArrowUp, ArrowsOut, Browser, ChartBar, Check as PhCheck, CircleNotch, Clock, Copy as PhCopy,
+  Database as PhDatabase, DotsSixVertical, Eye as PhEye, FileZip, ImageSquare, Info, LinkSimple, Plus as PhPlus, SidebarSimple, Sparkle, Trash,
+  UploadSimple, X as PhX, XCircle as PhXCircle,
+} from '@phosphor-icons/react';
 import { PexelsImagePicker } from '@/components/PexelsImagePicker';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { LIGHT_C, DARK_C, type ThemeColors } from '@/lib/theme';
@@ -17,7 +22,7 @@ import { SearchBox } from '@/components/dashboard/cohorts/StudentsTab';
 import { CARD_GRID, ContentCard, Kpis, PageHeader, StatusChips, matchesFilters, type Status } from '@/components/dashboard/content/kit';
 import { BUTTON, FIELD, Modal, inputStyle as fieldStyle } from '@/components/dashboard/subscriptions/Modal';
 import { Switch } from '@/components/dashboard/subscriptions/PlanForm';
-import { Card, DISPLAY_FONT, Pill, btnClass, btnSmClass, btnStyle, palette, plural } from '@/components/dashboard/subscriptions/ui';
+import { Card, DISPLAY_FONT, Pill, btnClass, btnStyle, palette, plural } from '@/components/dashboard/subscriptions/ui';
 
 function WhatsAppIcon({ size = 24, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
@@ -51,27 +56,27 @@ const BLANK_DATASET: Omit<DatasetRow, 'id' | 'created_at'> = {
   row_count: null, source: null, source_url: null, scenario: null, disclaimer: null, table_type: null, sql_workbench_enabled: true, is_published: false,
 };
 
-/** One titled block of the dataset editor's card; blocks after the first get a divider line. */
-function Sect({ title, aside, action, first, children, C }: { title: string; aside?: string; action?: React.ReactNode; first?: boolean; children: React.ReactNode; C: ThemeColors }) {
-  return (
-    <div className="p-5 grid grid-cols-[minmax(0,1fr)] gap-4" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-base font-semibold flex-1" style={{ color: C.text }}>{title}</h3>
-        {aside && <span className="text-xs" style={{ color: C.muted }}>{aside}</span>}
-        {action}
-      </div>
-      {children}
-    </div>
-  );
-}
-
 export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
   const [datasets, setDatasets]   = useState<DatasetRow[]>([]);
   const [loading, setLoading]     = useState(true);
   const [view, setView]           = useState<'list' | 'editor'>('list');
-  const [editorTab, setEditorTab] = useState<'overview' | 'dataset' | 'phases' | 'disclaimer'>('overview');
   const [editing, setEditing]     = useState<DatasetRow | null>(null);
   const [form, setForm]           = useState({ ...BLANK_DATASET });
+  // The editor: three steps, the open phase and question, the outline, and the optional detail boxes.
+  const [editorStep, setEditorStep] = useState<'data' | 'details' | 'questions'>('data');
+  const [openPhase, setOpenPhase] = useState(0);
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [outlineClosed, setOutlineClosed] = useState(false);
+  const [extras, setExtras] = useState({ tags: false, source: false, note: false });
+  const [newCategory, setNewCategory] = useState(false);
+  const [showMedia, setShowMedia] = useState(false);
+  // Saving is automatic: a pause after the last change saves it.
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const lastSavedRef = useRef('');
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savingRef = useRef(false);
+  const editingRef = useRef<DatasetRow | null>(null);
+  const formRef = useRef(form);
   const [saving, setSaving]       = useState(false);
   const [generating, setGenerating] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -82,7 +87,6 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
   const [fileMode, setFileMode]         = useState<'link' | 'upload'>('link');
   const [fileUploading, setFileUploading] = useState(false);
   const dataFileRef               = useRef<HTMLInputElement>(null);
-  const [expandedAnalystSections, setExpandedAnalystSections] = useState<Record<string, boolean>>({});
   // Drag-and-drop reordering for analysis phases and their tasks.
   const [dragState, setDragState] = useState<{ kind: 'section' | 'task'; sectionId: string; id: string } | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -150,19 +154,12 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
   useEffect(() => { load(); }, []);
 
   function openCreate() {
-    setEditing(null);
-    setForm({ ...BLANK_DATASET });
-    setTagInput('');
-    setExpandedAnalystSections({});
-    setError('');
-    setEditorTab('overview');
-    setView('editor');
+    openEditor({ ...BLANK_DATASET }, null, 'data');
   }
 
   function openEdit(d: DatasetRow) {
     const files = normalizeDatasetFiles(d);
-    setEditing(d);
-    setForm({
+    openEditor({
       title: d.title, description: d.description ?? '', cover_image_url: d.cover_image_url,
       cover_image_alt: d.cover_image_alt, tags: d.tags, category: d.category ?? '',
       sample_questions: d.sample_questions, sample_question_types: normalizeQuestionTypes(d.sample_questions, d.sample_question_types), file_url: d.file_url ?? '',
@@ -173,12 +170,95 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
       table_type: d.table_type ?? null,
       sql_workbench_enabled: d.sql_workbench_enabled ?? true,
       is_published: d.is_published,
-    });
+    }, d, 'questions');
+  }
+
+  function openEditor(next: typeof BLANK_DATASET, row: DatasetRow | null, step: 'data' | 'details' | 'questions') {
+    setEditing(row);
+    editingRef.current = row;
+    setForm(next);
+    formRef.current = next;
+    lastSavedRef.current = JSON.stringify(datasetBody(next));
+    setSaveState('idle');
     setTagInput('');
-    setExpandedAnalystSections({});
     setError('');
-    setEditorTab('overview');
+    setEditorStep(step);
+    setOpenPhase(0);
+    setOpenTask(null);
+    setNewCategory(false);
+    setShowMedia(false);
+    // The file row or the drop zone first; the link fields open from Paste a link / Edit the link.
+    setFileMode('upload');
+    setExtras({ tags: (next.tags ?? []).length > 0, source: !!(next.source || next.source_url), note: !!next.disclaimer });
     setView('editor');
+  }
+
+  /** What is sent to the API for a form, publish state as it stands unless given. */
+  function datasetBody(f: typeof BLANK_DATASET, publish?: boolean) {
+    const files = normalizeDatasetFiles(f);
+    const primary = files.find(file => file.url === f.file_url) ?? files[0];
+    const analyst_sections = compactAnalystSections(normalizeAnalystSections(f.analyst_sections, f.sample_questions, f.sample_question_types));
+    const flattenedQuestions = flattenAnalystQuestions(analyst_sections);
+    return {
+      ...f,
+      is_published: publish === undefined ? f.is_published : publish,
+      analyst_sections,
+      sample_questions: flattenedQuestions.sample_questions,
+      sample_question_types: flattenedQuestions.sample_question_types,
+      files,
+      file_url: primary?.url ?? '',
+      file_name: primary?.name ?? '',
+    };
+  }
+
+  // Save a pause after the last change. One save at a time; a change made during a save is
+  // saved right after it, so a new dataset is created once and then updated.
+  async function autosave() {
+    const f = formRef.current;
+    if (!f.title.trim()) return;
+    const snapshot = JSON.stringify(datasetBody(f));
+    if (snapshot === lastSavedRef.current) return;
+    if (savingRef.current) { saveTimer.current = setTimeout(autosave, 600); return; }
+    savingRef.current = true;
+    setSaveState('saving');
+    try {
+      const token = await getToken();
+      const row = editingRef.current;
+      const res = await fetch('/api/data-center', {
+        method: row ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ ...JSON.parse(snapshot), ...(row ? { id: row.id } : {}) }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? 'Save failed');
+      lastSavedRef.current = snapshot;
+      if (!row && json.dataset) { editingRef.current = json.dataset; setEditing(json.dataset); }
+      setSaveState('saved');
+    } catch (e: any) {
+      setSaveState('error');
+      setError(e?.message || 'Could not save. Check your connection; your changes are still here.');
+    } finally {
+      savingRef.current = false;
+    }
+  }
+
+  useEffect(() => {
+    formRef.current = form;
+    if (view !== 'editor') return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(autosave, 1200);
+    return () => { if (saveTimer.current) clearTimeout(saveTimer.current); };
+    // autosave reads the latest form from formRef; re-running on its identity would loop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form, view]);
+
+  /** Back to the list, saving anything not yet saved first. */
+  async function leaveEditor() {
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    while (savingRef.current) await new Promise(r => setTimeout(r, 150));
+    await autosave();
+    await load();
+    setView('list');
   }
 
 
@@ -305,7 +385,9 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
     }
   }
 
-  async function generateMetadata() {
+  /** AI from the data. By default it fills the details and the phases; with questionsOnly it only
+   *  drafts phases (or, given a phase, adds suggested questions to that phase). */
+  async function generateMetadata(questionsOnly = false, intoPhaseId?: string) {
     if (!form.file_url) { setError('Upload or paste a file URL first before generating metadata.'); return; }
     setGenerating(true);
     setError('');
@@ -319,6 +401,23 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
       const data = await res.json();
       if (!res.ok) { setError(data.error ?? 'Generation failed'); return; }
       const generatedSections = normalizeAnalystSections(data.analyst_sections, data.sample_questions, data.sample_question_types);
+      if (questionsOnly) {
+        setForm(f => {
+          const current = normalizeAnalystSections(f.analyst_sections, f.sample_questions, f.sample_question_types);
+          let sections: AnalystSection[];
+          if (intoPhaseId) {
+            const at = current.findIndex(sec => sec.id === intoPhaseId);
+            const suggested = generatedSections[at] ?? generatedSections[0];
+            sections = current.map(sec => sec.id === intoPhaseId
+              ? { ...sec, tasks: [...sec.tasks, ...(suggested?.tasks ?? []).map(t => ({ ...t, id: newAnalystId('task') }))] }
+              : sec);
+          } else {
+            sections = generatedSections;
+          }
+          return { ...f, analyst_sections: sections, ...flattenAnalystQuestions(sections) };
+        });
+        return;
+      }
       setForm(f => {
         const flattened = generatedSections.length
           ? flattenAnalystQuestions(generatedSections)
@@ -349,29 +448,13 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
     if (!form.title.trim()) { setError('Title is required'); return; }
     setSaving(true);
     setError('');
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    while (savingRef.current) await new Promise(r => setTimeout(r, 150));
     const token = await getToken();
-    // Commit any partially typed tag before saving
-    const pendingTag = tagInput.trim();
-    const allTags = pendingTag && !form.tags.includes(pendingTag) ? [...form.tags, pendingTag] : form.tags;
-    const files = normalizeDatasetFiles(form);
-    const primary = files.find(file => file.url === form.file_url) ?? files[0];
-    const analyst_sections = compactAnalystSections(normalizeAnalystSections(form.analyst_sections, form.sample_questions, form.sample_question_types));
-    const flattenedQuestions = flattenAnalystQuestions(analyst_sections);
-    const isPublished = publish === undefined ? form.is_published : publish;
-    const payload = {
-      ...form,
-      is_published: isPublished,
-      tags: allTags,
-      analyst_sections,
-      sample_questions: flattenedQuestions.sample_questions,
-      sample_question_types: flattenedQuestions.sample_question_types,
-      files,
-      file_url: primary?.url ?? '',
-      file_name: primary?.name ?? '',
-      ...(editing ? { id: editing.id } : {}),
-    };
+    const row = editingRef.current;
+    const payload = { ...datasetBody(form, publish), ...(row ? { id: row.id } : {}) };
     const res = await fetch('/api/data-center', {
-      method: editing ? 'PUT' : 'POST',
+      method: row ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(payload),
     });
@@ -523,7 +606,6 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
       tasks: [{ id: newAnalystId('task'), prompt: '', type: 'analytics' }],
     };
     setForm(f => ({ ...f, analyst_sections: [...normalizeAnalystSections(f.analyst_sections, f.sample_questions, f.sample_question_types), section] }));
-    setExpandedAnalystSections(prev => ({ ...prev, [section.id!]: true }));
   }
 
   function updateAnalystSection(sectionId: string, updates: Partial<AnalystSection>) {
@@ -570,12 +652,6 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
     return next;
   }
 
-  function reorderAnalystSections(draggedId: string, targetId: string) {
-    if (draggedId === targetId) return;
-    const sections = normalizeAnalystSections(form.analyst_sections, form.sample_questions, form.sample_question_types);
-    syncAnalystSections(reorderArray(sections, sections.findIndex(s => s.id === draggedId), sections.findIndex(s => s.id === targetId)));
-  }
-
   function reorderAnalystTasks(sectionId: string, draggedId: string, targetId: string) {
     if (draggedId === targetId) return;
     const sections = normalizeAnalystSections(form.analyst_sections, form.sample_questions, form.sample_question_types)
@@ -589,110 +665,239 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
     // The admin editor style: the dark-mode blue for buttons and selection controls, fields from the shared kit.
     const EC = LC;
     const P = palette(EC);
-    const TABS = [['overview', 'Overview'], ['dataset', 'Dataset'], ['phases', 'Analysis phases'], ['disclaimer', 'Disclaimer']] as const;
     const analystSections = normalizeAnalystSections(form.analyst_sections, form.sample_questions, form.sample_question_types);
     const files = normalizeDatasetFiles(form);
-    const taskCount = analystSections.reduce((n, s) => n + s.tasks.length, 0);
     const field = fieldStyle(EC);
-    // Fields inside a grey phase block take the card colour, so they do not vanish into it.
-    const onGrey = { ...field, background: EC.card };
-    const label = 'text-xs font-semibold mb-2 block';
+    const tile = EC.page;
     const iconBtn = 'w-8 h-8 rounded-[10px] grid place-items-center flex-shrink-0 transition-opacity hover:opacity-80 disabled:opacity-30';
-    const chip = (on: boolean) => (on ? { background: P.sel, color: P.onSel } : { color: EC.muted });
-    const CATEGORIES = ['Finance', 'Human Resources', 'Fintech', 'E-Commerce', 'Marketing', 'Health Care', 'Hospitality', 'Sport', 'Retail', 'Banking', 'Telecom', 'Other'];
-    const isOtherCategory = !!form.category && !CATEGORIES.slice(0, -1).includes(form.category);
-    const categoryValue = isOtherCategory ? 'Other' : (form.category ?? '');
+    const CATEGORIES = ['Finance', 'Human Resources', 'Fintech', 'E-Commerce', 'Marketing', 'Health Care', 'Hospitality', 'Sport', 'Retail', 'Banking', 'Telecom'];
+    const customCategory = !!form.category && !CATEGORIES.includes(form.category);
     const note = (tone: 'good' | 'warn', children: React.ReactNode) => (
-      <div className="mt-2 px-3.5 py-2.5 rounded-xl text-[12.5px] leading-relaxed" style={tone === 'good'
-        ? { background: EC.successBg, color: EC.successText, border: `1px solid ${EC.successBorder}` }
+      <div className="px-3.5 py-2.5 rounded-xl text-[12.5px] leading-relaxed" style={tone === 'good'
+        ? { background: EC.successBg, color: EC.successText }
         : { background: P.warnSoft, color: P.warn }}>{children}</div>
     );
+    const stepDone = {
+      data: files.length > 0,
+      details: !!form.title.trim() && !!(form.description ?? '').trim(),
+      questions: analystSections.some(s => s.tasks.some(t => t.prompt.trim())),
+    };
+    const STEPS = [['data', 'Data'], ['details', 'Details'], ['questions', 'Questions']] as const;
+    const chipBtn = (on: boolean) => ({ background: on ? P.sel : EC.page, color: on ? P.onSel : EC.muted });
+    const smallBtn = 'inline-flex items-center gap-1.5 rounded-[10px] px-3 py-2 text-[13px] font-semibold transition-opacity hover:opacity-85 disabled:opacity-40';
+    const nextButton = (to: typeof editorStep, text: string) => (
+      <div className="flex justify-end mt-6 pt-4" style={{ borderTop: `1px solid ${EC.divider}` }}>
+        <button type="button" onClick={() => { setEditorStep(to); window.scrollTo({ top: 0 }); }} className={btnClass} style={btnStyle('pri', EC)}>
+          {text} <ArrowRight weight="bold" className="w-4 h-4"/>
+        </button>
+      </div>
+    );
+    const stepHead = (title: string, line: string) => (
+      <div className="mb-5">
+        <h2 className="text-[20px] font-semibold" style={{ color: EC.text }}>{title}</h2>
+        <p className="text-sm mt-1" style={{ color: EC.faint }}>{line}</p>
+      </div>
+    );
+    const growArea = (el: HTMLTextAreaElement | null) => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } };
+
+    // The open phase in the Questions step, and the question open inside it.
+    const phaseIdx = Math.min(openPhase, Math.max(0, analystSections.length - 1));
+    const phase = analystSections[phaseIdx] ?? null;
+    const phaseId = phase ? (phase.id || `section-${phaseIdx + 1}`) : '';
+    const typesLine = (s: AnalystSection) => {
+      const kinds = [...new Set(s.tasks.map(t => (t.type === 'sql' ? 'SQL' : 'Analysis')))];
+      return kinds.length ? `${kinds.join(' and ')} questions` : 'No questions yet';
+    };
+    const moveSection = (from: number, to: number) => {
+      if (to < 0 || to >= analystSections.length) return;
+      syncAnalystSections(reorderArray(analystSections, from, to));
+      setOpenPhase(to);
+    };
+    const addPhase = () => { addAnalystSection(); setOpenPhase(analystSections.length); setOpenTask(null); };
+    const addTask = (type: DatasetQuestionType) => {
+      if (!phase) return;
+      const id = newAnalystId('task');
+      syncAnalystSections(analystSections.map((s, i) => i === phaseIdx ? { ...s, tasks: [...s.tasks, { id, prompt: '', type }] } : s));
+      setOpenTask(id);
+    };
+    const duplicateTask = (taskId: string) => {
+      if (!phase) return;
+      const id = newAnalystId('task');
+      syncAnalystSections(analystSections.map((s, i) => {
+        if (i !== phaseIdx) return s;
+        const at = s.tasks.findIndex(t => t.id === taskId);
+        const tasks = [...s.tasks];
+        tasks.splice(at + 1, 0, { ...s.tasks[at], id });
+        return { ...s, tasks };
+      }));
+      setOpenTask(id);
+    };
+    const embedUrl = phase ? safeEmbedUrl(phase.videoUrl ?? '') : null;
 
     return (
       <div className="pb-12">
-        <button type="button" onClick={() => setView('list')} className="inline-flex items-center gap-2 text-[13px] font-semibold mb-3 hover:opacity-80" style={{ color: EC.muted }}>
-          <ArrowLeft className="w-4 h-4"/>All datasets
-        </button>
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-[28px] leading-9 font-semibold break-words" style={{ color: EC.text, fontFamily: DISPLAY_FONT }}>{form.title.trim() || 'New dataset'}</h1>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-2 text-sm" style={{ color: EC.muted }}>
-              {editing?.is_published ? <Pill tone="good" dot C={EC}>Published</Pill> : <Pill tone="warn" C={EC}>Draft</Pill>}
-              <span>{plural(files.length, 'file')}</span>
-              {form.row_count != null && <span>{plural(form.row_count, 'row')}</span>}
-              <span>{plural(analystSections.length, 'phase')}, {plural(taskCount, 'task')}</span>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={generateMetadata} disabled={generating || !form.file_url} className={btnClass} style={btnStyle('sec', EC)}
-              title={!form.file_url ? 'Add a file link or upload a file first' : 'Fill the title, description, tags, category and tasks with AI'}>
-              {generating ? <Loader2 className="w-4 h-4 animate-spin"/> : <Sparkles className="w-4 h-4"/>}
-              {generating ? 'Filling...' : 'Fill with AI'}
+        {/* Top bar: back, the dataset, whether it is saved, Preview and Publish. */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <button type="button" onClick={leaveEditor} aria-label="All datasets" className="w-9 h-9 rounded-[10px] grid place-items-center flex-shrink-0" style={{ background: EC.card, color: EC.muted }}>
+              <PhArrowLeft weight="bold" className="w-4 h-4"/>
             </button>
+            <div className="min-w-0">
+              <p className="text-[12.5px] font-semibold" style={{ color: EC.faint }}>Dataset</p>
+              <h1 className="text-[18px] font-semibold truncate" style={{ color: EC.text, fontFamily: DISPLAY_FONT }}>{form.title.trim() || 'New dataset'}</h1>
+            </div>
+            {editing?.is_published ? <Pill tone="good" dot C={EC}>Published</Pill> : <Pill tone="warn" C={EC}>Draft</Pill>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="hidden sm:inline-flex items-center gap-1.5 text-[13px]" style={{ color: saveState === 'error' ? EC.errorText : EC.faint }} aria-live="polite">
+              {saveState === 'saving' ? <><CircleNotch weight="bold" className="w-3.5 h-3.5 animate-spin"/>Saving</>
+                : saveState === 'error' ? 'Not saved'
+                : saveState === 'saved' ? <><PhCheck weight="bold" className="w-3.5 h-3.5" style={{ color: EC.successText }}/>Saved</>
+                : form.title.trim() ? null : 'Add a title to save'}
+            </span>
             {editing && (
               <a href="/data-playground" target="_blank" rel="noreferrer" className={`${btnClass} no-underline`} style={btnStyle('sec', EC)}>
-                <Eye className="w-4 h-4"/>Preview
+                <PhEye weight="duotone" className="w-4 h-4"/>Preview
               </a>
             )}
-            <button type="button" onClick={() => save(false)} disabled={saving} className={btnClass} style={btnStyle('sec', EC)}>
-              {saving ? <Loader2 className="w-4 h-4 animate-spin"/> : <Check className="w-4 h-4"/>}Save draft
-            </button>
-            <button type="button" onClick={() => save(true)} disabled={saving} className={btnClass} style={btnStyle('pri', EC)}>
-              {editing?.is_published ? 'Publish changes' : 'Publish'}
-            </button>
+            {!editing?.is_published && (
+              <button type="button" onClick={() => save(true)} disabled={saving || !form.title.trim()} className={btnClass} style={btnStyle('pri', EC)}>
+                {saving ? <CircleNotch weight="bold" className="w-4 h-4 animate-spin"/> : null}Publish
+              </button>
+            )}
           </div>
         </div>
-        <div role="tablist" aria-label="Dataset sections" className="inline-flex max-w-full gap-1 p-1 mt-5 rounded-[14px] overflow-x-auto" style={{ background: EC.card }}>
-          {TABS.map(([id, name]) => (
-            <button key={id} type="button" role="tab" aria-selected={editorTab === id} onClick={() => setEditorTab(id)}
-              className="h-9 px-3 sm:px-4 rounded-[10px] text-[13px] font-semibold whitespace-nowrap"
-              style={editorTab === id ? { background: P.sel, color: P.onSel } : { color: EC.muted }}>{name}</button>
-          ))}
+
+        {/* The three steps; each gets a tick once it has what it needs. */}
+        <div role="tablist" aria-label="Dataset steps" className="flex flex-wrap gap-1.5 mt-4">
+          {STEPS.map(([id, name], i) => {
+            const on = editorStep === id;
+            const done = stepDone[id];
+            return (
+              <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setEditorStep(id)}
+                className="inline-flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-3 text-[13px] font-semibold"
+                style={{ background: on ? EC.text : EC.card, color: on ? EC.card : EC.muted }}>
+                <span className="w-5 h-5 rounded-full grid place-items-center text-[11px] font-bold"
+                  style={done ? { background: on ? EC.card : '#16a34a', color: on ? EC.text : '#ffffff' } : { background: EC.card, color: EC.muted, boxShadow: `inset 0 0 0 2px ${EC.divider}` }}>
+                  {done ? <PhCheck weight="bold" className="w-3 h-3"/> : i + 1}
+                </span>
+                {name}
+              </button>
+            );
+          })}
         </div>
+
         {error && (
-          <div role="alert" className="mt-4 rounded-2xl px-4 py-3 text-sm flex items-center gap-3" style={{ background: EC.errorBg, color: EC.errorText, border: `1px solid ${EC.errorBorder}` }}>
-            <XCircle className="w-4 h-4 flex-shrink-0"/><span className="flex-1">{error}</span>
-            <button type="button" onClick={() => setError('')} aria-label="Dismiss" className="w-6 h-6 grid place-items-center rounded-full flex-shrink-0"><X className="w-4 h-4"/></button>
+          <div role="alert" className="mt-4 rounded-2xl px-4 py-3 text-sm flex items-center gap-3" style={{ background: EC.errorBg, color: EC.errorText }}>
+            <PhXCircle weight="duotone" className="w-4 h-4 flex-shrink-0"/><span className="flex-1">{error}</span>
+            <button type="button" onClick={() => setError('')} aria-label="Dismiss" className="w-6 h-6 grid place-items-center rounded-full flex-shrink-0"><PhX weight="bold" className="w-4 h-4"/></button>
           </div>
         )}
 
-        <Card C={EC} className="mt-4 overflow-hidden">
-          {editorTab === 'overview' && (<>
-            <Sect C={EC} title="About the dataset" first>
-              <div>
-                <label htmlFor="ds-title" className={label} style={{ color: EC.muted }}>Title</label>
-                <input id="ds-title" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="For example, West Africa Retail Sales 2020-2023" className={FIELD} style={field}/>
+        {editorStep === 'data' && (
+          <Card C={EC} className="mt-4 p-5 sm:p-6">
+            {stepHead('Add the data', 'The file learners download, and query in the SQL workbench.')}
+            <input ref={dataFileRef} type="file" multiple accept=".csv,.xlsx,.json,.zip,.pdf" className="hidden" onChange={e => { if (e.target.files?.length) handleDataFilesUpload(e.target.files); }}/>
+            {files.length === 0 && fileMode !== 'link' && (
+              <div
+                onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = EC.cta; }}
+                onDragLeave={e => { e.currentTarget.style.borderColor = EC.divider; }}
+                onDrop={e => { e.preventDefault(); e.currentTarget.style.borderColor = EC.divider; if (e.dataTransfer.files.length) handleDataFilesUpload(e.dataTransfer.files); }}
+                className="rounded-[18px] px-5 py-8 grid place-items-center text-center" style={{ background: tile, border: `2px dashed ${EC.divider}` }}>
+                {fileUploading ? <CircleNotch weight="bold" className="w-7 h-7 animate-spin" style={{ color: EC.muted }}/> : (<>
+                  <span className="w-[52px] h-[52px] rounded-[14px] grid place-items-center" style={{ background: EC.card }}><UploadSimple weight="bold" className="w-6 h-6" style={{ color: EC.text }}/></span>
+                  <p className="mt-3 text-[15.5px] font-semibold" style={{ color: EC.text }}>Drop a CSV, Excel or ZIP file</p>
+                  <p className="mt-1 text-[13px]" style={{ color: EC.faint }}>Or paste a link to it. Up to 50 MB.</p>
+                  <div className="flex flex-wrap justify-center gap-2 mt-4">
+                    <button type="button" onClick={() => dataFileRef.current?.click()} className={smallBtn} style={{ background: P.sel, color: P.onSel }}><UploadSimple weight="bold" className="w-3.5 h-3.5"/>Choose file</button>
+                    <button type="button" onClick={() => setFileMode('link')} className={smallBtn} style={{ background: EC.card, color: EC.text }}><LinkSimple weight="bold" className="w-3.5 h-3.5"/>Paste a link</button>
+                  </div>
+                </>)}
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <span className={label} style={{ color: EC.muted }}>Category</span>
-                  <MenuSelect label="Category" field value={categoryValue} placeholder="Select category" C={EC}
-                    options={CATEGORIES.map(c => ({ value: c, label: c }))}
-                    onChange={v => setForm(f => ({ ...f, category: v === 'Other' ? '' : v }))}/>
-                  {categoryValue === 'Other' && (
-                    <input autoFocus value={isOtherCategory ? form.category ?? '' : ''} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
-                      placeholder="Name the category" aria-label="Category name" className={`${FIELD} mt-2`} style={field}/>
-                  )}
+            )}
+
+            {files.length > 0 && (
+              <div className="grid gap-2">
+                {files.map(file => {
+                  const isPrimary = file.url === form.file_url;
+                  return (
+                    <div key={file.url} className="flex flex-wrap items-center gap-3 rounded-[14px] px-3.5 py-3" style={{ background: tile }}>
+                      <span className="w-10 h-10 rounded-xl grid place-items-center flex-shrink-0" style={{ background: EC.card }}><FileZip weight="duotone" className="w-[22px] h-[22px]" style={{ color: EC.muted }}/></span>
+                      <span className="min-w-[160px] flex-1">
+                        <span className="block truncate text-sm font-semibold" style={{ color: EC.text }}>{file.name}</span>
+                        <span className="block text-[12.5px] mt-0.5" style={{ color: EC.faint }}>{isPrimary ? 'Primary file' : 'Extra file'}{form.row_count != null ? `, ${form.row_count.toLocaleString('en-GB')} rows` : ''}</span>
+                      </span>
+                      {!isPrimary && <button type="button" onClick={() => setPrimaryFile(file)} className={smallBtn} style={{ background: EC.card, color: EC.text }}>Make primary</button>}
+                      <button type="button" onClick={() => navigator.clipboard.writeText(file.url)} aria-label={`Copy link to ${file.name}`} className={iconBtn} style={{ color: EC.muted }}><PhCopy weight="duotone" className="w-4 h-4"/></button>
+                      <button type="button" onClick={() => removeDatasetFile(file.url)} aria-label={`Remove ${file.name}`} className={iconBtn} style={{ color: EC.muted }}><PhX weight="bold" className="w-4 h-4"/></button>
+                    </div>
+                  );
+                })}
+                <div className="flex flex-wrap gap-x-5 gap-y-2 mt-1">
+                  <button type="button" onClick={() => dataFileRef.current?.click()} disabled={fileUploading} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: EC.muted }}>
+                    {fileUploading ? <CircleNotch weight="bold" className="w-3.5 h-3.5 animate-spin"/> : <PhPlus weight="bold" className="w-3.5 h-3.5"/>}Add another file
+                  </button>
+                  <button type="button" onClick={() => setFileMode(fileMode === 'link' ? 'upload' : 'link')} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: EC.muted }}>
+                    <LinkSimple weight="bold" className="w-3.5 h-3.5"/>{fileMode === 'link' ? 'Hide the link' : 'Edit the link'}
+                  </button>
                 </div>
               </div>
-              <div>
-                <label htmlFor="ds-desc" className={label} style={{ color: EC.muted }}>Description</label>
-                <textarea id="ds-desc" value={form.description ?? ''} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={4}
-                  placeholder="The dataset, its source, and what learners can learn from it." className={`${FIELD} resize-y`} style={field}/>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="ds-source" className={label} style={{ color: EC.muted }}>Source</label>
-                  <input id="ds-source" value={form.source ?? ''} onChange={e => setForm(f => ({ ...f, source: e.target.value }))} placeholder="For example, World Bank or Kaggle" className={FIELD} style={field}/>
+            )}
+
+            {fileMode === 'link' && (
+              <div className="grid gap-3 sm:grid-cols-2 mt-4">
+                <div className="min-w-0">
+                  <label htmlFor="ds-file-url" className="text-xs font-semibold mb-2 block" style={{ color: EC.muted }}>File link</label>
+                  <input id="ds-file-url" value={form.file_url ?? ''} placeholder="https://" className={FIELD} style={field}
+                    onChange={e => {
+                      let url = e.target.value;
+                      // GitHub file pages become raw links, so the file itself is fetched.
+                      if (/github\.com\/.+\/blob\//i.test(url)) url = url.replace('github.com', 'raw.githubusercontent.com').replace('/blob/', '/');
+                      setForm(f => ({ ...f, file_url: url }));
+                    }}/>
                 </div>
-                <div>
-                  <label htmlFor="ds-source-url" className={label} style={{ color: EC.muted }}>Source URL</label>
-                  <input id="ds-source-url" value={form.source_url ?? ''} onChange={e => setForm(f => ({ ...f, source_url: e.target.value }))} placeholder="https://data.worldbank.org/" className={FIELD} style={field}/>
-                  <p className="text-xs mt-2" style={{ color: EC.muted }}>Optional</p>
+                <div className="min-w-0">
+                  <label htmlFor="ds-file-name" className="text-xs font-semibold mb-2 block" style={{ color: EC.muted }}>File name</label>
+                  <input id="ds-file-name" value={form.file_name ?? ''} onChange={e => setForm(f => ({ ...f, file_name: e.target.value }))} placeholder="sales_data.csv" className={FIELD} style={field}/>
+                </div>
+                <div className="sm:col-span-2 empty:hidden">
+                  {/github\.com|raw\.githubusercontent\.com/i.test(form.file_url ?? '') && note('good', <>
+                    <strong>GitHub link.</strong> {/raw\.githubusercontent\.com/i.test(form.file_url ?? '') ? 'It is a raw link, so the file can be read directly.' : 'Changed to a raw link so the file can be read directly.'}
+                  </>)}
+                  {/box\.com/i.test(form.file_url ?? '') && note('warn', <>
+                    <strong>Box link.</strong> Box direct downloads need a paid plan, so a standard Box shared link cannot be read.<br/>
+                    Free options that work: a public GitHub repo (the link is changed to a raw link here); Google Drive shared publicly, with <code>/file/d/ID/view</code> changed to <code>/uc?export=download&id=ID</code>; Dropbox with <code>?dl=0</code> changed to <code>?dl=1</code>; or upload the file directly.
+                  </>)}
                 </div>
               </div>
-            </Sect>
-            <Sect C={EC} title="Cover image">
+            )}
+
+            <div className="flex flex-wrap items-center gap-x-7 gap-y-3 mt-5 text-sm">
+              <span className="inline-flex items-center gap-2.5 font-semibold" style={{ color: EC.muted }}>
+                Tables
+                <span className="inline-flex p-[3px] rounded-[10px]" style={{ background: EC.page }} role="radiogroup" aria-label="Tables">
+                  {([['single', 'One'], ['multiple', 'Several']] as const).map(([opt, name]) => {
+                    const on = form.table_type === opt;
+                    return (
+                      <button key={opt} type="button" role="radio" aria-checked={on} onClick={() => setForm(f => ({ ...f, table_type: f.table_type === opt ? null : opt }))}
+                        className="px-3 py-1.5 rounded-lg text-[13px] font-semibold" style={on ? { background: EC.card, color: EC.text, boxShadow: '0 1px 2px rgba(0,0,0,0.08)' } : { color: EC.muted }}>{name}</button>
+                    );
+                  })}
+                </span>
+              </span>
+              <span className="inline-flex items-center gap-2.5 font-semibold" style={{ color: EC.muted }}>
+                <Switch on={form.sql_workbench_enabled} onChange={on => setForm(f => ({ ...f, sql_workbench_enabled: on }))} label="SQL workbench" C={EC}/>
+                Learners can query it in the SQL workbench
+              </span>
+            </div>
+            {nextButton('details', 'Next: details')}
+          </Card>
+        )}
+
+        {editorStep === 'details' && (
+          <Card C={EC} className="mt-4 p-5 sm:p-6">
+            {stepHead('Describe it', 'The name, picture and words learners see first.')}
+            <div className="grid gap-5 sm:grid-cols-[180px_minmax(0,1fr)] items-start">
               <PexelsImagePicker
                 value={form.cover_image_url}
                 altValue={form.cover_image_alt}
@@ -700,246 +905,288 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
                 onClear={() => setForm(f => ({ ...f, cover_image_url: null, cover_image_alt: null }))}
                 C={EC}
                 token=""
-                previewMaxWidth={360}
+                renderTrigger={({ open }) => form.cover_image_url ? (
+                  <button type="button" onClick={open} className="relative block w-full max-w-[180px] aspect-square rounded-[18px] overflow-hidden" aria-label="Change cover image">
+                    <img src={form.cover_image_url} alt={form.cover_image_alt ?? ''} className="w-full h-full object-cover"/>
+                    <span className="absolute left-2 bottom-2 inline-flex items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[12.5px] font-semibold" style={{ background: 'rgba(17,17,17,0.72)', color: '#ffffff' }}>
+                      <ImageSquare weight="duotone" className="w-3.5 h-3.5"/>Change
+                    </span>
+                  </button>
+                ) : (
+                  <button type="button" onClick={open} className="grid place-items-center content-center gap-2 w-full max-w-[180px] aspect-square rounded-[18px] text-[12.5px] font-semibold"
+                    style={{ background: tile, border: `2px dashed ${EC.divider}`, color: EC.muted }}>
+                    <ImageSquare weight="duotone" className="w-6 h-6"/>Add cover
+                  </button>
+                )}
               />
-            </Sect>
-          </>)}
+              <div className="min-w-0">
+                <input id="ds-title" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} aria-label="Dataset title"
+                  placeholder="Dataset title" className={`${FIELD} text-[18px] font-semibold`} style={field}/>
+                <label htmlFor="ds-desc" className="text-xs font-semibold mt-4 mb-2 block" style={{ color: EC.muted }}>Description</label>
+                <textarea id="ds-desc" value={form.description ?? ''} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} rows={3}
+                  placeholder="One or two sentences: what the data is and what learners will find out." className={`${FIELD} resize-y`} style={field}/>
+                <span className="text-xs font-semibold mt-4 mb-2 block" style={{ color: EC.muted }}>Category</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Category">
+                  {CATEGORIES.map(c => (
+                    <button key={c} type="button" role="radio" aria-checked={form.category === c} onClick={() => setForm(f => ({ ...f, category: f.category === c ? '' : c }))}
+                      className="px-3 py-1.5 rounded-full text-[13px] font-semibold" style={chipBtn(form.category === c)}>{c}</button>
+                  ))}
+                  {customCategory || newCategory ? (
+                    <input autoFocus={newCategory && !customCategory} value={customCategory ? form.category ?? '' : ''} onChange={e => setForm(f => ({ ...f, category: e.target.value }))}
+                      placeholder="Name the category" aria-label="New category" className="px-3 py-1.5 rounded-full text-[13px] font-semibold outline-none w-44"
+                      style={{ background: customCategory ? P.sel : EC.page, color: customCategory ? P.onSel : EC.text }}/>
+                  ) : (
+                    <button type="button" onClick={() => setNewCategory(true)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] font-semibold" style={chipBtn(false)}>
+                      <PhPlus weight="bold" className="w-3.5 h-3.5"/>New category
+                    </button>
+                  )}
+                </div>
 
-          {editorTab === 'dataset' && (<>
-            <Sect C={EC} title="Files" first>
-              <div className="inline-flex gap-1 p-1 rounded-xl w-fit" style={{ background: EC.page }} role="group" aria-label="How to add the file">
-                {(['link', 'upload'] as const).map(mode => (
-                  <button key={mode} type="button" aria-pressed={fileMode === mode} onClick={() => setFileMode(mode)}
-                    className="h-8 px-3.5 rounded-[9px] text-[13px] font-semibold" style={chip(fileMode === mode)}>
-                    {mode === 'link' ? 'Paste a link' : 'Upload files'}
+                {/* Extras open only when asked for, or when they already hold something. */}
+                <div className="grid gap-2.5 mt-4">
+                  {extras.tags && (
+                    <div className="rounded-[14px] px-3.5 py-3" style={{ background: tile }}>
+                      <div className="flex items-center justify-between text-[13.5px] font-semibold" style={{ color: EC.text }}>Tags
+                        <button type="button" onClick={() => { setExtras(x => ({ ...x, tags: false })); setForm(f => ({ ...f, tags: [] })); setTagInput(''); }} aria-label="Remove tags" style={{ color: EC.faint }}><PhX weight="bold" className="w-3.5 h-3.5"/></button>
+                      </div>
+                      <input value={tagInput || form.tags.join(', ')} onChange={e => { setTagInput(e.target.value); setForm(f => ({ ...f, tags: e.target.value.split(',').map(t => t.trim()).filter(Boolean) })); }}
+                        onBlur={() => setTagInput('')} placeholder="Comma separated, for example Banking, Ratios, Ghana" aria-label="Tags" className={`${FIELD} mt-2`} style={{ ...field, background: EC.card }}/>
+                    </div>
+                  )}
+                  {extras.source && (
+                    <div className="rounded-[14px] px-3.5 py-3" style={{ background: tile }}>
+                      <div className="flex items-center justify-between text-[13.5px] font-semibold" style={{ color: EC.text }}>Source
+                        <button type="button" onClick={() => { setExtras(x => ({ ...x, source: false })); setForm(f => ({ ...f, source: '', source_url: '' })); }} aria-label="Remove source" style={{ color: EC.faint }}><PhX weight="bold" className="w-3.5 h-3.5"/></button>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2 mt-2">
+                        <input value={form.source ?? ''} onChange={e => setForm(f => ({ ...f, source: e.target.value }))} placeholder="For example, World Bank or Kaggle" aria-label="Source" className={FIELD} style={{ ...field, background: EC.card }}/>
+                        <input value={form.source_url ?? ''} onChange={e => setForm(f => ({ ...f, source_url: e.target.value }))} placeholder="https://" aria-label="Source link" className={FIELD} style={{ ...field, background: EC.card }}/>
+                      </div>
+                    </div>
+                  )}
+                  {extras.note && (
+                    <div className="rounded-[14px] px-3.5 py-3" style={{ background: tile }}>
+                      <div className="flex items-center justify-between text-[13.5px] font-semibold" style={{ color: EC.text }}>Note for learners
+                        <button type="button" onClick={() => { setExtras(x => ({ ...x, note: false })); setForm(f => ({ ...f, disclaimer: '' })); }} aria-label="Remove note" style={{ color: EC.faint }}><PhX weight="bold" className="w-3.5 h-3.5"/></button>
+                      </div>
+                      <textarea value={form.disclaimer ?? ''} onChange={e => setForm(f => ({ ...f, disclaimer: e.target.value }))} rows={2} aria-label="Note for learners"
+                        placeholder="Usage limits, accuracy notes or attribution." className={`${FIELD} resize-y mt-2`} style={{ ...field, background: EC.card }}/>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-x-5 gap-y-2 mt-3.5">
+                  {([['tags', 'Tags'], ['source', 'Source'], ['note', 'Note for learners']] as const).filter(([k]) => !extras[k]).map(([k, name]) => (
+                    <button key={k} type="button" onClick={() => setExtras(x => ({ ...x, [k]: true }))} className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold" style={{ color: EC.muted }}>
+                      <PhPlus weight="bold" className="w-3.5 h-3.5"/>{name}
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => generateMetadata()} disabled={generating || !form.file_url} title={!form.file_url ? 'Add the data first' : 'Fill the title, description, tags, category and questions with AI'}
+                    className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold disabled:opacity-40" style={{ color: EC.muted }}>
+                    {generating ? <CircleNotch weight="bold" className="w-3.5 h-3.5 animate-spin"/> : <Sparkle weight="duotone" className="w-3.5 h-3.5"/>}{generating ? 'Filling...' : 'Fill with AI'}
+                  </button>
+                </div>
+              </div>
+            </div>
+            {nextButton('questions', 'Next: questions')}
+          </Card>
+        )}
+
+        {editorStep === 'questions' && (
+          <div className={`grid gap-4 mt-4 items-start ${outlineClosed ? 'grid-cols-[58px_minmax(0,1fr)]' : 'md:grid-cols-[260px_minmax(0,1fr)]'}`}>
+            {/* The outline of phases: collapses to a strip of numbers. */}
+            {outlineClosed ? (
+              <Card C={EC} className="p-2 grid gap-1.5 justify-items-center md:sticky md:top-4">
+                <button type="button" onClick={() => setOutlineClosed(false)} aria-label="Show the outline" aria-expanded={false} className={iconBtn} style={{ background: EC.page, color: EC.muted }}><SidebarSimple weight="duotone" className="w-4 h-4"/></button>
+                {analystSections.map((s, i) => (
+                  <button key={s.id || i} type="button" onClick={() => { setOpenPhase(i); setOpenTask(null); }} title={s.title} aria-label={`Phase ${i + 1}: ${s.title}`}
+                    className="w-[38px] h-[38px] rounded-xl grid place-items-center" style={{ background: i === phaseIdx ? 'rgba(62,147,255,0.12)' : 'transparent' }}>
+                    <span className="w-[26px] h-[26px] rounded-full grid place-items-center text-[12px] font-bold" style={i === phaseIdx ? { background: P.sel, color: P.onSel } : { background: EC.card, color: EC.muted, boxShadow: `inset 0 0 0 2px ${EC.divider}` }}>{i + 1}</span>
                   </button>
                 ))}
-              </div>
-              {fileMode === 'link' && (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="ds-file-url" className={label} style={{ color: EC.muted }}>File link</label>
-                    <input id="ds-file-url" value={form.file_url ?? ''} placeholder="https://" className={FIELD} style={field}
-                      onChange={e => {
-                        let url = e.target.value;
-                        // GitHub file pages become raw links, so the file itself is fetched.
-                        if (/github\.com\/.+\/blob\//i.test(url)) url = url.replace('github.com', 'raw.githubusercontent.com').replace('/blob/', '/');
-                        setForm(f => ({ ...f, file_url: url }));
-                      }}/>
-                  </div>
-                  <div>
-                    <label htmlFor="ds-file-name" className={label} style={{ color: EC.muted }}>File name</label>
-                    <input id="ds-file-name" value={form.file_name ?? ''} onChange={e => setForm(f => ({ ...f, file_name: e.target.value }))} placeholder="sales_data.csv" className={FIELD} style={field}/>
-                  </div>
-                  <div className="sm:col-span-2">
-                    {/github\.com|raw\.githubusercontent\.com/i.test(form.file_url ?? '') && note('good', <>
-                      <strong>GitHub link.</strong> {/raw\.githubusercontent\.com/i.test(form.file_url ?? '') ? 'It is a raw link, so the file can be read directly.' : 'Changed to a raw link so the file can be read directly.'}
-                    </>)}
-                    {/box\.com/i.test(form.file_url ?? '') && note('warn', <>
-                      <strong>Box link.</strong> Box direct downloads need a paid plan, so a standard Box shared link cannot be read.<br/>
-                      Free options that work: a public GitHub repo (the link is changed to a raw link here); Google Drive shared publicly, with <code>/file/d/ID/view</code> changed to <code>/uc?export=download&id=ID</code>; Dropbox with <code>?dl=0</code> changed to <code>?dl=1</code>; or upload the file directly.
-                    </>)}
-                  </div>
+                <button type="button" onClick={addPhase} aria-label="Add a phase" className="w-[38px] h-[34px] rounded-xl grid place-items-center mt-1" style={{ border: `2px dashed ${EC.divider}`, color: EC.muted }}><PhPlus weight="bold" className="w-3.5 h-3.5"/></button>
+              </Card>
+            ) : (
+              <Card C={EC} className="p-3 md:sticky md:top-4">
+                <div className="flex items-center justify-between pl-2 mb-2">
+                  <span className="text-[12px] font-bold uppercase tracking-[0.08em]" style={{ color: EC.faint }}>Phases</span>
+                  <button type="button" onClick={() => setOutlineClosed(true)} aria-label="Hide the outline" aria-expanded className={`${iconBtn} hidden md:grid`} style={{ background: EC.page, color: EC.muted }}><SidebarSimple weight="duotone" className="w-4 h-4"/></button>
                 </div>
-              )}
-              {fileMode === 'upload' && (
-                <div
-                  role="button" tabIndex={0}
-                  onClick={() => !fileUploading && dataFileRef.current?.click()}
-                  onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !fileUploading) { e.preventDefault(); dataFileRef.current?.click(); } }}
-                  onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = EC.cta; }}
-                  onDragLeave={e => { e.currentTarget.style.borderColor = EC.divider; }}
-                  onDrop={e => { e.preventDefault(); e.currentTarget.style.borderColor = EC.divider; if (e.dataTransfer.files.length) handleDataFilesUpload(e.dataTransfer.files); }}
-                  className="rounded-xl px-5 py-6 text-center cursor-pointer" style={{ border: `2px dashed ${EC.divider}`, color: EC.muted }}>
-                  {fileUploading
-                    ? <><Loader2 className="w-6 h-6 animate-spin mx-auto mb-2"/><p className="text-sm">Uploading...</p></>
-                    : <>
-                        <Upload className="w-6 h-6 mx-auto mb-2"/>
-                        <p className="text-sm font-semibold" style={{ color: EC.text }}>Click to upload or drag files here</p>
-                        <p className="text-xs mt-1">CSV, Excel, JSON, ZIP or PDF, up to 50 MB</p>
-                      </>}
-                  <input ref={dataFileRef} type="file" multiple accept=".csv,.xlsx,.json,.zip,.pdf" className="hidden" onChange={e => { if (e.target.files?.length) handleDataFilesUpload(e.target.files); }}/>
-                </div>
-              )}
-              {files.length > 0 && (
-                <div>
-                  {files.map((file, i) => {
-                    const isPrimary = file.url === form.file_url;
-                    return (
-                      <div key={file.url} className="flex items-center gap-3 py-2.5 px-0.5" style={i ? { borderTop: `1px solid ${EC.divider}` } : undefined}>
-                        <FileText className="w-4 h-4 flex-shrink-0" style={{ color: EC.muted }}/>
-                        <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={{ color: EC.text }}>{file.name}</span>
-                        {isPrimary
-                          ? <Pill tone="mute" C={EC}>Primary</Pill>
-                          : <button type="button" onClick={() => setPrimaryFile(file)} className={btnSmClass} style={btnStyle('ghost', EC)}>Make primary</button>}
-                        <button type="button" onClick={() => navigator.clipboard.writeText(file.url)} aria-label={`Copy link to ${file.name}`} className={iconBtn} style={{ color: EC.muted }}><Copy className="w-4 h-4"/></button>
-                        <button type="button" onClick={() => removeDatasetFile(file.url)} aria-label={`Remove ${file.name}`} className={iconBtn} style={{ color: EC.muted }}><X className="w-4 h-4"/></button>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </Sect>
-            <Sect C={EC} title="Tables">
-              <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Tables">
-                {([['single', 'Single table', 'One CSV or sheet'], ['multiple', 'Multiple tables', 'A ZIP or workbook with related tables']] as const).map(([opt, name, sub]) => {
-                  const on = form.table_type === opt;
+                {analystSections.map((s, i) => {
+                  const on = i === phaseIdx;
                   return (
-                    <button key={opt} type="button" role="radio" aria-checked={on} onClick={() => setForm(f => ({ ...f, table_type: f.table_type === opt ? null : opt }))}
-                      className="flex items-start gap-3 p-4 rounded-2xl text-left" style={{ background: EC.page, boxShadow: on ? `inset 0 0 0 2px ${P.sel}` : 'none' }}>
-                      <span className="w-5 h-5 rounded-full grid place-items-center flex-shrink-0" style={on ? { background: P.sel } : { background: EC.card, boxShadow: `inset 0 0 0 1px ${EC.divider}` }}>
-                        {on && <span className="w-2 h-2 rounded-full" style={{ background: P.onSel }}/>}
-                      </span>
-                      <span>
-                        <span className="block text-sm font-semibold" style={{ color: EC.text }}>{name}</span>
-                        <span className="block text-xs" style={{ color: EC.muted }}>{sub}</span>
-                      </span>
-                    </button>
+                    <div key={s.id || i}>
+                      <button type="button" onClick={() => { setOpenPhase(i); setOpenTask(null); }}
+                        className="w-full grid grid-cols-[26px_minmax(0,1fr)] gap-2.5 p-2 rounded-xl text-left" style={{ background: on ? 'rgba(62,147,255,0.10)' : 'transparent' }}>
+                        <span className="w-[26px] h-[26px] rounded-full grid place-items-center text-[12px] font-bold" style={on ? { background: P.sel, color: P.onSel } : { background: EC.card, color: EC.muted, boxShadow: `inset 0 0 0 2px ${EC.divider}` }}>{i + 1}</span>
+                        <span className="min-w-0">
+                          <span className="block text-[13.5px] font-semibold leading-snug" style={{ color: EC.text }}>{s.title || 'Untitled phase'}</span>
+                          <span className="block text-[12px] mt-0.5" style={{ color: EC.faint }}>{typesLine(s)}</span>
+                        </span>
+                      </button>
+                      {on && s.tasks.map(t => (
+                        <button key={t.id} type="button" onClick={() => setOpenTask(t.id ?? null)}
+                          className="ml-9 w-[calc(100%-36px)] flex items-center gap-2 px-2 py-1.5 rounded-lg text-left text-[12.5px]" style={{ color: openTask === t.id ? EC.text : EC.muted, fontWeight: openTask === t.id ? 700 : 500 }}>
+                          {t.type === 'sql' ? <PhDatabase weight="duotone" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: EC.faint }}/> : <ChartBar weight="duotone" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: EC.faint }}/>}
+                          <span className="truncate">{t.prompt || 'New question'}</span>
+                        </button>
+                      ))}
+                    </div>
                   );
                 })}
-              </div>
-            </Sect>
-            <div className="p-5 flex items-center gap-4" style={{ borderTop: `1px solid ${EC.divider}` }}>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold" style={{ color: EC.text }}>SQL workbench</p>
-                <p className="text-xs" style={{ color: EC.muted }}>Learners can practise SQL on this data in the browser (CSV, Excel or ZIP tables).</p>
-              </div>
-              <Switch on={form.sql_workbench_enabled} onChange={on => setForm(f => ({ ...f, sql_workbench_enabled: on }))} label="SQL workbench" C={EC}/>
-            </div>
-          </>)}
+                <button type="button" onClick={addPhase} className="w-full mt-2 inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[13px] font-semibold" style={{ border: `2px dashed ${EC.divider}`, color: EC.muted }}>
+                  <PhPlus weight="bold" className="w-3.5 h-3.5"/>Add a phase
+                </button>
+              </Card>
+            )}
 
-          {editorTab === 'phases' && (
-            <Sect C={EC} title="Analysis phases" first>
-              <p className="text-xs -mt-2" style={{ color: EC.muted }}>Break the dataset into phases, each with its own tasks. Mark a task SQL only if a SELECT or WITH query can answer it.</p>
-              {analystSections.length === 0 && (
-                <p className="px-3 py-5 rounded-xl text-[13px] text-center" style={{ border: `2px dashed ${EC.divider}`, color: EC.muted }}>No analysis phases yet. Add one to get started.</p>
-              )}
-              {analystSections.map((section, sectionIndex) => {
-                const sectionId = section.id || `section-${sectionIndex + 1}`;
-                const expanded = expandedAnalystSections[sectionId] !== false;
-                const isDragging = dragState?.kind === 'section' && dragState.id === sectionId;
-                const isDropTarget = dragState?.kind === 'section' && dragOverId === sectionId && dragState.id !== sectionId;
-                const embedUrl = safeEmbedUrl(section.videoUrl ?? '');
-                return (
-                  <div key={sectionId} data-phasecard
-                    onDragOver={e => { if (dragState?.kind === 'section') { e.preventDefault(); setDragOverId(sectionId); } }}
-                    onDrop={e => { if (dragState?.kind === 'section') { e.preventDefault(); reorderAnalystSections(dragState.id, sectionId); } setDragOverId(null); }}
-                    className="rounded-[14px]" style={{ background: EC.page, opacity: isDragging ? 0.45 : 1, outline: isDropTarget ? `2px solid ${P.sel}` : 'none', outlineOffset: -2 }}>
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 px-3 py-2.5">
-                      <span draggable title="Drag to reorder phase" className="cursor-grab flex-shrink-0" style={{ color: EC.faint }}
-                        onDragStart={e => { setDragState({ kind: 'section', sectionId, id: sectionId }); e.dataTransfer.effectAllowed = 'move'; const card = (e.currentTarget as HTMLElement).closest('[data-phasecard]'); if (card) e.dataTransfer.setDragImage(card, 20, 20); }}
-                        onDragEnd={() => { setDragState(null); setDragOverId(null); }}>
-                        <GripVertical className="w-4 h-4"/>
-                      </span>
-                      <span className="w-7 h-7 rounded-full grid place-items-center text-xs font-bold flex-shrink-0" style={{ background: P.sel, color: P.onSel }}>{sectionIndex + 1}</span>
-                      <input value={section.title} onChange={e => updateAnalystSection(sectionId, { title: e.target.value })} aria-label="Phase title"
-                        placeholder="Phase title, for example Channel and audience breakdown"
-                        className="flex-1 min-w-0 basis-[calc(100%-84px)] sm:basis-auto bg-transparent outline-none text-[15px] font-semibold py-1" style={{ color: EC.text }}/>
-                      <span className="text-xs flex-shrink-0 ml-auto sm:ml-0" style={{ color: EC.muted }}>{plural(section.tasks.length, 'task')}</span>
-                      <button type="button" onClick={() => setExpandedAnalystSections(prev => ({ ...prev, [sectionId]: !expanded }))} aria-label={expanded ? 'Collapse phase' : 'Expand phase'} className={iconBtn} style={{ color: EC.muted }}>
-                        {expanded ? <ChevronUp className="w-4 h-4"/> : <ChevronDown className="w-4 h-4"/>}
-                      </button>
-                      <button type="button" onClick={() => removeAnalystSection(sectionId)} aria-label="Delete phase" className={iconBtn} style={{ background: P.badSoft, color: P.bad }}><Trash2 className="w-4 h-4"/></button>
-                    </div>
-                    {expanded && (
-                      <div className="px-3 pb-3 grid grid-cols-[minmax(0,1fr)] gap-2.5">
-                        <RichTextEditor value={section.brief ?? ''} onChange={html => updateAnalystSection(sectionId, { brief: html })}
-                          placeholder="Briefly describe what this phase asks the learner to investigate." bgOverride={EC.card} enableAiAssist/>
-                        <div className="grid gap-2.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
-                          <div className="field-shell flex items-center gap-2 rounded-[10px] px-3" style={onGrey}>
-                            <Video className="w-4 h-4 flex-shrink-0" style={{ color: EC.faint }}/>
-                            <input value={section.videoUrl ?? ''} onChange={e => updateAnalystSection(sectionId, { videoUrl: e.target.value })} placeholder="Embed link (optional)" aria-label="Embed link"
-                              className="flex-1 min-w-0 bg-transparent outline-none text-sm py-3" style={{ color: EC.text }}/>
-                            {/* Interactive HTML embed: uploads to the public form-assets bucket; the player
-                                renders it sandboxed at full height (same treatment as Canva) */}
-                            <label title="Upload a self-contained HTML file with inline assets (max 10 MB)" className="cursor-pointer flex items-center flex-shrink-0">
-                              <input type="file" accept=".html,.htm,text/html" className="hidden" onChange={async e => {
-                                const file = e.target.files?.[0];
-                                if (!file) return;
-                                e.target.value = '';
-                                if (file.size > 10 * 1024 * 1024) { setError(`HTML file is too large (${(file.size / 1048576).toFixed(1)} MB). Maximum is 10 MB.`); return; }
-                                setError('');
-                                try {
-                                  const url = await uploadToStorage(file, 'lesson-html');
-                                  updateAnalystSection(sectionId, { videoUrl: url });
-                                } catch (err: any) { setError(err?.message || 'HTML upload failed. Please try again.'); }
-                              }}/>
-                              <FileCode className="w-4 h-4" style={{ color: EC.faint }}/>
-                            </label>
-                          </div>
-                          <MenuSelect label="Difficulty" field value={section.difficulty ?? ''} onChange={v => updateAnalystSection(sectionId, { difficulty: v })} C={{ ...EC, input: EC.card }}
-                            options={[{ value: '', label: 'Difficulty: Auto' }, { value: 'Beginner', label: 'Beginner' }, { value: 'Intermediate', label: 'Intermediate' }, { value: 'Advanced', label: 'Advanced' }]}/>
-                          <input value={section.duration ?? ''} onChange={e => updateAnalystSection(sectionId, { duration: e.target.value })} placeholder="Duration: Auto" aria-label="Duration" className={FIELD} style={onGrey}/>
-                        </div>
-                        {embedUrl && (
-                          <div className="rounded-xl overflow-hidden" style={{ border: `1px solid ${EC.divider}` }}>
-                            <iframe src={embedUrl} title="Phase embed"
-                              style={{ width: '100%', border: 'none', display: 'block', ...(isHtmlEmbedUrl(embedUrl) ? { height: 480 } : { aspectRatio: '16 / 9' }) }}
-                              sandbox={isHtmlEmbedUrl(embedUrl) ? HTML_EMBED_SANDBOX : undefined}
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>
-                          </div>
-                        )}
-                        {section.tasks.map((task, taskIndex) => {
-                          const taskId = task.id || `task-${sectionIndex + 1}-${taskIndex + 1}`;
-                          const taskDragging = dragState?.kind === 'task' && dragState.id === taskId;
-                          const taskDropTarget = dragState?.kind === 'task' && dragState.sectionId === sectionId && dragOverId === taskId && dragState.id !== taskId;
-                          const type = task.type ?? 'analytics';
-                          return (
-                            <div key={taskId} data-taskcard
-                              onDragOver={e => { if (dragState?.kind === 'task' && dragState.sectionId === sectionId) { e.preventDefault(); e.stopPropagation(); setDragOverId(taskId); } }}
-                              onDrop={e => { if (dragState?.kind === 'task' && dragState.sectionId === sectionId) { e.preventDefault(); e.stopPropagation(); reorderAnalystTasks(sectionId, dragState.id, taskId); } setDragOverId(null); }}
-                              className="flex flex-wrap sm:flex-nowrap items-start gap-2.5 rounded-xl px-3 py-2.5"
-                              style={{ background: EC.card, opacity: taskDragging ? 0.45 : 1, outline: taskDropTarget ? `2px solid ${P.sel}` : 'none', outlineOffset: -2 }}>
-                              <span draggable title="Drag to reorder task" className="cursor-grab flex-shrink-0 mt-1" style={{ color: EC.faint }}
-                                onDragStart={e => { setDragState({ kind: 'task', sectionId, id: taskId }); e.dataTransfer.effectAllowed = 'move'; const card = (e.currentTarget as HTMLElement).closest('[data-taskcard]'); if (card) e.dataTransfer.setDragImage(card, 20, 20); }}
-                                onDragEnd={() => { setDragState(null); setDragOverId(null); }}>
-                                <GripVertical className="w-4 h-4"/>
-                              </span>
-                              <div className="min-w-0 flex-1 basis-[calc(100%-40px)] sm:basis-auto">
-                                <textarea value={task.prompt} onChange={e => updateAnalystTask(sectionId, taskId, { prompt: e.target.value })} rows={1} aria-label="Task"
-                                  ref={el => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }}
-                                  onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }}
-                                  placeholder={type === 'sql' ? 'For example, which channel has the highest conversion rate?' : 'For example, what targeting should the team recommend?'}
-                                  className="w-full bg-transparent outline-none resize-none overflow-hidden text-sm font-semibold leading-normal" style={{ color: EC.text }}/>
-                                <textarea value={task.description ?? ''} onChange={e => updateAnalystTask(sectionId, taskId, { description: e.target.value })} rows={1} aria-label="Instructions"
-                                  ref={el => { if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } }}
-                                  onInput={e => { const el = e.currentTarget; el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }}
-                                  placeholder="Instructions for the learner (optional)"
-                                  className="w-full bg-transparent outline-none resize-none overflow-hidden text-xs leading-normal mt-0.5" style={{ color: EC.muted }}/>
-                              </div>
-                              <div className="inline-flex gap-0.5 p-0.5 rounded-full flex-shrink-0 ml-7 sm:ml-0" style={{ boxShadow: `inset 0 0 0 1px ${EC.divider}` }} role="group" aria-label="Task type">
-                                {(['analytics', 'sql'] as const).map(t => (
-                                  <button key={t} type="button" aria-pressed={type === t} onClick={() => updateAnalystTask(sectionId, taskId, { type: t })}
-                                    className="h-6 px-2.5 rounded-full text-[11px] font-semibold" style={chip(type === t)}>{t === 'sql' ? 'SQL' : 'Analytics'}</button>
-                                ))}
-                              </div>
-                              <button type="button" onClick={() => removeAnalystTask(sectionId, taskId)} aria-label="Remove task" className={iconBtn} style={{ color: EC.muted }}><X className="w-4 h-4"/></button>
-                            </div>
-                          );
-                        })}
-                        <div className="flex flex-wrap gap-2">
-                          <button type="button" onClick={() => addAnalystTask(sectionId, 'analytics')} className={btnSmClass} style={btnStyle('sec', EC)}><Plus className="w-3.5 h-3.5"/>Analytics task</button>
-                          <button type="button" onClick={() => addAnalystTask(sectionId, 'sql')} className={btnSmClass} style={btnStyle('sec', EC)}><Plus className="w-3.5 h-3.5"/>SQL task</button>
-                        </div>
-                      </div>
-                    )}
+            {/* The phase being written. */}
+            <Card C={EC} className="p-5 sm:p-6 min-w-0">
+              {!phase ? (
+                <div className="grid place-items-center text-center py-8 gap-3">
+                  <p className="text-[15px] font-semibold" style={{ color: EC.text }}>No phases yet</p>
+                  <p className="text-[13.5px] max-w-sm" style={{ color: EC.faint }}>Group the questions into phases learners work through in order. AI can draft them from the data.</p>
+                  <div className="flex flex-wrap justify-center gap-2 mt-1">
+                    <button type="button" onClick={addPhase} className={btnClass} style={btnStyle('pri', EC)}><PhPlus weight="bold" className="w-4 h-4"/>Add a phase</button>
+                    <button type="button" onClick={() => generateMetadata(true)} disabled={generating || !form.file_url} className={btnClass} style={btnStyle('sec', EC)}>
+                      {generating ? <CircleNotch weight="bold" className="w-4 h-4 animate-spin"/> : <Sparkle weight="duotone" className="w-4 h-4"/>}Draft with AI
+                    </button>
                   </div>
-                );
-              })}
-              <div><button type="button" onClick={addAnalystSection} className={btnClass} style={btnStyle('sec', EC)}><Plus className="w-4 h-4"/>Add analysis phase</button></div>
-            </Sect>
-          )}
+                </div>
+              ) : (<>
+                <div className="flex items-center gap-2">
+                  <span className="text-[12.5px] font-semibold flex-1" style={{ color: EC.faint }}>Phase {phaseIdx + 1} of {analystSections.length}</span>
+                  <button type="button" onClick={() => moveSection(phaseIdx, phaseIdx - 1)} disabled={phaseIdx === 0} aria-label="Move phase up" className={iconBtn} style={{ background: EC.page, color: EC.muted }}><ArrowUp weight="bold" className="w-4 h-4"/></button>
+                  <button type="button" onClick={() => moveSection(phaseIdx, phaseIdx + 1)} disabled={phaseIdx === analystSections.length - 1} aria-label="Move phase down" className={iconBtn} style={{ background: EC.page, color: EC.muted }}><ArrowDown weight="bold" className="w-4 h-4"/></button>
+                  <button type="button" onClick={() => { removeAnalystSection(phaseId); setOpenPhase(Math.max(0, phaseIdx - 1)); setOpenTask(null); }} aria-label="Delete phase" className={iconBtn} style={{ background: EC.page, color: EC.muted }}><Trash weight="duotone" className="w-4 h-4"/></button>
+                </div>
+                <input value={phase.title} onChange={e => updateAnalystSection(phaseId, { title: e.target.value })} aria-label="Phase title"
+                  placeholder="Phase title, for example Clean the data" className="w-full mt-2 bg-transparent outline-none text-[22px] font-semibold py-1" style={{ color: EC.text }}/>
+                <span className="text-xs font-semibold mt-4 mb-2 block" style={{ color: EC.muted }}>Brief for learners</span>
+                <RichTextEditor value={phase.brief ?? ''} onChange={html => updateAnalystSection(phaseId, { brief: html })}
+                  placeholder="What this phase is about and why it matters, in two or three sentences." bgOverride={EC.input} enableAiAssist/>
 
-          {editorTab === 'disclaimer' && (
-            <Sect C={EC} title="Disclaimer" first>
-              <div>
-                <textarea value={form.disclaimer ?? ''} onChange={e => setForm(f => ({ ...f, disclaimer: e.target.value }))} rows={3} aria-label="Disclaimer"
-                  placeholder="Usage limits, accuracy notes or attribution." className={`${FIELD} resize-y`} style={field}/>
-                <p className="text-xs mt-2" style={{ color: EC.muted }}>Optional. Usage limits, accuracy notes or attribution.</p>
-              </div>
-            </Sect>
-          )}
-        </Card>
+                {(phase.videoUrl || showMedia) && (
+                  <div className="flex flex-wrap items-center gap-2.5 rounded-xl px-3 py-2.5 mt-3" style={{ background: tile }}>
+                    <Browser weight="duotone" className="w-5 h-5 flex-shrink-0" style={{ color: EC.muted }}/>
+                    <input value={phase.videoUrl ?? ''} onChange={e => updateAnalystSection(phaseId, { videoUrl: e.target.value })} placeholder="Paste a video or interactive tool link" aria-label="Video or interactive tool link"
+                      className="flex-1 min-w-[180px] bg-transparent outline-none text-sm" style={{ color: EC.text }}/>
+                    {/* Interactive HTML embed: uploads to the public form-assets bucket; the player
+                        renders it sandboxed at full height (same treatment as Canva) */}
+                    <label title="Upload a self-contained HTML file with inline assets (max 10 MB)" className={`${smallBtn} cursor-pointer`} style={{ background: EC.card, color: EC.text }}>
+                      <input type="file" accept=".html,.htm,text/html" className="hidden" onChange={async e => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        e.target.value = '';
+                        if (file.size > 10 * 1024 * 1024) { setError(`HTML file is too large (${(file.size / 1048576).toFixed(1)} MB). Maximum is 10 MB.`); return; }
+                        setError('');
+                        try {
+                          const url = await uploadToStorage(file, 'lesson-html');
+                          updateAnalystSection(phaseId, { videoUrl: url });
+                        } catch (err: any) { setError(err?.message || 'HTML upload failed. Please try again.'); }
+                      }}/>
+                      <UploadSimple weight="bold" className="w-3.5 h-3.5"/>Upload HTML
+                    </label>
+                    {embedUrl && (
+                      <a href={embedUrl} target="_blank" rel="noreferrer" className={smallBtn} style={{ background: EC.card, color: EC.text }}>
+                        <ArrowsOut weight="bold" className="w-3.5 h-3.5"/>Preview
+                      </a>
+                    )}
+                    <button type="button" onClick={() => { updateAnalystSection(phaseId, { videoUrl: '' }); setShowMedia(false); }} aria-label="Remove video or tool" className={iconBtn} style={{ color: EC.faint }}><PhX weight="bold" className="w-4 h-4"/></button>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2 mt-3">
+                  {!phase.videoUrl && !showMedia && (
+                    <button type="button" onClick={() => setShowMedia(true)} className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold" style={chipBtn(false)}>
+                      <Browser weight="duotone" className="w-3.5 h-3.5"/>Add a video or interactive tool
+                    </button>
+                  )}
+                  <span className="w-[170px]">
+                    <MenuSelect label="Difficulty" value={phase.difficulty ?? ''} onChange={v => updateAnalystSection(phaseId, { difficulty: v })} C={EC}
+                      options={[{ value: '', label: 'Difficulty: Auto' }, { value: 'Beginner', label: 'Beginner' }, { value: 'Intermediate', label: 'Intermediate' }, { value: 'Advanced', label: 'Advanced' }]}/>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full pl-3 pr-1 py-0.5 text-[12.5px] font-semibold" style={{ background: EC.page, color: EC.muted }}>
+                    <Clock weight="duotone" className="w-3.5 h-3.5 flex-shrink-0"/>
+                    <input value={phase.duration ?? ''} onChange={e => updateAnalystSection(phaseId, { duration: e.target.value })} placeholder="Time, for example 30 mins" aria-label="Time"
+                      className="w-40 bg-transparent outline-none py-1" style={{ color: EC.text }}/>
+                  </span>
+                </div>
+
+                <div className="flex items-center justify-between mt-6 mb-2.5">
+                  <span className="text-[15px] font-semibold" style={{ color: EC.text }}>Questions</span>
+                  <span className="text-[12.5px]" style={{ color: EC.faint }}>Learners answer these in order</span>
+                </div>
+                {phase.tasks.map((task, taskIndex) => {
+                  const taskId = task.id || `task-${phaseIdx + 1}-${taskIndex + 1}`;
+                  const open = openTask === taskId;
+                  const type = task.type ?? 'analytics';
+                  const dragging = dragState?.kind === 'task' && dragState.id === taskId;
+                  const dropTarget = dragState?.kind === 'task' && dragState.sectionId === phaseId && dragOverId === taskId && dragState.id !== taskId;
+                  return (
+                    <div key={taskId} data-taskcard
+                      onDragOver={e => { if (dragState?.kind === 'task' && dragState.sectionId === phaseId) { e.preventDefault(); setDragOverId(taskId); } }}
+                      onDrop={e => { if (dragState?.kind === 'task' && dragState.sectionId === phaseId) { e.preventDefault(); reorderAnalystTasks(phaseId, dragState.id, taskId); } setDragOverId(null); }}
+                      className="rounded-2xl mt-2 overflow-hidden"
+                      style={{ background: open ? EC.card : tile, boxShadow: open ? `inset 0 0 0 2px ${P.sel}` : dropTarget ? `inset 0 0 0 2px ${P.sel}` : 'none', opacity: dragging ? 0.45 : 1 }}>
+                      <div role="button" tabIndex={0} aria-expanded={open} onClick={() => setOpenTask(open ? null : taskId)}
+                        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenTask(open ? null : taskId); } }}
+                        className="grid grid-cols-[26px_minmax(0,1fr)] sm:grid-cols-[16px_26px_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-3 cursor-pointer">
+                        <span draggable title="Drag to reorder" onClick={e => e.stopPropagation()} className="hidden sm:block cursor-grab" style={{ color: EC.faint }}
+                          onDragStart={e => { setDragState({ kind: 'task', sectionId: phaseId, id: taskId }); e.dataTransfer.effectAllowed = 'move'; const card = (e.currentTarget as HTMLElement).closest('[data-taskcard]'); if (card) e.dataTransfer.setDragImage(card, 20, 20); }}
+                          onDragEnd={() => { setDragState(null); setDragOverId(null); }}>
+                          <DotsSixVertical weight="bold" className="w-4 h-4"/>
+                        </span>
+                        <span className="w-[26px] h-[26px] rounded-full grid place-items-center text-[12px] font-bold" style={{ background: open ? EC.page : EC.card, color: EC.muted }}>{taskIndex + 1}</span>
+                        <span className="text-sm font-semibold leading-snug" style={{ color: task.prompt ? EC.text : EC.faint }}>{task.prompt || 'Write the question'}</span>
+                        <span className="col-start-2 sm:col-start-auto justify-self-start inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold" style={{ background: open ? EC.page : EC.card, color: EC.muted }}>
+                          {type === 'sql' ? <PhDatabase weight="duotone" className="w-3.5 h-3.5"/> : <ChartBar weight="duotone" className="w-3.5 h-3.5"/>}{type === 'sql' ? 'SQL' : 'Analysis'}
+                        </span>
+                      </div>
+                      {open && (
+                        <div className="px-4 pb-4 sm:pl-[66px]">
+                          <div className="inline-flex p-[3px] rounded-[11px]" style={{ background: EC.page }} role="radiogroup" aria-label="Question type">
+                            {(['analytics', 'sql'] as const).map(t => (
+                              <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => updateAnalystTask(phaseId, taskId, { type: t })}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-[13px] font-semibold" style={type === t ? { background: P.sel, color: P.onSel } : { color: EC.muted }}>
+                                {t === 'sql' ? <PhDatabase weight="duotone" className="w-3.5 h-3.5"/> : <ChartBar weight="duotone" className="w-3.5 h-3.5"/>}{t === 'sql' ? 'SQL' : 'Analysis'}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="flex items-start gap-1.5 mt-2 text-[12.5px]" style={{ color: EC.faint }}>
+                            <Info weight="duotone" className="w-3.5 h-3.5 flex-shrink-0 mt-0.5"/>
+                            {type === 'sql' ? 'Learners answer in the SQL workbench. Use SQL only when a SELECT or WITH query can answer it.' : 'Learners answer in their own words or with a chart; no workbench button.'}
+                          </p>
+                          <label htmlFor={`q-${taskId}`} className="text-xs font-semibold mt-4 mb-2 block" style={{ color: EC.muted }}>Question</label>
+                          <textarea id={`q-${taskId}`} autoFocus={!task.prompt} value={task.prompt} rows={2} ref={growArea} onInput={e => growArea(e.currentTarget)}
+                            onChange={e => updateAnalystTask(phaseId, taskId, { prompt: e.target.value })}
+                            placeholder={type === 'sql' ? 'For example, which channel has the highest conversion rate?' : 'For example, what targeting should the team recommend?'}
+                            className={`${FIELD} resize-none overflow-hidden`} style={field}/>
+                          <label htmlFor={`qd-${taskId}`} className="text-xs font-semibold mt-4 mb-2 block" style={{ color: EC.muted }}>Instructions for the learner <span className="font-normal" style={{ color: EC.faint }}>(optional)</span></label>
+                          <textarea id={`qd-${taskId}`} value={task.description ?? ''} rows={2} ref={growArea} onInput={e => growArea(e.currentTarget)}
+                            onChange={e => updateAnalystTask(phaseId, taskId, { description: e.target.value })}
+                            placeholder="Hints, definitions or the format you expect." className={`${FIELD} resize-none overflow-hidden`} style={field}/>
+                          <div className="flex flex-wrap items-center gap-2 mt-4">
+                            <button type="button" onClick={() => duplicateTask(taskId)} className={smallBtn} style={{ background: EC.page, color: EC.text }}><PhCopy weight="duotone" className="w-3.5 h-3.5"/>Duplicate</button>
+                            <button type="button" onClick={() => { removeAnalystTask(phaseId, taskId); setOpenTask(null); }} className={smallBtn} style={{ background: EC.page, color: EC.text }}><Trash weight="duotone" className="w-3.5 h-3.5"/>Delete</button>
+                            <span className="flex-1"/>
+                            <button type="button" onClick={() => setOpenTask(null)} className={smallBtn} style={{ background: P.sel, color: P.onSel }}>Done</button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button type="button" onClick={() => addTask('analytics')} className={smallBtn} style={{ background: EC.page, color: EC.text }}><PhPlus weight="bold" className="w-3.5 h-3.5"/>Analysis question</button>
+                  <button type="button" onClick={() => addTask('sql')} className={smallBtn} style={{ background: EC.page, color: EC.text }}><PhPlus weight="bold" className="w-3.5 h-3.5"/>SQL question</button>
+                  <button type="button" onClick={() => generateMetadata(true, phaseId)} disabled={generating || !form.file_url} title={!form.file_url ? 'Add the data first' : 'Suggest questions for this phase from the data'}
+                    className={smallBtn} style={{ background: EC.page, color: EC.text }}>
+                    {generating ? <CircleNotch weight="bold" className="w-3.5 h-3.5 animate-spin"/> : <Sparkle weight="duotone" className="w-3.5 h-3.5"/>}Suggest questions with AI
+                  </button>
+                </div>
+              </>)}
+            </Card>
+          </div>
+        )}
       </div>
     );
   }
