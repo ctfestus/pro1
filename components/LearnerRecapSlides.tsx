@@ -10,7 +10,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
-  Check, Target, Sparkle, ClipboardText, Plus, CalendarCheck,
+  Check, Target, Sparkle, ClipboardText, CalendarCheck, Play,
 } from '@phosphor-icons/react';
 import { monthName, recapWording, type Recap } from '@/lib/learner-recap';
 
@@ -59,21 +59,18 @@ const CSS = `
 .rc-cover { font-size: 210px; font-weight: 900; letter-spacing: -.08em; line-height: .8; margin-top: 30px }
 .rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto } .rc-me .rc-av { width: 56px; height: 56px; border-radius: 50%; background: ${INK}; color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 20px; flex-shrink: 0 }
 .rc-me b { display: block; font-size: 22px } .rc-me small { display: block; font-size: 15px; color: var(--cmuted); font-weight: 600 }
-/* Courses */
-.rc-crs-top { display: flex; align-items: center; gap: 18px; margin-top: 16px }
-.rc-crs-n { font-size: 112px; font-weight: 900; letter-spacing: -.06em; line-height: .85 }
-.rc-crs-l { font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em }
-.rc-crs { display: grid; gap: 12px; margin-top: 22px }
-.rc-crs-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) 64px; gap: 16px; align-items: center; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--csoft); outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 4px 6px 0 rgba(22,22,22,.18) }
-.rc-crs-row.best { background: #FFE07A }
-.rc-medal { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 900; color: ${INK}; outline: 2.5px solid ${INK}; outline-offset: -2.5px }
-.rc-crs-name { font-size: 17px; font-weight: 800; line-height: 1.25 } .rc-crs-name small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8A5A00 }
-.rc-donut { position: relative; width: 64px; height: 64px } .rc-donut svg { width: 100%; height: 100%; transform: rotate(-90deg) }
-.rc-donut circle { fill: none; stroke-width: 7 } .rc-donut .trk { stroke: rgba(22,22,22,.16) } .rc-donut .val { stroke: ${INK}; stroke-linecap: round; stroke-dasharray: 163.4 }
-.rc-stk.play .rc-donut .val { animation: rc-ring 1s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s) }
-@keyframes rc-ring { from { stroke-dashoffset: 163.4 } }
-.rc-donut b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 900 }
-.rc-more { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 16px; border-radius: 99px; border: 2.5px dashed rgba(22,22,22,.35); font-size: 15px; font-weight: 800; color: var(--cmuted) }
+/* Courses: a playlist of finished courses on ruled lines, the best one stamped */
+.rc-big { display: flex; align-items: baseline; gap: 14px; margin-top: 12px } .rc-big b { font-size: 120px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 24px; font-weight: 800; line-height: 1.15 }
+.rc-tracks { margin-top: 24px; border-top: 3px solid var(--cink) }
+.rc-tr { position: relative; display: grid; grid-template-columns: 52px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 3px solid var(--cink); font-size: 17px; font-weight: 800; line-height: 1.25 }
+.rc-tr .tl { position: relative; width: 52px; height: 52px; border-radius: 14px; background: var(--cink); color: var(--cbg); display: grid; place-items: center }
+.rc-tr .tl i { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--cbg); border: 2.5px solid var(--cink); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 900; color: var(--cink) }
+.rc-tr small { display: block; margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--cmuted) }
+.rc-tr .pc { font-size: 30px; font-weight: 900; letter-spacing: -.03em }
+.rc-stamp { position: absolute; right: 70px; top: -18px; transform: rotate(8deg); padding: 6px 12px; border-radius: 10px; background: ${ORANGE}; border: 2.5px solid var(--cink); font-size: 13px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; box-shadow: 3px 4px 0 rgba(22,22,22,.3) }
+.rc-stk.play .rc-stamp { animation: rc-stamp .5s cubic-bezier(.3,1.6,.5,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-stamp { from { opacity: 0; transform: rotate(8deg) scale(.3) } }
+.rc-more { margin-top: 14px; font-size: 15px; font-weight: 800; color: var(--cmuted) }
 /* Projects */
 .rc-rail { display: grid; gap: 14px; margin-top: 22px }
 .rc-step { position: relative; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; align-items: center; font-size: 17px; font-weight: 700 }
@@ -198,22 +195,23 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
   if (r.courseCount > 0) scenes.push({
     key: 'courses', title: 'Courses',
     hl: <>You finished <em>{r.courseCount} {plural(r.courseCount, 'course')}</em> {w.courses}</>,
-    theme: { bg: '#D4F25C', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#4A5A1E', acc: '#D4F25C' },
+    theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
     deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
     body: run => (
       <>
         <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
-        <div className="rc-crs-top"><span className="rc-crs-n"><N v={r.courseCount} run={run} /></span><span className="rc-crs-l">{plural(r.courseCount, 'course')} finished<br />{w.courses}</span></div>
-        <div className="rc-crs">
+        <div className="rc-big rc-in"><b><N v={r.courseCount} run={run} /></b><span>{plural(r.courseCount, 'course')}<br />finished</span></div>
+        <div className="rc-tracks">
           {r.topCourses.map((c, i) => (
-            <div key={c.title} className={`rc-crs-row rc-in${i === 0 ? ' best' : ''}`} style={{ '--d': `${0.25 + i * 0.2}s` } as CSSProperties}>
-              <span className="rc-medal" style={{ background: ['#FFC531', '#E3E7EE', '#F2B07A'][i] }}>{i + 1}</span>
-              <span className="rc-crs-name">{c.title}{i === 0 && <small>Best score</small>}</span>
-              <span className="rc-donut"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" className="trk" /><circle cx="32" cy="32" r="26" className="val" style={{ strokeDashoffset: 163.4 * (1 - c.score / 100), '--d': `${0.45 + i * 0.2}s` } as CSSProperties} /></svg><b>{c.score}%</b></span>
+            <div key={c.title} className="rc-tr rc-in" style={{ '--d': `${0.3 + i * 0.15}s` } as CSSProperties}>
+              <span className="tl"><Play size={26} weight="fill" /><i>{i + 1}</i></span>
+              <span>{c.title}<small>Finished</small></span>
+              <span className="pc">{c.score}%</span>
+              {i === 0 && <span className="rc-stamp" style={{ '--d': '1s' } as CSSProperties}>Top score</span>}
             </div>
           ))}
         </div>
-        {r.courseCount > r.topCourses.length && <div className="rc-more rc-pop" style={{ '--d': '0.95s' } as CSSProperties}><Plus size={16} weight="bold" />and {r.courseCount - r.topCourses.length} more {plural(r.courseCount - r.topCourses.length, 'course')}</div>}
+        {r.courseCount > r.topCourses.length && <div className="rc-more rc-in" style={{ '--d': '0.9s' } as CSSProperties}>+ {r.courseCount - r.topCourses.length} more {plural(r.courseCount - r.topCourses.length, 'course')} finished</div>}
         <Foot b={b} r={r} />
       </>
     ),
