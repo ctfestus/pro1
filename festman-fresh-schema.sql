@@ -3409,8 +3409,9 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
   recap_show_until   date,
   updated_at      timestamptz DEFAULT now(),
   CONSTRAINT platform_settings_recap_dates_check CHECK (
-    (recap_period_start IS NULL AND recap_period_end IS NULL AND recap_show_from IS NULL AND recap_show_until IS NULL)
-    OR (recap_period_start <= recap_period_end AND recap_show_from <= recap_show_until)
+    num_nonnulls(recap_period_start, recap_period_end, recap_show_from, recap_show_until) = 0
+    OR (num_nonnulls(recap_period_start, recap_period_end, recap_show_from, recap_show_until) = 4
+        AND recap_period_start <= recap_period_end AND recap_show_from <= recap_show_until)
   )
 );
 

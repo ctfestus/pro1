@@ -10,7 +10,7 @@ import { DateField, formatDateKey } from '@/components/DatePicker';
 import { MenuSelect } from '@/components/MenuSelect';
 import { Hint, Label, SwitchRow } from '@/components/create/EditorKit';
 import { btnClass, DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
-import { RecapPreviewButton } from '@/components/LearnerRecap';
+import { BANNER_LINE, NAVY, RecapPreviewButton } from '@/components/LearnerRecap';
 import {
   presetDates, recapErrors, recapStatus, recapWording, suggestedShow, todayKey,
   RECAP_PRESETS, type RecapPreset,
@@ -18,9 +18,9 @@ import {
 
 const CONTROL_BLUE = '#3E93FF';
 
-export interface RecapForm {
+interface RecapForm {
   recapEnabled: boolean;
-  recapPreset: string;
+  recapPreset: RecapPreset;
   recapFrom: string;
   recapTo: string;
   recapShowFrom: string;
@@ -28,7 +28,7 @@ export interface RecapForm {
 }
 
 export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value: RecapForm; onChange: (patch: Partial<RecapForm>) => void }) {
-  const preset = value.recapPreset as RecapPreset;
+  const preset = value.recapPreset;
   const dates = { preset, from: value.recapFrom, to: value.recapTo, showFrom: value.recapShowFrom, showUntil: value.recapShowUntil };
   const errors = recapErrors(dates);
   const today = todayKey();
@@ -41,10 +41,8 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
   const presetLabel = RECAP_PRESETS.find(p => p.id === preset)?.label ?? 'Custom';
 
   const fill = (p: RecapPreset, y: number) => {
-    if (p === 'custom') {
-      onChange({ recapPreset: p, ...(value.recapTo ? toForm(suggestedShow('custom', value.recapTo)) : {}) });
-      return;
-    }
+    // Custom keeps the dates already chosen; they become editable.
+    if (p === 'custom') { onChange({ recapPreset: p }); return; }
     const d = presetDates(p, y);
     onChange({ recapPreset: p, recapFrom: d.from, recapTo: d.to, recapShowFrom: d.showFrom, recapShowUntil: d.showUntil });
   };
@@ -113,15 +111,15 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
       </Section>
 
       {w && (
-        <Section C={C} title="How it reads" style={dim}>
+        <Section C={C} title="How it reads">
           <Sub C={C}>The title follows the period. Learners see this on the banner, the slides and their card.</Sub>
           <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[minmax(0,1fr)_auto]">
-            <div className="relative grid max-w-[520px] gap-1.5 overflow-hidden rounded-2xl px-5 py-[18px]" style={{ background: '#0C1A2E', color: '#ffffff' }}>
+            <div className="relative grid max-w-[520px] gap-1.5 overflow-hidden rounded-2xl px-5 py-[18px]" style={{ background: NAVY, color: '#ffffff', opacity: value.recapEnabled ? 1 : 0.45 }}>
               <span aria-hidden className="pointer-events-none absolute -bottom-6 right-[-6px] whitespace-nowrap text-[92px] font-black leading-none tracking-[-0.06em]"
                 style={{ color: 'transparent', WebkitTextStroke: '1px rgba(255,255,255,0.1)', fontFamily: DISPLAY_FONT }}>{value.recapTo.slice(0, 4)}</span>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: '#F5D77A' }}><Sparkle size={12} weight="fill" />{w.label}</span>
               <b className="text-[19px] font-extrabold tracking-[-0.01em]" style={{ fontFamily: DISPLAY_FONT }}>{w.heading}</b>
-              <small className="text-[12.5px]" style={{ color: 'rgba(255,255,255,0.72)' }}>See the courses you finished, the certificates you earned and how you stacked up, then share your card.</small>
+              <small className="text-[12.5px]" style={{ color: 'rgba(255,255,255,0.72)' }}>{BANNER_LINE}</small>
             </div>
             <div>
               <RecapPreviewButton period={{ preset, from: value.recapFrom, to: value.recapTo }} className={btnClass} style={{ background: C.pill, color: C.text }} />

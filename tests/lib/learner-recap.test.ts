@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activePeriod, effectiveDates, hasRecap, periodMonths, presetDates, recapErrors, recapStatus,
+  activePeriod, datesToStore, effectiveDates, hasRecap, periodMonths, presetDates, recapErrors, recapStatus,
   recapWording, settingsFromRow, suggestedShow, topPercent, type RecapSettings,
 } from '@/lib/learner-recap';
 
@@ -42,6 +42,21 @@ describe('presets and suggestions', () => {
   });
   it('suggest the month after a custom period', () => {
     expect(suggestedShow('custom', '2026-03-31')).toEqual({ showFrom: '2026-04-01', showUntil: '2026-04-30' });
+    // No spill into March for a period ending on 30 January.
+    expect(suggestedShow('custom', '2026-01-30')).toEqual({ showFrom: '2026-01-31', showUntil: '2026-02-27' });
+  });
+});
+
+describe('datesToStore', () => {
+  const auto = presetDates('year', 2026);
+  it('stores the default full year as nulls, so it keeps repeating', () => {
+    expect(datesToStore(auto, '2026-12-10')).toBeNull();
+    expect(datesToStore(auto, '2027-01-10')).toBeNull();
+  });
+  it('stores anything else as given', () => {
+    expect(datesToStore({ ...auto, showFrom: '2026-12-15' }, '2026-12-10')).toMatchObject({ showFrom: '2026-12-15' });
+    expect(datesToStore(presetDates('year', 2025), '2026-12-10')).toMatchObject({ from: '2025-01-01' });
+    expect(datesToStore(presetDates('first', 2026), '2026-12-10')).toMatchObject({ preset: 'first' });
   });
 });
 

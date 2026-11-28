@@ -17,12 +17,19 @@ ALTER TABLE public.platform_settings
   ADD COLUMN IF NOT EXISTS recap_show_from    date,
   ADD COLUMN IF NOT EXISTS recap_show_until   date;
 
+-- Dropped first, so the migration can be run again.
+ALTER TABLE public.platform_settings
+  DROP CONSTRAINT IF EXISTS platform_settings_recap_preset_check,
+  DROP CONSTRAINT IF EXISTS platform_settings_recap_dates_check;
+
+-- The four dates are all null or all set.
 ALTER TABLE public.platform_settings
   ADD CONSTRAINT platform_settings_recap_preset_check
     CHECK (recap_preset IN ('year', 'first', 'second', 'custom')),
   ADD CONSTRAINT platform_settings_recap_dates_check CHECK (
-    (recap_period_start IS NULL AND recap_period_end IS NULL AND recap_show_from IS NULL AND recap_show_until IS NULL)
-    OR (recap_period_start <= recap_period_end AND recap_show_from <= recap_show_until)
+    num_nonnulls(recap_period_start, recap_period_end, recap_show_from, recap_show_until) = 0
+    OR (num_nonnulls(recap_period_start, recap_period_end, recap_show_from, recap_show_until) = 4
+        AND recap_period_start <= recap_period_end AND recap_show_from <= recap_show_until)
   );
 
 COMMIT;

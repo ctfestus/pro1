@@ -54,7 +54,7 @@ const RECAP_FIELDS    = ['recapEnabled', 'recapPreset', 'recapFrom', 'recapTo', 
 function recapForm(row: Record<string, unknown> | null) {
   const settings = settingsFromRow(row);
   const d = effectiveDates(settings, todayKey());
-  return { recapEnabled: settings.enabled, recapPreset: d.preset as string, recapFrom: d.from, recapTo: d.to, recapShowFrom: d.showFrom, recapShowUntil: d.showUntil };
+  return { recapEnabled: settings.enabled, recapPreset: d.preset, recapFrom: d.from, recapTo: d.to, recapShowFrom: d.showFrom, recapShowUntil: d.showUntil };
 }
 
 export function BrandingSection({ C: theme }: { C: ThemeColors }) {

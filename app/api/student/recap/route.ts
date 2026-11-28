@@ -7,13 +7,18 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+// Not cached: the address is the same for every account, so a cached answer could show one
+// learner's recap to the next person on the device, or to the next Student Mode learner.
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
 // GET /api/student/recap
 // The learner's recap for the period set on the Platform page, or { recap: null } when it is off,
 // outside its show dates, or the learner finished nothing in the period.
 //
 // GET /api/student/recap?preview=1&preset=..&from=..&to=..
 // Instructors and admins: their own recap for the given period, whatever the switch and show
-// dates say, so the settings can be checked before they are saved.
+// dates say, so the settings can be checked before they are saved. Always the signed-in account,
+// never a Student Mode learner.
 //
 // Service role, because the top-percentage needs every learner's XP; every other read is
 // filtered to the learner.
@@ -36,13 +41,17 @@ export async function GET(req: NextRequest) {
     }
     period = { preset, from, to };
   } else {
-    // select('*'), so a database without the recap columns yet reads as the default setting.
-    const { data: row } = await db.from('platform_settings').select('*').eq('id', 'default').maybeSingle();
+    // select('*'), so a database without the recap columns yet reads as the default setting. A
+    // failed read shows nothing, rather than the default, which could turn a switched-off recap on.
+    const { data: row, error } = await db.from('platform_settings').select('*').eq('id', 'default').maybeSingle();
+    if (error) return NextResponse.json({ recap: null }, { headers: NO_STORE });
     period = activePeriod(settingsFromRow(row), todayKey());
   }
-  if (!period) return NextResponse.json({ recap: null });
+  if (!period) return NextResponse.json({ recap: null }, { headers: NO_STORE });
 
-  const id = auth.user.id;
+  const id = preview ? auth.actor.id : auth.user.id;
+  // Streak and XP are all-time figures, so only a full-year recap shows them.
+  const allTime = period.preset === 'year';
   const from = `${period.from}T00:00:00Z`;
   const to = `${addDays(period.to, 1)}T00:00:00Z`;
 
@@ -65,8 +74,8 @@ export async function GET(req: NextRequest) {
         .eq('student_id', id).gte('session_date', period.from).lte('session_date', period.to),
       db.from('student_badges').select('badge_id', { count: 'exact', head: true })
         .eq('student_id', id).gte('awarded_at', from).lt('awarded_at', to),
-      db.from('student_streaks').select('longest_streak').eq('student_id', id).maybeSingle(),
-      db.from('student_xp').select('total_xp').eq('student_id', id).maybeSingle(),
+      allTime ? db.from('student_streaks').select('longest_streak').eq('student_id', id).maybeSingle() : { data: null, error: null },
+      allTime ? db.from('student_xp').select('total_xp').eq('student_id', id).maybeSingle() : { data: null, error: null },
       db.from('certification_attempts').select('certification_id, score')
         .eq('student_id', id).eq('passed', true).gte('completed_at', from).lt('completed_at', to),
     ]);
@@ -109,11 +118,12 @@ export async function GET(req: NextRequest) {
     const titles = (table: string, list: string[]) => list.length
       ? db.from(table).select('id, title').in('id', list)
       : Promise.resolve({ data: [] as { id: string; title: string }[], error: null });
+    const rank = (q: PromiseLike<{ count: number | null }>) => (xp > 0 ? q : { count: 0 });
     const [courseT, veT, pathT, certT, aboveRes, totalRes] = await Promise.all([
       titles('courses', courseIds), titles('virtual_experiences', allVeIds),
       titles('learning_paths', allPathIds), titles('certifications', certificationIds),
-      db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp),
-      db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0),
+      rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp)),
+      rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0)),
     ]);
     const title = new Map<string, string>();
     for (const r of [courseT, veT, pathT, certT]) for (const row of r.data ?? []) title.set(row.id, row.title);
@@ -150,9 +160,7 @@ export async function GET(req: NextRequest) {
       badgeCount: badgeRes.count ?? 0,
     };
 
-    return NextResponse.json({ recap: preview || hasRecap(recap) ? recap : null }, {
-      headers: { 'Cache-Control': 'private, max-age=300' },
-    });
+    return NextResponse.json({ recap: preview || hasRecap(recap) ? recap : null }, { headers: NO_STORE });
   } catch (err) {
     console.error('[learner-recap]', err);
     return NextResponse.json({ error: 'Could not load your recap.' }, { status: 500 });

@@ -12,7 +12,7 @@ export const RECAP_PRESETS: { id: RecapPreset; label: string }[] = [
 ];
 
 export interface RecapPeriod { preset: RecapPreset; from: string; to: string }
-export interface RecapDates extends RecapPeriod { showFrom: string; showUntil: string }
+interface RecapDates extends RecapPeriod { showFrom: string; showUntil: string }
 
 /** The platform setting. Null dates mean it was never saved: the full year, every year. */
 export interface RecapSettings {
@@ -36,7 +36,7 @@ export interface Recap {
   certificates: { kind: string; title: string; detail: string }[];
   /** Courses, experiences, paths, assignments and live sessions finished, per month of the period. */
   months: { month: string; count: number }[];
-  /** The learner's all-time longest streak: streaks are not stored per period. */
+  /** All-time figures (they are not stored per period), so only on a full-year recap; 0 and null otherwise. */
   longestStreak: number;
   xp: number;
   /** Rank by XP as a top percentage, only when it is 25 or better. */
@@ -54,13 +54,15 @@ export function addDays(key: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return toKey(d);
 }
+/** Same day n months on, held to the month's last day (31 Jan + 1 month = 28 Feb). */
 function addMonths(key: string, months: number): string {
   const d = parse(key);
-  return toKey(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, d.getUTCDate())));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months + 1, 0)).getUTCDate();
+  return toKey(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + months, Math.min(d.getUTCDate(), last))));
 }
 
 /** Today as "YYYY-MM-DD" in UTC. */
-export const todayKey = (now = new Date()) => toKey(now);
+export const todayKey = () => toKey(new Date());
 
 /** When the banner should show for a period: around the year end for the full year and the second
  *  half, July for the first half, and the month after a custom period. */
@@ -80,7 +82,7 @@ export function presetDates(preset: Exclude<RecapPreset, 'custom'>, year: number
 }
 
 /** The year the default full-year recap is about: last year while it shows in January. */
-export const seasonYear = (today: string) => Number(today.slice(0, 4)) - (today.slice(5, 7) === '01' ? 1 : 0);
+const seasonYear = (today: string) => Number(today.slice(0, 4)) - (today.slice(5, 7) === '01' ? 1 : 0);
 
 /** The dates in force: the saved ones, or the full year when nothing was saved. */
 export function effectiveDates(s: RecapSettings, today: string): RecapDates {
@@ -88,11 +90,18 @@ export function effectiveDates(s: RecapSettings, today: string): RecapDates {
   return presetDates('year', seasonYear(today));
 }
 
-export type RecapStatus = 'off' | 'scheduled' | 'live' | 'ended';
-export function recapStatus(s: RecapSettings, today: string): RecapStatus {
+export function recapStatus(s: RecapSettings, today: string): 'off' | 'scheduled' | 'live' | 'ended' {
   if (!s.enabled) return 'off';
   const d = effectiveDates(s, today);
   return today < d.showFrom ? 'scheduled' : today > d.showUntil ? 'ended' : 'live';
+}
+
+/** What to store when the setting is saved: nulls for the default full year, so it keeps
+ *  repeating every year, and the dates as given for anything else. */
+export function datesToStore(d: RecapDates, today: string): RecapDates | null {
+  const auto = presetDates('year', seasonYear(today));
+  const same = d.preset === 'year' && d.from === auto.from && d.to === auto.to && d.showFrom === auto.showFrom && d.showUntil === auto.showUntil;
+  return same ? null : d;
 }
 
 /** The period learners see today, or null when the recap is off or outside its show dates. */
@@ -138,7 +147,7 @@ const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'A
 const SHORT = LONG.map(m => m.slice(0, 3));
 
 /** How the recap names its period, everywhere it is shown. */
-export interface RecapWording {
+interface RecapWording {
   /** Banner eyebrow and dialog name: "Your 2026 in learning". */
   label: string;
   /** Banner heading: "Your year in review is ready". */

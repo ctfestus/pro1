@@ -15,9 +15,11 @@ import { buildSlides, SlideStyles, StoryCard, PostCard, SLIDE_W, SLIDE_H, POST_H
 
 const CONTROL_BLUE = '#3E93FF';
 const LINKEDIN_BLUE = '#0A66C2';
-const NAVY = '#0C1A2E';
+export const NAVY = '#0C1A2E';
+/** The banner's line, also shown in the Platform page's preview of it. */
+export const BANNER_LINE = 'See the courses you finished, the certificates you earned and how you stacked up, then share your card.';
 const SLIDE_MS = 5000;
-/** "Later" hides the banner for this sign-in only. */
+/** "Later" hides the banner in this browser tab until it is closed. */
 const LATER_KEY = 'learner-recap-later';
 
 type Size = 'story' | 'post';
@@ -105,7 +107,7 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
             {w.heading}
           </h2>
           <p className="mt-2.5 max-w-[440px] text-[15px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.72)' }}>
-            See the courses you finished, the certificates you earned and how you stacked up, then share your card.
+            {BANNER_LINE}
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: CONTROL_BLUE }}>
@@ -268,7 +270,12 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     try {
       const blob = await makePng();
       if (canShareFiles) {
-        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], text }).catch(() => { /* closed the sheet */ });
+        try {
+          await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], text });
+        } catch (e) {
+          // Closing the sheet is fine. A refusal (Safari, when making the image took too long) saves it instead.
+          if ((e as Error).name !== 'AbortError') { save(blob); setToast('Your card is saved. Add it to your post.'); }
+        }
       } else {
         save(blob);
         const url = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`;
