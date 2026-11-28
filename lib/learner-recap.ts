@@ -42,6 +42,8 @@ export interface Recap {
   /** Rank by XP as a top percentage, only when it is 25 or better. */
   topPercent: number | null;
   badgeCount: number;
+  /** The learner's profile photo, or null to show their initials. */
+  avatarUrl: string | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
