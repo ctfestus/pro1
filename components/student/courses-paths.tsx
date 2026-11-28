@@ -2,13 +2,16 @@
 
 // Courses and learning-path journeys shared by the learner dashboard and public detail pages.
 
-import { Medal } from '@phosphor-icons/react';
+import {
+  ArrowRight, Briefcase as PhBriefcase, Check as PhCheck, GraduationCap as PhGraduationCap, LockSimple, Medal, MonitorPlay, Path as PathIcon,
+  SealCheck, ShieldCheck as PhShieldCheck, Sparkle, Trophy,
+} from '@phosphor-icons/react';
 import { Fragment, useEffect, useState, useMemo, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  BookOpen, Award, X, Check, CheckCircle, Play, GraduationCap, Layers, ShieldCheck, AlertCircle, Lock, RefreshCw, Briefcase, Hand, Sparkles,
+  Award, X, Check, CheckCircle, Play, Layers, AlertCircle, RefreshCw, Hand,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
@@ -23,6 +26,11 @@ import { enrollLabel } from '@/lib/unlock-pricing';
 import { CORE_ONLY_TRACK } from '@/lib/learning-path-tracks';
 import { LearningCard, LearningCardsSkeleton, deadlineTag, matchesStatus, progressStatus, type LearningStatusFilter } from '@/components/student/learning-card';
 import { CarouselSkeleton, EmptyState, ProgressBar, stripSqlSolutions } from '@/components/student/shared';
+
+// Buttons and selectors in learner UI: the shared control blue in both themes, never the tenant primary.
+const CONTROL_BLUE = '#3E93FF';
+// Square course thumbnails on the path timeline, cropped around the subject (136px shown, at 2x).
+const SQUARE_THUMB = 'f_auto,q_auto,w_288,h_288,c_fill,g_auto';
 
 // --- Course card ---
 function courseCover(c: any): string | null {
@@ -802,328 +810,399 @@ export function PathRow({ path, C, publicPreview = false, hideHeader = false, on
   const progressPct    = totalItems > 0 ? Math.round((completedCount / totalItems) * 100) : 0;
   const currentIndex   = path.locked || publicPreview ? -1 : items.findIndex((item: any) => !completedIds.includes(item.id));
   const learnerCount: number = path.learner_count ?? 0;
-  // Legible in both views: in the student view it traces progress, on the public overview it
-  // joins the numbered steps, and a line too faint to see there left the steps floating.
-  const connectorColor = C.page === LIGHT_C.page ? '#d7dde6' : 'rgba(148,163,184,0.32)';
   const isLight = C.page === LIGHT_C.page;
-  // The public overview draws each step as an outlined card on the page's own card.
-  const stepEdge = isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.10)';
   // Until a track is chosen no path content is shown, not even the current step: the question
   // comes first.
   const awaitingTrack = !publicPreview && !path.locked && !!onChooseTrack && path.needs_track === true;
+  const isVEItem = (item: any) => item.content_type === 'virtual_experience' || item.content_type === 'guided_project' || item.config?.isVirtualExperience || item.config?.isGuidedProject;
+  // Direct link for every type: a path item may not be listed in its own section until it has
+  // been attempted, so the card must be the way in (VEs resolve at /{slug} too).
+  const itemHref = (item: any) => `/${item.slug || item.id}`;
 
+  if (!publicPreview) {
+    const ink = {
+      green: isLight ? '#16a34a' : '#22c55e', greenText: isLight ? '#15803d' : '#4ade80', bar: '#22c55e',
+      track: isLight ? '#e6ebf1' : C.pill, dash: isLight ? '#c9d2de' : 'rgba(148,163,184,0.34)',
+      gold: isLight ? '#b08020' : '#d9b45a', goldTile: isLight ? '#fff4d8' : 'rgba(212,175,55,0.14)', goldSoft: isLight ? '#fffaee' : 'rgba(212,175,55,0.07)',
+      hair: isLight ? 'rgba(17,17,17,0.07)' : 'rgba(255,255,255,0.07)',
+    };
+    const current = currentIndex >= 0 ? items[currentIndex] : null;
+    const currentPct = current && typeof current.in_progress_pct === 'number' ? current.in_progress_pct : 0;
+    const started = completedCount > 0 || currentPct > 0;
+    const showPath = !awaitingTrack && !building;
+    const pill = (label: React.ReactNode, tone: 'ok' | 'next' | 'later' | 'gold') => (
+      <span className="inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[12.5px] font-bold"
+        style={tone === 'ok' ? { color: ink.greenText, background: C.card, boxShadow: `inset 0 0 0 1px ${isLight ? 'rgba(34,197,94,0.45)' : 'rgba(34,197,94,0.4)'}` }
+          : tone === 'gold' ? { color: ink.gold, background: ink.goldTile }
+          : { color: tone === 'next' ? C.text : C.faint, background: C.pill }}>
+        {label}
+      </span>
+    );
+    const goButton = (label: string, href: string, Icon?: any) => (
+      <a href={href} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}
+        className="inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-opacity hover:opacity-90"
+        style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
+        {Icon && <Icon weight="duotone" className="h-[18px] w-[18px]"/>}{label}{!Icon && <ArrowRight weight="bold" className="h-3.5 w-3.5"/>}
+      </a>
+    );
+    const progressLine = (pct: number, button: React.ReactNode) => (
+      <div className="col-span-2 flex items-center gap-4 border-t pt-3.5 sm:col-span-1 sm:col-start-2 sm:gap-6" style={{ borderColor: ink.hair }}>
+        <div className="min-w-0 flex-1">
+          <div className="mb-1.5 flex justify-between text-[12.5px]" style={{ color: C.faint }}>
+            <span>Your progress</span><b style={{ color: C.text }}>{pct}%</b>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full" style={{ background: ink.track }}>
+            <motion.div className="h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} style={{ background: ink.bar }}/>
+          </div>
+        </div>
+        {button}
+      </div>
+    );
+
+    // One row of the path: thumbnail | type and status, title, description. The current course adds
+    // a line with its progress and its button.
+    const stepRow = (item: any, idx: number) => {
+      const done = completedIds.includes(item.id);
+      const isCurrent = idx === currentIndex;
+      const isNext = !done && !isCurrent && currentIndex >= 0 && idx === currentIndex + 1;
+      const isVE = isVEItem(item);
+      const isCert = item.content_type === 'certification';
+      const TypeIcon = isCert ? PhShieldCheck : isVE ? PhBriefcase : MonitorPlay;
+      const startedPct = !done && !isCurrent && typeof item.in_progress_pct === 'number' && item.in_progress_pct > 0 ? item.in_progress_pct : null;
+      const status = path.locked ? null
+        : done ? pill(<><SealCheck weight="fill" className="h-[15px] w-[15px]"/>Completed</>, 'ok')
+        : isCurrent ? null
+        : startedPct !== null ? pill(`${startedPct}% done`, 'next')
+        : isNext ? pill('Up next', 'next') : pill('Not started', 'later');
+      const order = idx + (grouped ? (idx >= coreCount ? 2 : 1) : 0);
+      const dropDelay = 0.45 + order * 0.2;
+      const description = (item.description ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+      return (
+        <motion.div key={item.id} className="relative grid grid-cols-[30px_minmax(0,1fr)] gap-3 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-3.5"
+          initial={revealing && !reduceMotion ? { opacity: 0, y: -36, scale: 0.92, rotate: idx % 2 ? 1.5 : -1.5 } : false}
+          animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
+          transition={revealing ? { type: 'spring', stiffness: 260, damping: 17, mass: 0.9, delay: dropDelay } : { duration: 0 }}>
+          <div className="relative flex justify-center">
+            <span aria-hidden="true" className="absolute left-1/2 top-[46px] -bottom-3.5 -translate-x-px" style={{ borderLeft: `2px dashed ${done ? 'rgba(34,197,94,0.7)' : ink.dash}` }}/>
+            {done ? (
+              <span className="relative z-10 mt-3.5 grid h-[30px] w-[30px] place-items-center rounded-full" style={{ background: ink.green, color: '#ffffff' }}>
+                <PhCheck weight="bold" className="h-[15px] w-[15px]"/>
+              </span>
+            ) : (
+              <span className="relative z-10 mt-3.5 grid h-[30px] w-[30px] place-items-center rounded-full text-[13px] font-extrabold"
+                style={isCurrent ? { background: C.card, color: ink.green, boxShadow: `inset 0 0 0 2.5px ${ink.bar}` } : { background: C.card, color: C.faint, boxShadow: `inset 0 0 0 2px ${ink.dash}` }}>
+                {isCurrent && !reduceMotion && (
+                  <motion.span aria-hidden="true" className="absolute -inset-1.5 rounded-full" style={{ border: `2px solid ${ink.bar}` }}
+                    initial={{ scale: 0.85, opacity: 0.5 }} animate={{ scale: 1.25, opacity: 0 }} transition={{ duration: 2, repeat: Infinity }}/>
+                )}
+                {idx + 1}
+              </span>
+            )}
+          </div>
+          <a href={path.locked ? undefined : itemHref(item)} target={path.locked ? undefined : '_blank'} rel={path.locked ? undefined : 'noreferrer'} aria-disabled={path.locked || undefined}
+            className="grid min-w-0 grid-cols-[84px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-3 rounded-[18px] p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:grid-cols-[136px_minmax(0,1fr)] sm:items-center sm:gap-x-6 sm:gap-y-4 sm:py-4 sm:pl-4 sm:pr-[22px]"
+            style={{ background: C.card, cursor: path.locked ? 'default' : 'pointer', boxShadow: isCurrent ? `inset 0 0 0 2px ${isLight ? 'rgba(34,197,94,0.45)' : 'rgba(34,197,94,0.4)'}` : undefined }}>
+            <div className="relative aspect-square self-start overflow-hidden rounded-[14px] sm:row-span-2" style={{ background: C.pill }}>
+              {item.cover_image
+                ? <img src={resolveCoverUrl(item.cover_image, SQUARE_THUMB)} alt="" loading="lazy" className="h-full w-full object-cover"/>
+                : <div className="grid h-full w-full place-items-center"><TypeIcon weight="duotone" className="h-8 w-8" style={{ color: C.faint }}/></div>}
+            </div>
+            <div className="min-w-0">
+              <div className="flex min-h-7 flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold" style={{ color: C.faint }}>
+                  <TypeIcon weight="duotone" className="h-4 w-4" style={{ color: C.muted }}/>
+                  {isCert ? 'Certification' : isVE ? 'Virtual experience' : 'Course'}
+                </span>
+                {status}
+              </div>
+              <h4 className="mt-1 text-[17px] font-bold leading-snug" style={{ color: C.text }}>{item.title}</h4>
+              {description && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed" style={{ color: C.muted }}>{description}</p>}
+            </div>
+            {isCurrent && progressLine(currentPct, (
+              <span className="inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold sm:min-w-[148px]" style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
+                {currentPct > 0 ? 'Continue' : 'Start'} <ArrowRight weight="bold" className="h-3.5 w-3.5"/>
+              </span>
+            ))}
+          </a>
+        </motion.div>
+      );
+    };
+
+    const sectionHeading = (idx: number) => (
+      <motion.div key={`heading-${idx}`} className="relative grid grid-cols-[30px_minmax(0,1fr)] gap-3 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-3.5"
+        initial={revealing && !reduceMotion ? { opacity: 0, x: -12 } : false} animate={{ opacity: 1, x: 0 }}
+        transition={{ duration: 0.4, delay: revealing ? 0.25 + (idx + (idx >= coreCount ? 2 : 1)) * 0.2 : 0, ease: [0.16, 1, 0.3, 1] }}>
+        <div className="relative flex justify-center">
+          {idx > 0 && <span aria-hidden="true" className="absolute -top-3.5 -bottom-3.5 left-1/2 -translate-x-px" style={{ borderLeft: `2px dashed ${ink.dash}` }}/>}
+        </div>
+        <div className="min-w-0 px-1 pt-2">
+          <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: idx === 0 ? C.faint : ink.greenText }}>
+            {idx === 0 ? 'Core courses' : 'Your specialization'}
+          </p>
+          <p className="mt-0.5 text-base font-bold" style={{ color: C.text }}>{idx === 0 ? 'Essential skills for everyone on this path' : trackName}</p>
+        </div>
+      </motion.div>
+    );
+
+    return (
+      <div>
+        <section className="overflow-hidden rounded-[22px]" style={{ background: C.card }}>
+          {!hideHeader && (
+            <div className={`grid gap-5 p-5 sm:gap-7 sm:p-[26px] ${path.cover_image ? 'sm:grid-cols-[300px_minmax(0,1fr)] sm:items-center' : ''}`}>
+              {path.cover_image && (
+                <div className="relative aspect-video overflow-hidden rounded-2xl" style={{ background: C.pill }}>
+                  <img src={resolveCoverUrl(path.cover_image)} alt="" className="h-full w-full object-cover"/>
+                </div>
+              )}
+              <div className="min-w-0">
+                <span className="inline-flex items-center gap-1.5 rounded-full py-1.5 pl-2.5 pr-3 text-[12.5px] font-semibold" style={{ background: C.pill, color: C.muted }}>
+                  <PathIcon weight="duotone" className="h-4 w-4"/> Learning path
+                </span>
+                <h2 className="mt-3 text-[28px] font-bold leading-tight tracking-[-0.015em]" style={{ color: C.text, textWrap: 'balance' }}>{path.title}</h2>
+                {toPlainText(path.description) && <p className="mt-2.5 max-w-[62ch] text-[15px] leading-relaxed" style={{ color: C.muted }}>{toPlainText(path.description)}</p>}
+                <div className="empty:hidden mt-4 flex flex-wrap items-center gap-x-[18px] gap-y-2 text-[13px]" style={{ color: C.faint }}>
+                  {learnerCount > 0 && (
+                    <span className="inline-flex items-center gap-1.5"><PhGraduationCap weight="duotone" className="h-4 w-4"/>{learnerCount} {learnerCount === 1 ? 'learner' : 'learners'}</span>
+                  )}
+                  {showPath && !path.locked && current && (
+                    <motion.span key={current.id} initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                      className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <motion.span aria-hidden="true" className="h-1.5 w-1.5 flex-shrink-0 rounded-full" style={{ background: ink.bar }}
+                        animate={reduceMotion ? undefined : { scale: [0.85, 1.15, 0.85], opacity: [0.65, 1, 0.65] }} transition={{ duration: 1.8, repeat: Infinity }}/>
+                      {started ? 'Currently learning:' : 'Starts with:'}
+                      <strong className="truncate font-semibold" style={{ color: C.muted }}>{current.title}</strong>
+                    </motion.span>
+                  )}
+                  {allDone && <span className="inline-flex items-center gap-1.5 font-bold" style={{ color: ink.greenText }}><SealCheck weight="fill" className="h-4 w-4"/>Completed</span>}
+                </div>
+                <div className="empty:hidden mt-5 flex flex-wrap gap-2.5">
+                  {path.locked ? (
+                    // To the pricing page, where the lengths and their prices sit together, rather
+                    // than quoting a figure beside one path as though that were its price.
+                    <Link href="/pricing" className="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold" style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
+                      <LockSimple weight="duotone" className="h-4 w-4"/> {enrollLabel(path.unlock)}
+                    </Link>
+                  ) : allDone ? (<>
+                    {pathCertId && goButton('View certificate', `/certificate/${pathCertId}`, Medal)}
+                    <a href="#path-steps" className="inline-flex items-center rounded-xl px-4 py-2.5 text-sm font-bold" style={{ background: C.pill, color: C.text }}>Review path</a>
+                  </>) : showPath && current ? (
+                    goButton(started ? 'Continue learning' : 'Start the path', itemHref(current))
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!path.locked && onChooseTrack && (path.tracks ?? []).length > 0 && (
+            <div className="px-5 pb-5 sm:px-[26px] sm:pb-[26px]">
+              <TrackPicker path={path} C={C} onChoose={onChooseTrack} onSaved={onTrackSaved ?? (async () => {})} finished={allDone || !!pathCertId}
+                learnerName={learnerName} onRevealed={() => { setRevealing(true); setCelebrate(true); }}
+                onBuilding={b => { setBuilding(b); if (b) setCelebrate(false); }}/>
+            </div>
+          )}
+
+          {showPath && (<>
+            <AnimatePresence>
+            {celebrate && (
+              <motion.div key="ready" role="status" exit={{ opacity: 0, height: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.35, ease: 'easeInOut' } }}
+                className="mx-5 mb-5 flex items-center gap-3 rounded-xl px-4 py-3 sm:mx-[26px]"
+                style={{ background: isLight ? '#f0fdf4' : 'rgba(34,197,94,0.10)' }}
+                initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+                transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
+                <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center">
+                  {!reduceMotion && (
+                    <motion.span aria-hidden="true" className="absolute inset-0 rounded-full" style={{ background: '#22c55e' }}
+                      initial={{ scale: 0.6, opacity: 0.5 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 1.1, repeat: 2, ease: 'easeOut' }}/>
+                  )}
+                  <motion.span className="relative grid h-9 w-9 place-items-center rounded-full" style={{ background: '#16a34a', color: '#ffffff' }}
+                    initial={reduceMotion ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: 'spring', stiffness: 300, damping: 22 }}>
+                    <Sparkle weight="fill" className="h-4 w-4"/>
+                  </motion.span>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold" style={{ color: C.text }}>Your path is ready!</p>
+                  <p className="text-xs" style={{ color: C.muted }}>
+                    {grouped ? `Start with the core, then dive into ${trackName}. Let's go!` : "Here is everything you will learn. Let's go!"}
+                  </p>
+                </div>
+              </motion.div>
+            )}
+            </AnimatePresence>
+
+            {/* Progress: one segment per step, the current one partly filled, and the path's reward at the end. */}
+            <div className="border-t px-5 pb-6 pt-5 sm:px-[26px]" style={{ borderColor: ink.hair }}>
+              <div className="mb-2.5 flex items-baseline justify-between text-[13px]" style={{ color: C.faint }}>
+                <span>Your progress</span>
+                <b className="text-[15px]" style={{ color: allDone ? ink.greenText : C.text }}>{progressPct}%</b>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <div className="grid flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${Math.max(items.length, 1)}, minmax(0, 1fr))` }}>
+                  {(items.length ? items : [null]).map((item: any, idx: number) => {
+                    const fill = item && completedIds.includes(item.id) ? 100 : idx === currentIndex ? currentPct : 0;
+                    return (
+                      <span key={item?.id ?? idx} className="relative h-2 overflow-hidden rounded-full" style={{ background: ink.track }}>
+                        <motion.span className="absolute inset-y-0 left-0 rounded-full" style={{ background: ink.bar }}
+                          initial={{ width: 0 }} animate={{ width: `${fill}%` }} transition={{ duration: 0.55, delay: reduceMotion ? 0 : idx * 0.05, ease: [0.16, 1, 0.3, 1] }}/>
+                      </span>
+                    );
+                  })}
+                </div>
+                <motion.span title={allDone ? 'Completion reward unlocked' : 'Complete the path to unlock your reward'}
+                  aria-label={allDone ? 'Completion reward unlocked' : 'Completion reward'}
+                  animate={allDone && !reduceMotion ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+                  transition={allDone ? { duration: 1.8, repeat: Infinity, repeatDelay: 1.4 } : undefined}
+                  className="relative grid h-[46px] w-[46px] flex-shrink-0 place-items-center rounded-[14px]"
+                  style={{ background: C.card, boxShadow: 'inset 0 0 0 1.5px rgba(34,197,94,0.34), 0 5px 14px rgba(22,163,74,0.10)' }}>
+                  {path.badge_image_url
+                    ? <img src={path.badge_image_url} alt="Learning path reward" className="h-7 w-7 object-contain"/>
+                    : <Medal weight="duotone" className="h-6 w-6" style={{ color: allDone ? ink.green : C.faint }}/>}
+                </motion.span>
+              </div>
+            </div>
+          </>)}
+        </section>
+
+        {showPath && (
+          <div id="path-steps" className="scroll-mt-6">
+            <h3 className="mx-1 mb-3 mt-6 text-[17px] font-bold" style={{ color: C.text }}>Your path</h3>
+            <div className="grid gap-3.5">
+              {items.map((item: any, idx: number) => (
+                <Fragment key={item.id}>
+                  {grouped && (idx === 0 || idx === coreCount) && sectionHeading(idx)}
+                  {stepRow(item, idx)}
+                </Fragment>
+              ))}
+              {!hideCredential && (
+                <div className="relative grid grid-cols-[30px_minmax(0,1fr)] gap-3 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-3.5">
+                  <div className="flex justify-center">
+                    <span className="mt-3 grid h-[34px] w-[34px] place-items-center rounded-full" style={{ background: '#F5D77A', color: '#3d2e00' }}>
+                      <Trophy weight="fill" className="h-[17px] w-[17px]"/>
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-3.5 gap-y-3 rounded-[18px] p-3.5 sm:grid-cols-[136px_minmax(0,1fr)] sm:items-center sm:gap-x-6 sm:gap-y-4 sm:py-4 sm:pl-4 sm:pr-[22px]"
+                    style={{ background: ink.goldSoft }}>
+                    <div className="grid aspect-square place-items-center rounded-[14px] sm:row-span-2" style={{ background: ink.goldTile }}>
+                      <Medal weight="duotone" className="h-9 w-9 sm:h-[52px] sm:w-[52px]" style={{ color: ink.gold }}/>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex min-h-7 flex-wrap items-center justify-between gap-1.5 sm:gap-3">
+                        <span className="text-xs font-bold uppercase tracking-[0.06em]" style={{ color: ink.gold }}>Finish line</span>
+                        {allDone ? pill(<><SealCheck weight="fill" className="h-[15px] w-[15px]"/>Earned</>, 'ok') : pill(`${progressPct}% there`, 'gold')}
+                      </div>
+                      <h4 className="mt-1 text-[17px] font-bold" style={{ color: C.text }}>Path certificate</h4>
+                      <p className="mt-1 text-sm leading-relaxed" style={{ color: C.muted }}>
+                        {allDone ? 'You finished every course in this path. Your certificate is ready to share.' : 'Finish every course in this path to earn your certificate.'}
+                      </p>
+                    </div>
+                    {allDone && pathCertId && (
+                      <div className="col-span-2 flex items-center justify-end border-t pt-3.5 sm:col-span-1 sm:col-start-2" style={{ borderColor: ink.hair }}>
+                        {goButton('View certificate', `/certificate/${pathCertId}`, Medal)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // The public overview: numbered steps on a dashed line, outlined cards on the overview's own card.
+  const connectorColor = isLight ? '#d7dde6' : 'rgba(148,163,184,0.32)';
+  const stepEdge = isLight ? 'rgba(15,23,42,0.10)' : 'rgba(255,255,255,0.10)';
   return (
-    <section
-      className={publicPreview ? '' : 'rounded-[22px] overflow-hidden'}
-      style={publicPreview ? undefined : { background: C.card, border: `1px solid ${C.cardBorder}` }}
-    >
-      <div className={publicPreview ? 'p-0' : 'p-5 sm:p-7'}>
+    <section>
       {!hideHeader && (
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">
             <h3 className="text-[22px] leading-7 font-bold" style={{ color: C.text }}>{path.title}</h3>
             {toPlainText(path.description) && <p className="text-sm mt-2 max-w-3xl leading-relaxed" style={{ color: C.muted }}>{toPlainText(path.description)}</p>}
-            {/* empty:hidden -- an empty path with no learners has nothing to say here, so the
-                row must not leave its top margin behind. */}
-            <div className="empty:hidden flex flex-wrap items-center gap-x-3 gap-y-2 mt-4 text-xs" style={{ color: C.faint }}>
-              {!publicPreview && learnerCount > 0 && (
-                <span className="flex items-center gap-2">
-                  <GraduationCap className="w-3.5 h-3.5 flex-shrink-0"/>{learnerCount} {learnerCount === 1 ? 'learner' : 'learners'}
-                </span>
-              )}
-              {!publicPreview && !path.locked && !awaitingTrack && !building && currentIndex >= 0 && !allDone && (
-                <motion.span key={items[currentIndex]?.id ?? currentIndex}
-                  initial={{ opacity: 0, x: 8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                  className="flex items-center gap-2 min-w-0 max-w-full">
-                  <motion.span aria-hidden="true" className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#22c55e' }}
-                    animate={{ scale: [0.85, 1.15, 0.85], opacity: [0.65, 1, 0.65] }} transition={{ duration: 1.8, repeat: Infinity }}/>
-                  <span className="flex-shrink-0">Currently learning:</span>
-                  <strong className="font-semibold truncate max-w-[min(56vw,420px)]" style={{ color: C.muted }}>{items[currentIndex]?.title ?? 'Current content'}</strong>
-                </motion.span>
-              )}
-              {!publicPreview && allDone && <span className="font-bold" style={{ color: '#16a34a' }}>Completed</span>}
-            </div>
           </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 flex-shrink-0">
-            {path.locked && (
-              // To the pricing page, where the lengths and their prices sit together, rather
-              // than quoting a figure beside one path as though that were its price.
-              <Link
-                href="/pricing"
-                className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold"
-                style={{ background: C.cta, color: C.ctaText }}
-              >
-                <Lock className="h-4 w-4" /> {enrollLabel(path.unlock)}
-              </Link>
-            )}
-            {pathCertId && (
-              <a href={`/certificate/${pathCertId}`} target="_blank" rel="noreferrer"
-                className="hidden sm:flex items-center gap-1 text-[11px] font-semibold px-3 py-2 rounded-lg transition-opacity hover:opacity-80"
-                style={{ background: '#f0fdf4', color: '#16a34a' }}>
-                <Award className="w-3 h-3"/> Certificate
-              </a>
-            )}
-          </div>
+          {path.locked && (
+            <Link href="/pricing" className="inline-flex flex-shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-bold" style={{ background: C.cta, color: C.ctaText }}>
+              <LockSimple weight="duotone" className="h-4 w-4" /> {enrollLabel(path.unlock)}
+            </Link>
+          )}
         </div>
       )}
-
-      {!publicPreview && !path.locked && onChooseTrack && (path.tracks ?? []).length > 0 && (
-        <TrackPicker path={path} C={C} onChoose={onChooseTrack} onSaved={onTrackSaved ?? (async () => {})} finished={allDone || !!pathCertId}
-          learnerName={learnerName} onRevealed={() => { setRevealing(true); setCelebrate(true); }}
-          onBuilding={b => { setBuilding(b); if (b) setCelebrate(false); }}/>
-      )}
-
-      {!awaitingTrack && !building && (<>
-      <AnimatePresence>
-      {celebrate && (
-        <motion.div key="ready" role="status" exit={{ opacity: 0, height: 0, marginTop: 0, paddingTop: 0, paddingBottom: 0, transition: { duration: 0.35, ease: 'easeInOut' } }} className="mt-5 flex items-center gap-3 rounded-xl px-4 py-3"
-          style={{ background: isLight ? '#f0fdf4' : 'rgba(34,197,94,0.10)' }}
-          initial={reduceMotion ? false : { opacity: 0, scale: 0.97, y: 8 }} animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ type: 'spring', stiffness: 260, damping: 24 }}>
-          <span className="relative grid h-9 w-9 flex-shrink-0 place-items-center">
-            {!reduceMotion && (
-              <motion.span aria-hidden="true" className="absolute inset-0 rounded-full" style={{ background: '#22c55e' }}
-                initial={{ scale: 0.6, opacity: 0.5 }} animate={{ scale: 1.8, opacity: 0 }} transition={{ duration: 1.1, repeat: 2, ease: 'easeOut' }}/>
-            )}
-            <motion.span className="relative grid h-9 w-9 place-items-center rounded-full" style={{ background: '#16a34a', color: '#ffffff' }}
-              initial={reduceMotion ? false : { scale: 0.7, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 22 }}>
-              <Sparkles className="h-4 w-4"/>
-            </motion.span>
-          </span>
-          <div className="min-w-0">
-            <p className="text-sm font-bold" style={{ color: C.text }}>Your path is ready!</p>
-            <p className="text-xs" style={{ color: C.muted }}>
-              {grouped ? `Start with the core, then dive into ${trackName}. Let's go!` : "Here is everything you will learn. Let's go!"}
-            </p>
-          </div>
-        </motion.div>
-      )}
-      </AnimatePresence>
-      {!publicPreview && (
-      <div className={hideHeader ? '' : 'mt-5'}>
-        <div className="flex items-center justify-between text-[11px] mb-2">
-          <span style={{ color: C.faint }}>Overall progress</span>
-          <span className="font-bold" style={{ color: allDone ? '#16a34a' : C.text }}>{progressPct}%</span>
-        </div>
-        <div className="flex items-center">
-          <div className="flex-1 h-1.5 rounded-l-full overflow-hidden" style={{ background: C.pill }}>
-            <motion.div initial={{ width: 0 }} animate={{ width: `${progressPct}%` }} transition={{ duration: 0.55, ease: [0.16,1,0.3,1] }} className="h-full rounded-l-full rounded-r-full" style={{ background: '#22c55e' }}/>
-          </div>
-          <span aria-hidden="true" className="w-3 sm:w-4 h-1.5 flex-shrink-0" style={{ background: allDone ? '#22c55e' : C.pill }}/>
-          <motion.div title={allDone ? 'Completion reward unlocked' : 'Complete the path to unlock your reward'}
-            aria-label={allDone ? 'Completion reward unlocked' : 'Completion reward'}
-            animate={allDone ? { scale: [1, 1.06, 1] } : { scale: 1 }}
-            transition={allDone ? { duration: 1.8, repeat: Infinity, repeatDelay: 1.4 } : undefined}
-            className="relative w-11 h-11 sm:w-12 sm:h-12 flex-shrink-0">
-              <span className="absolute inset-0 rounded-xl" style={{ background: C.card, boxShadow: 'inset 0 0 0 1.5px rgba(34,197,94,0.34), 0 5px 14px rgba(22,163,74,0.10)' }}/>
-              <span aria-hidden="true" className="absolute inset-1.5 rounded-lg" style={{ background: 'rgba(34,197,94,0.08)' }}/>
-              <span className="absolute inset-0 z-10 grid place-items-center">
-                {path.badge_image_url
-                  ? <img src={path.badge_image_url} alt="Learning path reward" className="w-7 h-7 object-contain"/>
-                  : <Award className="w-5 h-5" style={{ color: '#16a34a' }}/>
-                }
-              </span>
-              {!allDone && (
-                <motion.span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full"
-                  style={{ background: '#22c55e', boxShadow: `0 0 0 2px ${C.card}` }}
-                  animate={{ scale: [0.8, 1.2, 0.8], opacity: [0.65, 1, 0.65] }}
-                  transition={{ duration: 1.8, repeat: Infinity }}/>
-              )}
-          </motion.div>
-        </div>
-      </div>
-      )}
-
-      <div className={`relative ${publicPreview || hideHeader ? '' : 'mt-7'}`}>
+      <div className="relative">
         <div className="space-y-3 sm:space-y-4">
         {items.map((item: any, idx: number) => {
-          const done      = completedIds.includes(item.id);
-          const isCurrent = idx === currentIndex;
-          const isVE = item.content_type === 'virtual_experience' || item.content_type === 'guided_project' || item.config?.isVirtualExperience || item.config?.isGuidedProject;
+          const isVE = isVEItem(item);
           const isCert = item.content_type === 'certification';
-          // Direct link for every type: a path item may not be listed in its own section until
-          // it has been attempted, so the card must be the way in (VEs resolve at /{slug} too).
-          const href = `/${item.slug || item.id}`;
           const cover = item.cover_image;
-          const inProgressPct = !done && typeof item.in_progress_pct === 'number' ? item.in_progress_pct : null;
-
-          // Section headings count as steps in the drop-in, so each lands before its courses.
-          const order = idx + (grouped ? (idx >= coreCount ? 2 : 1) : 0);
-          const dropDelay = 0.45 + order * 0.2;
-          const heading = grouped && (idx === 0 || idx === coreCount) ? (
-            <motion.div className="relative flex gap-3 sm:gap-4"
-              initial={revealing && !reduceMotion ? { opacity: 0, x: -12 } : false} animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.4, delay: revealing ? dropDelay - 0.2 : 0, ease: [0.16, 1, 0.3, 1] }}>
-              <div className="relative z-10 flex w-5 flex-shrink-0 justify-center sm:w-6">
-                {idx > 0 && <span aria-hidden="true" className="absolute -top-6 -bottom-6 left-1/2 w-0.5 -translate-x-1/2" style={{ background: connectorColor }}/>}
-              </div>
-              <div className="min-w-0 flex-1 pt-1">
-                <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: idx === 0 ? C.faint : '#16a34a' }}>
-                  {idx === 0 ? 'Core courses' : 'Your specialization'}
-                </p>
-                <p className="mt-0.5 text-base font-bold" style={{ color: C.text }}>
-                  {idx === 0 ? 'Essential skills for everyone on this path' : trackName}
-                </p>
-              </div>
-            </motion.div>
-          ) : null;
-
           return (
-            <Fragment key={item.id}>
-            {heading}
-            <motion.div className="relative flex gap-3 sm:gap-4"
-              initial={revealing && !reduceMotion ? { opacity: 0, y: -36, scale: 0.92, rotate: idx % 2 ? 1.5 : -1.5 } : false}
-              animate={{ opacity: 1, y: 0, scale: 1, rotate: 0 }}
-              transition={revealing
-                ? { type: 'spring', stiffness: 260, damping: 17, mass: 0.9, delay: dropDelay }
-                : { duration: 0 }}>
-              <div className={`relative z-10 flex flex-shrink-0 justify-center ${publicPreview ? 'w-6 sm:w-7' : 'w-5 sm:w-6'}`}>
-                {items.length > 0 && (
-                  // On the public overview the line stops short of each numbered step, above and
-                  // below, instead of running into the circle.
-                  <span aria-hidden="true" className={`absolute left-1/2 -translate-x-1/2 ${publicPreview ? 'w-0 top-12 -bottom-5 sm:top-[52px] sm:-bottom-6' : 'w-0.5 top-10 -bottom-6 sm:top-11'}`}
-                    style={publicPreview ? { borderLeft: `2px dashed ${connectorColor}` } : { background: connectorColor }}/>
-                )}
-                {/* On the public overview nobody has progress, so each step shows its place in the
-                    order instead: identical dots said nothing about where to start. */}
-                {publicPreview && !done ? (
-                  <span className="mt-4 flex h-6 w-6 items-center justify-center rounded-full border-2 text-[11px] font-extrabold sm:h-7 sm:w-7 sm:text-xs"
-                    style={{ background: C.card, borderColor: C.text, color: C.text }}>
-                    {idx + 1}
-                  </span>
-                ) : (
-                <span className="mt-4 flex h-5 w-5 items-center justify-center rounded-full sm:h-6 sm:w-6"
-                  style={{
-                    background: done ? '#16a34a' : 'transparent',
-                    color: done ? '#ffffff' : C.muted,
-                    boxShadow: done ? '0 5px 12px rgba(22,163,74,0.16)' : 'none',
-                  }}>
-                  {done ? <Check className="w-3 h-3" strokeWidth={3}/> : <span className={isCurrent ? 'h-3 w-3 rounded-full' : 'h-2 w-2 rounded-full'} style={{ background: isCurrent ? '#00bf63' : C.faint }}/>}
+            <div key={item.id} className="relative flex gap-3 sm:gap-4">
+              <div className="relative z-10 flex w-6 flex-shrink-0 justify-center sm:w-7">
+                {/* The line stops short of each numbered step, above and below, instead of running into the circle. */}
+                <span aria-hidden="true" className="absolute left-1/2 -translate-x-1/2 w-0 top-12 -bottom-5 sm:top-[52px] sm:-bottom-6" style={{ borderLeft: `2px dashed ${connectorColor}` }}/>
+                {/* Nobody has progress here, so each step shows its place in the order. */}
+                <span className="mt-4 flex h-6 w-6 items-center justify-center rounded-full border-2 text-[11px] font-extrabold sm:h-7 sm:w-7 sm:text-xs"
+                  style={{ background: C.card, borderColor: C.text, color: C.text }}>
+                  {idx + 1}
                 </span>
-                )}
               </div>
-              <a href={path.locked ? undefined : href} target={path.locked ? undefined : '_blank'} rel={path.locked ? undefined : 'noreferrer'} aria-disabled={path.locked || undefined}
-                className={`group relative block min-w-0 flex-1 overflow-hidden rounded-xl p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:flex sm:items-center ${publicPreview ? 'sm:h-[132px] sm:p-3' : 'sm:h-[184px] sm:p-4'}`}
-                style={{
-                  // The learner view: a soft fill with no border. The public overview: an outlined
-                  // card, since the steps sit on the overview's own card.
-                  background: publicPreview
-                    ? 'transparent'
-                    : isCurrent ? 'rgba(34,197,94,0.055)' : isLight ? '#f8fafc' : C.pill,
-                  border: publicPreview ? `1px solid ${stepEdge}` : undefined,
-                  boxShadow: 'none',
-                  cursor: path.locked ? 'default' : 'pointer',
-                }}>
+              <a href={path.locked ? undefined : itemHref(item)} target={path.locked ? undefined : '_blank'} rel={path.locked ? undefined : 'noreferrer'} aria-disabled={path.locked || undefined}
+                className="group relative block min-w-0 flex-1 overflow-hidden rounded-xl p-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:flex sm:h-[132px] sm:items-center sm:p-3"
+                style={{ background: 'transparent', border: `1px solid ${stepEdge}`, boxShadow: 'none', cursor: path.locked ? 'default' : 'pointer' }}>
                 <div className="flex flex-col gap-3 sm:w-full sm:flex-row sm:items-stretch sm:gap-4">
                   <div className="relative w-full flex-shrink-0 overflow-hidden rounded-lg aspect-video sm:w-40 sm:aspect-auto">
-                    {publicPreview && !cover ? (
+                    {!cover ? (
                       // No cover: the tool's logo on grey, with the category label, as Explore shows it.
                       <div className="grid h-full w-full place-items-center sm:h-full" style={{ background: C.pill }}>
                         {item.category && toolIcon(item.category)
                           ? <img src={toolIcon(item.category)!} alt="" className="h-9 w-9 object-contain" />
-                          : (() => { const StepIcon = isCert ? ShieldCheck : isVE ? Briefcase : BookOpen; return <StepIcon className="h-7 w-7" style={{ color: C.faint }} />; })()}
+                          : (() => { const StepIcon = isCert ? PhShieldCheck : isVE ? PhBriefcase : MonitorPlay; return <StepIcon weight="duotone" className="h-7 w-7" style={{ color: C.faint }} />; })()}
                       </div>
                     ) : (
-                      <CoverThumbnail cover={cover} Icon={isCert ? ShieldCheck : isVE ? Layers : BookOpen} className="sm:h-full sm:aspect-auto"/>
+                      <CoverThumbnail cover={cover} Icon={isCert ? PhShieldCheck : isVE ? Layers : MonitorPlay} className="sm:h-full sm:aspect-auto"/>
                     )}
-                    {publicPreview && item.category && (
+                    {item.category && (
                       <span className="absolute left-0 top-2 max-w-[80%] truncate px-2 py-0.5 text-[11px] font-bold" style={{ background: '#F5D77A', color: '#3d2e00' }}>
                         {item.category}
                       </span>
                     )}
-                    {done ? (
-                      <span className="absolute top-2 left-2 flex h-5 w-5 items-center justify-center rounded-full shadow-sm" style={{ background: '#16a34a', color: '#ffffff' }} title="Completed" aria-label="Completed">
-                        <Check className="w-3 h-3" strokeWidth={3}/>
-                      </span>
-                    ) : isCurrent ? (
-                      <span className="absolute top-2 left-2 rounded-md px-2 py-0.5 text-[11px] font-bold" style={{ background: '#22c55e', color: '#ffffff' }}>In progress</span>
-                    ) : null}
                   </div>
                   <div className="min-w-0 flex-1 sm:flex sm:h-full sm:flex-col">
-                    {publicPreview ? (
-                      <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: C.faint }}>
-                        {isCert ? 'Certification' : isVE ? 'Virtual experience' : 'Course'}
-                      </p>
-                    ) : (
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs" style={{ color: C.faint }}>
-                      <span>{isCert ? 'Certification' : isVE ? 'Virtual Experience' : 'Course'}</span>
-                    </div>
-                    )}
-                    {/* The public overview's card sets its own near-white text in dark; the theme's
-                        softer text colour made the titles read dimmer than everything above them. */}
-                    <h4 className={`mt-1 font-bold leading-snug ${publicPreview ? 'text-base' : 'text-base leading-6'}`} style={{ color: publicPreview && !isLight ? '#f8fafc' : C.text }}>{item.title}</h4>
-                    <div className={publicPreview ? 'mt-1' : 'mt-2 sm:min-h-[63px]'}>
-                      {inProgressPct !== null ? (
-                        <div className="flex h-[63px] max-w-md flex-col justify-center">
-                          <div className="mb-2 flex items-center justify-between text-xs" style={{ color: C.faint }}>
-                            <span>In progress</span><span>{inProgressPct}%</span>
-                          </div>
-                          <div className="h-1.5 overflow-hidden rounded-full" style={{ background: C.page === LIGHT_C.page ? '#e6ebf1' : C.card }}>
-                            <motion.div className="h-full rounded-full" initial={{ width: 0 }} animate={{ width: `${inProgressPct}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} style={{ background: '#16a34a' }}/>
-                          </div>
-                        </div>
-                      ) : item.description ? (
-                        <p className={`leading-relaxed ${publicPreview ? 'line-clamp-2 text-sm' : 'line-clamp-3 text-base'}`} style={{ color: C.muted }}>{item.description.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()}</p>
+                    <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: C.faint }}>
+                      {isCert ? 'Certification' : isVE ? 'Virtual experience' : 'Course'}
+                    </p>
+                    {/* The overview's card sets its own near-white text in dark; the theme's softer
+                        text colour made the titles read dimmer than everything above them. */}
+                    <h4 className="mt-1 font-bold leading-snug text-base" style={{ color: !isLight ? '#f8fafc' : C.text }}>{item.title}</h4>
+                    <div className="mt-1">
+                      {item.description ? (
+                        <p className="leading-relaxed line-clamp-2 text-sm" style={{ color: C.muted }}>{item.description.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()}</p>
                       ) : null}
                     </div>
                   </div>
                 </div>
               </a>
-            </motion.div>
-            </Fragment>
+            </div>
           );
         })}
         {!hideCredential && (
         <div className="relative flex gap-3 sm:gap-4">
-          <div className={`relative z-10 flex flex-shrink-0 justify-center ${publicPreview ? 'w-6 sm:w-7' : 'w-5 sm:w-6'}`}>
-            {publicPreview ? (
-              // The finish line: a gold step with the award, after the numbered ones.
-              <span className="mt-4 flex h-6 w-6 items-center justify-center rounded-full sm:h-7 sm:w-7" style={{ background: '#F5D77A', color: '#3d2e00' }}>
-                <Medal weight="duotone" className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </span>
-            ) : (
-            <span className="mt-4 flex h-5 w-5 items-center justify-center rounded-full sm:h-6 sm:w-6" style={{ background: 'transparent' }}>
-              <span className="h-2.5 w-2.5 rounded-full" style={{ background: allDone ? '#16a34a' : '#d6b46c' }}/>
+          <div className="relative z-10 flex w-6 flex-shrink-0 justify-center sm:w-7">
+            {/* The finish line: a gold step with the award, after the numbered ones. */}
+            <span className="mt-4 flex h-6 w-6 items-center justify-center rounded-full sm:h-7 sm:w-7" style={{ background: '#F5D77A', color: '#3d2e00' }}>
+              <Medal weight="duotone" className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             </span>
-            )}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-center sm:p-5"
-            style={{
-              background: C.page === LIGHT_C.page ? '#fffcf5' : C.pill,
-              borderColor: C.page === LIGHT_C.page ? '#efe1ba' : C.cardBorder,
-            }}>
-            {!publicPreview && (
-            <div className="flex h-16 w-16 flex-shrink-0 items-center justify-center rounded-lg" style={{ background: C.page === LIGHT_C.page ? '#fff4d8' : 'rgba(212,175,55,0.14)' }}>
-              <Award className="h-8 w-8" style={{ color: '#c8962d' }}/>
-            </div>
-            )}
+            style={{ background: isLight ? '#fffcf5' : C.pill, borderColor: isLight ? '#efe1ba' : C.cardBorder }}>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase" style={{ color: '#b08020' }}>{publicPreview ? 'Finish line' : 'Completion credential'}</p>
-              <h4 className={`mt-1 font-bold ${publicPreview ? 'text-base' : 'text-base'}`} style={{ color: publicPreview && !isLight ? '#f8fafc' : C.text }}>{publicPreview ? 'Path certificate' : 'Earn Your Certificate'}</h4>
-              <p className="mt-1 text-sm leading-relaxed" style={{ color: C.muted }}>
-                {allDone ? 'You have completed this learning path. Your credential is ready to celebrate and share.' : 'Complete every item in this learning path to unlock your completion credential.'}
-              </p>
+              <p className="text-xs font-semibold uppercase" style={{ color: '#b08020' }}>Finish line</p>
+              <h4 className="mt-1 font-bold text-base" style={{ color: !isLight ? '#f8fafc' : C.text }}>Path certificate</h4>
+              <p className="mt-1 text-sm leading-relaxed" style={{ color: C.muted }}>Complete every item in this learning path to unlock your completion credential.</p>
             </div>
-            {allDone && pathCertId ? (
-              <a href={`/certificate/${pathCertId}`} target="_blank" rel="noreferrer"
-                className="inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition-opacity hover:opacity-80"
-                style={{ background: '#16a34a', color: '#ffffff' }}>
-                <Award className="h-4 w-4"/> View certificate
-              </a>
-            ) : publicPreview ? (
-              // Nothing on the public preview: the card already says the credential comes with
-              // completing the path, so the label only repeated it.
-              null
-            ) : (
-              <span className="text-sm font-semibold" style={{ color: '#b08020' }}>{completedCount}/{totalItems} complete</span>
-            )}
           </div>
         </div>
         )}
         </div>
-      </div>
-      </>)}
       </div>
     </section>
   );
@@ -1135,7 +1214,7 @@ function byTool(courses: any[]): any[] {
   return [...courses].sort((a, b) => (!tool(a) ? 1 : 0) - (!tool(b) ? 1 : 0) || tool(a).localeCompare(tool(b)));
 }
 
-function CoverThumbnail({ cover, alt = '', Icon = BookOpen, iconClassName = 'w-8 h-8', children, className = '' }: {
+function CoverThumbnail({ cover, alt = '', Icon = MonitorPlay, iconClassName = 'w-8 h-8', children, className = '' }: {
   cover?: string | null;
   alt?: string;
   Icon?: any;
@@ -1412,10 +1491,10 @@ export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstanding
     <div className="space-y-6">
       {/* Empty state */}
       {!courses.length && !isOutstanding && (
-        <EmptyState icon={BookOpen} title="No courses yet"
+        <EmptyState icon={MonitorPlay} title="No courses yet"
           body="You have not started any courses. Browse available courses to get started."
           action={<Link href="/" className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold hover:opacity-80 dashboard-cta"
-            style={{ background: C.cta, color: C.ctaText }}><BookOpen className="w-4 h-4"/> Browse courses</Link>}/>
+            style={{ background: C.cta, color: C.ctaText }}><MonitorPlay weight="duotone" className="w-4 h-4"/> Browse courses</Link>}/>
       )}
 
       {searchResults !== null && searchResults.length === 0 && (
