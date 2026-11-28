@@ -1,51 +1,42 @@
-'use client';
+import type { Metadata } from 'next';
+import { getLandingProgrammesOrEmpty, getLandingSiteSettingsOrDefault } from '@/lib/get-landing-page-data';
+import { getTenantSettings } from '@/lib/get-tenant-settings';
+import { resolveConfig } from '@/lib/site-templates';
+import { listNavBooks } from '@/lib/books/store';
+import { listNavEvents } from '@/lib/events/store';
+import { StoreChrome } from '@/components/books/store/StoreChrome';
+import { PlaygroundBrowse } from '@/components/data-playground/PlaygroundBrowse';
 
-import Link from 'next/link';
-import { Sun, Moon } from 'lucide-react';
-import { useTheme } from '@/components/ThemeProvider';
-import { useTenant } from '@/components/TenantProvider';
-import { DataPlaygroundGrid, WhatsAppCommunityBanner } from '@/components/data-playground/lazy';
-import { useC } from '@/lib/theme';
+const LINE = 'Explore real-world datasets and sharpen your skills in data analysis, visualization, and storytelling. Each dataset comes with business questions designed to challenge how you think with data.';
 
-export default function DataPlaygroundPage() {
-  const C = useC();
-  const { theme, toggle: toggleTheme } = useTheme();
-  const { logoUrl, logoDarkUrl, whatsappCommunityUrl } = useTenant();
-  const isDark = theme === 'dark';
-  const font = "'Google Sans', Inter, sans-serif";
+export async function generateMetadata(): Promise<Metadata> {
+  const tenant = await getTenantSettings();
+  return { title: `Data Playground - ${tenant.appName}`, description: LINE };
+}
 
+/**
+ * The public Data Playground: the same site nav and footer as Courses and the other catalogue
+ * pages, a heading and one line, then the datasets.
+ */
+export default async function DataPlaygroundPage() {
+  const [programmes, site, tenant, navBooks, navEvents] = await Promise.all([
+    getLandingProgrammesOrEmpty(),
+    getLandingSiteSettingsOrDefault(),
+    getTenantSettings(),
+    listNavBooks(),
+    listNavEvents(),
+  ]);
+  const config = resolveConfig(site.config);
   return (
-    <div style={{ minHeight: '100vh', background: C.page, fontFamily: font }}>
-      <nav style={{ position: 'sticky', top: 0, zIndex: 100, background: C.nav, borderBottom: `1px solid ${C.navBorder}`, backdropFilter: 'blur(12px)' }}>
-        <div style={{ maxWidth: 1200, margin: '0 auto', padding: '0 24px', height: 60, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none' }}>
-            {(isDark ? logoDarkUrl || logoUrl : logoUrl)
-              ? <img src={(isDark ? logoDarkUrl || logoUrl : logoUrl) || undefined} alt="Logo" style={{ height: 32, objectFit: 'contain' }} />
-              : <span style={{ fontWeight: 900, fontSize: 18, color: C.text }}>Data Playground</span>
-            }
-          </Link>
-          <button onClick={toggleTheme} style={{ width: 36, height: 36, borderRadius: 10, border: 'none', background: C.input, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: C.muted }}>
-            {isDark ? <Sun size={16} /> : <Moon size={16} />}
-          </button>
+    <StoreChrome siteConfig={config} primaryColor={config.primaryColor || tenant.primaryColor}
+      bodyFont={config.bodyFont} programmes={programmes} navBooks={navBooks} navEvents={navEvents}>
+      <section className="mx-auto max-w-[1240px] px-4 pt-10 pb-16 sm:px-6 sm:pt-14 md:px-10">
+        <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl" style={{ color: '#0f172a' }}>Data Playground</h1>
+        <p className="mt-3 max-w-3xl text-base leading-relaxed" style={{ color: '#475569' }}>{LINE}</p>
+        <div className="mt-8">
+          <PlaygroundBrowse />
         </div>
-      </nav>
-
-      <div style={{ maxWidth: 1200, margin: '0 auto', padding: '48px 24px 32px' }}>
-        <h1 style={{ fontWeight: 900, fontSize: 36, color: C.text, margin: '0 0 12px', lineHeight: 1.2 }}>Data Playground</h1>
-        <p style={{ fontSize: 17, color: C.muted, margin: '0 0 36px', lineHeight: 1.65, maxWidth: 920 }}>
-          Explore real-world datasets and sharpen your skills in data analysis, visualization, and storytelling. Each dataset comes with business questions designed to challenge how you think with data.
-        </p>
-
-        <WhatsAppCommunityBanner url={whatsappCommunityUrl} C={C} isDark={isDark} style={{ margin: '0 0 36px' }} />
-
-        <DataPlaygroundGrid
-          C={C}
-          isDark={isDark}
-          searchMaxWidth={560}
-          searchInputShadow
-          showDetailCta
-        />
-      </div>
-    </div>
+      </section>
+    </StoreChrome>
   );
 }
