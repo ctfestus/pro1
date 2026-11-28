@@ -330,9 +330,10 @@ export function PostCard({ r, b }: { r: YearInReview; b: Brand }) {
       <h4 className="yir-h">My {r.year} in learning</h4>
       <div className="yir-cols">
         <div>
+          {/* html2canvas draws big text lower than the browser does, so the label sits clear of it. */}
           {lead && <>
-            <div className="yir-huge" style={{ fontSize: 92 }}>{lead.value.toLocaleString('en-GB')}</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 12 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
+            <div className="yir-huge" style={{ fontSize: 88, lineHeight: 1 }}>{lead.value.toLocaleString('en-GB')}</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 16 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
           </>}
           {top && <div className="yir-toprow" style={{ fontSize: 11.5 }}><small>Top course</small>{top.title}, {top.score}%</div>}
         </div>
