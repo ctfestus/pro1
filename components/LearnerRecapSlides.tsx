@@ -14,6 +14,8 @@ import { monthName, recapWording, type Recap } from '@/lib/learner-recap';
 export const SLIDE_W = 360;
 export const SLIDE_H = 640;
 export const POST_H = 450;
+export const LAND_W = 400;
+export const LAND_H = 209;
 
 /** Who the review is for and whose platform it is from, all from Site Settings and the profile. */
 export interface Brand {
@@ -26,7 +28,7 @@ export interface Brand {
 }
 
 const CSS = `
-.yir-slide { width: 360px; height: 640px; position: relative; overflow: hidden; color: #fff; padding: 78px 28px 26px; display: flex; flex-direction: column; text-align: left; line-height: 1.3 }
+.yir-slide { width: 360px; height: 640px; position: relative; overflow: hidden; color: #fff; padding: 44px 28px 26px; display: flex; flex-direction: column; text-align: left; line-height: 1.3 }
 .yir-slide * { box-sizing: border-box }
 .yir-navy { background: #0C1A2E; background-image: radial-gradient(120% 70% at 100% 0%, #1D3A63 0%, #0C1A2E 60%) }
 .yir-blue { background: #3E93FF } .yir-green { background: #13804F } .yir-coral { background: #F2603F }
@@ -63,7 +65,7 @@ const CSS = `
 .yir-pct { font-family: var(--font-display), sans-serif; white-space: nowrap; font-size: 98px; font-weight: 900; letter-spacing: -.06em; line-height: .9; margin-top: 10px }
 .yir-pct small { font-size: 42px; letter-spacing: -.03em }
 .yir-badges { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap } .yir-badges span { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center }
-.yir-card { padding: 74px 24px 24px }
+.yir-card { padding: 36px 24px 24px }
 .yir-me { display: flex; align-items: center; gap: 10px }
 .yir-av { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; background: #F5D77A; color: #2E2300; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px }
 .yir-me b { display: block; font-size: 16.5px } .yir-me small { display: block; font-size: 12px; opacity: .72; font-weight: 600 }
@@ -81,6 +83,14 @@ const CSS = `
 .yir-post .yir-grid { margin-top: 0; gap: 6px } .yir-post .yir-grid > div { width: 100%; padding: 8px 10px; gap: 8px } .yir-post .yir-grid b { font-size: 18px } .yir-post .yir-grid small { font-size: 10px }
 .yir-post .yir-av { width: 36px; height: 36px; font-size: 12px }
 .yir-post .yir-me b { font-size: 14.5px } .yir-post .yir-me small { font-size: 11px }
+.yir-land { width: 400px; height: 209px; padding: 16px 18px 12px }
+.yir-land .yir-lc { display: flex; gap: 14px; align-items: flex-start } .yir-land .yir-lc > div { flex: 1; min-width: 0 }
+.yir-land .yir-av { width: 30px; height: 30px; font-size: 11px } .yir-land .yir-me { gap: 8px } .yir-land .yir-me b { font-size: 12.5px } .yir-land .yir-me small { font-size: 9.5px }
+.yir-land .yir-h { font-size: 21px; margin-top: 10px }
+.yir-land .yir-toprow { margin-top: 9px; padding: 7px 10px; font-size: 10px; border-radius: 10px } .yir-land .yir-toprow small { font-size: 8px; margin-bottom: 2px }
+.yir-land .yir-grid { margin-top: 0; gap: 5px } .yir-land .yir-grid > div { width: calc(50% - 2.5px); padding: 6px 8px; gap: 7px; border-radius: 10px } .yir-land .yir-grid > div.yir-wide { width: 100% }
+.yir-land .yir-grid b { font-size: 15px } .yir-land .yir-grid small { font-size: 8.5px; margin-top: 2px }
+.yir-land .yir-foot { font-size: 9.5px } .yir-land .yir-logo img { width: 13px; height: 13px; border-radius: 4px }
 `;
 
 /** The graphics' stylesheet; render once wherever slides or cards are shown. */
@@ -330,14 +340,33 @@ export function PostCard({ r, b }: { r: Recap; b: Brand }) {
       <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
       <div className="yir-cols">
         <div>
-          {/* html2canvas draws big text lower than the browser does, so the label sits clear of it. */}
           {lead && <>
             <div className="yir-huge" style={{ fontSize: 88, lineHeight: 1 }}>{lead.value.toLocaleString('en-GB')}</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 16 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 6 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
           </>}
           {top && <div className="yir-toprow" style={{ fontSize: 11.5 }}><small>Top course</small>{top.title}, {top.score}%</div>}
         </div>
         {rest.length > 0 && <div><StatGrid list={rest.slice(0, 5).map(x => ({ ...x, icon: <span style={{ display: 'flex', transform: 'scale(.85)' }}>{x.icon}</span> }))} /></div>}
+      </div>
+      <CardFoot b={b} />
+    </div>
+  );
+}
+
+/** The shareable card, landscape (saved as 1200 x 627, the shape LinkedIn and X show in the feed). */
+export function LandscapeCard({ r, b }: { r: Recap; b: Brand }) {
+  const top = r.topCourses[0];
+  const small = (x: Stat) => ({ ...x, icon: <span style={{ display: 'flex', transform: 'scale(.7)', margin: -4 }}>{x.icon}</span> });
+  return (
+    <div className="yir-slide yir-navy yir-land">
+      <div className="yir-ring" style={{ width: 240, height: 240, right: -110, top: -120, border: '1.5px dashed rgba(255,255,255,.16)' }} />
+      <div className="yir-lc">
+        <div>
+          <Me b={b} />
+          <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
+          {top && <div className="yir-toprow"><small>Top course</small>{top.title}, {top.score}%</div>}
+        </div>
+        <div><StatGrid list={stats(r).map(small)} /></div>
       </div>
       <CardFoot b={b} />
     </div>
