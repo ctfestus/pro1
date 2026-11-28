@@ -450,7 +450,7 @@ function PathPageSkeleton({ C }: { C: typeof LIGHT_C }) {
             <div className="flex justify-center pt-3.5">{bone('h-[30px] w-[30px] rounded-full')}</div>
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3.5 rounded-[18px] p-3.5 sm:grid-cols-[136px_minmax(0,1fr)] sm:gap-x-6 sm:p-4" style={{ background: C.card }}>
               {bone('aspect-square rounded-[14px]')}
-              <div className="space-y-2.5">{bone('h-4 w-24')}{bone('h-5 w-2/3')}{bone('h-4 w-full')}{bone('h-4 w-1/2')}</div>
+              <div className="space-y-2.5">{bone('h-4 w-24')}{bone('h-5 w-2/3')}{bone('hidden h-4 w-full sm:block')}{bone('hidden h-4 w-1/2 sm:block')}</div>
             </div>
           </div>
         ))}
@@ -948,7 +948,8 @@ export function PathRow({ path, C, publicPreview = false, hideHeader = false, on
                 {status}
               </div>
               <h4 className="mt-1 text-[17px] font-bold leading-snug" style={{ color: C.text }}>{item.title}</h4>
-              {description && <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed" style={{ color: C.muted }}>{description}</p>}
+              {/* Phones show the title alone: the description made each card twice as tall. */}
+              {description && <div className="mt-1.5 hidden sm:block"><p className="line-clamp-2 text-sm leading-relaxed" style={{ color: C.muted }}>{description}</p></div>}
             </div>
             {isCurrent && progressLine(currentPct, (
               <span className="inline-flex flex-shrink-0 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold sm:min-w-[148px]" style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
