@@ -6,7 +6,7 @@
 // the AI limits are unrelated jobs, and an admin who came to flip one switch should not have to
 // scroll past four other things to find it.
 //
-// The first four tabs share one form and one save, because the settings route saves the row in a
+// The first five tabs share one form and one save, because the settings route saves the row in a
 // single POST -- tabs are how it is read, not how it is stored. Tool logos and AI limits each own
 // their own save, so the shared button is hidden on those.
 
@@ -17,16 +17,19 @@ import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { ToolIconsPanel } from '@/components/dashboard/ToolIconsPanel';
+import { RecapSettingsTab } from '@/components/dashboard/RecapSettingsTab';
+import { effectiveDates, settingsFromRow, todayKey } from '@/lib/learner-recap';
 import { PageHeader } from '@/components/dashboard/content/kit';
 import { Card, btnClass, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
 import { FIELD, Hint, Label, Sect, SwitchRow, inputStyle } from '@/components/create/EditorKit';
 
-type TabId = 'identity' | 'email' | 'access' | 'analytics' | 'ai' | 'tools';
+type TabId = 'identity' | 'email' | 'access' | 'recap' | 'analytics' | 'ai' | 'tools';
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'identity', label: 'Identity' },
   { id: 'email',    label: 'Email' },
   { id: 'access',   label: 'Access' },
+  { id: 'recap',    label: 'Learner recap' },
   { id: 'analytics', label: 'Analytics' },
   { id: 'ai',       label: 'AI features' },
   { id: 'tools',    label: 'Tool logos' },
@@ -45,6 +48,14 @@ const IDENTITY_FIELDS = ['appName', 'orgName', 'appUrl', 'appDescription', 'logo
 const EMAIL_FIELDS    = ['senderName', 'teamName', 'supportEmail', 'emailBannerUrl'] as const;
 const ACCESS_FIELDS   = ['publicSignupEnabled'] as const;
 const ANALYTICS_FIELDS = ['googleAnalyticsId'] as const;
+const RECAP_FIELDS    = ['recapEnabled', 'recapPreset', 'recapFrom', 'recapTo', 'recapShowFrom', 'recapShowUntil'] as const;
+
+/** The recap as the form holds it: never-saved settings show the full-year dates they run on. */
+function recapForm(row: Record<string, unknown> | null) {
+  const settings = settingsFromRow(row);
+  const d = effectiveDates(settings, todayKey());
+  return { recapEnabled: settings.enabled, recapPreset: d.preset as string, recapFrom: d.from, recapTo: d.to, recapShowFrom: d.showFrom, recapShowUntil: d.showUntil };
+}
 
 export function BrandingSection({ C: theme }: { C: ThemeColors }) {
   const C = useMemo(() => ({ ...theme, cta: DARK_C.cta }), [theme]);
@@ -66,6 +77,7 @@ export function BrandingSection({ C: theme }: { C: ThemeColors }) {
     // than falling through the ?? '' pattern the text fields use.
     publicSignupEnabled: false,
     googleAnalyticsId:   '',
+    ...recapForm(null),
   });
   const [loading, setLoading]         = useState(true);
   // Why the section could not load, so an expired session reads differently from a dropped
@@ -87,6 +99,7 @@ export function BrandingSection({ C: theme }: { C: ThemeColors }) {
     email: EMAIL_FIELDS,
     access: ACCESS_FIELDS,
     analytics: ANALYTICS_FIELDS,
+    recap: RECAP_FIELDS,
   };
   const logoInputRef                  = useRef<HTMLInputElement>(null);
   const logoDarkInputRef              = useRef<HTMLInputElement>(null);
@@ -118,6 +131,7 @@ export function BrandingSection({ C: theme }: { C: ThemeColors }) {
           appDescription:  data.app_description  ?? '',
           publicSignupEnabled: data.public_signup_enabled === true,
           googleAnalyticsId:   data.google_analytics_id ?? '',
+          ...recapForm(data),
         });
       }
     } catch {
@@ -430,6 +444,12 @@ export function BrandingSection({ C: theme }: { C: ThemeColors }) {
             {field('googleAnalyticsId', 'GA4 measurement ID', 'G-XXXXXXXXXX',
               'Find it in Google Analytics under Admin, Data streams, your web stream. Covers every page, signed in or out.')}
           </Sect>
+        </Card>
+      )}
+
+      {tab === 'recap' && (
+        <Card C={C}>
+          <RecapSettingsTab C={C} value={form} onChange={patch => setForm(prev => ({ ...prev, ...patch }))} />
         </Card>
       )}
 

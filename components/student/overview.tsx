@@ -13,7 +13,7 @@ import { EmptyState, stripSqlSolutions } from '@/components/student/shared';
 import { deadlineTag } from '@/components/student/learning-card';
 import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
 import { cleanList } from '@/lib/catalogue-preview-facts';
-import { YearInReviewBanner } from '@/components/student/year-in-review';
+import { LearnerRecapBanner } from '@/components/LearnerRecap';
 
 /** The primary blue, for the Resume button and the progress it continues. */
 const BLUE = DARK_C.cta;
@@ -397,8 +397,8 @@ export function OverviewSection({ user, name, C, onNavigate }: {
         </p>
       </div>
 
-      {/* Only in the season (December and January), for learners with something finished this year. */}
-      <YearInReviewBanner userId={user.id} name={name} />
+      {/* Only between the recap's show dates (Platform settings), for learners with something finished in its period. */}
+      <LearnerRecapBanner userId={user.id} name={name} />
 
       {/* Four tiles, each opening its section. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

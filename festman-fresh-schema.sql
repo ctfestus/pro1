@@ -3398,7 +3398,20 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
   -- no environment fallback that could override a cleared column. Format-checked on write and
   -- again before the tag is configured.
   google_analytics_id text,
-  updated_at      timestamptz DEFAULT now()
+  -- migration 256: the learner recap. On by default; while the four dates are null it covers the
+  -- calendar year and shows from 1 December to 31 January, every year. Saving stores all four.
+  recap_enabled      boolean NOT NULL DEFAULT true,
+  recap_preset       text    NOT NULL DEFAULT 'year' CONSTRAINT platform_settings_recap_preset_check
+                       CHECK (recap_preset IN ('year', 'first', 'second', 'custom')),
+  recap_period_start date,
+  recap_period_end   date,
+  recap_show_from    date,
+  recap_show_until   date,
+  updated_at      timestamptz DEFAULT now(),
+  CONSTRAINT platform_settings_recap_dates_check CHECK (
+    (recap_period_start IS NULL AND recap_period_end IS NULL AND recap_show_from IS NULL AND recap_show_until IS NULL)
+    OR (recap_period_start <= recap_period_end AND recap_show_from <= recap_show_until)
+  )
 );
 
 ALTER TABLE public.platform_settings ENABLE ROW LEVEL SECURITY;
