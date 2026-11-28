@@ -25,7 +25,7 @@ import { courseProgressCounts, courseProgressPct } from '@/lib/course-progress';
 import { enrollLabel } from '@/lib/unlock-pricing';
 import { CORE_ONLY_TRACK } from '@/lib/learning-path-tracks';
 import { LearningCard, LearningCardsSkeleton, deadlineTag, matchesStatus, progressStatus, type LearningStatusFilter } from '@/components/student/learning-card';
-import { CarouselSkeleton, EmptyState, ProgressBar, stripSqlSolutions } from '@/components/student/shared';
+import { EmptyState, ProgressBar, stripSqlSolutions } from '@/components/student/shared';
 
 // Buttons and selectors in learner UI: the shared control blue in both themes, never the tenant primary.
 const CONTROL_BLUE = '#3E93FF';
@@ -367,7 +367,7 @@ export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all'
     return () => { cancelled = true; };
   }, [selectedPathId]);
 
-  if (loading) return <LearningCardsSkeleton C={C}/>;
+  if (loading) return selectedPathId ? <PathPageSkeleton C={C}/> : <LearningCardsSkeleton C={C}/>;
 
   const selectedPath = paths.find((path: any) => path.id === selectedPathId)
     ?? (lockedPath?.id === selectedPathId ? lockedPath : null);
@@ -388,7 +388,7 @@ export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all'
     </div>
   );
 
-  if (previewLoading && selectedPathId) return <CarouselSkeleton C={C}/>;
+  if (previewLoading && selectedPathId) return <PathPageSkeleton C={C}/>;
 
   if (error) return (
     <div className="flex flex-col items-center justify-center py-24 text-center">
@@ -424,6 +424,38 @@ export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all'
     shownPaths.length
       ? <LearningPathGrid paths={shownPaths} C={C} onOpen={openPath}/>
       : <p className="py-6 text-center text-sm" style={{ color: C.muted }}>{searchQuery.trim() ? `No learning paths match "${searchQuery.trim()}".` : 'No learning paths here.'}</p>
+  );
+}
+
+// The loading frame of an opened path, in the page's own shape: the header card with its cover,
+// title, button and progress, then the step rows with their square thumbnails.
+function PathPageSkeleton({ C }: { C: typeof LIGHT_C }) {
+  const bone = (cls: string) => <div className={`animate-pulse ${cls.includes('rounded') ? '' : 'rounded-lg'} ${cls}`} style={{ background: C.skeleton }}/>;
+  return (
+    <div aria-busy="true" aria-label="Loading learning path">
+      <div className="rounded-[22px]" style={{ background: C.card }}>
+        <div className="grid gap-5 p-5 sm:grid-cols-[300px_minmax(0,1fr)] sm:items-center sm:gap-7 sm:p-[26px]">
+          {bone('aspect-video rounded-2xl')}
+          <div className="space-y-3">
+            {bone('h-7 w-32 rounded-full')}{bone('h-8 w-3/4')}{bone('h-4 w-full max-w-[520px]')}{bone('h-4 w-2/3 max-w-[420px]')}{bone('mt-2 h-10 w-44 rounded-xl')}
+          </div>
+        </div>
+        <div className="flex items-center gap-2.5 border-t px-5 pb-6 pt-5 sm:px-[26px]" style={{ borderColor: C.divider }}>
+          {bone('h-2 flex-1 rounded-full')}{bone('h-[46px] w-[46px] rounded-[14px]')}
+        </div>
+      </div>
+      <div className="mt-6 grid gap-3.5">
+        {[0, 1, 2].map(i => (
+          <div key={i} className="grid grid-cols-[30px_minmax(0,1fr)] gap-3 sm:grid-cols-[34px_minmax(0,1fr)] sm:gap-3.5">
+            <div className="flex justify-center pt-3.5">{bone('h-[30px] w-[30px] rounded-full')}</div>
+            <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-3.5 rounded-[18px] p-3.5 sm:grid-cols-[136px_minmax(0,1fr)] sm:gap-x-6 sm:p-4" style={{ background: C.card }}>
+              {bone('aspect-square rounded-[14px]')}
+              <div className="space-y-2.5">{bone('h-4 w-24')}{bone('h-5 w-2/3')}{bone('h-4 w-full')}{bone('h-4 w-1/2')}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
