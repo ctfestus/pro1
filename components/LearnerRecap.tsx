@@ -233,8 +233,7 @@ const PLAYER_CSS = `
 .rp { position: fixed; inset: 0; z-index: 100; overflow: hidden; color: #fff; font-family: var(--platform-body-font, inherit) }
 .rp-cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.65,0,.35,1) }
 .rp-cam.pull { transition-duration: 1.6s }
-.rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease }
-.rp-wall .rc-stk.rest { opacity: .12; transform: scale(.96) }
+.rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease, filter .6s ease }
 .rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 4; stroke-dasharray: 14 12 }
 .rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, .55s) }
 @keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
@@ -437,7 +436,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           <svg className="rp-links" width="1" height="1" style={{ opacity: step === CARD ? 0 : 1, transition: 'opacity .5s' }}><path d={links} /></svg>
           {scenes.map((s, i) => (
             <SceneCard key={i === step && step < PULL ? `${s.key}-on` : s.key} scene={s} play={i === step && step < PULL}
-              style={{ left: pos[i].x, top: pos[i].y, ...(step === CARD ? { opacity: 0 } : i === step || step >= PULL ? {} : { opacity: 0.12, transform: 'scale(.96)' }) }} />
+              style={{ left: pos[i].x, top: pos[i].y, ...(step === CARD ? { opacity: 0 } : i === step || step >= PULL ? {} : { opacity: 0.05, transform: 'scale(.96)', filter: 'blur(2px)' }) }} />
           ))}
           {scenes.map((s, i) => s.deco.map((d, j) => <SceneDeco key={`${s.key}-${j}`} d={d} at={pos[i]} on={step !== CARD && (i === step || step >= PULL)} />))}
         </div>
