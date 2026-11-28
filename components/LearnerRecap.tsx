@@ -6,19 +6,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkle, Play, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy } from '@phosphor-icons/react';
+import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import { recapWording, type Recap, type RecapPeriod } from '@/lib/learner-recap';
-import { buildSlides, SlideStyles, StoryCard, PostCard, LandscapeCard, SLIDE_W, SLIDE_H, POST_H, LAND_W, LAND_H, type Brand } from '@/components/LearnerRecapSlides';
+import {
+  buildScenes, Backdrop, SceneCard, SceneDeco, SlideImage, SlideStyles, StoryCard, PostCard, LandscapeCard,
+  CARD_W, CARD_H, SLIDE_W, SLIDE_H, POST_H, LAND_W, LAND_H, type Brand,
+} from '@/components/LearnerRecapSlides';
 
 const CONTROL_BLUE = '#3E93FF';
 const LINKEDIN_BLUE = '#0A66C2';
 export const NAVY = '#0C1A2E';
 /** The banner's line, also shown in the Platform page's preview of it. */
 export const BANNER_LINE = 'See the courses you finished, the certificates you earned and how you stacked up, then share your card.';
-const SLIDE_MS = 5000;
 /** "Later" hides the banner in this browser tab until it is closed. */
 const LATER_KEY = 'learner-recap-later';
 
@@ -79,7 +81,7 @@ function alignText(root: HTMLElement) {
 }
 
 function useBrand(name: string | null): Brand {
-  const { appName, faviconUrl, appUrl } = useTenant();
+  const { appName, faviconUrl, appUrl, brandColor } = useTenant();
   return useMemo(() => {
     const learner = (name ?? '').trim();
     const words = learner.split(/\s+/).filter(Boolean);
@@ -92,8 +94,9 @@ function useBrand(name: string | null): Brand {
       learner: learner || 'Learner',
       first: words[0] ?? '',
       initials: (words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? 'L').slice(0, 2)).toUpperCase(),
+      ground: brandColor || '#1713F1',
     };
-  }, [name, appName, faviconUrl, appUrl]);
+  }, [name, appName, faviconUrl, appUrl, brandColor]);
 }
 
 /** "9 courses, 3 certificates and a 23-day streak", from whatever the learner has. */
@@ -131,12 +134,7 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
     return () => { cancelled = true; };
   }, [userId]);
 
-  const fan = useMemo(() => {
-    if (!review) return [];
-    const slides = buildSlides(review, brand, false);
-    const content = slides.filter(s => s.key !== 'welcome' && s.key !== 'card');
-    return [content[0] ?? slides[0], content[1] ?? slides[0], slides[slides.length - 1]];
-  }, [review, brand]);
+  const fan = useMemo(() => (review ? buildScenes(review, brand).slice(1, 3) : []), [review, brand]);
 
   if (!review || later) return null;
   const w = recapWording(review.period, brand.first);
@@ -172,14 +170,17 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
             </button>
           </div>
         </div>
-        {/* Three of the learner's own slides, fanned out. */}
+        {/* Two of the learner's own cards and their shareable card, fanned out. */}
         <div aria-hidden className="relative h-[190px] lg:h-[200px]">
           {fan.map((s, i) => (
-            <div key={`${s.key}-${i}`} className="absolute left-1/2 top-1/2 h-[199px] w-[112px] overflow-hidden rounded-[14px]"
-              style={{ boxShadow: '0 14px 30px -10px rgba(0,0,0,0.6)', zIndex: i === 1 ? 2 : 1, transform: ['translate(-150%, -50%) rotate(-9deg)', 'translate(-50%, -54%)', 'translate(50%, -50%) rotate(9deg)'][i] }}>
-              <div style={{ transform: `scale(${112 / SLIDE_W})`, transformOrigin: '0 0' }}>{s.node}</div>
+            <div key={s.key} className="absolute left-1/2 top-1/2 h-[128px] w-[120px] overflow-hidden rounded-[10px]"
+              style={{ boxShadow: '0 14px 30px -10px rgba(0,0,0,0.6)', zIndex: 1, transform: ['translate(-140%, -55%) rotate(-9deg)', 'translate(40%, -45%) rotate(8deg)'][i] }}>
+              <div style={{ position: 'relative', width: CARD_W, height: CARD_H, transform: `scale(${120 / CARD_W})`, transformOrigin: '0 0' }}><SceneCard scene={s} play={false} style={{ left: 0, top: 0, boxShadow: 'none' }} /></div>
             </div>
           ))}
+          <div className="absolute left-1/2 top-1/2 h-[199px] w-[112px] overflow-hidden rounded-[14px]" style={{ boxShadow: '0 14px 30px -10px rgba(0,0,0,0.6)', zIndex: 2, transform: 'translate(-50%, -54%)' }}>
+            <div style={{ transform: `scale(${112 / SLIDE_W})`, transformOrigin: '0 0' }}><StoryCard r={review} b={brand} /></div>
+          </div>
         </div>
       </section>
       {open && <Story r={review} b={brand} onClose={() => setOpen(false)} />}
@@ -224,34 +225,80 @@ export function RecapPreviewButton({ period, className, style }: { period: Recap
   );
 }
 
+const STEP_MS = 5000;
+const INK = '#161616';
+
+// The player's own styles: the wall, the camera, headlines, the controls bar and the card screen.
+const PLAYER_CSS = `
+.rp { position: fixed; inset: 0; z-index: 100; overflow: hidden; color: #fff; font-family: var(--platform-body-font, inherit) }
+.rp-cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.65,0,.35,1) }
+.rp-cam.pull { transition-duration: 1.6s }
+.rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease }
+.rp-wall .rc-stk.rest { opacity: .12; transform: scale(.96) }
+.rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 4; stroke-dasharray: 14 12 }
+.rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, .55s) }
+@keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
+.rp-top { position: absolute; z-index: 10; left: 20px; right: 20px; top: 16px; display: grid; gap: 10px }
+.rp-bars { display: flex; gap: 4px } .rp-bars i { flex: 1; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden } .rp-bars i b { display: block; height: 100%; width: 0; background: #fff }
+.rp-who { display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 800 } .rp-who > span { display: flex; align-items: center; gap: 8px; min-width: 0 }
+.rp-who .av { width: 28px; height: 28px; border-radius: 50%; background: #fff; color: ${INK}; display: grid; place-items: center; font-size: 11px; font-weight: 900; flex-shrink: 0 }
+.rp-x { width: 34px; height: 34px; border: 0; background: none; color: #fff; display: grid; place-items: center; cursor: pointer }
+.rp-ctrl { position: absolute; z-index: 10; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; gap: 8px; padding: 8px; border-radius: 18px; background: #fff; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 6px 9px 0 rgba(22,22,22,.35); white-space: nowrap }
+.rp-ctrl button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; background: #F4F6F9; color: ${INK} }
+.rp-ctrl button.main { background: ${INK}; color: #fff } .rp-ctrl button:disabled { opacity: .35; cursor: default }
+.rp.narrow .rp-ctrl { left: 12px; right: 12px; transform: none; justify-content: space-between } .rp.narrow .rp-ctrl button { padding: 10px; font-size: 13px }
+.rp-share { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 36px; animation: rp-fade .5s ease both }
+@keyframes rp-fade { from { opacity: 0 } }
+.rp.narrow .rp-share { flex-direction: column; justify-content: flex-start; gap: 14px; padding: 92px 16px 16px; overflow-y: auto }
+.rp-card { border-radius: 22px; overflow: hidden; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 0 0 0 6px #fff, 9px 14px 0 6px rgba(22,22,22,.35); flex-shrink: 0 }
+.rp-panel { width: 300px; display: grid; gap: 10px; padding: 18px; border-radius: 22px; background: #fff; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 8px 12px 0 rgba(22,22,22,.35) }
+.rp.narrow .rp-panel { width: 100%; padding: 12px; gap: 8px }
+.rp-sizes { display: grid; gap: 8px } .rp.narrow .rp-sizes { grid-template-columns: repeat(3, 1fr); gap: 6px }
+.rp-size { display: grid; grid-template-columns: 50px minmax(0,1fr); gap: 12px; align-items: center; padding: 9px 12px; border-radius: 14px; border: 0; background: #F4F6F9; color: ${INK}; text-align: left; cursor: pointer; font: inherit; box-shadow: inset 0 0 0 2px transparent }
+.rp-size[aria-pressed="true"] { background: #FFF4D6; box-shadow: inset 0 0 0 2px ${INK} }
+.rp.narrow .rp-size { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 7px 4px; gap: 2px }
+.rp-shape { height: 42px; display: grid; place-items: center } .rp-shape i { display: block; border-radius: 4px; background: #C9D1DC } .rp-size[aria-pressed="true"] .rp-shape i { background: ${INK} }
+.rp.narrow .rp-shape { height: 30px }
+.rp-size b { display: block; font-size: 14px } .rp-size small { display: block; font-size: 12px; color: #5c6570; line-height: 1.35 }
+.rp-act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; width: 100% }
+.rp-act:disabled { opacity: .6 }
+.rp-acts { display: grid; gap: 8px } .rp.narrow .rp-acts { grid-template-columns: 1fr 1fr; gap: 6px } .rp.narrow .rp-acts .ink { grid-column: 1 / 3 }
+.rp-confetti { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden }
+.rp-confetti i { position: absolute; top: -20px; width: 12px; height: 18px; border-radius: 3px; animation: rp-fall linear forwards }
+@keyframes rp-fall { to { transform: translateY(var(--fall)) rotate(var(--rot)); opacity: .9 } }
+.rp-toast { position: fixed; z-index: 110; left: 50%; bottom: 90px; transform: translateX(-50%); max-width: calc(100% - 32px); border-radius: 12px; padding: 10px 16px; background: #111; color: #fff; font-size: 13.5px; font-weight: 600 }
+@media (prefers-reduced-motion: reduce) { .rp-cam, .rp-wall .rc-stk { transition: none } .rp-hl, .rp-share { animation: none } .rp-confetti { display: none } }
+`;
+
+const CONFETTI = ['#FF982F', '#FFD25E', '#B8F5D0', '#FF8FB1', '#FFFFFF'];
+
 function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const w = recapWording(r.period, b.first);
-  const slides = useMemo(() => buildSlides(r, b, true), [r, b]);
-  const stills = useMemo(() => buildSlides(r, b, false), [r, b]);
-  const [idx, setIdx] = useState(0);
+  const scenes = useMemo(() => buildScenes(r, b), [r, b]);
+  const PULL = scenes.length;
+  const CARD = scenes.length + 1;
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(false);
   const [size, setSize] = useState<Size>('story');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
   const [vp, setVp] = useState({ w: window.innerWidth, h: window.innerHeight });
-  const bars = useRef<(HTMLElement | null)[]>([]);
-  const paused = useRef(false);
-  const pressedAt = useRef(0);
   const exportRef = useRef<HTMLDivElement>(null);
-  const last = idx === slides.length - 1;
+  const bar = useRef<HTMLElement | null>(null);
 
-  const go = useCallback((i: number) => setIdx(Math.max(0, Math.min(slides.length - 1, i))), [slides.length]);
+  const go = useCallback((i: number) => setStep(Math.max(0, Math.min(CARD, i))), [CARD]);
 
   useEffect(() => {
     const onResize = () => setVp({ w: window.innerWidth, h: window.innerHeight });
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
-      if (e.key === 'ArrowRight') go(idx + 1);
-      if (e.key === 'ArrowLeft') go(idx - 1);
+      if (e.key === 'ArrowRight') go(step + 1);
+      if (e.key === 'ArrowLeft') go(step - 1);
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); };
-  }, [go, idx, onClose]);
+  }, [go, step, onClose]);
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -259,24 +306,14 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     return () => { document.body.style.overflow = prev; };
   }, []);
 
-  // Each slide's bar fills over five seconds, then the next slide opens; holding pauses it.
+  // Playing moves on every five seconds (the pull-back holds a little less); the bar fills meanwhile.
   useEffect(() => {
-    bars.current.forEach((bar, j) => { if (bar) bar.style.width = j < idx ? '100%' : '0%'; });
-    let raf = 0;
-    let elapsed = 0;
-    let prevT = performance.now();
-    const frame = (now: number) => {
-      if (!paused.current) elapsed += now - prevT;
-      prevT = now;
-      const p = Math.min(1, elapsed / SLIDE_MS);
-      const bar = bars.current[idx];
-      if (bar) bar.style.width = `${p * 100}%`;
-      if (p >= 1) { if (idx < slides.length - 1) setIdx(idx + 1); return; }
-      raf = requestAnimationFrame(frame);
-    };
-    raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [idx, slides.length]);
+    const el = bar.current;
+    if (!playing || step >= CARD) return;
+    if (el) { el.style.transition = 'none'; el.style.width = '0'; requestAnimationFrame(() => { el.style.transition = `width ${STEP_MS}ms linear`; el.style.width = '100%'; }); }
+    const t = setTimeout(() => go(step + 1), step === PULL ? 3800 : STEP_MS);
+    return () => clearTimeout(t);
+  }, [playing, step, go, PULL, CARD]);
 
   useEffect(() => {
     if (!toast) return;
@@ -284,17 +321,41 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     return () => clearTimeout(t);
   }, [toast]);
 
-  const chosen = SIZES.find(s => s.id === size)!;
-  // The last slide takes the shape of the chosen card; every other slide is a story slide.
-  const shown = last ? chosen : { w: SLIDE_W, h: SLIDE_H };
-  // On a computer the buttons sit beside the slide and it uses the screen's height; on smaller
-  // screens they sit under it. Room is kept for the bar above the slide (progress, name, Close).
   const wide = vp.w >= 900;
-  const boxW = wide ? Math.min(720, vp.w - 32 - (2 * 42 + 300 + 3 * 20)) : vp.w - 32;
-  const boxH = vp.h - (wide ? 110 : last ? 290 : 156);
-  const scale = Math.max(0.3, Math.min(1.5, boxW / shown.w, boxH / shown.h));
+  const pos = useMemo(() => scenes.map((_, i) => (wide ? { x: i * 700, y: (i % 2) * 360 } : { x: (i % 2) * 720, y: i * 380 })), [scenes, wide]);
+
+  // The camera: a card beside (computer) or under (phone) its headline, or the whole wall.
+  const W = vp.w, H = vp.h;
+  const left = Math.min(540, W * 0.42);
+  let cam: { x: number; y: number; z: number };
+  if (step >= PULL) {
+    const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
+    const ww = Math.max(...xs) + CARD_W - Math.min(...xs), wh = Math.max(...ys) + CARD_H - Math.min(...ys);
+    const top = wide ? 150 : 190;
+    const z = Math.min(W * 0.86 / ww, (H - top - 90) * 0.95 / wh);
+    cam = { z, x: W / 2 - (Math.min(...xs) + ww / 2) * z, y: top + (H - top - 90) / 2 - (Math.min(...ys) + wh / 2) * z };
+  } else if (wide) {
+    const z = Math.min((W - left - 60) / CARD_W, (H - 190) / CARD_H);
+    cam = { z, x: left + (W - left - 60) / 2 - (pos[step].x + 300) * z, y: 70 + (H - 150) / 2 - (pos[step].y + 320) * z };
+  } else {
+    const top = 236, z = Math.min((W - 48) / CARD_W, (H - top - 100) / CARD_H);
+    cam = { z, x: W / 2 - (pos[step].x + 300) * z, y: top + (H - top - 100) / 2 - (pos[step].y + 320) * z };
+  }
+
+  const links = pos.slice(1).map((p, i) => `M${pos[i].x + 300} ${pos[i].y + 320} L${p.x + 300} ${p.y + 320}`).join(' ');
+  const hlFont = wide ? Math.round(Math.max(40, Math.min(64, (left - 100) / 7))) : Math.round(Math.min(38, W * 0.095));
+  const hlStyle = {
+    '--acc': step < PULL ? scenes[step].theme.acc : '#FFD25E',
+    fontSize: step >= PULL ? Math.round(hlFont * 0.85) : hlFont,
+    ...(step >= PULL
+      ? { left: 28, right: 28, top: wide ? 70 : 96, textAlign: 'center', '--hd': '.9s' }
+      : wide ? { left: 64, width: left - 100, top: '50%', translate: '0 -50%' } : { left: 28, right: 28, top: 96 }),
+  } as unknown as CSSProperties;
+  const pullHl = <>That is <em>{r.period.preset === 'year' ? 'your year' : 'your recap'}</em>{b.first ? `, ${b.first}` : ''}</>;
+
   const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const fileBase = `${slug(b.learner) || 'my'}-${slug(w.short)}`;
+  const chosen = SIZES.find(s => s.id === size)!;
 
   /** Draws the card in the chosen size, or this slide, as a PNG at 3x. */
   const makePng = async (what: Size | 'slide'): Promise<{ blob: Blob; name: string }> => {
@@ -304,11 +365,11 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     const html2canvas = (await import('html2canvas')).default;
     await document.fonts.ready;
     const canvas = await html2canvas(node, {
-      scale: 3, useCORS: true, backgroundColor: NAVY, width: dims.w, height: dims.h,
+      scale: 3, useCORS: true, backgroundColor: b.ground, width: dims.w, height: dims.h,
       onclone: (_doc, el) => alignText(el),
     });
     const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(out => (out ? resolve(out) : reject(new Error('empty image'))), 'image/png'));
-    const name = what === 'story' ? `${fileBase}.png` : `${fileBase}-${what === 'slide' ? slides[idx].key : what}.png`;
+    const name = what === 'story' ? `${fileBase}.png` : `${fileBase}-${what === 'slide' ? scenes[step].key : what}.png`;
     return { blob, name };
   };
   const save = ({ blob, name }: { blob: Blob; name: string }) => {
@@ -359,144 +420,115 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     try { await navigator.clipboard.writeText(caption(r, b)); setToast('Caption copied.'); } catch { setToast(caption(r, b)); }
   };
 
-  const onTap = (dir: -1 | 1) => {
-    // A long press pauses; letting go is not a tap.
-    if (performance.now() - pressedAt.current > 300) return;
-    go(idx + dir);
-  };
-
-  const btn = 'inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-40';
-  const ghost = { background: 'rgba(255,255,255,0.12)' };
-  const dim = { color: 'rgba(255,255,255,0.7)' };
-  const arrow = (dir: -1 | 1) => (
-    <button type="button" onClick={() => go(idx + dir)} disabled={dir < 0 ? idx === 0 : last} aria-label={dir < 0 ? 'Previous' : 'Next'}
-      className="grid h-[42px] w-[42px] flex-shrink-0 place-items-center rounded-full disabled:opacity-30" style={ghost}>
-      {dir < 0 ? <CaretLeft size={16} weight="bold" /> : <CaretRight size={16} weight="bold" />}
-    </button>
-  );
-  // The sizes as pictures of each shape: a list with where each is used beside the slide, a row of three under it.
-  const sizePicker = (
-    <div className={wide ? 'grid gap-2' : 'grid grid-cols-3 gap-1.5'} role="group" aria-label="Card size">
-      {SIZES.map(s => {
-        const on = size === s.id;
-        return (
-          <button key={s.id} type="button" aria-pressed={on} onClick={() => setSize(s.id)}
-            className={wide ? 'grid grid-cols-[54px_minmax(0,1fr)] items-center gap-3 rounded-[14px] px-3 py-2.5 text-left' : 'grid justify-items-center gap-1 rounded-[14px] px-1.5 py-2 text-center'}
-            style={{ background: on ? 'rgba(62,147,255,0.16)' : 'rgba(255,255,255,0.08)', boxShadow: `inset 0 0 0 2px ${on ? CONTROL_BLUE : 'transparent'}` }}>
-            <span className={`grid place-items-center ${wide ? 'h-[46px]' : 'h-[34px]'}`}>
-              <i className="block rounded" style={{ width: s.shape[0], height: s.shape[1], background: on ? CONTROL_BLUE : 'rgba(255,255,255,0.85)' }} />
-            </span>
-            <span>
-              <b className={`block ${wide ? 'text-sm' : 'text-[12.5px]'}`}>{s.label}</b>
-              <small className={`block leading-snug ${wide ? 'text-xs' : 'text-[10.5px]'}`} style={{ color: 'rgba(255,255,255,0.65)' }}>
-                {s.px}{wide && <><br />{s.use}</>}
-              </small>
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
-  const downloadCard = <button type="button" className={btn} style={{ background: CONTROL_BLUE }} onClick={() => download(size)} disabled={busy}><DownloadSimple size={17} weight="bold" />Download {chosen.label.toLowerCase()}, {chosen.px}</button>;
-  const shareButton = <button type="button" className={btn} style={{ background: LINKEDIN_BLUE }} onClick={share} disabled={busy} aria-label="Share on LinkedIn"><LinkedinLogo size={17} weight="fill" />{wide ? 'Share on LinkedIn' : 'LinkedIn'}</button>;
-  const copyButton = <button type="button" className={btn} style={ghost} onClick={copy} aria-label="Copy caption"><Copy size={17} weight="bold" />{wide ? 'Copy caption' : 'Caption'}</button>;
-  const skip = <button type="button" className={btn} style={ghost} onClick={() => go(slides.length - 1)}>Skip to my card{wide && <CaretRight size={15} weight="bold" />}</button>;
+  // The card screen: the chosen size, scaled to the room beside (computer) or above (phone) the panel.
+  const cardScale = Math.min(wide ? (W - 300 - 36 - 120) / chosen.w : (W - 40) / chosen.w, wide ? (H - 170) / chosen.h : (H - 92 - 280) / chosen.h);
+  const cardNode = size === 'story' ? <StoryCard r={r} b={b} /> : size === 'post' ? <PostCard r={r} b={b} /> : <LandscapeCard r={r} b={b} />;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={w.label}
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-4" style={{ background: wide ? 'rgba(5,10,20,0.94)' : NAVY, color: '#ffffff' }}>
+    <div role="dialog" aria-modal="true" aria-label={w.label} className={`rp ${wide ? 'wide' : 'narrow'}`} style={{ background: b.ground }}>
       <SlideStyles />
-      <div className={wide ? 'flex items-center gap-5' : 'flex w-full max-w-[480px] flex-col gap-3'}>
-        {wide && arrow(-1)}
-        <div className="flex flex-col gap-2.5" style={{ width: wide ? Math.max(shown.w * scale, 320) : '100%' }}>
-          {/* Above the slide, not on it, so it never covers the slide. */}
-          <div className="flex gap-1">
-            {slides.map((s, j) => (
-              <i key={s.key} className="h-[3px] flex-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.3)' }}>
-                <b ref={el => { bars.current[j] = el; }} className="block h-full" style={{ width: 0, background: '#ffffff' }} />
-              </i>
-            ))}
+      <style>{PLAYER_CSS}</style>
+
+      {/* The wall: every card on one ground, joined by dashed lines; the camera moves over it. */}
+      <div className={`rp-cam${step >= PULL ? ' pull' : ''}`} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})` }}>
+        <div className="rp-wall" style={{ position: 'absolute', left: 0, top: 0 }}>
+          <Backdrop pos={pos} />
+          <svg className="rp-links" width="1" height="1"><path d={links} /></svg>
+          {scenes.map((s, i) => (
+            <SceneCard key={i === step && step < PULL ? `${s.key}-on` : s.key} scene={s} play={i === step && step < PULL}
+              style={{ left: pos[i].x, top: pos[i].y, ...(i === step || step >= PULL ? {} : { opacity: 0.12, transform: 'scale(.96)' }) }} />
+          ))}
+          {scenes.map((s, i) => s.deco.map((d, j) => <SceneDeco key={`${s.key}-${j}`} d={d} at={pos[i]} on={i === step || step >= PULL} />))}
+        </div>
+      </div>
+
+      {/* The headline beside the card, or above the whole wall in the pull-back. */}
+      {step < CARD && (
+        <div key={step} className="rp-hl rc-hl" style={hlStyle}>
+          {step < PULL ? scenes[step].hl : pullHl}
+        </div>
+      )}
+      {step === PULL && <Confetti h={H} />}
+
+      <div className="rp-top">
+        <div className="rp-bars">
+          {Array.from({ length: CARD + 1 }, (_, j) => <i key={j}><b ref={j === step ? (el => { bar.current = el; }) : undefined} style={{ width: j < step || (j === step && step === CARD) ? '100%' : 0 }} /></i>)}
+        </div>
+        <div className="rp-who">
+          <span><span className="av">{b.initials}</span><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
+          <button type="button" className="rp-x" onClick={onClose} aria-label="Close"><X size={20} weight="bold" /></button>
+        </div>
+      </div>
+
+      {step === CARD && (
+        <div className="rp-share">
+          <div className="rp-card" style={{ width: chosen.w * cardScale, height: chosen.h * cardScale }}>
+            <div style={{ width: chosen.w, height: chosen.h, transform: `scale(${cardScale})`, transformOrigin: '0 0' }}>{cardNode}</div>
           </div>
-          <div className="flex items-center justify-between gap-2 text-[13px] font-bold">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="grid h-[26px] w-[26px] flex-shrink-0 place-items-center rounded-full text-[10.5px] font-extrabold" style={{ color: NAVY, background: '#ffffff' }}>{b.initials}</span>
-              <span className="truncate">{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span>
-            </span>
-            <span className="flex flex-shrink-0 items-center gap-1">
-              {!wide && !last && (
-                <button type="button" onClick={() => download('slide')} disabled={busy} aria-label="Save this slide"
-                  className="inline-flex h-[30px] items-center gap-1.5 rounded-full px-3 text-[12.5px]" style={{ background: 'rgba(255,255,255,0.14)' }}>
-                  <DownloadSimple size={15} weight="bold" />Save
+          <div className="rp-panel">
+            {wide && <b style={{ fontSize: 16 }}>Choose a size</b>}
+            <div className="rp-sizes" role="group" aria-label="Card size">
+              {SIZES.map(s => (
+                <button key={s.id} type="button" className="rp-size" aria-pressed={size === s.id} onClick={() => setSize(s.id)}>
+                  <span className="rp-shape"><i style={{ width: s.shape[0], height: s.shape[1] }} /></span>
+                  <span><b>{s.label}</b>{wide && <small>{s.px}<br />{s.use}</small>}</span>
                 </button>
-              )}
-              <button type="button" onClick={onClose} aria-label="Close" className="grid h-[30px] w-[30px] place-items-center"><X size={18} weight="bold" /></button>
-            </span>
-          </div>
-          <div className="flex justify-center">
-            <div className="relative overflow-hidden rounded-[22px]"
-              style={{ width: shown.w * scale, height: shown.h * scale, background: NAVY, boxShadow: '0 24px 60px -24px rgba(0,0,0,0.7)' }}
-              onPointerDown={() => { paused.current = true; pressedAt.current = performance.now(); }}
-              onPointerUp={() => { paused.current = false; }}
-              onPointerLeave={() => { paused.current = false; }}
-              onPointerCancel={() => { paused.current = false; }}>
-              <div style={{ width: shown.w, height: shown.h, transform: `scale(${scale})`, transformOrigin: '0 0' }}>
-                {last
-                  ? size === 'story' ? <StoryCard r={r} b={b} /> : size === 'post' ? <PostCard r={r} b={b} /> : <LandscapeCard r={r} b={b} />
-                  : <div key={idx}>{slides[idx].node}</div>}
-              </div>
-              <button type="button" aria-label="Previous slide" className="absolute inset-y-0 left-0 w-[38%]" onClick={() => onTap(-1)} />
-              <button type="button" aria-label="Next slide" className="absolute inset-y-0 right-0 w-[38%]" onClick={() => onTap(1)} />
+              ))}
+            </div>
+            <div className="rp-acts">
+              <button type="button" className="rp-act ink" style={{ background: INK, color: '#fff' }} onClick={() => download(size)} disabled={busy}>
+                <DownloadSimple size={17} weight="bold" />
+                <span style={{ display: 'grid', textAlign: 'left', lineHeight: 1.2 }}><span>Download {chosen.label.toLowerCase()}</span><small style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.75 }}>{chosen.px} PNG</small></span>
+              </button>
+              <button type="button" className="rp-act" style={{ background: LINKEDIN_BLUE, color: '#fff' }} onClick={share} disabled={busy} aria-label="Share on LinkedIn"><LinkedinLogo size={17} weight="fill" />{wide ? 'Share on LinkedIn' : 'LinkedIn'}</button>
+              <button type="button" className="rp-act" style={{ background: '#F4F6F9', color: INK }} onClick={copy} aria-label="Copy caption"><Copy size={17} weight="bold" />{wide ? 'Copy caption' : 'Caption'}</button>
             </div>
           </div>
         </div>
-        {wide && arrow(1)}
+      )}
 
-        {wide ? (
-          <div className="flex w-[300px] flex-col gap-3">
-            <span className="text-[13px] font-semibold" style={dim}>Slide {idx + 1} of {slides.length}: {slides[idx].title}</span>
-            {last ? (
-              <>
-                <p className="mt-1 text-[15px] font-extrabold">Choose a size</p>
-                {sizePicker}
-                {downloadCard}{shareButton}{copyButton}
-              </>
-            ) : (
-              <>
-                <button type="button" className={btn} style={{ background: CONTROL_BLUE }} onClick={() => download('slide')} disabled={busy}><DownloadSimple size={17} weight="bold" />Save this slide</button>
-                {skip}
-                <p className="text-[12.5px] leading-relaxed" style={dim}>Saves this slide as a 1080 x 1920 image. Your card, in three sizes with sharing, is the last slide.</p>
-              </>
-            )}
-          </div>
-        ) : last ? (
-          <div className="flex flex-col gap-2">
-            {sizePicker}
-            {downloadCard}
-            <div className="grid grid-cols-2 gap-2">{shareButton}{copyButton}</div>
-          </div>
-        ) : (
-          <div className="grid grid-cols-[1fr_1.6fr_1fr] gap-2">
-            <button type="button" className={btn} style={ghost} onClick={() => go(idx - 1)} disabled={idx === 0}><CaretLeft size={15} weight="bold" />Back</button>
-            {skip}
-            <button type="button" className={btn} style={ghost} onClick={() => go(idx + 1)}>Next<CaretRight size={15} weight="bold" /></button>
-          </div>
-        )}
-      </div>
+      {!(step === CARD && !wide) && (
+        <div className="rp-ctrl">
+          {step === CARD ? (
+            <>
+              <button type="button" onClick={() => go(step - 1)}><CaretLeft size={16} weight="bold" />Back</button>
+              <button type="button" onClick={() => { setPlaying(true); go(0); }}>Watch again</button>
+            </>
+          ) : (
+            <>
+              <button type="button" onClick={() => go(step - 1)} disabled={step === 0} aria-label="Previous"><CaretLeft size={16} weight="bold" />{wide && 'Back'}</button>
+              <button type="button" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16} weight="fill" /> : <Play size={16} weight="fill" />}{playing ? 'Pause' : 'Play'}</button>
+              {step < PULL && <button type="button" onClick={() => download('slide')} disabled={busy} aria-label="Save this slide"><DownloadSimple size={16} weight="bold" />{wide ? 'Save this slide' : 'Save'}</button>}
+              <button type="button" onClick={() => go(PULL)}>Skip to my card</button>
+              <button type="button" className="main" onClick={() => go(step + 1)} aria-label="Next">{wide && 'Next'}<CaretRight size={16} weight="bold" /></button>
+            </>
+          )}
+        </div>
+      )}
 
-      {/* The cards, and this slide without its animation, at full design size, off screen, for the PNG. */}
+      {/* The cards and this slide's image, at full design size, off screen, for the PNG. */}
       <div ref={exportRef} aria-hidden style={{ position: 'fixed', top: 0, left: -10000, zIndex: -1 }}>
         <div data-card="story"><StoryCard r={r} b={b} /></div>
         <div data-card="post"><PostCard r={r} b={b} /></div>
         <div data-card="landscape"><LandscapeCard r={r} b={b} /></div>
-        {!last && <div data-card="slide">{stills[idx].node}</div>}
+        {step < PULL && <div data-card="slide"><SlideImage scene={scenes[step]} b={b} /></div>}
       </div>
 
-      {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 z-[110] max-w-[calc(100%-32px)] -translate-x-1/2 rounded-xl px-4 py-2.5 text-[13.5px] font-semibold" style={{ background: '#111', color: '#ffffff' }}>
-          {toast}
-        </div>
-      )}
+      {toast && <div role="status" className="rp-toast">{toast}</div>}
     </div>,
     document.body,
+  );
+}
+
+/** Confetti over the pull-back, once. */
+function Confetti({ h }: { h: number }) {
+  const [pieces] = useState(() => Array.from({ length: 70 }, (_, i) => ({
+    left: Math.random() * 100, colour: CONFETTI[i % 5], rot: Math.round(Math.random() * 720 - 360),
+    dur: 1.8 + Math.random() * 1.6, delay: 1.3 + Math.random() * 0.6,
+  })));
+  return (
+    <div className="rp-confetti" aria-hidden>
+      {pieces.map((p, i) => <i key={i} style={{ left: `${p.left}%`, background: p.colour, '--fall': `${h + 40}px`, '--rot': `${p.rot}deg`, animationDuration: `${p.dur}s`, animationDelay: `${p.delay}s` } as CSSProperties} />)}
+    </div>
   );
 }
