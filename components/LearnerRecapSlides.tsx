@@ -1,23 +1,30 @@
 'use client';
 
-// The learner recap graphics: the story slides and the shareable card in two sizes. They are a
-// fixed look (the same in light and dark), drawn at 360 px wide so the saved PNG is exactly
-// 1080 px at 3x. Kept to CSS that html2canvas draws, since the card is saved through it.
+// The learner recap graphics in the "blue + sticker" look: each slide is a coloured sticker card
+// (ink edge, white rim, hard offset shadow) with its headline beside it on the tenant's brand
+// colour, plus the shareable card in three sizes and the image a saved slide becomes. The brand
+// colour is only ever a background here; everything on the cards is ink or the card's own colour.
+// Final states are the resting styles, so saved images (html2canvas) need no animation; the
+// `play` class replays the entrances when a card becomes the current one.
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
-  CheckCircle, Target, ClipboardText,
+  Check, Target, Sparkle, ClipboardText, Plus, CalendarCheck,
 } from '@phosphor-icons/react';
 import { monthName, recapWording, type Recap } from '@/lib/learner-recap';
 
+/** A slide card's design size; the story wall is built from these. */
+export const CARD_W = 600;
+export const CARD_H = 640;
+/** A saved slide and the story-size card (saved at 3x: 1080 x 1920). */
 export const SLIDE_W = 360;
 export const SLIDE_H = 640;
 export const POST_H = 450;
 export const LAND_W = 400;
 export const LAND_H = 209;
 
-/** Who the review is for and whose platform it is from, all from Site Settings and the profile. */
+/** Who the recap is for and whose platform it is from, all from Site Settings and the profile. */
 export interface Brand {
   appName: string;
   iconUrl: string;
@@ -25,251 +32,383 @@ export interface Brand {
   learner: string;
   first: string;
   initials: string;
+  /** The tenant's brand colour: the background of the story, saved slides and cards. */
+  ground: string;
 }
 
+const INK = '#161616';
+const ORANGE = '#FF982F';
+
 const CSS = `
-.yir-slide { width: 360px; height: 640px; position: relative; overflow: hidden; color: #fff; padding: 44px 28px 26px; display: flex; flex-direction: column; text-align: left; line-height: 1.3 }
-.yir-slide * { box-sizing: border-box }
-.yir-navy { background: #0C1A2E; background-image: radial-gradient(120% 70% at 100% 0%, #1D3A63 0%, #0C1A2E 60%) }
-.yir-blue { background: #3E93FF } .yir-green { background: #13804F } .yir-coral { background: #F2603F }
-.yir-gold { background: #F5D77A; color: #2E2300 }
-.yir-kick { font-size: 12.5px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; opacity: .85 }
-.yir-h { margin: 10px 0 0; font-family: var(--font-display), sans-serif; font-size: 29px; line-height: 1.12; letter-spacing: -.02em; font-weight: 800 }
-.yir-huge { font-family: var(--font-display), sans-serif; font-size: 140px; line-height: .9; font-weight: 900; letter-spacing: -.06em; margin-top: 6px }
-.yir-lab { font-size: 23px; font-weight: 800; letter-spacing: -.01em; margin-top: 6px }
-.yir-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 700; opacity: .8 }
-.yir-logo { display: inline-flex; align-items: center; gap: 7px; min-width: 0 } .yir-logo img { width: 18px; height: 18px; border-radius: 5px; object-fit: contain }
-.yir-ring { position: absolute; border-radius: 50%; pointer-events: none }
-.yir-list { margin-top: 18px; display: flex; flex-direction: column; gap: 8px }
-.yir-row { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.14); font-size: 13.5px; font-weight: 700; line-height: 1.25 }
-.yir-gold .yir-row { background: rgba(46,35,0,.08) }
-.yir-row .yir-ri { width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; background: rgba(255,255,255,.2); display: flex; align-items: center; justify-content: center }
-.yir-row .yir-rt { flex: 1; min-width: 0 } .yir-row .yir-rs { font-size: 13px; opacity: .85 }
-.yir-bigyr { position: absolute; left: -10px; bottom: 74px; font-family: var(--font-display), sans-serif; font-size: 178px; font-weight: 900; letter-spacing: -.07em; line-height: 1; color: rgba(255,255,255,.06) }
-.yir-chart { margin-top: 16px; display: flex; gap: 5px; align-items: flex-end; height: 128px }
-.yir-chart .yir-c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; height: 100% }
-.yir-chart .yir-c b { width: 100%; border-radius: 4px 4px 2px 2px; background: rgba(255,255,255,.28) }
-.yir-anim .yir-chart .yir-c b { transform-origin: bottom; animation: yir-grow .7s cubic-bezier(.2,.8,.2,1) both }
-.yir-chart .yir-c.yir-top b { background: #F5D77A }
-.yir-chart .yir-c span { font-size: 10px; font-weight: 700; opacity: .7 }
-@keyframes yir-grow { from { transform: scaleY(0) } }
-.yir-pair { display: flex; gap: 10px; margin-top: 18px } .yir-pair > div { flex: 1; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.1) }
-.yir-pair b { display: flex; align-items: center; gap: 6px; font-size: 27px; font-weight: 900; letter-spacing: -.03em }
-.yir-pair small { display: block; font-size: 12px; font-weight: 700; opacity: .75; margin-top: 2px }
-.yir-certs { position: relative; margin-top: 22px; height: 250px }
-.yir-cc { position: absolute; left: 50%; width: 250px; padding: 16px 16px 14px; border-radius: 14px; background: #fff; color: #0C1A2E; box-shadow: 0 12px 26px -12px rgba(46,35,0,.5) }
-.yir-cc .yir-t { font-size: 10px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #8A6B00; padding-right: 30px }
-.yir-cc .yir-n { margin-top: 6px; font-size: 15.5px; font-weight: 800; line-height: 1.2; padding-right: 20px }
-.yir-cc .yir-m { margin-top: 10px; display: flex; justify-content: space-between; gap: 8px; font-size: 11px; font-weight: 600; color: #667 }
-.yir-cc .yir-seal { position: absolute; right: 12px; top: 12px; color: #C89B00 }
-.yir-pct { font-family: var(--font-display), sans-serif; white-space: nowrap; font-size: 98px; font-weight: 900; letter-spacing: -.06em; line-height: .9; margin-top: 10px }
-.yir-pct small { font-size: 42px; letter-spacing: -.03em }
-.yir-badges { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap } .yir-badges span { width: 48px; height: 48px; border-radius: 14px; background: rgba(255,255,255,.18); display: flex; align-items: center; justify-content: center }
-.yir-card { padding: 36px 24px 24px }
-.yir-me { display: flex; align-items: center; gap: 10px }
-.yir-av { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; background: #F5D77A; color: #2E2300; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px }
-.yir-me b { display: block; font-size: 16.5px } .yir-me small { display: block; font-size: 12px; opacity: .72; font-weight: 600 }
-.yir-card .yir-h { font-size: 32px; margin-top: 18px }
-.yir-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
-.yir-grid > div { width: calc(50% - 4px); padding: 11px 12px; border-radius: 13px; background: rgba(255,255,255,.08); display: flex; align-items: center; gap: 10px }
-.yir-grid > div.yir-wide { width: 100% }
-.yir-grid .yir-gi { color: #F5D77A; flex-shrink: 0; display: flex }
-.yir-grid b { display: block; font-size: 22px; font-weight: 900; letter-spacing: -.02em; line-height: 1 } .yir-grid small { display: block; font-size: 11px; font-weight: 700; opacity: .75; margin-top: 3px }
-.yir-toprow { margin-top: 12px; padding: 12px 14px; border-radius: 13px; background: #3E93FF; font-size: 12.5px; font-weight: 700; line-height: 1.35 }
-.yir-toprow small { display: block; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; opacity: .85; margin-bottom: 3px }
-.yir-post { height: 450px; padding: 24px }
-.yir-post .yir-h { font-size: 25px; margin-top: 14px }
-.yir-post .yir-cols { display: flex; gap: 14px; margin-top: 14px; align-items: flex-end } .yir-post .yir-cols > div { flex: 1; min-width: 0 }
-.yir-post .yir-grid { margin-top: 0; gap: 6px } .yir-post .yir-grid > div { width: 100%; padding: 8px 10px; gap: 8px } .yir-post .yir-grid b { font-size: 18px } .yir-post .yir-grid small { font-size: 10px }
-.yir-post .yir-av { width: 36px; height: 36px; font-size: 12px }
-.yir-post .yir-me b { font-size: 14.5px } .yir-post .yir-me small { font-size: 11px }
-.yir-land { width: 400px; height: 209px; padding: 16px 18px 12px }
-.yir-land .yir-lc { display: flex; gap: 14px; align-items: flex-start } .yir-land .yir-lc > div { flex: 1; min-width: 0 }
-.yir-land .yir-av { width: 30px; height: 30px; font-size: 11px } .yir-land .yir-me { gap: 8px } .yir-land .yir-me b { font-size: 12.5px } .yir-land .yir-me small { font-size: 9.5px }
-.yir-land .yir-h { font-size: 21px; margin-top: 10px }
-.yir-land .yir-toprow { margin-top: 9px; padding: 7px 10px; font-size: 10px; border-radius: 10px } .yir-land .yir-toprow small { font-size: 8px; margin-bottom: 2px }
-.yir-land .yir-grid { margin-top: 0; gap: 5px } .yir-land .yir-grid > div { width: calc(50% - 2.5px); padding: 6px 8px; gap: 7px; border-radius: 10px } .yir-land .yir-grid > div.yir-wide { width: 100% }
-.yir-land .yir-grid b { font-size: 15px } .yir-land .yir-grid small { font-size: 8.5px; margin-top: 2px }
-.yir-land .yir-foot { font-size: 9.5px } .yir-land .yir-logo img { width: 13px; height: 13px; border-radius: 4px }
+.rc-stk { --cbg: #fff; --cink: ${INK}; --csoft: rgba(22,22,22,.07); --cmuted: #5c6570; position: absolute; width: 600px; height: 640px; background: var(--cbg); color: var(--cink); border-radius: 28px; overflow: hidden; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 0 0 0 7px #fff, 10px 16px 0 7px rgba(22,22,22,.35); font-family: var(--platform-body-font, inherit); line-height: 1.3; text-align: left }
+.rc-stk * { box-sizing: border-box }
+.rc-pad { padding: 38px 40px; height: 100%; display: flex; flex-direction: column }
+.rc-eb { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--cmuted) }
+.rc-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 12px; font-size: 14px; font-weight: 700; color: var(--cmuted) }
+.rc-logo { display: inline-flex; align-items: center; gap: 8px; min-width: 0 } .rc-logo img { width: 20px; height: 20px; border-radius: 6px; object-fit: contain }
+.rc-sheen { position: absolute; top: -20%; bottom: -20%; width: 46%; left: -50%; pointer-events: none; background: linear-gradient(100deg, transparent, rgba(255,255,255,.8) 50%, transparent); opacity: 0 }
+.rc-stk.play .rc-sheen { animation: rc-sweep 1s ease-out .55s }
+@keyframes rc-sweep { 0% { left: -50%; opacity: 1 } 100% { left: 110%; opacity: 0 } }
+.rc-stk.play .rc-in { animation: rc-in .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-in { from { opacity: 0; transform: translateX(40px) } }
+.rc-stk.play .rc-pop { animation: rc-pop .5s cubic-bezier(.3,1.6,.5,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-pop { from { opacity: 0; transform: scale(.4) } }
+.rc-stk.play .rc-rise { animation: rc-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s); transform-origin: bottom }
+@keyframes rc-rise { from { transform: scaleY(0) } }
+/* Welcome */
+.rc-cover { font-size: 210px; font-weight: 900; letter-spacing: -.08em; line-height: .8; margin-top: 30px }
+.rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto } .rc-me .rc-av { width: 56px; height: 56px; border-radius: 50%; background: ${INK}; color: #fff; display: grid; place-items: center; font-weight: 900; font-size: 20px; flex-shrink: 0 }
+.rc-me b { display: block; font-size: 22px } .rc-me small { display: block; font-size: 15px; color: var(--cmuted); font-weight: 600 }
+/* Courses */
+.rc-crs-top { display: flex; align-items: center; gap: 18px; margin-top: 16px }
+.rc-crs-n { font-size: 112px; font-weight: 900; letter-spacing: -.06em; line-height: .85 }
+.rc-crs-l { font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em }
+.rc-crs { display: grid; gap: 12px; margin-top: 22px }
+.rc-crs-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) 64px; gap: 16px; align-items: center; padding: 12px 14px 12px 12px; border-radius: 18px; background: var(--csoft); outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 4px 6px 0 rgba(22,22,22,.18) }
+.rc-crs-row.best { background: #FFE07A }
+.rc-medal { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; font-weight: 900; color: ${INK}; outline: 2.5px solid ${INK}; outline-offset: -2.5px }
+.rc-crs-name { font-size: 17px; font-weight: 800; line-height: 1.25 } .rc-crs-name small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #8A5A00 }
+.rc-donut { position: relative; width: 64px; height: 64px } .rc-donut svg { width: 100%; height: 100%; transform: rotate(-90deg) }
+.rc-donut circle { fill: none; stroke-width: 7 } .rc-donut .trk { stroke: rgba(22,22,22,.16) } .rc-donut .val { stroke: ${INK}; stroke-linecap: round; stroke-dasharray: 163.4 }
+.rc-stk.play .rc-donut .val { animation: rc-ring 1s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-ring { from { stroke-dashoffset: 163.4 } }
+.rc-donut b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 15px; font-weight: 900 }
+.rc-more { display: inline-flex; align-self: flex-start; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 16px; border-radius: 99px; border: 2.5px dashed rgba(22,22,22,.35); font-size: 15px; font-weight: 800; color: var(--cmuted) }
+/* Projects */
+.rc-rail { display: grid; gap: 14px; margin-top: 22px }
+.rc-step { position: relative; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; align-items: center; font-size: 17px; font-weight: 700 }
+.rc-step .mk { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; background: #0B3D22; color: #B8F5D0; display: grid; place-items: center }
+.rc-step:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 50px; height: calc(100% - 36px); border-left: 3px dashed #0B3D22 }
+.rc-step small { display: block; font-size: 14px; font-weight: 600; color: var(--cmuted); margin-top: 2px }
+.rc-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px }
+.rc-tile { padding: 16px 18px; border-radius: 16px; background: var(--csoft) } .rc-tile b { display: flex; align-items: center; gap: 8px; font-size: 40px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
+.rc-tile small { display: block; font-size: 14px; font-weight: 700; color: var(--cmuted); margin-top: 2px }
+/* Certificates */
+.rc-certs { position: relative; height: 380px; margin-top: 18px }
+.rc-cc { position: absolute; left: 50%; width: 400px; padding: 22px 24px 18px; border-radius: 18px; background: #fff; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 6px 10px 0 rgba(22,22,22,.25) }
+.rc-cc .t { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: #9A6B00; padding-right: 40px } .rc-cc .n { margin-top: 8px; font-size: 22px; font-weight: 800; line-height: 1.2; padding-right: 30px } .rc-cc .m { margin-top: 14px; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; font-weight: 600; color: #5c6570 }
+.rc-cc .seal { position: absolute; right: 18px; top: 18px; color: #F5B82E; display: flex }
+.rc-stk.play .rc-cc { animation: rc-deal .6s cubic-bezier(.3,1.4,.5,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-deal { from { opacity: 0; transform: translate(-50%, 300px) } }
+/* Busiest month */
+.rc-chart { display: flex; gap: 8px; align-items: flex-end; height: 230px; margin-top: 24px }
+.rc-chart .c { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 8px; height: 100% }
+.rc-chart .c b { width: 100%; border-radius: 8px 8px 3px 3px; background: rgba(255,255,255,.22) } .rc-chart .c.top b { background: ${ORANGE} }
+.rc-chart .c span { font-size: 13px; font-weight: 800; color: var(--cmuted) }
+/* Top learner */
+.rc-pct { font-size: 180px; font-weight: 900; letter-spacing: -.07em; line-height: .85; margin-top: 10px; white-space: nowrap } .rc-pct small { font-size: 70px }
+.rc-badges { display: flex; gap: 12px; margin-top: 26px } .rc-badges span { width: 72px; height: 72px; border-radius: 20px; background: var(--csoft); outline: 3px solid var(--cink); outline-offset: -3px; display: grid; place-items: center }
+/* Stickers around the cards */
+.rc-deco { position: absolute; z-index: 2; pointer-events: none; transform: rotate(var(--r, 0deg)) }
+.rc-deco.tag { white-space: nowrap; padding: 10px 20px; border-radius: 99px; font-size: 28px; font-weight: 900; letter-spacing: -.02em; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35) }
+.rc-deco.dot { border-radius: 50%; outline: 3px solid ${INK}; outline-offset: -3px }
+.rc-deco svg { width: 100%; height: 100%; overflow: visible } .rc-deco.star path { stroke: ${INK}; stroke-width: 5; stroke-linejoin: round }
+.rc-deco.squig path { fill: none; stroke-width: 10; stroke-linecap: round }
+/* Headlines: one line of white text, key words in the card's accent */
+.rc-hl { font-weight: 800; letter-spacing: -.03em; line-height: 1.03; color: #fff; text-wrap: balance }
+.rc-hl em { font-style: normal; color: var(--acc, ${ORANGE}) }
+/* The background: soft glows, faint rings and dotted patches */
+.rc-bg { position: absolute; pointer-events: none }
+.rc-bg.glow { border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.2), rgba(255,255,255,0) 68%) }
+.rc-bg.rings { border-radius: 50%; border: 46px solid rgba(255,255,255,.06); box-shadow: 0 0 0 70px rgba(255,255,255,.035), 0 0 0 150px rgba(255,255,255,.02) }
+.rc-bg.dots { background-image: radial-gradient(rgba(255,255,255,.22) 3px, transparent 3.5px); background-size: 26px 26px; border-radius: 30px }
+.rc-bg.wave { overflow: visible } .rc-bg.wave path { fill: none; stroke: rgba(255,255,255,.07); stroke-width: 150; stroke-linecap: round }
+@media (prefers-reduced-motion: reduce) { .rc-stk.play * { animation: none !important } }
 `;
 
-/** The graphics' stylesheet; render once wherever slides or cards are shown. */
+/** The graphics' stylesheet; render once wherever cards are shown. */
 export function SlideStyles() {
   return <style>{CSS}</style>;
 }
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** A figure that counts up from zero when `animate` is on. */
-function N({ v, animate }: { v: number; animate: boolean }) {
-  const run = animate && !reducedMotion();
-  const [n, setN] = useState(run ? 0 : v);
+/** A figure that counts up from zero while `run` is on, and shows its value otherwise. */
+function N({ v, run }: { v: number; run: boolean }) {
+  const on = run && !reducedMotion();
+  const [n, setN] = useState(on ? 0 : v);
   useEffect(() => {
-    if (!run) return;
+    if (!on) return;
     let raf = 0;
-    const t0 = performance.now();
+    const t0 = performance.now() + 350;
     const step = (now: number) => {
-      const p = Math.min(1, (now - t0) / 900);
+      const p = Math.max(0, Math.min(1, (now - t0) / 1000));
       setN(Math.round(v * (1 - Math.pow(1 - p, 3))));
       if (p < 1) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [v, run]);
-  return <>{(run ? n : v).toLocaleString('en-GB')}</>;
+  }, [v, on]);
+  return <>{(on ? n : v).toLocaleString('en-GB')}</>;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
+const STAR_PATH = 'M50 4l13 31 33 3-25 22 8 33-29-17-29 17 8-33L4 38l33-3z';
+const SPARK_PATH = 'M50 2c4 28 20 44 48 48-28 4-44 20-48 48-4-28-20-44-48-48 28-4 44-20 48-48z';
+
+type Theme = { bg: string; ink: string; soft: string; muted: string; acc: string };
+/** A sticker beside a card: [kind, x, y (from the card's top left), size, colour, tilt, text or shape]. */
+export type Deco = ['star' | 'spark' | 'tag' | 'dot' | 'squig', number, number, number, string, number, string?];
+
+/** One slide: its headline (beside the card) and the card itself. */
+export interface Scene {
+  key: string;
+  title: string;
+  hl: ReactNode;
+  theme: Theme;
+  deco: Deco[];
+  body: (run: boolean) => ReactNode;
+}
 
 function Foot({ b, r }: { b: Brand; r: Recap }) {
   return (
-    <div className="yir-foot">
-      <span className="yir-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" />}{b.appName}</span>
+    <div className="rc-foot">
+      <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" />}{b.appName}</span>
       <span>{recapWording(r.period, b.first).short}</span>
     </div>
   );
 }
 
-function Row({ icon, text, end }: { icon: ReactNode; text: string; end?: ReactNode }) {
-  return <div className="yir-row"><span className="yir-ri">{icon}</span><span className="yir-rt">{text}</span>{end && <span className="yir-rs">{end}</span>}</div>;
-}
-
-export interface Slide { key: string; title: string; node: ReactNode }
-
 /** The story, in order. A slide with nothing to show is left out. */
-export function buildSlides(r: Recap, b: Brand, animate: boolean): Slide[] {
-  const slides: Slide[] = [];
+export function buildScenes(r: Recap, b: Brand): Scene[] {
   const w = recapWording(r.period, b.first);
-  const counts = r.months.map(m => m.count);
-  const max = Math.max(0, ...counts);
-  const best = counts.indexOf(max);
+  const year = r.period.to.slice(0, 4);
+  const yearly = r.period.preset === 'year';
+  const scenes: Scene[] = [];
 
-  slides.push({ key: 'welcome', title: 'Welcome', node: (
-    <div className="yir-slide yir-navy">
-      <div className="yir-ring" style={{ width: 440, height: 440, right: -220, top: -130, border: '1.5px dashed rgba(255,255,255,.14)' }} />
-      <div className="yir-ring" style={{ width: 270, height: 270, right: -160, top: -160, background: 'rgba(62,147,255,.18)' }} />
-      <div className="yir-bigyr">{r.period.to.slice(0, 4)}</div>
-      <div className="yir-kick" style={{ color: '#F5D77A', opacity: 1 }}>{r.period.preset === 'year' ? 'Your year in learning' : w.label}</div>
-      <h4 className="yir-h" style={{ fontSize: 38, marginTop: 14 }}>{w.hello}</h4>
-      <p style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.5, opacity: 0.78, maxWidth: 265 }}>
-        Here is everything you learned, built and earned on {b.appName} {w.when}.
-      </p>
-      <Foot b={b} r={r} />
-    </div>
-  ) });
-
-  if (r.courseCount > 0) slides.push({ key: 'courses', title: 'Courses', node: (
-    <div className="yir-slide yir-blue">
-      <div className="yir-ring" style={{ width: 320, height: 320, right: -130, top: 40, background: 'rgba(255,255,255,.1)' }} />
-      <div className="yir-kick">You finished</div>
-      <div className="yir-huge"><N v={r.courseCount} animate={animate} /></div>
-      <div className="yir-lab">{plural(r.courseCount, 'course')} {w.courses}</div>
-      <div className="yir-list">
-        {r.topCourses.map(c => <Row key={c.title} icon={<MonitorPlay size={18} weight="duotone" />} text={c.title} end={`${c.score}%`} />)}
-      </div>
-      {r.topCourses[0] && (
-        <p style={{ margin: '12px 0 0', fontSize: 13, fontWeight: 700, opacity: 0.88 }}>
-          Your best score: {r.topCourses[0].score}% in {r.topCourses[0].title}
+  scenes.push({
+    key: 'welcome', title: 'Welcome',
+    hl: yearly
+      ? <>{b.first ? `${b.first}, what a ` : 'What a '}<em>year</em> it has been.</>
+      : <>{b.first ? `${b.first}, look ` : 'Look '}<em>how far</em> you have come.</>,
+    theme: { bg: ORANGE, ink: INK, soft: 'rgba(255,255,255,.35)', muted: '#5a3300', acc: '#FFD25E' },
+    deco: [['star', 520, -70, 100, '#FFD25E', -12], ['tag', 350, 440, 0, '#B8F5D0', 6, `Hello ${year}`]],
+    body: () => (
+      <>
+        <span className="rc-eb"><Sparkle size={18} weight="fill" color={INK} />{yearly ? 'Your year in learning' : w.label}</span>
+        <div className="rc-cover">{year}</div>
+        <p style={{ margin: '26px 0 0', fontSize: 22, lineHeight: 1.45, fontWeight: 600, color: '#2b1600' }}>
+          Everything you learned, built and earned on {b.appName} {w.when}.
         </p>
-      )}
-      <Foot b={b} r={r} />
-    </div>
-  ) });
+        <div className="rc-me"><span className="rc-av">{b.initials}</span><div><b>{b.learner}</b><small>Learner at {b.appName}</small></div></div>
+      </>
+    ),
+  });
+
+  if (r.courseCount > 0) scenes.push({
+    key: 'courses', title: 'Courses',
+    hl: <>You finished <em>{r.courseCount} {plural(r.courseCount, 'course')}</em> {w.courses}</>,
+    theme: { bg: '#D4F25C', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#4A5A1E', acc: '#D4F25C' },
+    deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
+    body: run => (
+      <>
+        <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
+        <div className="rc-crs-top"><span className="rc-crs-n"><N v={r.courseCount} run={run} /></span><span className="rc-crs-l">{plural(r.courseCount, 'course')} finished<br />{w.courses}</span></div>
+        <div className="rc-crs">
+          {r.topCourses.map((c, i) => (
+            <div key={c.title} className={`rc-crs-row rc-in${i === 0 ? ' best' : ''}`} style={{ '--d': `${0.25 + i * 0.2}s` } as CSSProperties}>
+              <span className="rc-medal" style={{ background: ['#FFC531', '#E3E7EE', '#F2B07A'][i] }}>{i + 1}</span>
+              <span className="rc-crs-name">{c.title}{i === 0 && <small>Best score</small>}</span>
+              <span className="rc-donut"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="26" className="trk" /><circle cx="32" cy="32" r="26" className="val" style={{ strokeDashoffset: 163.4 * (1 - c.score / 100), '--d': `${0.45 + i * 0.2}s` } as CSSProperties} /></svg><b>{c.score}%</b></span>
+            </div>
+          ))}
+        </div>
+        {r.courseCount > r.topCourses.length && <div className="rc-more rc-pop" style={{ '--d': '0.95s' } as CSSProperties}><Plus size={16} weight="bold" />and {r.courseCount - r.topCourses.length} more {plural(r.courseCount - r.topCourses.length, 'course')}</div>}
+        <Foot b={b} r={r} />
+      </>
+    ),
+  });
 
   const work = [
-    ...r.experiences.map(t => ({ t, icon: <Briefcase size={18} weight="duotone" /> })),
-    ...r.paths.map(t => ({ t, icon: <Path size={18} weight="duotone" /> })),
+    ...r.experiences.map(t => ({ t, kind: 'Virtual experience' })),
+    ...r.paths.map(t => ({ t, kind: 'Learning path' })),
   ].slice(0, 3);
-  if (work.length || r.assignmentCount || r.liveCount) slides.push({ key: 'projects', title: 'Projects', node: (
-    <div className="yir-slide yir-green">
-      <div className="yir-ring" style={{ width: 360, height: 360, left: -160, bottom: -160, border: '1.5px dashed rgba(255,255,255,.22)' }} />
-      <div className="yir-kick">You did the real work</div>
-      <h4 className="yir-h">
-        {r.experiences.length ? `You stepped into ${r.experiences.length} real job ${plural(r.experiences.length, 'role')}` : 'You put your skills to work'}
-      </h4>
-      {work.length > 0 && (
-        <div className="yir-list">{work.map(w => <Row key={w.t} icon={w.icon} text={w.t} end={<CheckCircle size={19} weight="fill" style={{ display: 'block' }} />} />)}</div>
-      )}
-      {(r.assignmentCount > 0 || r.liveCount > 0) && (
-        <div className="yir-pair">
-          {r.assignmentCount > 0 && <div><b><N v={r.assignmentCount} animate={animate} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
-          {r.liveCount > 0 && <div><b><N v={r.liveCount} animate={animate} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
-        </div>
-      )}
-      <Foot b={b} r={r} />
-    </div>
-  ) });
-
-  if (r.certCount > 0) slides.push({ key: 'certificates', title: 'Certificates', node: (
-    <div className="yir-slide yir-gold">
-      <div className="yir-kick">You earned</div>
-      <div className="yir-huge" style={{ fontSize: 116 }}><N v={r.certCount} animate={animate} /></div>
-      <div className="yir-lab">{plural(r.certCount, 'certificate')}</div>
-      <div className="yir-certs">
-        {r.certificates.map((c, i) => (
-          <div key={`${c.title}-${i}`} className="yir-cc" style={{ transform: [`translateX(-50%) rotate(-4deg)`, `translateX(-46%) translateY(68px) rotate(2deg)`, `translateX(-52%) translateY(136px) rotate(-1deg)`][i] }}>
-            <span className="yir-seal"><Medal size={26} weight="duotone" /></span>
-            <div className="yir-t">{c.kind}</div>
-            <div className="yir-n">{c.title}</div>
-            <div className="yir-m"><span>{b.learner}</span><span>{c.detail}</span></div>
+  if (work.length || r.assignmentCount || r.liveCount) scenes.push({
+    key: 'projects', title: 'Projects',
+    hl: r.experiences.length
+      ? <>You stepped into <em>{r.experiences.length} real job {plural(r.experiences.length, 'role')}</em></>
+      : <>You put your <em>skills to work</em></>,
+    theme: { bg: '#B8F5D0', ink: '#0B3D22', soft: 'rgba(255,255,255,.6)', muted: '#2F6B49', acc: '#B8F5D0' },
+    deco: [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
+    body: run => (
+      <>
+        <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />{r.experiences.length ? 'Virtual experiences' : 'Your work'}</span>
+        {work.length > 0 && (
+          <div className="rc-rail">
+            {work.map((x, i) => (
+              <div key={x.t} className="rc-step rc-in" style={{ '--d': `${0.3 + i * 0.3}s` } as CSSProperties}>
+                <span className="mk">{x.kind === 'Learning path' ? <Path size={22} weight="bold" /> : <Check size={22} weight="bold" />}</span>
+                <span>{x.t}<small>{x.kind}</small></span>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <Foot b={b} r={r} />
-    </div>
-  ) });
-
-  if (max > 0) slides.push({ key: 'consistency', title: 'Consistency', node: (
-    <div className={`yir-slide yir-navy${animate ? ' yir-anim' : ''}`}>
-      <div className="yir-kick" style={{ color: '#F5D77A', opacity: 1 }}>You kept showing up</div>
-      <h4 className="yir-h">{monthName(r.months[best].month)} was your biggest month</h4>
-      <div className="yir-chart">
-        {r.months.map(({ month, count }, i) => (
-          <div key={month} className={`yir-c${i === best ? ' yir-top' : ''}`}>
-            <b style={{ height: `${(count / max) * 100}%`, animationDelay: `${i * 40}ms` }} />
-            <span>{monthName(month).charAt(0)}</span>
+        )}
+        {(r.assignmentCount > 0 || r.liveCount > 0) && (
+          <div className="rc-tiles">
+            {r.assignmentCount > 0 && <div className="rc-tile"><b><ClipboardText size={30} weight="duotone" /><N v={r.assignmentCount} run={run} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
+            {r.liveCount > 0 && <div className="rc-tile"><b><VideoCamera size={30} weight="duotone" /><N v={r.liveCount} run={run} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
           </div>
-        ))}
-      </div>
-      <p style={{ margin: '8px 0 0', fontSize: 11.5, fontWeight: 600, opacity: 0.62 }}>Courses, projects, assignments and live sessions finished each month</p>
-      {(r.longestStreak > 0 || r.xp > 0) && (
-        <div className="yir-pair">
-          {r.longestStreak > 0 && <div><b><Fire size={21} weight="fill" color="#F5D77A" /><N v={r.longestStreak} animate={animate} /></b><small>day streak, your longest</small></div>}
-          {r.xp > 0 && <div><b><Lightning size={21} weight="fill" color="#F5D77A" /><N v={r.xp} animate={animate} /></b><small>XP earned</small></div>}
-        </div>
-      )}
-      <Foot b={b} r={r} />
-    </div>
-  ) });
+        )}
+        <Foot b={b} r={r} />
+      </>
+    ),
+  });
 
-  if (r.topPercent) slides.push({ key: 'top', title: 'Top learner', node: (
-    <div className="yir-slide yir-coral">
-      <div className="yir-ring" style={{ width: 400, height: 400, right: -180, top: -110, background: 'rgba(255,255,255,.1)' }} />
-      <div className="yir-kick">You are in the</div>
-      <div className="yir-pct">top <N v={r.topPercent} animate={animate} /><small>%</small></div>
-      <div className="yir-lab">of learners on {b.appName} by XP</div>
-      {r.badgeCount > 0 && (
+  if (r.certCount > 0) {
+    const fan = ['translate(-50%,0) rotate(-4deg)', 'translate(-47%,104px) rotate(2deg)', 'translate(-53%,208px) rotate(-1deg)'];
+    scenes.push({
+      key: 'certificates', title: 'Certificates',
+      hl: <>You earned <em>{r.certCount} {plural(r.certCount, 'certificate')}</em></>,
+      theme: { bg: '#FFD25E', ink: '#2E2300', soft: 'rgba(255,255,255,.45)', muted: '#6B5200', acc: '#FFD25E' },
+      deco: [['spark', 530, -60, 90, ORANGE, 12], ['tag', 380, 486, 0, '#FFFFFF', -6, `${r.certCount} earned!`]],
+      body: () => (
         <>
-          <p style={{ margin: '22px 0 0', fontSize: 15, fontWeight: 700, opacity: 0.92 }}>
-            And you picked up {r.badgeCount} {plural(r.badgeCount, 'badge')} on the way
-          </p>
-          <div className="yir-badges">
-            {[Trophy, Fire, Target, Star, Medal].slice(0, Math.min(r.badgeCount, 5)).map((Icon, i) => <span key={i}><Icon size={25} weight="duotone" /></span>)}
+          <span className="rc-eb"><Certificate size={18} weight="duotone" color="#2E2300" />Certificates</span>
+          <div className="rc-certs">
+            {r.certificates.map((c, i) => (
+              <div key={`${c.title}-${i}`} className="rc-cc" style={{ transform: fan[i], '--d': `${0.3 + i * 0.3}s` } as CSSProperties}>
+                <span className="seal"><Medal size={34} weight="duotone" /></span>
+                <div className="t">{c.kind}</div><div className="n">{c.title}</div>
+                <div className="m"><span>{b.learner}</span><span>{c.detail}</span></div>
+              </div>
+            ))}
           </div>
+          <Foot b={b} r={r} />
         </>
-      )}
-      <Foot b={b} r={r} />
-    </div>
-  ) });
+      ),
+    });
+  }
 
-  slides.push({ key: 'card', title: 'Your card', node: <StoryCard r={r} b={b} /> });
-  return slides;
+  const counts = r.months.map(m => m.count);
+  const max = Math.max(0, ...counts);
+  if (max > 0) {
+    const best = counts.indexOf(max);
+    scenes.push({
+      key: 'consistency', title: 'Busiest month',
+      hl: <><em>{monthName(r.months[best].month)}</em> was your biggest month</>,
+      theme: { bg: INK, ink: '#FFFFFF', soft: 'rgba(255,255,255,.1)', muted: 'rgba(255,255,255,.65)', acc: ORANGE },
+      deco: [['star', 530, -60, 95, '#FFD25E', 10], ['dot', 625, 320, 60, ORANGE, 0]],
+      body: run => (
+        <>
+          <span className="rc-eb"><CalendarCheck size={18} weight="duotone" color="#fff" />Finished each month</span>
+          <div className="rc-chart">
+            {r.months.map(({ month, count }, i) => (
+              <div key={month} className={`c${i === best ? ' top' : ''}`}>
+                <b className="rc-rise" style={{ height: `${(count / max) * 100}%`, '--d': `${0.2 + i * 0.05}s` } as CSSProperties} />
+                <span>{monthName(month).charAt(0)}</span>
+              </div>
+            ))}
+          </div>
+          {(r.longestStreak > 0 || r.xp > 0) && (
+            <div className="rc-tiles">
+              {r.longestStreak > 0 && <div className="rc-tile"><b><Fire size={28} weight="fill" color={ORANGE} /><N v={r.longestStreak} run={run} /></b><small>day streak, your longest</small></div>}
+              {r.xp > 0 && <div className="rc-tile"><b><Lightning size={28} weight="fill" color="#FFD25E" /><N v={r.xp} run={run} /></b><small>XP earned</small></div>}
+            </div>
+          )}
+          <Foot b={b} r={r} />
+        </>
+      ),
+    });
+  }
+
+  if (r.topPercent) scenes.push({
+    key: 'top', title: 'Top learner',
+    hl: <>You are in the <em>top {r.topPercent}%</em> of learners</>,
+    theme: { bg: '#FF8FB1', ink: '#3A0A1C', soft: 'rgba(255,255,255,.4)', muted: '#7A2846', acc: '#FF8FB1' },
+    deco: [['spark', 530, -60, 95, '#B8F5D0', -10], ['tag', 400, 450, 0, '#FFD25E', 7, `Top ${r.topPercent}%`]],
+    body: run => (
+      <>
+        <span className="rc-eb"><Trophy size={18} weight="duotone" color="#3A0A1C" />Ranked by XP</span>
+        <div className="rc-pct">top <N v={r.topPercent!} run={run} /><small>%</small></div>
+        <p style={{ margin: '22px 0 0', fontSize: 20, fontWeight: 700 }}>
+          of learners on {b.appName}{r.badgeCount > 0 ? `, and ${r.badgeCount} ${plural(r.badgeCount, 'badge')} on the way` : ''}
+        </p>
+        {r.badgeCount > 0 && (
+          <div className="rc-badges">
+            {[Trophy, Fire, Target, Star, Medal].slice(0, Math.min(r.badgeCount, 5)).map((Icon, i) => (
+              <span key={i} className="rc-pop" style={{ '--d': `${0.6 + i * 0.15}s` } as CSSProperties}><Icon size={38} weight="duotone" /></span>
+            ))}
+          </div>
+        )}
+        <Foot b={b} r={r} />
+      </>
+    ),
+  });
+
+  return scenes;
 }
+
+/** A slide's sticker card. `play` replays its entrances. */
+export function SceneCard({ scene, play, style }: { scene: Scene; play: boolean; style?: CSSProperties }) {
+  const t = scene.theme;
+  return (
+    <div className={`rc-stk${play ? ' play' : ''}`}
+      style={{ '--cbg': t.bg, '--cink': t.ink, '--csoft': t.soft, '--cmuted': t.muted, ...style } as CSSProperties}>
+      <div className="rc-pad">{scene.body(play)}</div>
+      <span className="rc-sheen" />
+    </div>
+  );
+}
+
+/** One sticker beside a card, at the card's world position. */
+export function SceneDeco({ d, at, on }: { d: Deco; at: { x: number; y: number }; on: boolean }) {
+  const [kind, dx, dy, size, colour, tilt, text] = d;
+  const style: CSSProperties = {
+    left: at.x + dx, top: at.y + dy, '--r': `${tilt}deg`,
+    transform: `rotate(${tilt}deg) scale(${on ? 1 : 0})`, transition: 'transform .5s cubic-bezier(.3,1.7,.5,1)',
+  } as CSSProperties;
+  if (kind === 'tag') return <div className="rc-deco tag" style={{ ...style, background: colour }}>{text}</div>;
+  if (kind === 'dot') return <div className="rc-deco dot" style={{ ...style, width: size, height: size, background: colour }} />;
+  if (kind === 'squig') return <div className="rc-deco squig" style={{ ...style, width: size, height: 60 }}><svg viewBox="0 0 220 60"><path d="M6 30c20-28 40 28 60 0s40 28 60 0 40 28 60 0 30 20 30 0" stroke={colour} /></svg></div>;
+  return <div className="rc-deco star" style={{ ...style, width: size, height: size }}><svg viewBox="0 0 100 100"><path d={kind === 'star' ? STAR_PATH : SPARK_PATH} fill={colour} /></svg></div>;
+}
+
+/** Glows, rings and dotted patches for a set of card positions, plus one wave through them. */
+export function Backdrop({ pos }: { pos: { x: number; y: number }[] }) {
+  const pts = pos.map(p => [p.x + 300, p.y + 420]);
+  let wave = `M${pts[0][0] - 600} ${pts[0][1] + 200}`;
+  pts.forEach(([x, y]) => { wave += ` S ${x - 200} ${y + 260}, ${x} ${y}`; });
+  const end = pts[pts.length - 1];
+  wave += ` S ${end[0] + 400} ${end[1] - 300}, ${end[0] + 800} ${end[1] - 100}`;
+  return (
+    <>
+      {pos.map((p, i) => (
+        <div key={i}>
+          <div className="rc-bg glow" style={{ left: p.x - 250, top: p.y - 230, width: 1100, height: 1100 }} />
+          <div className="rc-bg rings" style={i % 2 === 0 ? { left: p.x + 330, top: p.y - 420, width: 640, height: 640 } : { left: p.x - 380, top: p.y + 380, width: 560, height: 560 }} />
+          <div className="rc-bg dots" style={{ left: p.x + (i % 2 ? 470 : -190), top: p.y + (i % 2 ? -200 : 470), width: 240, height: 200 }} />
+        </div>
+      ))}
+      <svg className="rc-bg wave" width="1" height="1"><path d={wave} /></svg>
+    </>
+  );
+}
+
+/** A saved slide (1080 x 1920 at 3x): the headline over the card, on the brand colour. */
+export function SlideImage({ scene, b }: { scene: Scene; b: Brand }) {
+  const k = 320 / CARD_W;
+  return (
+    <div style={{ position: 'relative', width: SLIDE_W, height: SLIDE_H, overflow: 'hidden', background: b.ground, fontFamily: 'var(--platform-body-font, inherit)' }}>
+      <div className="rc-bg glow" style={{ left: -200, top: 120, width: 760, height: 760 }} />
+      <div className="rc-bg rings" style={{ left: 170, top: -230, width: 420, height: 420 }} />
+      <div className="rc-hl" style={{ position: 'absolute', left: 26, right: 26, top: 52, fontSize: 34, '--acc': scene.theme.acc } as CSSProperties}>{scene.hl}</div>
+      <div style={{ position: 'absolute', left: 20, top: 196, width: CARD_W, height: CARD_H, transform: `scale(${k})`, transformOrigin: '0 0' }}>
+        <SceneCard scene={scene} play={false} style={{ left: 0, top: 0 }} />
+      </div>
+      <div style={{ position: 'absolute', left: 26, right: 26, bottom: 18, display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, color: 'rgba(255,255,255,.85)' }}>
+        <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" style={{ width: 14, height: 14 }} />}{b.appName}</span>
+        <span>{b.site}</span>
+      </div>
+    </div>
+  );
+}
+
+// ---- The shareable card, in three sizes, on the brand colour ----
 
 type Stat = { key: string; icon: ReactNode; value: number; label: string };
 
 function stats(r: Recap): Stat[] {
-  const s = 26;
+  const s = 22;
   const all: Stat[] = [
     { key: 'courses', icon: <MonitorPlay size={s} weight="duotone" />, value: r.courseCount, label: plural(r.courseCount, 'course') },
     { key: 'certs', icon: <Certificate size={s} weight="duotone" />, value: r.certCount, label: plural(r.certCount, 'certificate') },
@@ -282,33 +421,45 @@ function stats(r: Recap): Stat[] {
   return all.filter(x => x.value > 0).slice(0, 6);
 }
 
-function StatGrid({ list }: { list: Stat[] }) {
+function StatTile({ x, small }: { x: Stat; small?: boolean }) {
   return (
-    <div className="yir-grid">
-      {list.map((x, i) => (
-        <div key={x.key} className={list.length % 2 === 1 && i === list.length - 1 ? 'yir-wide' : undefined}>
-          <span className="yir-gi">{x.icon}</span>
-          <span><b>{x.value.toLocaleString('en-GB')}</b><small>{x.label}</small></span>
-        </div>
-      ))}
+    <div style={{ background: '#fff', color: INK, borderRadius: 14, padding: small ? '6px 8px' : '10px 12px', display: 'flex', gap: small ? 6 : 9, alignItems: 'center', outline: `2px solid ${INK}`, outlineOffset: -2, minWidth: 0 }}>
+      <span style={{ display: 'flex', flexShrink: 0, transform: small ? 'scale(.8)' : undefined }}>{x.icon}</span>
+      <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: small ? 15 : 20, fontWeight: 900, lineHeight: 1 }}>{x.value.toLocaleString('en-GB')}</b><small style={{ display: 'block', fontSize: small ? 8.5 : 10.5, fontWeight: 700, color: '#5c6570', marginTop: 2 }}>{x.label}</small></span>
     </div>
   );
 }
 
-function Me({ b }: { b: Brand }) {
+/** The card title with any year in it picked out: "My 2026 in learning". */
+function CardTitle({ r, b, size }: { r: Recap; b: Brand; size: number }) {
+  const parts = recapWording(r.period, b.first).card.split(/(\d{4})/);
+  return <div style={{ fontSize: size, fontWeight: 900, letterSpacing: '-.03em', lineHeight: 1.02 }}>{parts.map((p, i) => (/^\d{4}$/.test(p) ? <span key={i} style={{ color: ORANGE }}>{p}</span> : p))}</div>;
+}
+
+function Me({ b, size }: { b: Brand; size: number }) {
   return (
-    <div className="yir-me">
-      <span className="yir-av">{b.initials}</span>
-      <div><b>{b.learner}</b><small>Learner at {b.appName}</small></div>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+      <span style={{ width: size, height: size, borderRadius: '50%', background: ORANGE, color: INK, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: size * 0.34, flexShrink: 0 }}>{b.initials}</span>
+      <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: size * 0.4 }}>{b.learner}</b><small style={{ display: 'block', fontSize: size * 0.31, opacity: 0.8, fontWeight: 600 }}>Learner at {b.appName}</small></span>
     </div>
   );
 }
 
-function CardFoot({ b }: { b: Brand }) {
+function CardFoot({ b, size }: { b: Brand; size: number }) {
   return (
-    <div className="yir-foot" style={{ paddingTop: 14 }}>
-      <span className="yir-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" />}{b.appName}</span>
+    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: size, fontWeight: 800, opacity: 0.85 }}>
+      <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" style={{ width: size + 3, height: size + 3 }} />}{b.appName}</span>
       <span>{b.site}</span>
+    </div>
+  );
+}
+
+function CardShell({ b, w, h, children }: { b: Brand; w: number; h: number; children: ReactNode }) {
+  return (
+    <div style={{ position: 'relative', width: w, height: h, overflow: 'hidden', background: b.ground, color: '#fff', fontFamily: 'var(--platform-body-font, inherit)' }}>
+      <div className="rc-bg glow" style={{ left: -w * 0.4, top: h * 0.25, width: w * 1.6, height: w * 1.6 }} />
+      <div className="rc-bg rings" style={{ right: -w * 0.35, top: -w * 0.35, width: w * 0.8, height: w * 0.8 }} />
+      <div style={{ position: 'relative', height: '100%' }}>{children}</div>
     </div>
   );
 }
@@ -317,58 +468,46 @@ function CardFoot({ b }: { b: Brand }) {
 export function StoryCard({ r, b }: { r: Recap; b: Brand }) {
   const top = r.topCourses[0];
   return (
-    <div className="yir-slide yir-navy yir-card">
-      <div className="yir-ring" style={{ width: 320, height: 320, right: -160, top: -120, border: '1.5px dashed rgba(255,255,255,.16)' }} />
-      <Me b={b} />
-      <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
-      <StatGrid list={stats(r)} />
-      {top && <div className="yir-toprow"><small>Top course</small>{top.title}, {top.score}%</div>}
-      <CardFoot b={b} />
-    </div>
+    <CardShell b={b} w={SLIDE_W} h={SLIDE_H}>
+      <div style={{ height: '100%', padding: '30px 22px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Me b={b} size={42} />
+        <CardTitle r={r} b={b} size={38} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{stats(r).map(x => <StatTile key={x.key} x={x} />)}</div>
+        {top && <div style={{ background: ORANGE, color: INK, borderRadius: 14, padding: '11px 13px', fontSize: 12.5, fontWeight: 800, outline: `2px solid ${INK}`, outlineOffset: -2 }}><small style={{ display: 'block', fontSize: 10, letterSpacing: '.1em' }}>TOP COURSE</small>{top.title}, {top.score}%</div>}
+        <div style={{ marginTop: 'auto' }}><CardFoot b={b} size={11} /></div>
+      </div>
+    </CardShell>
   );
 }
 
 /** The shareable card, post size (saved as 1080 x 1350). */
 export function PostCard({ r, b }: { r: Recap; b: Brand }) {
-  const list = stats(r);
-  const [lead, ...rest] = list;
-  const top = r.topCourses[0];
   return (
-    <div className="yir-slide yir-navy yir-post">
-      <div className="yir-ring" style={{ width: 300, height: 300, right: -130, top: -130, border: '1.5px dashed rgba(255,255,255,.16)' }} />
-      <Me b={b} />
-      <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
-      <div className="yir-cols">
-        <div>
-          {lead && <>
-            <div className="yir-huge" style={{ fontSize: 88, lineHeight: 1 }}>{lead.value.toLocaleString('en-GB')}</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 6 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
-          </>}
-          {top && <div className="yir-toprow" style={{ fontSize: 11.5 }}><small>Top course</small>{top.title}, {top.score}%</div>}
-        </div>
-        {rest.length > 0 && <div><StatGrid list={rest.slice(0, 5).map(x => ({ ...x, icon: <span style={{ display: 'flex', transform: 'scale(.85)' }}>{x.icon}</span> }))} /></div>}
+    <CardShell b={b} w={SLIDE_W} h={POST_H}>
+      <div style={{ height: '100%', padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Me b={b} size={36} />
+        <CardTitle r={r} b={b} size={30} />
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>{stats(r).map(x => <StatTile key={x.key} x={x} />)}</div>
+        <div style={{ marginTop: 'auto' }}><CardFoot b={b} size={11} /></div>
       </div>
-      <CardFoot b={b} />
-    </div>
+    </CardShell>
   );
 }
 
 /** The shareable card, landscape (saved as 1200 x 627, the shape LinkedIn and X show in the feed). */
 export function LandscapeCard({ r, b }: { r: Recap; b: Brand }) {
-  const top = r.topCourses[0];
-  const small = (x: Stat) => ({ ...x, icon: <span style={{ display: 'flex', transform: 'scale(.7)', margin: -4 }}>{x.icon}</span> });
   return (
-    <div className="yir-slide yir-navy yir-land">
-      <div className="yir-ring" style={{ width: 240, height: 240, right: -110, top: -120, border: '1.5px dashed rgba(255,255,255,.16)' }} />
-      <div className="yir-lc">
-        <div>
-          <Me b={b} />
-          <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
-          {top && <div className="yir-toprow"><small>Top course</small>{top.title}, {top.score}%</div>}
+    <CardShell b={b} w={LAND_W} h={LAND_H}>
+      <div style={{ height: '100%', padding: '16px 18px 11px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '150px minmax(0,1fr)', gap: 14 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <Me b={b} size={28} />
+            <CardTitle r={r} b={b} size={21} />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, alignContent: 'start' }}>{stats(r).map(x => <StatTile key={x.key} x={x} small />)}</div>
         </div>
-        <div><StatGrid list={stats(r).map(small)} /></div>
+        <div style={{ marginTop: 'auto' }}><CardFoot b={b} size={9} /></div>
       </div>
-      <CardFoot b={b} />
-    </div>
+    </CardShell>
   );
 }
