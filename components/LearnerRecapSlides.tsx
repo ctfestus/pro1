@@ -1,6 +1,6 @@
 'use client';
 
-// The year-in-review graphics: the story slides and the shareable card in two sizes. They are a
+// The learner recap graphics: the story slides and the shareable card in two sizes. They are a
 // fixed look (the same in light and dark), drawn at 360 px wide so the saved PNG is exactly
 // 1080 px at 3x. Kept to CSS that html2canvas draws, since the card is saved through it.
 
@@ -9,7 +9,7 @@ import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
   CheckCircle, Target, ClipboardText,
 } from '@phosphor-icons/react';
-import type { YearInReview } from '@/lib/year-in-review';
+import { monthName, recapWording, type Recap } from '@/lib/learner-recap';
 
 export const SLIDE_W = 360;
 export const SLIDE_H = 640;
@@ -109,15 +109,13 @@ function N({ v, animate }: { v: number; animate: boolean }) {
   return <>{(run ? n : v).toLocaleString('en-GB')}</>;
 }
 
-const MONTH_LETTERS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
-const monthName = (i: number) => new Date(Date.UTC(2000, i, 1)).toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
 const plural = (n: number, one: string, many = `${one}s`) => (n === 1 ? one : many);
 
-function Foot({ b, r }: { b: Brand; r: YearInReview }) {
+function Foot({ b, r }: { b: Brand; r: Recap }) {
   return (
     <div className="yir-foot">
       <span className="yir-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" />}{b.appName}</span>
-      <span>{r.year} in review</span>
+      <span>{recapWording(r.period, b.first).short}</span>
     </div>
   );
 }
@@ -129,20 +127,22 @@ function Row({ icon, text, end }: { icon: ReactNode; text: string; end?: ReactNo
 export interface Slide { key: string; title: string; node: ReactNode }
 
 /** The story, in order. A slide with nothing to show is left out. */
-export function buildSlides(r: YearInReview, b: Brand, animate: boolean): Slide[] {
+export function buildSlides(r: Recap, b: Brand, animate: boolean): Slide[] {
   const slides: Slide[] = [];
-  const max = Math.max(...r.months);
-  const best = r.months.indexOf(max);
+  const w = recapWording(r.period, b.first);
+  const counts = r.months.map(m => m.count);
+  const max = Math.max(0, ...counts);
+  const best = counts.indexOf(max);
 
   slides.push({ key: 'welcome', title: 'Welcome', node: (
     <div className="yir-slide yir-navy">
       <div className="yir-ring" style={{ width: 440, height: 440, right: -220, top: -130, border: '1.5px dashed rgba(255,255,255,.14)' }} />
       <div className="yir-ring" style={{ width: 270, height: 270, right: -160, top: -160, background: 'rgba(62,147,255,.18)' }} />
-      <div className="yir-bigyr">{r.year}</div>
-      <div className="yir-kick" style={{ color: '#F5D77A', opacity: 1 }}>Your year in learning</div>
-      <h4 className="yir-h" style={{ fontSize: 38, marginTop: 14 }}>{b.first ? `${b.first}, what a year it has been.` : 'What a year it has been.'}</h4>
+      <div className="yir-bigyr">{r.period.to.slice(0, 4)}</div>
+      <div className="yir-kick" style={{ color: '#F5D77A', opacity: 1 }}>{r.period.preset === 'year' ? 'Your year in learning' : w.label}</div>
+      <h4 className="yir-h" style={{ fontSize: 38, marginTop: 14 }}>{w.hello}</h4>
       <p style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.5, opacity: 0.78, maxWidth: 265 }}>
-        Here is everything you learned, built and earned on {b.appName} in {r.year}.
+        Here is everything you learned, built and earned on {b.appName} {w.when}.
       </p>
       <Foot b={b} r={r} />
     </div>
@@ -153,7 +153,7 @@ export function buildSlides(r: YearInReview, b: Brand, animate: boolean): Slide[
       <div className="yir-ring" style={{ width: 320, height: 320, right: -130, top: 40, background: 'rgba(255,255,255,.1)' }} />
       <div className="yir-kick">You finished</div>
       <div className="yir-huge"><N v={r.courseCount} animate={animate} /></div>
-      <div className="yir-lab">{plural(r.courseCount, 'course')} this year</div>
+      <div className="yir-lab">{plural(r.courseCount, 'course')} {w.courses}</div>
       <div className="yir-list">
         {r.topCourses.map(c => <Row key={c.title} icon={<MonitorPlay size={18} weight="duotone" />} text={c.title} end={`${c.score}%`} />)}
       </div>
@@ -212,12 +212,12 @@ export function buildSlides(r: YearInReview, b: Brand, animate: boolean): Slide[
   if (max > 0) slides.push({ key: 'consistency', title: 'Consistency', node: (
     <div className={`yir-slide yir-navy${animate ? ' yir-anim' : ''}`}>
       <div className="yir-kick" style={{ color: '#F5D77A', opacity: 1 }}>You kept showing up</div>
-      <h4 className="yir-h">{monthName(best)} was your biggest month</h4>
+      <h4 className="yir-h">{monthName(r.months[best].month)} was your biggest month</h4>
       <div className="yir-chart">
-        {r.months.map((v, i) => (
-          <div key={i} className={`yir-c${i === best ? ' yir-top' : ''}`}>
-            <b style={{ height: `${(v / max) * 100}%`, animationDelay: `${i * 40}ms` }} />
-            <span>{MONTH_LETTERS[i]}</span>
+        {r.months.map(({ month, count }, i) => (
+          <div key={month} className={`yir-c${i === best ? ' yir-top' : ''}`}>
+            <b style={{ height: `${(count / max) * 100}%`, animationDelay: `${i * 40}ms` }} />
+            <span>{monthName(month).charAt(0)}</span>
           </div>
         ))}
       </div>
@@ -258,7 +258,7 @@ export function buildSlides(r: YearInReview, b: Brand, animate: boolean): Slide[
 
 type Stat = { key: string; icon: ReactNode; value: number; label: string };
 
-function stats(r: YearInReview): Stat[] {
+function stats(r: Recap): Stat[] {
   const s = 26;
   const all: Stat[] = [
     { key: 'courses', icon: <MonitorPlay size={s} weight="duotone" />, value: r.courseCount, label: plural(r.courseCount, 'course') },
@@ -304,13 +304,13 @@ function CardFoot({ b }: { b: Brand }) {
 }
 
 /** The shareable card, story size (saved as 1080 x 1920). */
-export function StoryCard({ r, b }: { r: YearInReview; b: Brand }) {
+export function StoryCard({ r, b }: { r: Recap; b: Brand }) {
   const top = r.topCourses[0];
   return (
     <div className="yir-slide yir-navy yir-card">
       <div className="yir-ring" style={{ width: 320, height: 320, right: -160, top: -120, border: '1.5px dashed rgba(255,255,255,.16)' }} />
       <Me b={b} />
-      <h4 className="yir-h">My {r.year} in learning</h4>
+      <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
       <StatGrid list={stats(r)} />
       {top && <div className="yir-toprow"><small>Top course</small>{top.title}, {top.score}%</div>}
       <CardFoot b={b} />
@@ -319,7 +319,7 @@ export function StoryCard({ r, b }: { r: YearInReview; b: Brand }) {
 }
 
 /** The shareable card, post size (saved as 1080 x 1350). */
-export function PostCard({ r, b }: { r: YearInReview; b: Brand }) {
+export function PostCard({ r, b }: { r: Recap; b: Brand }) {
   const list = stats(r);
   const [lead, ...rest] = list;
   const top = r.topCourses[0];
@@ -327,12 +327,13 @@ export function PostCard({ r, b }: { r: YearInReview; b: Brand }) {
     <div className="yir-slide yir-navy yir-post">
       <div className="yir-ring" style={{ width: 300, height: 300, right: -130, top: -130, border: '1.5px dashed rgba(255,255,255,.16)' }} />
       <Me b={b} />
-      <h4 className="yir-h">My {r.year} in learning</h4>
+      <h4 className="yir-h">{recapWording(r.period, b.first).card}</h4>
       <div className="yir-cols">
         <div>
+          {/* html2canvas draws big text lower than the browser does, so the label sits clear of it. */}
           {lead && <>
-            <div className="yir-huge" style={{ fontSize: 92 }}>{lead.value.toLocaleString('en-GB')}</div>
-            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 12 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
+            <div className="yir-huge" style={{ fontSize: 88, lineHeight: 1 }}>{lead.value.toLocaleString('en-GB')}</div>
+            <div style={{ fontSize: 16, fontWeight: 800, marginTop: 16 }}>{lead.key === 'courses' ? `${lead.label} finished` : lead.label}</div>
           </>}
           {top && <div className="yir-toprow" style={{ fontSize: 11.5 }}><small>Top course</small>{top.title}, {top.score}%</div>}
         </div>

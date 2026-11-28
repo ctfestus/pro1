@@ -1,23 +1,26 @@
 'use client';
 
-// Year in review on the student overview: a banner for the season (1 December to 31 January) that
-// opens a story of the learner's year, ending in a card they can save as a PNG and share.
+// The learner recap: a banner on the student overview, shown between the dates set on the Platform
+// page, that opens a story of the learner's period (a year, a half year or custom dates), ending in
+// a card they can save as a PNG and share. Also opened from the Platform page as a preview.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkle, Play, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy } from '@phosphor-icons/react';
+import { Sparkle, Play, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
-import type { YearInReview } from '@/lib/year-in-review';
-import { buildSlides, SlideStyles, StoryCard, PostCard, SLIDE_W, SLIDE_H, POST_H, type Brand } from '@/components/student/year-in-review-slides';
+import { recapWording, type Recap, type RecapPeriod } from '@/lib/learner-recap';
+import { buildSlides, SlideStyles, StoryCard, PostCard, SLIDE_W, SLIDE_H, POST_H, type Brand } from '@/components/LearnerRecapSlides';
 
 const CONTROL_BLUE = '#3E93FF';
 const LINKEDIN_BLUE = '#0A66C2';
-const NAVY = '#0C1A2E';
+export const NAVY = '#0C1A2E';
+/** The banner's line, also shown in the Platform page's preview of it. */
+export const BANNER_LINE = 'See the courses you finished, the certificates you earned and how you stacked up, then share your card.';
 const SLIDE_MS = 5000;
-/** "Later" hides the banner for this sign-in only. */
-const LATER_KEY = 'year-in-review-later';
+/** "Later" hides the banner in this browser tab until it is closed. */
+const LATER_KEY = 'learner-recap-later';
 
 type Size = 'story' | 'post';
 
@@ -40,7 +43,7 @@ function useBrand(name: string | null): Brand {
 }
 
 /** "9 courses, 3 certificates and a 23-day streak", from whatever the learner has. */
-function caption(r: YearInReview, b: Brand) {
+function caption(r: Recap, b: Brand) {
   const parts = [
     r.courseCount && `${r.courseCount} ${r.courseCount === 1 ? 'course' : 'courses'}`,
     r.certCount && `${r.certCount} ${r.certCount === 1 ? 'certificate' : 'certificates'}`,
@@ -48,13 +51,13 @@ function caption(r: YearInReview, b: Brand) {
     r.assignmentCount && `${r.assignmentCount} ${r.assignmentCount === 1 ? 'assignment' : 'assignments'}`,
     r.longestStreak > 1 && `a ${r.longestStreak}-day streak`,
   ].filter(Boolean) as string[];
-  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'a year of learning';
-  return `My ${r.year} in learning: ${list} on ${b.appName}.`;
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0] ?? 'time well spent learning';
+  return `${recapWording(r.period, b.first).card}: ${list} on ${b.appName}.`;
 }
 
 /** The banner is a fixed navy in both themes, like the story it opens. */
-export function YearInReviewBanner({ userId, name }: { userId: string; name: string | null }) {
-  const [review, setReview] = useState<YearInReview | null>(null);
+export function LearnerRecapBanner({ userId, name }: { userId: string; name: string | null }) {
+  const [review, setReview] = useState<Recap | null>(null);
   const [later, setLater] = useState(() => {
     try { return typeof window !== 'undefined' && window.sessionStorage.getItem(LATER_KEY) === '1'; } catch { return false; }
   });
@@ -66,10 +69,10 @@ export function YearInReviewBanner({ userId, name }: { userId: string; name: str
     (async () => {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) return;
-      const res = await fetch('/api/student/year-in-review', { headers: { Authorization: `Bearer ${session.access_token}` } });
+      const res = await fetch('/api/student/recap', { headers: { Authorization: `Bearer ${session.access_token}` } });
       if (!res.ok) return;
       const json = await res.json();
-      if (!cancelled) setReview(json.review ?? null);
+      if (!cancelled) setReview(json.recap ?? null);
     })().catch(() => { /* no banner when it cannot load */ });
     return () => { cancelled = true; };
   }, [userId]);
@@ -82,6 +85,7 @@ export function YearInReviewBanner({ userId, name }: { userId: string; name: str
   }, [review, brand]);
 
   if (!review || later) return null;
+  const w = recapWording(review.period, brand.first);
 
   const dismiss = () => {
     try { window.sessionStorage.setItem(LATER_KEY, '1'); } catch { /* hides for this page view only */ }
@@ -92,22 +96,22 @@ export function YearInReviewBanner({ userId, name }: { userId: string; name: str
     <>
       <SlideStyles />
       <section className="relative grid grid-cols-1 gap-6 overflow-hidden rounded-[22px] px-5 py-6 sm:px-8 sm:py-8 lg:grid-cols-[minmax(0,1fr)_360px]"
-        style={{ background: NAVY, color: '#ffffff' }} aria-label={`Your ${review.year} in learning`}>
+        style={{ background: NAVY, color: '#ffffff' }} aria-label={w.label}>
         <span aria-hidden className="pointer-events-none absolute -bottom-10 right-[-20px] select-none text-[140px] font-black leading-none tracking-[-0.06em] lg:right-[300px] lg:text-[190px]"
-          style={{ color: 'transparent', WebkitTextStroke: '1.5px rgba(255,255,255,0.09)', fontFamily: DISPLAY_FONT }}>{review.year}</span>
+          style={{ color: 'transparent', WebkitTextStroke: '1.5px rgba(255,255,255,0.09)', fontFamily: DISPLAY_FONT }}>{review.period.to.slice(0, 4)}</span>
         <div className="relative">
           <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.08em]" style={{ color: '#F5D77A' }}>
-            <Sparkle size={14} weight="fill" />Your {review.year} in learning
+            <Sparkle size={14} weight="fill" />{w.label}
           </span>
           <h2 className="mt-2.5 max-w-[460px] text-[30px] leading-[1.15] font-extrabold tracking-[-0.02em]" style={{ fontFamily: DISPLAY_FONT, textWrap: 'balance' }}>
-            Your year in review is ready
+            {w.heading}
           </h2>
           <p className="mt-2.5 max-w-[440px] text-[15px] leading-relaxed" style={{ color: 'rgba(255,255,255,0.72)' }}>
-            See the courses you finished, the certificates you earned and how you stacked up, then share your card.
+            {BANNER_LINE}
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
             <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: CONTROL_BLUE }}>
-              <Play size={17} weight="fill" />See your year
+              <Play size={17} weight="fill" />{review.period.preset === 'year' ? 'See your year' : 'See your recap'}
             </button>
             <button type="button" onClick={dismiss} className="rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: 'rgba(255,255,255,0.1)' }}>
               Later
@@ -129,7 +133,45 @@ export function YearInReviewBanner({ userId, name }: { userId: string; name: str
   );
 }
 
-function Story({ r, b, onClose }: { r: YearInReview; b: Brand; onClose: () => void }) {
+/** "Preview as a learner" on the Platform page: the signed-in instructor's own recap for a period,
+ *  whatever the switch and show dates say. */
+export function RecapPreviewButton({ period, className, style }: { period: RecapPeriod; className: string; style: CSSProperties }) {
+  const [state, setState] = useState<{ recap: Recap; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const brand = useBrand(state?.name ?? null);
+  const open = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('signed out');
+      const q = new URLSearchParams({ preview: '1', preset: period.preset, from: period.from, to: period.to });
+      const [res, me] = await Promise.all([
+        fetch(`/api/student/recap?${q}`, { headers: { Authorization: `Bearer ${session.access_token}` } }),
+        supabase.from('students').select('full_name').eq('id', session.user.id).maybeSingle(),
+      ]);
+      const json = await res.json();
+      if (!res.ok || !json.recap) throw new Error(json.error ?? 'failed');
+      setState({ recap: json.recap, name: me.data?.full_name ?? '' });
+    } catch (e) {
+      setError(e instanceof Error && e.message !== 'failed' && e.message !== 'signed out' ? e.message : 'Could not open the preview. Please try again.');
+    }
+    setBusy(false);
+  };
+  return (
+    <>
+      <button type="button" onClick={open} disabled={busy} className={className} style={style}>
+        <Eye size={16} weight="bold" />Preview as a learner
+      </button>
+      {error && <p role="alert" className="mt-1.5 text-xs" style={{ color: '#DC2626' }}>{error}</p>}
+      {state && <Story r={state.recap} b={brand} onClose={() => setState(null)} />}
+    </>
+  );
+}
+
+function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
+  const w = recapWording(r.period, b.first);
   const slides = useMemo(() => buildSlides(r, b, true), [r, b]);
   const [idx, setIdx] = useState(0);
   const [size, setSize] = useState<Size>('story');
@@ -191,7 +233,8 @@ function Story({ r, b, onClose }: { r: YearInReview; b: Brand; onClose: () => vo
   // Room under the story for the share controls (two rows of buttons on a phone).
   const reserve = 190;
   const scale = Math.min((mobile ? vp.w : 420) / SLIDE_W, (vp.h - reserve - (mobile ? 0 : 32)) / SLIDE_H);
-  const fileBase = `${b.learner.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my'}-${r.year}-in-review`;
+  const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const fileBase = `${slug(b.learner) || 'my'}-${slug(w.short)}`;
   const fileName = size === 'story' ? `${fileBase}.png` : `${fileBase}-post.png`;
 
   const makePng = async (): Promise<Blob> => {
@@ -227,7 +270,12 @@ function Story({ r, b, onClose }: { r: YearInReview; b: Brand; onClose: () => vo
     try {
       const blob = await makePng();
       if (canShareFiles) {
-        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], text }).catch(() => { /* closed the sheet */ });
+        try {
+          await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], text });
+        } catch (e) {
+          // Closing the sheet is fine. A refusal (Safari, when making the image took too long) saves it instead.
+          if ((e as Error).name !== 'AbortError') { save(blob); setToast('Your card is saved. Add it to your post.'); }
+        }
       } else {
         save(blob);
         const url = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`;
@@ -255,7 +303,7 @@ function Story({ r, b, onClose }: { r: YearInReview; b: Brand; onClose: () => vo
   const actionBtn = 'inline-flex items-center justify-center gap-2 rounded-xl px-[18px] py-[11px] text-sm font-bold disabled:opacity-60';
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`Your ${r.year} in learning`}
+    <div role="dialog" aria-modal="true" aria-label={w.label}
       className="fixed inset-0 z-[100] flex flex-col items-center justify-center" style={{ background: mobile ? NAVY : 'rgba(5,10,20,0.92)', color: '#ffffff' }}>
       <SlideStyles />
       <div className="relative overflow-hidden" style={{ width: SLIDE_W * scale, height: SLIDE_H * scale, borderRadius: mobile ? 0 : 26, background: NAVY, boxShadow: mobile ? undefined : '0 24px 60px -24px rgba(0,0,0,0.7)' }}
@@ -278,7 +326,7 @@ function Story({ r, b, onClose }: { r: YearInReview; b: Brand; onClose: () => vo
         <div className="absolute left-3.5 right-2.5 top-6 z-[5] flex items-center justify-between text-[12.5px] font-bold">
           <span className="flex items-center gap-2">
             <span className="grid h-[26px] w-[26px] place-items-center rounded-full text-[10.5px] font-extrabold" style={{ color: NAVY, background: '#ffffff' }}>{b.initials}</span>
-            Your {r.year}
+            {r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}
           </span>
           <button type="button" onClick={onClose} aria-label="Close" className="grid h-[30px] w-[30px] place-items-center"><X size={18} weight="bold" /></button>
         </div>

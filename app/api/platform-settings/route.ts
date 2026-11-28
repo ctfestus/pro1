@@ -8,6 +8,7 @@ import { adminClient } from '@/lib/admin-client';
 import { requireRole, isAuthError } from '@/lib/api-auth';
 import { createClient } from '@supabase/supabase-js';
 import { normalizeGaMeasurementId } from '@/lib/analytics';
+import { datesToStore, recapErrors, todayKey, RECAP_PRESETS } from '@/lib/learner-recap';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +80,23 @@ export async function POST(req: NextRequest) {
   // Coerced with === true rather than trusted: a form can send the string 'false', which is
   // truthy, and this one field decides whether strangers can create accounts on the platform.
   if (body.publicSignupEnabled !== undefined) record.public_signup_enabled = body.publicSignupEnabled === true;
+  // The learner recap is saved as a whole: the switch, the preset and all four dates. The default
+  // full year is stored as nulls, so it keeps repeating every year.
+  if (body.recapEnabled !== undefined) {
+    const dates = { from: body.recapFrom, to: body.recapTo, showFrom: body.recapShowFrom, showUntil: body.recapShowUntil };
+    const errors = recapErrors(dates);
+    const firstError = errors.from ?? errors.to ?? errors.showFrom ?? errors.showUntil;
+    if (!RECAP_PRESETS.some(p => p.id === body.recapPreset) || firstError) {
+      return NextResponse.json({ error: firstError ?? 'Choose a period for the learner recap.' }, { status: 400 });
+    }
+    const stored = datesToStore({ preset: body.recapPreset, ...dates }, todayKey());
+    Object.assign(record, {
+      recap_enabled: body.recapEnabled === true,
+      recap_preset: body.recapPreset,
+      recap_period_start: stored?.from ?? null, recap_period_end: stored?.to ?? null,
+      recap_show_from: stored?.showFrom ?? null, recap_show_until: stored?.showUntil ?? null,
+    });
+  }
 
   const { error } = await adminClient()
     .from('platform_settings')

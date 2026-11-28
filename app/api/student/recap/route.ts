@@ -1,24 +1,59 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireStudentUser, isAuthError } from '@/lib/api-auth';
-import { reviewYear, topPercent, hasReview, type YearInReview } from '@/lib/year-in-review';
+import {
+  activePeriod, addDays, hasRecap, periodMonths, recapErrors, settingsFromRow, todayKey, topPercent,
+  RECAP_PRESETS, type Recap, type RecapPeriod, type RecapPreset,
+} from '@/lib/learner-recap';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/student/year-in-review
-// The learner's year in review, or { review: null } outside the season or when they finished
-// nothing this year. Service role, because the top-percentage needs every learner's XP; every
-// other read is filtered to the learner.
+// Not cached: the address is the same for every account, so a cached answer could show one
+// learner's recap to the next person on the device, or to the next Student Mode learner.
+const NO_STORE = { 'Cache-Control': 'private, no-store' };
+
+// GET /api/student/recap
+// The learner's recap for the period set on the Platform page, or { recap: null } when it is off,
+// outside its show dates, or the learner finished nothing in the period.
+//
+// GET /api/student/recap?preview=1&preset=..&from=..&to=..
+// Instructors and admins: their own recap for the given period, whatever the switch and show
+// dates say, so the settings can be checked before they are saved. Always the signed-in account,
+// never a Student Mode learner.
+//
+// Service role, because the top-percentage needs every learner's XP; every other read is
+// filtered to the learner.
 export async function GET(req: NextRequest) {
   const auth = await requireStudentUser(req);
   if (isAuthError(auth)) return auth.error;
-
-  const year = reviewYear(new Date());
-  if (year === null) return NextResponse.json({ review: null });
-
   const db = auth.serviceDb;
-  const id = auth.user.id;
-  const from = `${year}-01-01T00:00:00Z`;
-  const to = `${year + 1}-01-01T00:00:00Z`;
+  const q = req.nextUrl.searchParams;
+  const preview = q.get('preview') === '1';
+
+  let period: RecapPeriod | null;
+  if (preview) {
+    const { data: me } = await db.from('students').select('role').eq('id', auth.actor.id).maybeSingle();
+    if (me?.role !== 'admin' && me?.role !== 'instructor') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const preset = q.get('preset') as RecapPreset;
+    const from = q.get('from') ?? '', to = q.get('to') ?? '';
+    const errors = recapErrors({ from, to, showFrom: from, showUntil: to });
+    if (!RECAP_PRESETS.some(p => p.id === preset) || errors.from || errors.to) {
+      return NextResponse.json({ error: errors.from ?? errors.to ?? 'Choose a period.' }, { status: 400 });
+    }
+    period = { preset, from, to };
+  } else {
+    // select('*'), so a database without the recap columns yet reads as the default setting. A
+    // failed read shows nothing, rather than the default, which could turn a switched-off recap on.
+    const { data: row, error } = await db.from('platform_settings').select('*').eq('id', 'default').maybeSingle();
+    if (error) return NextResponse.json({ recap: null }, { headers: NO_STORE });
+    period = activePeriod(settingsFromRow(row), todayKey());
+  }
+  if (!period) return NextResponse.json({ recap: null }, { headers: NO_STORE });
+
+  const id = preview ? auth.actor.id : auth.user.id;
+  // Streak and XP are all-time figures, so only a full-year recap shows them.
+  const allTime = period.preset === 'year';
+  const from = `${period.from}T00:00:00Z`;
+  const to = `${addDays(period.to, 1)}T00:00:00Z`;
 
   try {
     const [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes] = await Promise.all([
@@ -36,21 +71,25 @@ export async function GET(req: NextRequest) {
         .or(`student_id.eq.${id},participants.cs.{${id}}`).in('status', ['submitted', 'graded'])
         .gte('submitted_at', from).lt('submitted_at', to),
       db.from('live_attendance').select('session_date')
-        .eq('student_id', id).gte('session_date', `${year}-01-01`).lt('session_date', `${year + 1}-01-01`),
+        .eq('student_id', id).gte('session_date', period.from).lte('session_date', period.to),
       db.from('student_badges').select('badge_id', { count: 'exact', head: true })
         .eq('student_id', id).gte('awarded_at', from).lt('awarded_at', to),
-      db.from('student_streaks').select('longest_streak').eq('student_id', id).maybeSingle(),
-      db.from('student_xp').select('total_xp').eq('student_id', id).maybeSingle(),
+      allTime ? db.from('student_streaks').select('longest_streak').eq('student_id', id).maybeSingle() : { data: null, error: null },
+      allTime ? db.from('student_xp').select('total_xp').eq('student_id', id).maybeSingle() : { data: null, error: null },
       db.from('certification_attempts').select('certification_id, score')
         .eq('student_id', id).eq('passed', true).gte('completed_at', from).lt('completed_at', to),
     ]);
     const failed = [courseRes, veRes, pathRes, certRes, subRes, liveRes, badgeRes, streakRes, xpRes, certAttemptRes].find(r => r.error);
     if (failed) throw failed.error;
 
-    const months = Array<number>(12).fill(0);
-    const tally = (iso: string | null) => { if (iso) months[new Date(iso).getUTCMonth()] += 1; };
+    const monthKeys = periodMonths(period.from, period.to);
+    const counts = new Map(monthKeys.map(m => [m, 0]));
+    const tally = (iso: string | null) => {
+      const m = iso?.slice(0, 7);
+      if (m && counts.has(m)) counts.set(m, counts.get(m)! + 1);
+    };
 
-    // One entry per course: its best score this year, dated by that attempt.
+    // One entry per course: its best score in the period, dated by that attempt.
     const best = new Map<string, { score: number; at: string }>();
     for (const a of courseRes.data ?? []) {
       const prev = best.get(a.course_id);
@@ -64,7 +103,7 @@ export async function GET(req: NextRequest) {
     const submitted = new Map<string, string>();
     for (const s of subRes.data ?? []) if (!submitted.has(s.assignment_id)) submitted.set(s.assignment_id, s.submitted_at);
     submitted.forEach(at => tally(at));
-    (liveRes.data ?? []).forEach(l => tally(`${l.session_date}T00:00:00Z`));
+    (liveRes.data ?? []).forEach(l => tally(l.session_date));
 
     const certs = certRes.data ?? [];
     const shownCerts = certs.slice(0, 3);
@@ -79,11 +118,12 @@ export async function GET(req: NextRequest) {
     const titles = (table: string, list: string[]) => list.length
       ? db.from(table).select('id, title').in('id', list)
       : Promise.resolve({ data: [] as { id: string; title: string }[], error: null });
+    const rank = (q: PromiseLike<{ count: number | null }>) => (xp > 0 ? q : { count: 0 });
     const [courseT, veT, pathT, certT, aboveRes, totalRes] = await Promise.all([
       titles('courses', courseIds), titles('virtual_experiences', allVeIds),
       titles('learning_paths', allPathIds), titles('certifications', certificationIds),
-      db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp),
-      db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0),
+      rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp)),
+      rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0)),
     ]);
     const title = new Map<string, string>();
     for (const r of [courseT, veT, pathT, certT]) for (const row of r.data ?? []) title.set(row.id, row.title);
@@ -92,8 +132,8 @@ export async function GET(req: NextRequest) {
     for (const a of certAttemptRes.data ?? []) certScore.set(a.certification_id, Math.max(certScore.get(a.certification_id) ?? 0, a.score ?? 0));
     const monthYear = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 
-    const review: YearInReview = {
-      year,
+    const recap: Recap = {
+      period,
       courseCount: best.size,
       topCourses: [...best.entries()]
         .sort((a, b) => b[1].score - a[1].score)
@@ -113,18 +153,16 @@ export async function GET(req: NextRequest) {
           : c.ve_id ? ['Virtual experience', c.ve_id] : ['Learning path', c.learning_path_id];
         return { kind, title: title.get(cid) ?? kind, detail: monthYear(c.issued_at) };
       }),
-      months,
+      months: monthKeys.map(month => ({ month, count: counts.get(month)! })),
       longestStreak: streakRes.data?.longest_streak ?? 0,
       xp,
       topPercent: topPercent(xp, aboveRes.count ?? 0, totalRes.count ?? 0),
       badgeCount: badgeRes.count ?? 0,
     };
 
-    return NextResponse.json({ review: hasReview(review) ? review : null }, {
-      headers: { 'Cache-Control': 'private, max-age=300' },
-    });
+    return NextResponse.json({ recap: preview || hasRecap(recap) ? recap : null }, { headers: NO_STORE });
   } catch (err) {
-    console.error('[year-in-review]', err);
-    return NextResponse.json({ error: 'Could not load your year in review.' }, { status: 500 });
+    console.error('[learner-recap]', err);
+    return NextResponse.json({ error: 'Could not load your recap.' }, { status: 500 });
   }
 }
