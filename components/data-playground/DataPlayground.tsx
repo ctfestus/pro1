@@ -1,15 +1,16 @@
 'use client';
 
-import { hasRichContent } from '@/lib/plain-text';
-import { MenuIcon } from '@/components/MenuIcon';
+import { hasRichContent, toPlainText } from '@/lib/plain-text';
+import {
+  ArrowLeft as PhArrowLeft, ArrowRight as PhArrowRight, ChartBar, Check as PhCheck, Copy as PhCopy, Database as PhDatabase, DownloadSimple,
+  Bank, FileZip, GraduationCap, Heartbeat, Megaphone, Rows, ShoppingCart, Table as PhTable, UsersThree,
+} from '@phosphor-icons/react';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  Search, X, Database, Download, Table2,
-  Copy, Check, Loader2, Play, RefreshCw, ChevronDown, ChevronLeft, ChevronRight,
-  ArrowLeft, Clock, Star,
+  Search, X, Database, Download, Table2, Copy, Check, Loader2, Play, RefreshCw, ChevronDown, ChevronRight, Clock,
 } from 'lucide-react';
 import { acceptCompletion, autocompletion, CompletionContext, completionStatus, type Completion } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
@@ -232,17 +233,17 @@ export function WhatsAppCommunityBanner({ url, C, isDark, style }: { url: string
       style={{
         display: 'flex', alignItems: 'center', gap: 16, textDecoration: 'none',
         background: isDark ? 'rgba(37,211,102,0.10)' : 'rgba(37,211,102,0.08)',
-        borderRadius: 16, padding: '18px 20px', flexWrap: 'wrap', fontFamily: font,
+        borderRadius: 18, padding: '16px 18px', flexWrap: 'wrap', fontFamily: font,
         ...style,
       }}>
-      <span style={{ width: 48, height: 48, borderRadius: '50%', background: '#25D366', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-        <WhatsAppIcon size={26} color="#fff" />
+      <span style={{ width: 44, height: 44, borderRadius: 12, background: '#25D366', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        <WhatsAppIcon size={24} color="#fff" />
       </span>
       <div style={{ flex: 1, minWidth: 220 }}>
-        <div style={{ fontWeight: 800, fontSize: 16, color: C.text, marginBottom: 3 }}>Join our WhatsApp community</div>
-        <div style={{ fontSize: 14, color: C.muted, lineHeight: 1.5 }}>Connect with other learners, get support, and find project partners.</div>
+        <div style={{ fontWeight: 700, fontSize: 15, color: C.text, marginBottom: 2 }}>Join our WhatsApp community</div>
+        <div style={{ fontSize: 13.5, color: C.muted, lineHeight: 1.5 }}>Connect with other learners, get support, and find project partners.</div>
       </div>
-      <span style={{ background: '#25D366', color: '#fff', fontWeight: 700, fontSize: 14, padding: '11px 22px', borderRadius: 10, whiteSpace: 'nowrap' }}>Join the group</span>
+      <span style={{ background: '#3E93FF', color: '#fff', fontWeight: 700, fontSize: 13, padding: '8px 14px', borderRadius: 10, whiteSpace: 'nowrap' }}>Join the group</span>
     </a>
   );
 }
@@ -680,7 +681,6 @@ function DatasetDetailPane({
   const [tablePreviewError, setTablePreviewError] = useState('');
   const [questionsCollapsed, setQuestionsCollapsed] = useState(false);
   const [guidelinesCollapsed, setGuidelinesCollapsed] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true));
   const workbenchMainRef = useRef<HTMLDivElement>(null);
   const blobUrlsRef = useRef<string[]>([]);
 
@@ -689,8 +689,7 @@ function DatasetDetailPane({
     runtimeRef.current?.close().catch(() => {});
   }, []);
 
-  const { logoUrl, logoDarkUrl, whatsappCommunityUrl } = useTenant();
-  const logoSrc = (isDark ? logoDarkUrl || logoUrl : logoUrl) || null;
+  const { whatsappCommunityUrl } = useTenant();
   const accent = C.cta;
   const datasetFiles = getDatasetFiles(dataset);
   const prompt = buildAIPrompt(dataset);
@@ -701,7 +700,6 @@ function DatasetDetailPane({
   const analystSections = analystSectionsFor(dataset);
   const sqlTaskSections = analystSectionsByTaskType(dataset, 'sql');
   const [selectedSectionId, setSelectedSectionId] = useState('');
-  const [hoveredSectionId, setHoveredSectionId] = useState<string | null>(null);
   const activeSectionId = analystSections.some(section => section.id === selectedSectionId)
     ? selectedSectionId
     : analystSections[0]?.id || '';
@@ -1054,238 +1052,199 @@ function DatasetDetailPane({
     });
   }
 
+  const green = isDark ? '#22c55e' : '#16a34a';
+  const dash = isDark ? 'rgba(148,163,184,0.34)' : '#c9d2de';
+  const tile = isDark ? '#24252D' : '#F6F8FB';
+  const lede = toPlainText(dataset.scenario) || dataset.description || '';
+  const facts = [
+    dataset.row_count ? { Icon: Rows, label: `${dataset.row_count.toLocaleString('en-GB')} rows` } : null,
+    dataset.table_type ? { Icon: PhTable, label: dataset.table_type === 'single' ? 'One table' : 'Several tables' } : null,
+    datasetFiles[0] ? { Icon: FileZip, label: datasetFiles[0].name || 'Dataset file' } : null,
+  ].filter(Boolean) as { Icon: typeof Rows; label: string }[];
+  const pillBtn: CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8, border: 'none', borderRadius: 12, padding: '10px 16px', fontSize: 14, fontWeight: 700, cursor: 'pointer', fontFamily: font, textDecoration: 'none', whiteSpace: 'nowrap' };
+  const toolTile = (icon: ReactNode, title: string, line: string) => (
+    <>
+      <span style={{ width: 40, height: 40, borderRadius: 12, background: C.card, display: 'grid', placeItems: 'center', flexShrink: 0 }}>{icon}</span>
+      <span style={{ minWidth: 0, textAlign: 'left' }}>
+        <span style={{ display: 'block', fontSize: 14, fontWeight: 700, color: C.text }}>{title}</span>
+        <span style={{ display: 'block', fontSize: 12.5, color: C.faint, marginTop: 2 }}>{line}</span>
+      </span>
+    </>
+  );
+  const toolStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, background: tile, border: 'none', cursor: 'pointer', fontFamily: font, textDecoration: 'none' };
+
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 999, background: isDark ? '#141414' : '#F2F5FA', fontFamily: font, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <style>{`
-        .dp-sidebar { background: white; }
-        [data-theme="dark"] .dp-sidebar { background: #1E1F26; }
-        @media (min-width: 640px) { .dp-sidebar { background: transparent !important; } }
-      `}</style>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 999, background: isDark ? '#17181E' : '#F2F5FA', fontFamily: font, overflowY: 'auto' }}>
+      <div className="mx-auto w-full max-w-[1180px] px-4 pb-10 pt-4 sm:px-7 sm:pt-6">
+        <button onClick={onClose} title="Back to datasets"
+          style={{ ...pillBtn, padding: '8px 12px', fontSize: 13, borderRadius: 10, background: C.input, color: C.text }}>
+          <PhArrowLeft weight="bold" size={14} /> Datasets
+        </button>
 
-      {/* Top nav bar */}
-      <header style={{ flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0 14px', height: 56 }}>
-        {/* Left: hamburger (mobile, only when sidebar closed) + logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-          {!sidebarOpen && (
-            <button onClick={() => setSidebarOpen(true)}
-              className={`sm:hidden p-1.5 rounded-lg transition-colors flex-shrink-0 ${isDark ? 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800' : 'text-zinc-500 hover:text-zinc-700 hover:bg-zinc-100'}`}
-              title="Open analysis path">
-              <MenuIcon className="w-5 h-5" />
-            </button>
+        {/* Header: cover filling the height beside the title, the scenario, what the data is, and the two actions. */}
+        <section className={`mt-4 grid gap-5 p-4 sm:gap-[26px] sm:p-[22px] ${dataset.cover_image_url ? 'sm:grid-cols-[236px_minmax(0,1fr)] sm:items-stretch' : ''}`}
+          style={{ background: C.card, borderRadius: 22 }}>
+          {dataset.cover_image_url && (
+            <div className="aspect-video overflow-hidden rounded-2xl sm:aspect-auto sm:min-h-[236px]" style={{ background: C.pill }}>
+              <img src={dataset.cover_image_url} alt={dataset.cover_image_alt ?? ''} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+            </div>
           )}
-          {logoSrc && <img src={logoSrc} alt="Logo" style={{ height: 28, width: 'auto', objectFit: 'contain', flexShrink: 0 }} />}
-        </div>
-        {/* Right: SQL Workbench + back button */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
-          {canOpenSQLWorkbench && (
-            <button onClick={openWorkbench}
-              className="hidden sm:inline-flex"
-              style={{ alignItems: 'center', gap: 7, height: 36, padding: '0 15px', borderRadius: 10, border: 'none', background: accent, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
-              <Database size={14} /> SQL Workbench
-            </button>
-          )}
-          <button onClick={onClose} title="Back to datasets"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 36, padding: '0 13px 0 10px', borderRadius: 10, border: 'none', background: C.input, color: C.text, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: font, flexShrink: 0 }}>
-            <ArrowLeft size={16} /> Datasets
-          </button>
-        </div>
-      </header>
-
-      {/* Body row */}
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', overflow: 'hidden', position: 'relative' }}>
-
-        {/* Mobile backdrop */}
-        {sidebarOpen && (
-          <div onClick={() => setSidebarOpen(false)} className="fixed inset-0 sm:hidden"
-            style={{ zIndex: 55, background: 'rgba(0,0,0,0.6)' }} />
-        )}
-
-
-        {/* Sidebar: analysis path */}
-        <aside
-          className={`dp-sidebar absolute inset-y-0 left-0 z-[56] rounded-r-2xl sm:relative sm:inset-auto sm:z-auto flex-shrink-0 flex flex-col transition-all duration-300 sm:my-3 sm:ml-3 sm:rounded-2xl ${!sidebarOpen ? '-translate-x-full sm:translate-x-0' : 'translate-x-0'}`}
-          style={{
-            width: sidebarOpen ? 'min(100vw, 296px)' : 48,
-            minWidth: sidebarOpen ? 'min(100vw, 296px)' : 48,
-            overflow: sidebarOpen ? 'hidden' : 'visible',
-            background: !sidebarOpen ? C.card : undefined,
-          }}>
-
-          {/* Sidebar header: title + X (open) or hamburger (closed) */}
-          <div style={{ display: 'flex', alignItems: sidebarOpen ? 'flex-start' : 'center', justifyContent: sidebarOpen ? 'flex-start' : 'center', gap: 8, padding: sidebarOpen ? '14px 14px 12px' : '12px 0', borderBottom: sidebarOpen ? `1px solid ${C.divider}` : 'none', flexShrink: 0 }}>
-            {sidebarOpen ? (
-              <>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  {dataset.category && <p style={{ margin: '0 0 3px', fontSize: 12, fontWeight: 600, color: C.muted }}>{dataset.category}</p>}
-                  <p style={{ margin: 0, fontSize: 14, fontWeight: 800, color: C.text, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{dataset.title}</p>
-                </div>
-                <button onClick={() => setSidebarOpen(false)} title="Hide analysis path"
-                  style={{ width: 28, height: 28, borderRadius: 8, border: 'none', background: 'transparent', color: C.faint, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <X size={16} strokeWidth={2.5} />
-                </button>
-              </>
-            ) : (
-              <button onClick={() => setSidebarOpen(true)} title="Show analysis path"
-                style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 4, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                className="hidden sm:flex hover:opacity-60">
-                <MenuIcon className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-
-          {sidebarOpen && (
-          <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: 14, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Dataset download + description */}
-            {datasetFiles.length > 0 && (
-              <div>
-                <a href={datasetFiles[0].url} download={datasetFiles[0].name ?? true} target="_blank" rel="noreferrer"
-                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 12px', borderRadius: 10, background: C.input, color: C.text, fontSize: 13, fontWeight: 700, textDecoration: 'none', fontFamily: font }}>
-                  <Download size={15} style={{ flexShrink: 0 }} />
-                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{datasetFiles[0].name || 'Download dataset'}{datasetFiles.length > 1 ? ` +${datasetFiles.length - 1}` : ''}</span>
-                </a>
+          <div style={{ minWidth: 0 }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '6px 12px', borderRadius: 99, background: C.pill, color: C.muted, fontSize: 13, fontWeight: 600 }}>
+              <PhDatabase weight="duotone" size={16} /> {dataset.category ? `${dataset.category} dataset` : 'Dataset'}
+            </span>
+            <h2 style={{ margin: '12px 0 0', fontSize: 28, lineHeight: 1.2, fontWeight: 700, letterSpacing: '-0.015em', color: C.text, textWrap: 'balance' }}>{dataset.title}</h2>
+            {lede && <p className="line-clamp-2" style={{ margin: '10px 0 0', fontSize: 15, lineHeight: 1.6, color: C.muted, maxWidth: '70ch' }}>{lede}</p>}
+            {facts.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px', marginTop: 14, fontSize: 13, color: C.faint }}>
+                {facts.map(({ Icon, label }) => (
+                  <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, overflowWrap: 'anywhere' }}><Icon weight="duotone" size={16} style={{ color: C.muted, flexShrink: 0 }} />{label}</span>
+                ))}
               </div>
             )}
-
-            {/* Timeline */}
-            <nav>
-              <p style={{ margin: '0 0 12px', color: C.faint, fontSize: 13, fontWeight: 600 }}>Analysis path</p>
-              {analystSections.length > 0 ? analystSections.map((section, index) => {
-                const isActive = section.id === activeSectionId;
-                const isFirst = index === 0;
-                return (
-                  <button key={section.id || section.title}
-                    onClick={() => { setSelectedSectionId(section.id || ''); if (typeof window !== 'undefined' && window.innerWidth < 640) setSidebarOpen(false); }}
-                    onMouseEnter={() => setHoveredSectionId(section.id || section.title)}
-                    onMouseLeave={() => setHoveredSectionId(null)}
-                    style={{ width: '100%', display: 'grid', gridTemplateColumns: '30px minmax(0, 1fr)', gap: 10, textAlign: 'left', border: 'none', background: 'transparent', cursor: 'pointer', padding: 0, fontFamily: font }}>
-                    <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-                      <span style={{ width: 30, height: 30, borderRadius: '50%', background: isActive ? accent : C.input, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>
-                        {isFirst
-                          ? <Star size={14} fill="currentColor" style={{ color: isActive ? '#fff' : C.faint }} />
-                          : <span style={{ color: isActive ? '#fff' : C.faint }}>{index + 1}</span>}
-                      </span>
-                      {index < analystSections.length - 1 && <span style={{ flex: 1, minHeight: 30, width: 0, borderLeft: `2px dashed ${C.divider}`, margin: '4px 0' }} />}
-                    </span>
-                    <span style={{ minWidth: 0, paddingTop: 5, paddingBottom: index < analystSections.length - 1 ? 18 : 10, paddingLeft: 8, paddingRight: 8, borderRadius: 8, background: isActive ? C.input : hoveredSectionId === (section.id || section.title) ? (isDark ? C.input : 'rgba(0,0,0,0.05)') : 'transparent', transition: 'background 0.15s' }}>
-                      <span style={{ display: 'block', color: C.text, fontSize: 13, fontWeight: isActive ? 700 : 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>{section.title}</span>
-                    </span>
-                  </button>
-                );
-              }) : (
-                <p style={{ margin: 0, color: C.faint, fontSize: 13, lineHeight: 1.45 }}>No analyst task brief has been added yet.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 18 }}>
+              {canOpenSQLWorkbench && (
+                <button onClick={openWorkbench} style={{ ...pillBtn, background: accent, color: '#fff' }}>
+                  <PhDatabase weight="duotone" size={18} /> Open SQL workbench
+                </button>
               )}
-            </nav>
+              {datasetFiles.length > 0 && (
+                <a href={datasetFiles[0].url} download={datasetFiles[0].name ?? true} target="_blank" rel="noreferrer" style={{ ...pillBtn, background: C.input, color: C.text }}>
+                  <DownloadSimple weight="bold" size={16} /> Download data
+                </a>
+              )}
+            </div>
           </div>
-          )}
-        </aside>
+        </section>
 
-        {/* Main content. Interactive HTML embeds (dashboard prototypes) get a wider
-            column than text briefs so their side-by-side layouts do not collapse. */}
-        <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: 'auto' }}>
-          <div style={{ maxWidth: activeSection?.videoUrl && isHtmlEmbedUrl(activeSection.videoUrl) ? 1280 : 896, margin: '0 auto', padding: 'clamp(12px, 2.5vw, 24px)', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-[22px]">
+          {/* Analysis path: a numbered dashed timeline, then the files. */}
+          <aside style={{ background: C.card, borderRadius: 22, padding: '22px 18px' }}>
+            <p style={{ margin: '0 6px', fontSize: 12, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: C.faint }}>Analysis path</p>
+            {analystSections.length > 0 ? (
+              <nav style={{ marginTop: 12, display: 'grid' }}>
+                {analystSections.map((section, index) => {
+                  const isActive = section.id === activeSectionId;
+                  const last = index === analystSections.length - 1;
+                  return (
+                    <button key={section.id || section.title} onClick={() => setSelectedSectionId(section.id || '')} aria-current={isActive ? 'step' : undefined}
+                      style={{ position: 'relative', display: 'grid', gridTemplateColumns: '30px minmax(0, 1fr)', gap: 12, padding: 6, borderRadius: 14, border: 'none', textAlign: 'left', cursor: 'pointer', fontFamily: font,
+                        background: isActive ? (isDark ? 'rgba(34,197,94,0.10)' : 'rgba(34,197,94,0.09)') : 'transparent' }}>
+                      {!last && <span aria-hidden="true" style={{ position: 'absolute', left: 20, top: 40, bottom: -6, borderLeft: `2px dashed ${dash}` }} />}
+                      <span style={{ position: 'relative', zIndex: 1, width: 30, height: 30, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800, background: C.card,
+                        color: isActive ? green : C.faint, boxShadow: `inset 0 0 0 ${isActive ? 2.5 : 2}px ${isActive ? '#22c55e' : dash}` }}>{index + 1}</span>
+                      <span style={{ paddingTop: 5, fontSize: 14.5, lineHeight: 1.35, fontWeight: isActive ? 700 : 600, color: isActive ? C.text : C.muted, overflowWrap: 'anywhere' }}>{section.title}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            ) : (
+              <p style={{ margin: '12px 6px 0', color: C.faint, fontSize: 13, lineHeight: 1.45 }}>No analyst task brief has been added yet.</p>
+            )}
+            {datasetFiles.length > 0 && (
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: `1px solid ${C.divider}`, display: 'grid', gap: 8 }}>
+                {datasetFiles.map(file => (
+                  <a key={file.url} href={file.url} download={file.name ?? true} target="_blank" rel="noreferrer"
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 12, background: tile, color: C.text, textDecoration: 'none', fontSize: 13.5, fontWeight: 600 }}>
+                    <FileZip weight="duotone" size={20} style={{ color: C.muted, flexShrink: 0 }} />
+                    <span style={{ minWidth: 0, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{file.name || 'Download dataset'}</span>
+                    <DownloadSimple weight="bold" size={16} style={{ flexShrink: 0, color: C.muted }} />
+                  </a>
+                ))}
+              </div>
+            )}
+          </aside>
 
-            {/* Active phase (primary content, like a VE lesson) */}
+          <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {activeSection ? (
-              <section style={{ background: C.card, borderRadius: 16, overflow: 'hidden', boxShadow: '0 1px 2px rgba(16,24,40,0.05)' }}>
-                <div style={{ padding: '22px 24px 18px' }}>
-                  <p style={{ margin: '0 0 7px', color: C.muted, fontSize: 13, fontWeight: 600 }}>Phase {analystSections.findIndex(section => section.id === activeSection.id) + 1} of {analystSections.length}</p>
-                  <h3 style={{ margin: 0, color: C.text, fontSize: 22, lineHeight: 1.25, fontWeight: 700 }}>{activeSection.title}</h3>
-                  {/* Level and time only as the author set them; guessing them from the task count
-                      labelled any five-task phase "Advanced, 45-90 mins". */}
-                  {(activeSection.difficulty || activeSection.duration) && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginTop: 11 }}>
-                      {activeSection.difficulty && <>
-                        <DifficultyDots level={DIFF_LEVEL[activeSection.difficulty] ?? 1} color={accent} faint={C.divider} />
-                        <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>{activeSection.difficulty}</span>
-                      </>}
-                      {activeSection.duration && <>
-                        <Clock size={12} style={{ color: C.faint, marginLeft: activeSection.difficulty ? 6 : 0 }} />
-                        <span style={{ fontSize: 12, color: C.faint }}>{activeSection.duration}</span>
-                      </>}
-                    </div>
-                  )}
-                  {activeSection.brief && hasRichContent(activeSection.brief) && (
-                    <div className="rich-content" style={{ margin: '13px 0 0', color: C.muted, fontSize: 14.5, lineHeight: 1.6 }}
-                      dangerouslySetInnerHTML={{ __html: sanitizeRichText(activeSection.brief) }} />
-                  )}
-                </div>
-                {activeSection.tasks.length > 0 && <div style={{ margin: '0 24px', height: 1, background: C.divider }} />}
+              <section style={{ background: C.card, borderRadius: 22, padding: 'clamp(18px, 3vw, 26px)' }}>
+                <p style={{ margin: 0, color: C.faint, fontSize: 13, fontWeight: 600 }}>Phase {activeSectionIdx + 1} of {analystSections.length}</p>
+                <h3 style={{ margin: '4px 0 0', color: C.text, fontSize: 22, lineHeight: 1.25, fontWeight: 700, letterSpacing: '-0.01em' }}>{activeSection.title}</h3>
+                {/* Level and time only as the author set them; guessing them from the task count
+                    labelled any five-task phase "Advanced, 45-90 mins". */}
+                {(activeSection.difficulty || activeSection.duration) && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', marginTop: 10 }}>
+                    {activeSection.difficulty && <>
+                      <DifficultyDots level={DIFF_LEVEL[activeSection.difficulty] ?? 1} color={accent} faint={C.divider} />
+                      <span style={{ fontSize: 12, color: C.muted, fontWeight: 600 }}>{activeSection.difficulty}</span>
+                    </>}
+                    {activeSection.duration && <>
+                      <Clock size={12} style={{ color: C.faint, marginLeft: activeSection.difficulty ? 6 : 0 }} />
+                      <span style={{ fontSize: 12, color: C.faint }}>{activeSection.duration}</span>
+                    </>}
+                  </div>
+                )}
+                {activeSection.brief && hasRichContent(activeSection.brief) && (
+                  <div className="rich-content" style={{ margin: '8px 0 0', color: C.muted, fontSize: 15, lineHeight: 1.6 }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeRichText(activeSection.brief) }} />
+                )}
 
                 {(() => {
                   const embed = activeSection.videoUrl ? safeEmbedUrl(activeSection.videoUrl) : null;
                   if (!embed) return null;
                   if (isHtmlEmbedUrl(embed)) {
-                    return (
-                      <div style={{ padding: '18px 24px' }}>
-                        <div style={{ borderRadius: 12, overflow: 'hidden' }}>
-                          <HtmlEmbedFrame src={embed} height="88vh" />
-                        </div>
-                      </div>
-                    );
+                    return <div style={{ marginTop: 20, borderRadius: 12, overflow: 'hidden' }}><HtmlEmbedFrame src={embed} height="88vh" /></div>;
                   }
                   return (
-                    <div style={{ padding: '18px 24px' }}>
-                      <div style={{ borderRadius: 12, overflow: 'hidden', ...(embed.includes('canva.com') ? { height: '88vh' } : { aspectRatio: '16 / 9' }) }}>
-                        <iframe src={embed} style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
-                          allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
-                      </div>
+                    <div style={{ marginTop: 20, borderRadius: 12, overflow: 'hidden', ...(embed.includes('canva.com') ? { height: '88vh' } : { aspectRatio: '16 / 9' }) }}>
+                      <iframe src={embed} style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+                        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
                     </div>
                   );
                 })()}
-                {activeSection.videoUrl && activeSection.tasks.length > 0 && <div style={{ margin: '0 24px', height: 1, background: C.divider }} />}
 
                 {activeSection.tasks.length > 0 && (
-                  <div style={{ padding: '16px 24px 6px' }}>
-                    <span style={{ fontSize: 10.5, fontWeight: 700, color: C.faint }}>
+                  <>
+                    <p style={{ margin: '22px 0 10px', fontSize: 13, fontWeight: 700, color: C.faint }}>
                       {activeSection.tasks.every(t => t.type === 'sql') ? 'SQL tasks' : activeSection.tasks.some(t => t.type === 'sql') ? 'Tasks and questions' : 'Questions'}
-                    </span>
-                  </div>
+                    </p>
+                    <div style={{ display: 'grid', gap: 10 }}>
+                      {activeSection.tasks.map((task, index) => {
+                        const isSQL = task.type === 'sql';
+                        return (
+                          <div key={task.id || `${activeSection.id}-${index}`} className="grid grid-cols-[30px_minmax(0,1fr)] items-center gap-3.5 sm:grid-cols-[30px_minmax(0,1fr)_auto]"
+                            style={{ padding: '14px 16px', borderRadius: 16, background: tile }}>
+                            <span style={{ width: 30, height: 30, borderRadius: '50%', background: C.card, color: C.muted, display: 'grid', placeItems: 'center', fontSize: 13, fontWeight: 800 }}>{index + 1}</span>
+                            <span style={{ minWidth: 0 }}>
+                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, marginBottom: 3, fontSize: 12, fontWeight: 700, color: C.faint }}>
+                                {isSQL ? <PhDatabase weight="duotone" size={15} style={{ color: C.muted }} /> : <ChartBar weight="duotone" size={15} style={{ color: C.muted }} />}
+                                {isSQL ? 'SQL' : 'Analysis'}
+                              </span>
+                              <span style={{ display: 'block', color: C.text, fontSize: 15, fontWeight: 600, lineHeight: 1.45, overflowWrap: 'anywhere' }}>{task.prompt}</span>
+                              {task.description && <span style={{ display: 'block', marginTop: 3, color: C.muted, fontSize: 13.5, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{task.description}</span>}
+                            </span>
+                            {isSQL && canOpenSQLWorkbench && (
+                              <button onClick={openWorkbench} className="col-start-2 justify-self-start sm:col-start-auto"
+                                style={{ ...pillBtn, padding: '8px 12px', fontSize: 13, borderRadius: 10, background: C.card, color: C.text }}>
+                                <PhDatabase weight="duotone" size={15} /> Open in workbench
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
                 )}
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {activeSection.tasks.map((task, index) => {
-                    const isSQL = task.type === 'sql';
-                    return (
-                      <div key={task.id || `${activeSection.id}-${index}`} style={{ display: 'grid', gridTemplateColumns: '32px minmax(0, 1fr) auto', gap: 12, alignItems: 'center', padding: '16px 24px' }}>
-                        <span style={{ width: 28, height: 28, borderRadius: '50%', background: C.input, color: C.text, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{index + 1}</span>
-                        <span style={{ minWidth: 0 }}>
-                          {isSQL && <span style={{ display: 'inline-block', marginBottom: 4, padding: '1px 8px', borderRadius: 6, background: C.input, color: C.muted, fontSize: 12, fontWeight: 600 }}>SQL</span>}
-                          <span style={{ display: 'block', color: C.text, fontSize: 15, fontWeight: 600, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{task.prompt}</span>
-                          {task.description && <span style={{ display: 'block', marginTop: 3, color: C.muted, fontSize: 13.5, lineHeight: 1.5, overflowWrap: 'anywhere' }}>{task.description}</span>}
-                        </span>
-                        {isSQL && canOpenSQLWorkbench && (
-                          <button onClick={openWorkbench} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 11px', borderRadius: 9, border: 'none', background: C.input, color: C.text, fontSize: 12, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
-                            <Database size={13} /> Workbench
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
 
-                {/* Work with AI & tools -- merged into the same card */}
-                <div style={{ margin: '0 24px', height: 1, background: C.divider }} />
-                <div style={{ padding: '14px 18px 18px' }}>
-                  <p style={{ margin: '0 0 12px', color: C.faint, fontSize: 13, fontWeight: 600 }}>Work with AI and tools</p>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-                    <a href={`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`} target="_blank" rel="noreferrer"
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '11px 10px', borderRadius: 10, background: C.input, color: C.text, fontSize: 13, fontWeight: 700, textDecoration: 'none', fontFamily: font }}>
-                      {toolIcon('chatgpt') && <img src={toolIcon('chatgpt')} alt="" style={{ width: 19, height: 19, objectFit: 'contain', flexShrink: 0 }} />} ChatGPT
-                    </a>
-                    <button onClick={copyPrompt}
-                      style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, padding: '11px 10px', borderRadius: 10, border: 'none', background: C.input, color: C.text, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
-                      {copied ? <Check size={14} /> : <Copy size={14} />} {copied ? 'Copied' : 'Copy prompt'}
+                <p style={{ margin: '22px 0 10px', fontSize: 13, fontWeight: 700, color: C.faint }}>Work with AI and tools</p>
+                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <a href={`https://chatgpt.com/?q=${encodeURIComponent(prompt)}`} target="_blank" rel="noreferrer" style={toolStyle}>
+                    {toolTile(toolIcon('chatgpt') ? <img src={toolIcon('chatgpt')} alt="" style={{ width: 22, height: 22, objectFit: 'contain' }} /> : <PhDatabase weight="duotone" size={22} style={{ color: C.text }} />,
+                      'Ask ChatGPT', 'Opens with this dataset\'s brief')}
+                  </a>
+                  <button onClick={copyPrompt} style={toolStyle}>
+                    {toolTile(copied ? <PhCheck weight="bold" size={20} style={{ color: green }} /> : <PhCopy weight="duotone" size={22} style={{ color: C.text }} />,
+                      copied ? 'Copied' : 'Copy prompt', 'Paste into any AI tool')}
+                  </button>
+                  {datasetFiles.length > 0 && (
+                    <button onClick={openPreview} style={toolStyle}>
+                      {toolTile(<PhTable weight="duotone" size={22} style={{ color: C.text }} />, 'Preview data', 'The first rows of each table')}
                     </button>
-                    {datasetFiles.length > 0 && (
-                      <button onClick={openPreview}
-                        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, padding: '11px 10px', borderRadius: 10, border: 'none', background: C.input, color: C.text, fontSize: 13, fontWeight: 700, cursor: 'pointer', fontFamily: font }}>
-                        <Table2 size={14} /> Preview data
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               </section>
             ) : (
-              <section style={{ background: C.card, border: 'none', borderRadius: 16, padding: '22px 24px' }}>
+              <section style={{ background: C.card, borderRadius: 22, padding: '22px 24px' }}>
                 {dataset.description
                   ? <p style={{ margin: 0, color: C.muted, fontSize: 15, lineHeight: 1.6 }}>{dataset.description}</p>
                   : <p style={{ margin: 0, color: C.faint, textAlign: 'center' }}>No analysis phases have been added yet.</p>}
@@ -1300,45 +1259,44 @@ function DatasetDetailPane({
             )}
 
             {showCta && (
-              <div style={{ padding: '16px 18px', borderRadius: 14, background: `${accent}12`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 14, flexWrap: 'wrap' }}>
-                <div>
-                  <p style={{ fontWeight: 700, fontSize: 14, color: C.text, margin: '0 0 3px' }}>Go deeper with guided projects</p>
-                  <p style={{ fontSize: 12.5, color: C.muted, margin: 0, lineHeight: 1.45 }}>Access structured courses, cohorts, and expert-led project experiences.</p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', padding: '16px 18px', borderRadius: 18, background: C.card }}>
+                <span style={{ width: 44, height: 44, borderRadius: 12, background: C.pill, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                  <GraduationCap weight="duotone" size={24} style={{ color: C.text }} />
+                </span>
+                <div style={{ flex: 1, minWidth: 200 }}>
+                  <p style={{ fontWeight: 700, fontSize: 15, color: C.text, margin: 0 }}>Go deeper with guided projects</p>
+                  <p style={{ fontSize: 13.5, color: C.muted, margin: '2px 0 0', lineHeight: 1.45 }}>Access structured courses, cohorts, and expert-led project experiences.</p>
                 </div>
-                <Link href="/" style={{ display: 'inline-flex', alignItems: 'center', padding: '9px 18px', borderRadius: 10, background: accent, color: '#fff', fontWeight: 700, fontSize: 13, textDecoration: 'none' }}>Learn more</Link>
+                <Link href="/" style={{ ...pillBtn, padding: '8px 14px', fontSize: 13, borderRadius: 10, background: accent, color: '#fff' }}>Learn more</Link>
               </div>
             )}
 
             <WhatsAppCommunityBanner url={whatsappCommunityUrl} C={C} isDark={isDark} />
 
             {analystSections.length > 1 && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingBottom: 8, gap: 8 }}>
-                <button onClick={goPrevSection} disabled={!hasPrevSection}
-                  className="flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-medium transition-all hover:opacity-70 disabled:opacity-30 flex-shrink-0"
-                  style={{ border: `1px solid ${C.divider}`, color: C.muted, background: C.card, cursor: hasPrevSection ? 'pointer' : 'not-allowed', outline: 'none' }}>
-                  <ChevronLeft size={16} /> Previous
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 }}>
+                <button onClick={goPrevSection} disabled={!hasPrevSection} className="disabled:opacity-40"
+                  style={{ ...pillBtn, background: C.input, color: C.text, cursor: hasPrevSection ? 'pointer' : 'not-allowed' }}>
+                  <PhArrowLeft weight="bold" size={14} /> Previous
                 </button>
-
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                   {analystSections.map((s, i) => {
                     const isCurr = s.id === activeSectionId;
                     return (
                       <button key={s.id || i} type="button" onClick={() => setSelectedSectionId(s.id || '')}
                         aria-label={`Phase ${i + 1}`} aria-current={isCurr ? 'step' : undefined}
-                        style={{ width: isCurr ? 24 : 8, height: 8, padding: 0, border: 'none', borderRadius: 999, background: isCurr ? accent : C.divider, transition: 'all 0.2s', cursor: 'pointer', flexShrink: 0 }} />
+                        style={{ width: 26, height: 6, padding: 0, border: 'none', borderRadius: 999, background: isCurr ? '#22c55e' : dash, cursor: 'pointer', flexShrink: 0 }} />
                     );
                   })}
                 </div>
-
-                <button onClick={goNextSection} disabled={!hasNextSection}
-                  className="flex items-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-semibold transition-all hover:opacity-80 disabled:opacity-30 flex-shrink-0"
-                  style={{ background: hasNextSection ? accent : C.input, color: hasNextSection ? '#fff' : C.muted, border: 'none', cursor: hasNextSection ? 'pointer' : 'not-allowed', outline: 'none' }}>
-                  Next <ChevronRight size={16} />
+                <button onClick={goNextSection} disabled={!hasNextSection} className="disabled:opacity-40"
+                  style={{ ...pillBtn, background: hasNextSection ? accent : C.input, color: hasNextSection ? '#fff' : C.muted, cursor: hasNextSection ? 'pointer' : 'not-allowed' }}>
+                  Next phase <PhArrowRight weight="bold" size={14} />
                 </button>
               </div>
             )}
           </div>
-        </main>
+        </div>
       </div>
 
       {showPreview && (
@@ -1651,6 +1609,18 @@ function DatasetHoverCard({ left, top, width, originX, originY, onEnter, onLeave
   );
 }
 
+// A category chip's icon, from words in the admin's category name; data in general otherwise.
+function categoryIcon(category: string) {
+  const c = category.toLowerCase();
+  if (/bank|financ|account|invest|insur/.test(c)) return Bank;
+  if (/market|advert|brand|social/.test(c)) return Megaphone;
+  if (/sale|retail|commerce|shop/.test(c)) return ShoppingCart;
+  if (/health|medic|hospital/.test(c)) return Heartbeat;
+  if (/hr|people|human|employ/.test(c)) return UsersThree;
+  if (/educat|school|learn/.test(c)) return GraduationCap;
+  return ChartBar;
+}
+
 export function DataPlaygroundGrid({
   C: pageC,
   isDark,
@@ -1716,7 +1686,10 @@ export function DataPlaygroundGrid({
   // the title, the tags, and the size of the data.
   const renderCard = (d: DCDataset) => {
     const tags = tagsFor(d);
-    const facts = [d.row_count ? `${d.row_count.toLocaleString('en-GB')} rows` : '', d.table_type === 'multiple' ? 'several tables' : d.table_type === 'single' ? 'one table' : ''].filter(Boolean).join(', ');
+    const facts = [
+      d.row_count ? { Icon: Rows, label: `${d.row_count.toLocaleString('en-GB')} rows` } : d.table_type ? { Icon: PhTable, label: d.table_type === 'single' ? 'One table' : 'Several tables' } : null,
+      d.sql_workbench_enabled !== false && getDatasetFiles(d).some(isWorkbenchSupportedFile) ? { Icon: PhDatabase, label: 'SQL workbench' } : null,
+    ].filter(Boolean) as { Icon: typeof Rows; label: string }[];
     return (
       <div key={d.id}
         onMouseEnter={e => {
@@ -1745,8 +1718,15 @@ export function DataPlaygroundGrid({
           )}
         </div>
         <div style={{ display: 'flex', flex: 1, flexDirection: 'column', padding: '14px 16px 18px' }}>
-          <p style={{ margin: 0, minHeight: 40, fontSize: 15, lineHeight: '20px', fontWeight: 700, color: C.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</p>
-          <CardMeta tags={tags} note={facts || undefined} isDark={isDark} text={C.text} muted={C.muted} />
+          <p style={{ margin: 0, minHeight: 46, fontSize: 17, lineHeight: '23px', fontWeight: 700, color: C.text, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{d.title}</p>
+          <CardMeta tags={tags} isDark={isDark} text={C.text} muted={C.muted} />
+          {facts.length > 0 && (
+            <div style={{ marginTop: tags.length ? 12 : 'auto', paddingTop: tags.length ? 0 : 10, display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: 13, color: C.faint }}>
+              {facts.map(({ Icon, label }) => (
+                <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Icon weight="duotone" size={16} style={{ color: C.muted }} />{label}</span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -1790,7 +1770,7 @@ export function DataPlaygroundGrid({
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder="Search datasets..."
+          placeholder="Search datasets by title, topic or tool"
           aria-label="Search datasets"
           style={{
             width: '100%',
@@ -1821,8 +1801,10 @@ export function DataPlaygroundGrid({
             const on = category === id;
             return (
               <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setCategory(id)}
-                style={{ height: 36, padding: '0 14px', borderRadius: 999, border: 'none', cursor: 'pointer', fontFamily: font, fontSize: 14, fontWeight: 600,
+                style={{ height: 36, padding: '0 14px', borderRadius: 999, border: 'none', cursor: 'pointer', fontFamily: font, fontSize: 14, fontWeight: 700,
+                  display: 'inline-flex', alignItems: 'center', gap: 7,
                   background: on ? '#3E93FF' : C.card, color: on ? '#ffffff' : C.text, boxShadow: on ? 'none' : `inset 0 0 0 1px ${C.divider}` }}>
+                {id !== 'all' && (() => { const Icon = categoryIcon(id); return <Icon weight="duotone" size={16} />; })()}
                 {label}
               </button>
             );
