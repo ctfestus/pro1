@@ -320,9 +320,9 @@ const PLAYER_CSS = `
 .rp-cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.65,0,.35,1) }
 .rp-cam.pull { transition-duration: 1.6s }
 .rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease, filter .6s ease }
-.rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: ${ORANGE}; stroke-width: 30; stroke-linecap: round }
+.rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: ${ORANGE}; stroke-width: 30; stroke-linecap: round } .rp.narrow .rp-links path { stroke-width: 46 }
 .rp-links path.all { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rp-draw 1.2s cubic-bezier(.65,0,.35,1) .3s forwards } @keyframes rp-draw { to { stroke-dashoffset: 0 } }
-.rp-links path.flow { stroke: #fff; stroke-width: 8; stroke-dasharray: 1 38; opacity: 0; animation: rp-show .5s 1.5s forwards, rp-flow 1.4s linear infinite } @keyframes rp-flow { to { stroke-dashoffset: -39 } } @keyframes rp-show { to { opacity: .8 } }
+.rp-links path.flow { stroke: #fff; stroke-width: 8 !important; stroke-dasharray: 1 38; opacity: 0; animation: rp-show .5s 1.5s forwards, rp-flow 1.4s linear infinite } @keyframes rp-flow { to { stroke-dashoffset: -39 } } @keyframes rp-show { to { opacity: .8 } }
 .rp-links circle { fill: ${CONTROL_BLUE} }
 .rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, 1.05s) }
 @keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
@@ -485,7 +485,8 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
 
   // The line from each card to the next. On a computer it weaves: under into the bottom of a card,
   // out of its top and over into the next, then out of that one's bottom and under again. On a
-  // phone the cards sit in two columns, so it curves across the gap between them.
+  // phone the cards sit in two staggered columns, so it leaves the bottom of one card and swings
+  // down and across into the bottom of the next: a long, clear sweep rather than a hop over the gap.
   const links = pos.slice(1).map((p, i) => {
     const a = pos[i];
     if (wide) {
@@ -494,8 +495,8 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
       const ay = a.y + 40, by = p.y + 40, peak = Math.min(ay, by) - 230;
       return `M${ax} ${ay} C ${ax} ${peak}, ${bx} ${peak}, ${bx} ${by}`;
     }
-    const right = p.x > a.x, ax = right ? a.x + 560 : a.x + 40, bx = right ? p.x + 40 : p.x + 560, ay = a.y + 420, by = p.y + 220, mx = (ax + bx) / 2;
-    return `M${ax} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${bx} ${by}`;
+    const ax = a.x + 300, bx = p.x + 300, ay = a.y + 600, by = p.y + 600, dip = by + 300;
+    return `M${ax} ${ay} C ${ax} ${dip}, ${bx} ${dip}, ${bx} ${by}`;
   });
 
   // The camera is moved here rather than in the render, so the line's journey can steer it frame by
@@ -524,8 +525,9 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     const frame = (now: number) => {
       const ms = now - t0, t = Math.min(1, ms / TRAVEL_MS), e = ease(t), end = len * e;
       const r = Math.max(0, Math.min(1, (ms - TRAVEL_MS) / IN)), rr = 1 - Math.pow(1 - r, 2);
-      // the line fades quickly as it goes, so it has all but gone when it reaches the next card
-      const fade = Math.pow(1 - t, 2.4);
+      // the line stays strong for the first part of its journey, then fades, so it has all but
+      // gone when it reaches the next card
+      const fade = t < 0.45 ? 1 : 1 - Math.pow((t - 0.45) / 0.55, 1.6);
       line.style.strokeDasharray = `${end} ${len + 400}`;
       line.style.opacity = String(fade);
       const p = line.getPointAtLength(end);
@@ -670,7 +672,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           {travel && (
             <svg className="rp-links" width="1" height="1">
               <path ref={lineRef} d={links[travel.to - 1]} style={{ strokeDasharray: '0 99999' }} />
-              <circle ref={dotRef} r={24} style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+              <circle ref={dotRef} r={wide ? 24 : 36} style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
             </svg>
           )}
           {scenes.map((s, i) => {
