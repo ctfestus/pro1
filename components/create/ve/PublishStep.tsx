@@ -1,15 +1,16 @@
 'use client';
 
-// The Publish step of the virtual experience editor: who can take it, subscription plans and
-// the deadline.
+// The Publish step of the virtual experience editor: who can take it, subscription plans, the
+// deadline and the link.
 
 import React from 'react';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
 import { palette } from '@/components/dashboard/subscriptions/ui';
 import { SwitchRow, TickList } from '@/components/create/EditorKit';
 import { type ThemeColors } from '@/lib/theme';
+import { contentPath } from '@/lib/content-link';
 
-export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToEveryone, cohorts, selectedCohorts, setSelectedCohorts, experienceId, deadlineDays, setDeadlineDays }: {
+export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToEveryone, cohorts, selectedCohorts, setSelectedCohorts, experienceId, deadlineDays, setDeadlineDays, slug, setSlug }: {
   C: ThemeColors;
   card: React.CSSProperties;
   inp: React.CSSProperties;
@@ -21,6 +22,8 @@ export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToE
   experienceId: string | null;
   deadlineDays: string;
   setDeadlineDays: (days: string) => void;
+  slug: string;
+  setSlug: (slug: string) => void;
 }) {
   const P = palette(C);
   return (
@@ -77,6 +80,23 @@ export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToE
                         <span className="text-sm" style={{ color: C.muted }}>days from assignment</span>
                       </div>
                       <p className="text-[11px]" style={{ color: C.faint }}>Students have this many days from when their cohort is assigned to complete the experience. Leave blank for no deadline.</p>
+                    </div>
+
+                    {/* Link card */}
+                    <div style={card} className="p-5 space-y-3">
+                      <h3 className="text-base font-semibold" style={{ color: C.text }}>Link</h3>
+                      <div className="flex items-center overflow-hidden" style={{ ...inp, padding: 0 }}>
+                        <span className="self-stretch flex items-center px-3 text-sm" style={{ color: C.faint, borderRight: `1px solid ${C.divider}` }}>/</span>
+                        <input type="text" value={slug} aria-label="End of the link"
+                          onChange={e => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                          placeholder="my-experience" className="w-full min-w-0 bg-transparent px-3 py-2.5 text-sm outline-none" style={{ color: C.text }} />
+                      </div>
+                      <p className="text-[11px] break-all" style={{ color: C.faint }}>
+                        {slug
+                          ? `${typeof window !== 'undefined' ? window.location.origin : ''}${contentPath({ slug, content_type: 'virtual_experience' })}`
+                          : 'Leave blank and a link is made from the title when you save.'}
+                      </p>
+                      <p className="text-[11px]" style={{ color: C.faint }}>Changing it after sharing breaks links you have already sent out.</p>
                     </div>
 
                     </div>
