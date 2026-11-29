@@ -7,6 +7,7 @@ let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 let verb: ConvolverNode | null = null;
 let music: GainNode | null = null;
+let hiss: AudioBuffer | null = null;
 let loop: ReturnType<typeof setTimeout> | null = null;
 
 /** Starts (or wakes) the audio, inside a tap. */
@@ -76,13 +77,18 @@ const mallet = (t: number, n: string, vel: number, dest: AudioNode) =>
 
 function noise(t: number, dur: number, dest: AudioNode, { gain = 0.2, filter = 'highpass' as BiquadFilterType, freq = 6000, q = 1, sweepTo = 0 } = {}) {
   if (!ctx) return;
-  const len = Math.ceil(ctx.sampleRate * (dur + 0.05)), buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  // One two-second noise buffer, made once and played from a random point: making a fresh one for
+  // every hi-hat made phones stutter.
+  if (!hiss) {
+    hiss = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
   const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-  s.buffer = buf; f.type = filter; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  s.buffer = hiss; f.type = filter; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
   if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(gain, t + Math.min(0.02, dur / 3)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  s.connect(f); f.connect(g); g.connect(dest); s.start(t); s.stop(t + dur + 0.05);
+  s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * Math.max(0, 1.9 - dur)); s.stop(t + dur + 0.05);
 }
 
 function kick(t: number, vel: number, dest: AudioNode) {
