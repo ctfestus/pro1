@@ -484,35 +484,57 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  // The card's PNG is made as soon as the card screen opens (and again for another size), so the
+  // share sheet can open straight from the tap: Safari refuses it once the tap is a moment old.
+  type Png = { blob: Blob; name: string };
+  const [ready, setReady] = useState<{ size: Size; png: Png } | null>(null);
+  const makeRef = useRef(makePng);
+  useEffect(() => { makeRef.current = makePng; });
+  useEffect(() => {
+    if (step !== CARD) return;
+    let cancelled = false;
+    const t = setTimeout(() => {
+      makeRef.current(size).then(png => { if (!cancelled) setReady({ size, png }); }).catch(() => { /* made on the tap instead */ });
+    }, 400);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [step, size, CARD]);
+
   const download = async (what: Size | 'slide') => {
     setBusy(true);
-    try { save(await makePng(what)); setToast(what === 'slide' ? 'This slide is saved.' : 'Your card is saved.'); } catch { setToast('Could not make the image. Please try again.'); }
+    try {
+      save(what !== 'slide' && ready?.size === what ? ready.png : await makePng(what));
+      setToast(what === 'slide' ? 'This slide is saved.' : 'Your card is saved.');
+    } catch { setToast('Could not make the image. Please try again.'); }
     setBusy(false);
   };
 
-  // Phones get the share sheet with the image attached, LinkedIn among the apps. LinkedIn takes no
-  // image from a link, so elsewhere the card is saved and LinkedIn opens with the caption filled in.
+  // LinkedIn takes no image from a website. Phones and tablets get the share sheet with the image
+  // attached, LinkedIn among the apps. Computers (whose share menus seldom list LinkedIn) save the
+  // image and open LinkedIn with the caption filled in, for the learner to add the image to.
   const share = async () => {
     const text = caption(r, b);
-    const canShareFiles = typeof navigator.canShare === 'function'
-      && navigator.canShare({ files: [new File([''], 'card.png', { type: 'image/png' })] });
-    const tab = canShareFiles ? null : window.open('about:blank', '_blank');
+    const linkedIn = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`;
+    const touch = window.matchMedia('(pointer: coarse)').matches;
+    const pre = ready?.size === size ? ready.png : null;
+    if (touch && pre) {
+      const file = new File([pre.blob], pre.name, { type: 'image/png' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], text });
+          return;
+        } catch (e) {
+          if ((e as Error).name === 'AbortError') return; // closed the sheet
+        }
+      }
+    }
+    // On a computer, open the tab now, while the click still allows it.
+    const tab = touch ? null : window.open('about:blank', '_blank');
     setBusy(true);
     try {
-      const png = await makePng(size);
-      if (canShareFiles) {
-        try {
-          await navigator.share({ files: [new File([png.blob], png.name, { type: 'image/png' })], text });
-        } catch (e) {
-          // Closing the sheet is fine. A refusal (Safari, when making the image took too long) saves it instead.
-          if ((e as Error).name !== 'AbortError') { save(png); setToast('Your card is saved. Add it to your post.'); }
-        }
-      } else {
-        save(png);
-        const url = `https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`;
-        if (tab) { tab.opener = null; tab.location.href = url; } else window.open(url, '_blank', 'noopener,noreferrer');
-        setToast('Your card is saved. Add it to your LinkedIn post.');
-      }
+      const png = pre ?? await makePng(size);
+      save(png);
+      if (tab) { tab.opener = null; tab.location.href = linkedIn; setToast('Your card is saved. Add it to your LinkedIn post.'); }
+      else setToast('Your card is saved. Open LinkedIn and add it to a new post.');
     } catch {
       tab?.close();
       setToast('Could not make the image. Please try again.');
