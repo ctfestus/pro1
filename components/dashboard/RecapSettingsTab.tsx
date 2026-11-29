@@ -66,13 +66,11 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
   return (
     <>
       <Section C={C} first title={<>Learner recap {badge}</>}>
-        <Sub C={C}>A short story of each learner&apos;s progress over a period you choose, ending in a card they can save and share. While it is showing, learners who finished something in the period see a banner on their dashboard.</Sub>
         <SwitchRow C={C} title="Show the recap" on={value.recapEnabled} onChange={on => onChange({ recapEnabled: on })}
-          sub="Off hides the banner for every learner. Your dates are kept for when you turn it back on." />
+          sub="Off hides it for every learner." />
       </Section>
 
       <Section C={C} title="Period it covers" style={dim}>
-        <Sub C={C}>Courses, certificates and everything else on the recap are counted between these dates.</Sub>
         <div className="inline-flex w-fit max-w-full flex-wrap gap-1 rounded-xl p-1" style={{ background: C.pill }} role="group" aria-label="Period">
           {RECAP_PRESETS.map(p => (
             <button key={p.id} type="button" aria-pressed={preset === p.id} onClick={() => fill(p.id, year)}
@@ -97,7 +95,6 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
       </Section>
 
       <Section C={C} title="When learners see it" style={dim}>
-        <Sub C={C}>The banner shows between these dates. It can start before the period ends, as the year-end recap does; the figures then count up to the day the learner opens it.</Sub>
         <div className="grid max-w-[760px] grid-cols-1 gap-4 sm:grid-cols-3">
           {date('Show from', 'recapShowFrom', errors.showFrom)}
           {date('Show until', 'recapShowUntil', errors.showUntil)}
@@ -112,7 +109,6 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
 
       {w && (
         <Section C={C} title="How it reads">
-          <Sub C={C}>The title follows the period. Learners see this on the banner, the slides and their card.</Sub>
           <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[minmax(0,1fr)_auto]">
             <div className="relative grid max-w-[520px] gap-1.5 overflow-hidden rounded-2xl px-5 py-[18px]" style={{ background: NAVY, color: '#ffffff', opacity: value.recapEnabled ? 1 : 0.45 }}>
               <span aria-hidden className="pointer-events-none absolute -bottom-6 right-[-6px] whitespace-nowrap text-[92px] font-black leading-none tracking-[-0.06em]"
@@ -121,10 +117,7 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
               <b className="text-[19px] font-extrabold tracking-[-0.01em]" style={{ fontFamily: DISPLAY_FONT }}>{w.heading}</b>
               <small className="text-[12.5px]" style={{ color: 'rgba(255,255,255,0.72)' }}>{BANNER_LINE}</small>
             </div>
-            <div>
-              <RecapPreviewButton period={{ preset, from: value.recapFrom, to: value.recapTo }} className={btnClass} style={{ background: C.pill, color: C.text }} />
-              <p className="mt-1.5 text-xs" style={{ color: C.muted }}>Opens the story with your own data, at any time.</p>
-            </div>
+            <RecapPreviewButton period={{ preset, from: value.recapFrom, to: value.recapTo }} className={btnClass} style={{ background: C.pill, color: C.text }} />
           </div>
         </Section>
       )}
@@ -144,6 +137,3 @@ function Section({ C, title, first, style, children }: { C: ThemeColors; title: 
   );
 }
 
-function Sub({ C, children }: { C: ThemeColors; children: ReactNode }) {
-  return <p className="-mt-2 max-w-[720px] text-xs leading-relaxed" style={{ color: C.muted }}>{children}</p>;
-}
