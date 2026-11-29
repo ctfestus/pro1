@@ -86,11 +86,6 @@ const CSS = `
 .rc-sh { transform-box: fill-box; transform-origin: center }
 .rc-stk.play .rc-sh { animation: rc-sh .6s cubic-bezier(.3,1.5,.5,1) both; animation-delay: var(--d, 0s) }
 @keyframes rc-sh { from { transform: scale(0) } }
-/* Each card builds in from three flat colour bands that slide away */
-.rc-wipe { position: absolute; inset: 0; z-index: 3; display: grid; grid-template-rows: repeat(3, 1fr); pointer-events: none }
-.rc-wipe i { display: block; transform: translateX(101%); animation: rc-wipe .6s cubic-bezier(.7,0,.3,1) both }
-.rc-wipe i:nth-child(1) { background: #3E93FF; animation-delay: var(--wd, .45s) } .rc-wipe i:nth-child(2) { background: ${ORANGE}; animation-delay: calc(var(--wd, .45s) + .08s) } .rc-wipe i:nth-child(3) { background: #161E5A; animation-delay: calc(var(--wd, .45s) + .16s) }
-@keyframes rc-wipe { from { transform: none } to { transform: translateX(101%) } }
 /* Projects */
 .rc-rail { display: grid; gap: 14px; margin-top: 22px }
 .rc-step { position: relative; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; align-items: center; font-size: 17px; font-weight: 700 }
@@ -452,7 +447,6 @@ export function SceneCard({ scene, play, style }: { scene: Scene; play: boolean;
       style={{ '--cbg': t.bg, '--cink': t.ink, '--csoft': t.soft, '--cmuted': t.muted, ...style } as CSSProperties}>
       <div className="rc-pad">{scene.body(play)}</div>
       <span className="rc-sheen" />
-      {play && <span className="rc-wipe" aria-hidden><i /><i /><i /></span>}
     </div>
   );
 }
