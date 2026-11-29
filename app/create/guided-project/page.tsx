@@ -204,6 +204,8 @@ function VirtualExperienceCreatePageInner() {
   const coverRef = useRef<HTMLInputElement>(null);
 
   const [veSlug, setVeSlug] = useState('');
+  // The end of the link as typed in the Publish step; veSlug stays the saved one, for Preview.
+  const [slugInput, setSlugInput] = useState('');
   // After the first save of a brand-new experience the API returns its id. Keep it so further
   // saves update the same record (editId comes from the URL and stays null for a new VE).
   const [savedId, setSavedId] = useState<string | null>(null);
@@ -265,6 +267,7 @@ function VirtualExperienceCreatePageInner() {
         const { data: ve } = await supabase.from('virtual_experiences').select('*').eq('id', editId).maybeSingle();
         if (ve) {
           setVeSlug(ve.slug || '');
+          setSlugInput(ve.slug || '');
           setSavedStatus(ve.status === 'published' ? 'published' : 'draft');
           const cfg: any = {
             isVirtualExperience: true, modules: ve.modules ?? [], industry: ve.industry,
@@ -605,7 +608,7 @@ function VirtualExperienceCreatePageInner() {
   // someone tries to leave, not on every keystroke. A loaded experience starts clean; a new one
   // (generated or blank) counts as unsaved until its first save.
   const savedSnapshot = useRef<string | null>(null);
-  const snapshotNow = (cfg = config) => JSON.stringify([cfg, title, coverImage, selectedCohorts, availableToEveryone, deadlineDays, industry, customIndustry, difficulty]);
+  const snapshotNow = (cfg = config) => JSON.stringify([cfg, title, coverImage, selectedCohorts, availableToEveryone, deadlineDays, industry, customIndustry, difficulty, slugInput]);
   const hasUnsavedChanges = () => step === 2 && !!config && savedSnapshot.current !== null && savedSnapshot.current !== snapshotNow();
   const unsavedRef = useRef(hasUnsavedChanges);
   unsavedRef.current = hasUnsavedChanges;
@@ -1021,6 +1024,7 @@ function VirtualExperienceCreatePageInner() {
           available_to_everyone: availableToEveryone,
           group_ids:  [],
           deadline_days: deadlineDays ? Number(deadlineDays) : null,
+          slug: slugInput,
           status,
         }),
       });
@@ -1040,7 +1044,7 @@ function VirtualExperienceCreatePageInner() {
         setSavedId(json.id);
         window.history.replaceState(null, '', `/create/guided-project?id=${json.id}`);
       }
-      if (json.slug) setVeSlug(json.slug);
+      if (json.slug) { setVeSlug(json.slug); setSlugInput(json.slug); }
       if (json.registrationWarning) setSaveWarning(json.registrationWarning);
       setSavedStatus(status);
       setSaveSuccess(true);
@@ -2203,7 +2207,8 @@ function VirtualExperienceCreatePageInner() {
                   <PublishStep C={C} card={card} inp={inp} experienceId={effectiveId}
                     availableToEveryone={availableToEveryone} setAvailableToEveryone={setAvailableToEveryone}
                     cohorts={cohorts} selectedCohorts={selectedCohorts} setSelectedCohorts={setSelectedCohorts}
-                    deadlineDays={deadlineDays} setDeadlineDays={setDeadlineDays} />
+                    deadlineDays={deadlineDays} setDeadlineDays={setDeadlineDays}
+                    slug={slugInput} setSlug={setSlugInput} />
                 )}
 
                 </motion.div>

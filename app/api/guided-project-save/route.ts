@@ -40,6 +40,10 @@ export async function POST(req: NextRequest) {
   }
 
   const { editId, title, config, coverImage, cohort_ids, group_ids, deadline_days, status: bodyStatus, available_to_everyone } = body;
+  // An optional custom end of the link. Blank keeps the current link (or generates one for a new
+  // experience).
+  const customSlug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') : '';
+  const slugTaken = () => NextResponse.json({ error: 'This link is already taken. Try a different one.' }, { status: 409 });
   const formStatus = bodyStatus === 'draft' ? 'draft' : 'published';
   if (!title?.trim()) return NextResponse.json({ error: 'Title is required' }, { status: 400 });
   if (!config)        return NextResponse.json({ error: 'Config is required' }, { status: 400 });
@@ -190,12 +194,14 @@ export async function POST(req: NextRequest) {
   if (editId && existing) {
     // `existing` (read above) holds the cohort_ids/status before this save, to detect newly added
     // cohorts and a first publish.
+    const slug = customSlug || existing.slug;
     const { error } = await supabase
       .from('virtual_experiences')
-      .update(payload)
+      .update({ ...payload, ...(customSlug ? { slug: customSlug } : {}) })
       .eq('id', editId);
 
     if (error) {
+      if (error.code === '23505') return slugTaken();
       console.error('[guided-project-save] update error:', error);
       return NextResponse.json({ error: 'Failed to save project.' }, { status: 500 });
     }
@@ -228,12 +234,12 @@ export async function POST(req: NextRequest) {
     }
 
     let registrationWarning: string | undefined;
-    if (formStatus === 'published' && notifyCohortIds.length && existing.slug) {
+    if (formStatus === 'published' && notifyCohortIds.length && slug) {
       try {
         await sendAssignmentNotifications({
           cohortIds:   notifyCohortIds,
           title:       title.trim(),
-          slug:        existing.slug,
+          slug,
           contentType: 'virtual_experience',
         });
       } catch (err) {
@@ -250,12 +256,12 @@ export async function POST(req: NextRequest) {
       }).catch(() => {});
     }
 
-    return NextResponse.json({ id: editId, slug: existing.slug, registrationWarning, dataset: payload.dataset });
+    return NextResponse.json({ id: editId, slug, registrationWarning, dataset: payload.dataset });
   }
 
   // Generate slug for new VE
   const base = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const slug  = `${base}-${Math.random().toString(36).slice(2, 8)}`;
+  const slug  = customSlug || `${base}-${Math.random().toString(36).slice(2, 8)}`;
 
   const { data, error } = await supabase
     .from('virtual_experiences')
@@ -264,6 +270,7 @@ export async function POST(req: NextRequest) {
     .single();
 
   if (error) {
+    if (error.code === '23505' && customSlug) return slugTaken();
     console.error('[guided-project-save] insert error:', error);
     return NextResponse.json({ error: 'Failed to save project.' }, { status: 500 });
   }
