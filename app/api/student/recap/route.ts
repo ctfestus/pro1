@@ -136,10 +136,11 @@ export async function GET(req: NextRequest) {
     const recap: Recap = {
       period,
       courseCount: best.size,
-      topCourses: [...best.entries()]
+      courses: [...best.entries()]
         .sort((a, b) => b[1].score - a[1].score)
-        .slice(0, 3)
-        .map(([cid, b]) => ({ title: title.get(cid) ?? 'Course', score: b.score })),
+        .slice(0, 9)
+        .sort((a, b) => a[1].at.localeCompare(b[1].at))
+        .map(([cid, b]) => ({ title: title.get(cid) ?? 'Course', score: b.score, month: b.at.slice(0, 7) })),
       experiences: veIds.map(v => title.get(v)).filter(Boolean) as string[],
       paths: pathIds.map(p => title.get(p)).filter(Boolean) as string[],
       assignmentCount: submitted.size,
