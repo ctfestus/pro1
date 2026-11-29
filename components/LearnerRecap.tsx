@@ -4,15 +4,16 @@
 // page, that opens a story of the learner's period (a year, a half year or custom dates), ending in
 // a card they can save as a PNG and share. Also opened from the Platform page as a preview.
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy } from '@phosphor-icons/react';
+import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import { recapFx, startMusic, stopMusic, unlockRecapSound } from '@/lib/recap-sound';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import { recapWording, type Recap, type RecapPeriod } from '@/lib/learner-recap';
 import {
-  Avatar, buildScenes, Backdrop, SceneCard, SceneDeco, SlideImage, SlideStyles, StoryCard, PostCard, LandscapeCard,
+  Avatar, buildScenes, Backdrop, Headline, SceneCard, SceneDeco, SlideImage, SlideStyles, StoryCard, PostCard, LandscapeCard,
   CARD_W, CARD_H, SLIDE_W, SLIDE_H, POST_H, LAND_W, LAND_H, SHOT_W, SHOT_H, type Brand,
 } from '@/components/LearnerRecapSlides';
 
@@ -23,6 +24,8 @@ export const NAVY = '#0C1A2E';
 export const BANNER_LINE = 'See the courses you finished, the certificates you earned and how you stacked up, then share your card.';
 /** "Later" hides the banner in this browser tab until it is closed. */
 const LATER_KEY = 'learner-recap-later';
+/** The learner's sound choice for the recap story, kept on this device. */
+const MUTE_KEY = 'learner-recap-muted';
 
 type Size = 'story' | 'post' | 'landscape';
 /** The card sizes, and what each image measures once saved (3x the design size). */
@@ -242,7 +245,7 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
             {BANNER_LINE}
           </p>
           <div className="mt-5 flex flex-wrap gap-2.5">
-            <button type="button" onClick={() => setOpen(true)} className="inline-flex items-center gap-2 rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: CONTROL_BLUE }}>
+            <button type="button" onClick={() => { unlockRecapSound(); setOpen(true); }} className="inline-flex items-center gap-2 rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: CONTROL_BLUE }}>
               <Play size={17} weight="fill" />{review.period.preset === 'year' ? 'See your year' : 'See your recap'}
             </button>
             <button type="button" onClick={dismiss} className="rounded-xl px-[18px] py-[11px] text-sm font-bold" style={{ background: 'rgba(255,255,255,0.1)' }}>
@@ -296,7 +299,7 @@ export function RecapPreviewButton({ period, className, style }: { period: Recap
   };
   return (
     <>
-      <button type="button" onClick={open} disabled={busy} className={className} style={style}>
+      <button type="button" onClick={() => { unlockRecapSound(); void open(); }} disabled={busy} className={className} style={style}>
         <Eye size={16} weight="bold" />Preview as a learner
       </button>
       {error && <p role="alert" className="mt-1.5 text-xs" style={{ color: '#DC2626' }}>{error}</p>}
@@ -306,7 +309,10 @@ export function RecapPreviewButton({ period, className, style }: { period: Recap
 }
 
 const STEP_MS = 5000;
+/** How long the line takes to carry the story from one card to the next. */
+const TRAVEL_MS = 1500;
 const INK = '#161616';
+const ORANGE = '#FF982F';
 
 // The player's own styles: the wall, the camera, headlines, the controls bar and the card screen.
 const PLAYER_CSS = `
@@ -314,8 +320,10 @@ const PLAYER_CSS = `
 .rp-cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 1s cubic-bezier(.65,0,.35,1) }
 .rp-cam.pull { transition-duration: 1.6s }
 .rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease, filter .6s ease }
-.rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: rgba(255,255,255,.55); stroke-width: 4; stroke-dasharray: 14 12 }
-.rp-links path.on { stroke: #fff; stroke-width: 7; animation: rp-flow .5s linear infinite } @keyframes rp-flow { to { stroke-dashoffset: -26 } }
+.rp-links { position: absolute; left: 0; top: 0; overflow: visible } .rp-links path { fill: none; stroke: ${ORANGE}; stroke-width: 30; stroke-linecap: round }
+.rp-links path.all { stroke-dasharray: 1; stroke-dashoffset: 1; animation: rp-draw 1.2s cubic-bezier(.65,0,.35,1) .3s forwards } @keyframes rp-draw { to { stroke-dashoffset: 0 } }
+.rp-links path.flow { stroke: #fff; stroke-width: 8; stroke-dasharray: 1 38; opacity: 0; animation: rp-show .5s 1.5s forwards, rp-flow 1.4s linear infinite } @keyframes rp-flow { to { stroke-dashoffset: -39 } } @keyframes rp-show { to { opacity: .8 } }
+.rp-links circle { fill: ${CONTROL_BLUE} }
 .rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, 1.05s) }
 @keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
 .rp-top { position: absolute; z-index: 10; left: 20px; right: 20px; top: 16px; display: grid; gap: 10px }
@@ -346,7 +354,7 @@ const PLAYER_CSS = `
 .rp-confetti i { position: absolute; top: -20px; width: 12px; height: 18px; border-radius: 3px; animation: rp-fall linear forwards }
 @keyframes rp-fall { to { transform: translateY(var(--fall)) rotate(var(--rot)); opacity: .9 } }
 .rp-toast { position: fixed; z-index: 110; left: 50%; bottom: 90px; transform: translateX(-50%); max-width: calc(100% - 32px); border-radius: 12px; padding: 10px 16px; background: #111; color: #fff; font-size: 13.5px; font-weight: 600 }
-@media (prefers-reduced-motion: reduce) { .rp-cam, .rp-wall .rc-stk { transition: none } .rp-hl, .rp-share { animation: none } .rp-confetti { display: none } }
+@media (prefers-reduced-motion: reduce) { .rp-cam, .rp-wall .rc-stk { transition: none } .rp-hl, .rp-share, .rp-links path { animation: none; stroke-dashoffset: 0 } .rp-confetti { display: none } }
 `;
 
 const CONFETTI = ['#FF982F', '#FFD25E', '#B8F5D0', '#FF8FB1', '#FFFFFF'];
@@ -359,6 +367,16 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const [step, setStep] = useState(0);
   // Plays from the start, like a story; not for anyone who has asked their device to reduce motion.
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  // Sound is on unless the learner muted it before; the choice is remembered on this device.
+  const [muted, setMuted] = useState(() => { try { return window.localStorage.getItem(MUTE_KEY) === '1'; } catch { return false; } });
+  const mutedRef = useRef(muted);
+  useEffect(() => { mutedRef.current = muted; }, [muted]);
+  const toggleSound = () => {
+    unlockRecapSound();
+    const next = !muted;
+    try { window.localStorage.setItem(MUTE_KEY, next ? '1' : '0'); } catch { /* remembered for this visit only */ }
+    setMuted(next);
+  };
   const [size, setSize] = useState<Size>('story');
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState('');
@@ -366,19 +384,19 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const exportRef = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement | null>(null);
 
-  // A move between two cards: the camera first eases out to show both and the line between them
-  // (out), then into the new card; the card being left stays visible until the camera arrives.
-  const [move, setMove] = useState<{ from: number; to: number; out: boolean } | null>(null);
+  // Going forward one card, a line draws out of the card you are on toward the next, led by a dot
+  // and fading as it goes; the camera rides along, and the next card lands when the line reaches
+  // it. Going back, skipping and the pull-back move the camera straight there.
+  const [travel, setTravel] = useState<{ from: number; to: number } | null>(null);
+  const [byLine, setByLine] = useState(false);
   const stepRef = useRef(0);
   useEffect(() => { stepRef.current = step; }, [step]);
   const go = useCallback((i: number) => {
     const to = Math.max(0, Math.min(CARD, i));
     const from = stepRef.current;
-    if (from !== to && from < PULL && to < PULL && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      setMove({ from, to, out: true });
-      setTimeout(() => setMove(m => (m && m.to === to ? { ...m, out: false } : m)), 520);
-      setTimeout(() => setMove(m => (m && m.to === to ? null : m)), 1200);
-    } else setMove(null);
+    const line = to === from + 1 && to < PULL && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setTravel(line ? { from, to } : null);
+    setByLine(line);
     setStep(to);
   }, [CARD, PULL]);
 
@@ -394,6 +412,30 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
     return () => { window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); };
   }, [go, step, onClose]);
 
+  // Music through the story, fading out on the card; stopped when the story closes.
+  useEffect(() => {
+    if (muted || step >= CARD) stopMusic();
+    else startMusic();
+  }, [muted, step, CARD]);
+  useEffect(() => () => stopMusic(), []);
+
+  // Effects on the moments that move: the glide to a card, its stickers, its counters, the
+  // pull-back with its confetti, and the card.
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const at = (ms: number, play: () => void) => timers.push(setTimeout(() => { if (!mutedRef.current) play(); }, ms));
+    if (step > 0 && step < PULL) { at(0, () => recapFx.whoosh()); if (byLine) at(150, () => recapFx.whoosh(1.2)); }
+    if (step < PULL) {
+      const o = byLine ? TRAVEL_MS - 500 : 0;
+      if (scenes[step].deco.length) at(o + 900, recapFx.pop);
+      if (scenes[step].key === 'type') at(o + 1100, recapFx.sparkle);
+      if (['courses', 'projects', 'consistency', 'top'].includes(scenes[step].key)) at(o + 1300, recapFx.ticks);
+    }
+    if (step === PULL) { at(0, () => recapFx.whoosh(1.2)); at(1300, recapFx.sparkle); }
+    if (step === CARD) at(250, recapFx.finale);
+    return () => timers.forEach(clearTimeout);
+  }, [step, byLine, PULL, CARD, scenes]);
+
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -404,10 +446,11 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   useEffect(() => {
     const el = bar.current;
     if (!playing || step >= CARD) return;
-    if (el) { el.style.transition = 'none'; el.style.width = '0'; requestAnimationFrame(() => { el.style.transition = `width ${STEP_MS}ms linear`; el.style.width = '100%'; }); }
-    const t = setTimeout(() => go(step + 1), step === PULL ? 3800 : STEP_MS);
+    const ms = step === PULL ? 3800 : STEP_MS + (byLine ? TRAVEL_MS : 0);
+    if (el) { el.style.transition = 'none'; el.style.width = '0'; requestAnimationFrame(() => { el.style.transition = `width ${ms}ms linear`; el.style.width = '100%'; }); }
+    const t = setTimeout(() => go(step + 1), ms);
     return () => clearTimeout(t);
-  }, [playing, step, go, PULL, CARD]);
+  }, [playing, step, byLine, go, PULL, CARD]);
 
   useEffect(() => {
     if (!toast) return;
@@ -421,35 +464,93 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   // The camera: a card beside (computer) or under (phone) its headline, or the whole wall.
   const W = vp.w, H = vp.h;
   const left = Math.min(540, W * 0.42);
-  let cam: { x: number; y: number; z: number };
-  if (step >= PULL) {
-    const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
-    const ww = Math.max(...xs) + CARD_W - Math.min(...xs), wh = Math.max(...ys) + CARD_H - Math.min(...ys);
-    const top = wide ? 150 : 190;
-    const z = Math.min(W * 0.86 / ww, (H - top - 90) * 0.95 / wh);
-    cam = { z, x: W / 2 - (Math.min(...xs) + ww / 2) * z, y: top + (H - top - 90) / 2 - (Math.min(...ys) + wh / 2) * z };
-  } else if (wide) {
-    const z = Math.min((W - left - 60) / CARD_W, (H - 190) / CARD_H);
-    cam = { z, x: left + (W - left - 60) / 2 - (pos[step].x + 300) * z, y: 70 + (H - 150) / 2 - (pos[step].y + 320) * z };
-  } else {
+  const camAt = (i: number) => {
+    if (i >= PULL) {
+      const xs = pos.map(p => p.x), ys = pos.map(p => p.y);
+      const ww = Math.max(...xs) + CARD_W - Math.min(...xs), wh = Math.max(...ys) + CARD_H - Math.min(...ys);
+      const top = wide ? 150 : 190;
+      const z = Math.min(W * 0.86 / ww, (H - top - 90) * 0.95 / wh);
+      return { z, x: W / 2 - (Math.min(...xs) + ww / 2) * z, y: top + (H - top - 90) / 2 - (Math.min(...ys) + wh / 2) * z };
+    }
+    if (wide) {
+      const z = Math.min((W - left - 60) / CARD_W, (H - 190) / CARD_H);
+      return { z, x: left + (W - left - 60) / 2 - (pos[i].x + 300) * z, y: 70 + (H - 150) / 2 - (pos[i].y + 320) * z };
+    }
     const top = 236, z = Math.min((W - 48) / CARD_W, (H - top - 100) / CARD_H);
-    cam = { z, x: W / 2 - (pos[step].x + 300) * z, y: top + (H - top - 100) / 2 - (pos[step].y + 320) * z };
-  }
+    return { z, x: W / 2 - (pos[i].x + 300) * z, y: top + (H - top - 100) / 2 - (pos[i].y + 320) * z };
+  };
+  const cam = camAt(step);
+  const camAtRef = useRef(camAt);
+  useEffect(() => { camAtRef.current = camAt; });
 
-  if (move?.out) {
-    // frame both cards and the line between them
-    const a = pos[move.from], c = pos[move.to];
-    const bw = Math.abs(c.x - a.x) + CARD_W, bh = Math.abs(c.y - a.y) + CARD_H;
-    const z = Math.min(W * 0.8 / bw, (H - 180) * 0.85 / bh);
-    cam = { z, x: W / 2 - ((a.x + c.x) / 2 + 300) * z, y: (H + 40) / 2 - ((a.y + c.y) / 2 + 320) * z };
-  }
-  const moving = move ? `M${pos[move.from].x + 300} ${pos[move.from].y + 320} L${pos[move.to].x + 300} ${pos[move.to].y + 320}` : '';
+  // The line from each card to the next. On a computer it weaves: under into the bottom of a card,
+  // out of its top and over into the next, then out of that one's bottom and under again. On a
+  // phone the cards sit in two columns, so it curves across the gap between them.
+  const links = pos.slice(1).map((p, i) => {
+    const a = pos[i];
+    if (wide) {
+      const ax = a.x + 300, bx = p.x + 300;
+      if (i % 2 === 0) { const ay = a.y + 600, by = p.y + 600, dip = Math.max(ay, by) + 230; return `M${ax} ${ay} C ${ax} ${dip}, ${bx} ${dip}, ${bx} ${by}`; }
+      const ay = a.y + 40, by = p.y + 40, peak = Math.min(ay, by) - 230;
+      return `M${ax} ${ay} C ${ax} ${peak}, ${bx} ${peak}, ${bx} ${by}`;
+    }
+    const right = p.x > a.x, ax = right ? a.x + 560 : a.x + 40, bx = right ? p.x + 40 : p.x + 560, ay = a.y + 420, by = p.y + 220, mx = (ax + bx) / 2;
+    return `M${ax} ${ay} C ${mx} ${ay}, ${mx} ${by}, ${bx} ${by}`;
+  });
 
-  const links = pos.slice(1).map((p, i) => `M${pos[i].x + 300} ${pos[i].y + 320} L${p.x + 300} ${p.y + 320}`).join(' ');
+  // The camera is moved here rather than in the render, so the line's journey can steer it frame by
+  // frame; it opens where it starts, then glides.
+  const camRef = useRef<HTMLDivElement>(null);
+  const camSet = useRef(false);
+  useLayoutEffect(() => {
+    const el = camRef.current;
+    if (!el || travel) return;
+    if (!camSet.current) { el.style.transition = 'none'; void el.offsetWidth; }
+    el.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`;
+    if (!camSet.current) { void el.offsetWidth; el.style.transition = ''; camSet.current = true; }
+  }, [cam.x, cam.y, cam.z, travel]);
+
+  const lineRef = useRef<SVGPathElement>(null);
+  const dotRef = useRef<SVGCircleElement>(null);
+  useEffect(() => {
+    if (!travel) return;
+    const el = camRef.current, line = lineRef.current, dot = dotRef.current;
+    if (!el || !line || !dot) { setTravel(null); return; }
+    const len = line.getTotalLength(), c0 = camAtRef.current(travel.from), c1 = camAtRef.current(travel.to);
+    const zf = Math.min(c0.z, c1.z) * 0.78, t0 = performance.now(), IN = 320;
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    el.style.transition = 'none';
+    let raf = 0;
+    const frame = (now: number) => {
+      const ms = now - t0, t = Math.min(1, ms / TRAVEL_MS), e = ease(t), end = len * e;
+      const r = Math.max(0, Math.min(1, (ms - TRAVEL_MS) / IN)), rr = 1 - Math.pow(1 - r, 2);
+      // the line fades quickly as it goes, so it has all but gone when it reaches the next card
+      const fade = Math.pow(1 - t, 2.4);
+      line.style.strokeDasharray = `${end} ${len + 400}`;
+      line.style.opacity = String(fade);
+      const p = line.getPointAtLength(end);
+      dot.setAttribute('cx', String(p.x)); dot.setAttribute('cy', String(p.y));
+      dot.style.opacity = String(t < 1 ? Math.max(fade, 0.35) : 0.35 * (1 - rr));
+      dot.style.transform = `scale(${1 - 0.7 * rr})`;
+      // the camera blends from one card's frame to the next, pulled toward the dot in between
+      const w = Math.sin(Math.PI * t) * 0.9, z = (c0.z + (c1.z - c0.z) * e) * (1 - w) + zf * w;
+      const x = (c0.x + (c1.x - c0.x) * e) * (1 - w) + (W / 2 - p.x * z) * w;
+      const y = (c0.y + (c1.y - c0.y) * e) * (1 - w) + (H / 2 - p.y * z) * w;
+      el.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
+      if (r < 1) raf = requestAnimationFrame(frame);
+      else { el.style.transition = ''; setTravel(null); }
+    };
+    raf = requestAnimationFrame(frame);
+    // frames stop while the tab is hidden; the card still lands on time
+    const done = setTimeout(() => { el.style.transition = ''; setTravel(null); }, TRAVEL_MS + IN + 400);
+    return () => { cancelAnimationFrame(raf); clearTimeout(done); el.style.transition = ''; };
+  }, [travel, W, H]);
+
   const hlFont = wide ? Math.round(Math.max(40, Math.min(64, (left - 100) / 7))) : Math.round(Math.min(38, W * 0.095));
   const hlStyle = {
     '--acc': step < PULL ? scenes[step].theme.acc : '#FFD25E',
     fontSize: step >= PULL ? Math.round(hlFont * 0.85) : hlFont,
+    ...(byLine && step < PULL ? { '--hd': '.15s' } : {}),
     ...(step >= PULL
       ? { left: 28, right: 28, top: wide ? 70 : 96, textAlign: 'center', '--hd': '.9s' }
       : wide ? { left: 64, width: left - 100, top: '50%', translate: '0 -50%' } : { left: 28, right: 28, top: 96 }),
@@ -555,24 +656,38 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
       <SlideStyles />
       <style>{PLAYER_CSS}</style>
 
-      {/* The wall: every card on one ground, joined by dashed lines; the camera moves over it. */}
-      <div className={`rp-cam${step >= PULL ? ' pull' : ''}`} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.z})`, ...(move ? { transitionDuration: move.out ? '.52s' : '.68s', transitionTimingFunction: 'cubic-bezier(.45,0,.25,1)' } : {}) }}>
+      {/* The wall: every card on one ground; the camera moves over it. */}
+      <div ref={camRef} className={`rp-cam${step >= PULL ? ' pull' : ''}`}>
         <div className="rp-wall" style={{ position: 'absolute', left: 0, top: 0 }}>
           <Backdrop pos={pos} />
-          {/* On the card screen the slides clear away, so only the card and its options show. */}
-          <svg className="rp-links" width="1" height="1" style={{ opacity: step === CARD ? 0 : 1, transition: 'opacity .5s' }}><path d={links} />{moving && <path className="on" d={moving} />}</svg>
-          {scenes.map((s, i) => (
-            <SceneCard key={i === step && step < PULL ? `${s.key}-on` : s.key} scene={s} play={i === step && step < PULL}
-              style={{ left: pos[i].x, top: pos[i].y, ...(step === CARD ? { opacity: 0 } : i === step || step >= PULL || i === move?.from ? {} : { opacity: 0.05, transform: 'scale(.96)', filter: 'blur(2px)' }) }} />
-          ))}
-          {scenes.map((s, i) => s.deco.map((d, j) => <SceneDeco key={`${s.key}-${j}`} d={d} at={pos[i]} on={step !== CARD && (i === step || step >= PULL)} />))}
+          {/* The whole path only on the pull-back; between cards, just the line on its journey. */}
+          {step === PULL && (
+            <svg className="rp-links" width="1" height="1">
+              {links.map((d, i) => <path key={i} className="all" d={d} pathLength={1} />)}
+              {links.map((d, i) => <path key={`f${i}`} className="flow" d={d} />)}
+            </svg>
+          )}
+          {travel && (
+            <svg className="rp-links" width="1" height="1">
+              <path ref={lineRef} d={links[travel.to - 1]} style={{ strokeDasharray: '0 99999' }} />
+              <circle ref={dotRef} r={24} style={{ transformBox: 'fill-box', transformOrigin: 'center' }} />
+            </svg>
+          )}
+          {scenes.map((s, i) => {
+            const here = i === step && !travel;
+            return (
+              <SceneCard key={here && step < PULL ? `${s.key}-on` : s.key} scene={s} play={here && step < PULL}
+                style={{ left: pos[i].x, top: pos[i].y, ...(byLine ? { '--wd': '0s' } : {}), ...(step === CARD ? { opacity: 0 } : here || step >= PULL ? {} : { opacity: 0.05, transform: 'scale(.96)', filter: 'blur(2px)' }) } as CSSProperties} />
+            );
+          })}
+          {scenes.map((s, i) => s.deco.map((d, j) => <SceneDeco key={`${s.key}-${j}`} d={d} at={pos[i]} on={step !== CARD && ((i === step && !travel) || step >= PULL)} />))}
         </div>
       </div>
 
       {/* The headline beside the card, or above the whole wall in the pull-back. */}
-      {step < CARD && (
+      {step < CARD && !travel && (
         <div key={step} className="rp-hl rc-hl" style={hlStyle}>
-          {step < PULL ? scenes[step].hl : pullHl}
+          {step < PULL ? <Headline hl={scenes[step].hl} /> : pullHl}
         </div>
       )}
       {step === PULL && <Confetti h={H} />}
@@ -583,7 +698,12 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
         </div>
         <div className="rp-who">
           <span><Avatar b={b} size={28} bg="#fff" fg={INK} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
-          <button type="button" className="rp-x" onClick={onClose} aria-label="Close"><X size={20} weight="bold" /></button>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+            <button type="button" className="rp-x" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
+              {muted ? <SpeakerSlash size={20} weight="bold" /> : <SpeakerHigh size={20} weight="bold" />}
+            </button>
+            <button type="button" className="rp-x" onClick={onClose} aria-label="Close"><X size={20} weight="bold" /></button>
+          </span>
         </div>
       </div>
 
@@ -622,7 +742,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           {step === CARD ? (
             <>
               <button type="button" onClick={() => go(step - 1)}><CaretLeft size={16} weight="bold" />Back</button>
-              <button type="button" onClick={() => { setPlaying(true); go(0); }}>Watch again</button>
+              <button type="button" onClick={() => { unlockRecapSound(); setPlaying(true); go(0); }}>Watch again</button>
             </>
           ) : (
             <>

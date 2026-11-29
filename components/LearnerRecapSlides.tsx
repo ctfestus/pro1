@@ -10,9 +10,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
-  Check, Target, Sparkle, ClipboardText, CalendarCheck, Play,
+  Check, Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
-import { monthName, recapWording, type Recap } from '@/lib/learner-recap';
+import { learnerType, monthName, recapWording, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
 export const CARD_W = 600;
@@ -64,23 +64,38 @@ const CSS = `
 .rc-cover { font-size: 210px; font-weight: 900; letter-spacing: -.08em; line-height: .8; margin-top: 30px }
 .rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto }
 .rc-me b { display: block; font-size: 22px } .rc-me small { display: block; font-size: 15px; color: var(--cmuted); font-weight: 600 }
-/* Courses: a playlist of finished courses on ruled lines, the best one stamped */
-.rc-big { display: flex; align-items: baseline; gap: 14px; margin-top: 12px } .rc-big b { font-size: 120px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 24px; font-weight: 800; line-height: 1.15 }
-.rc-tracks { margin-top: 24px; border-top: 3px solid var(--cink) }
-.rc-tr { position: relative; display: grid; grid-template-columns: 52px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 3px solid var(--cink); font-size: 17px; font-weight: 800; line-height: 1.25 }
-.rc-tr .tl { position: relative; width: 52px; height: 52px; border-radius: 14px; background: var(--cink); color: var(--cbg); display: grid; place-items: center }
-.rc-tr .tl i { position: absolute; right: -6px; bottom: -6px; width: 22px; height: 22px; border-radius: 50%; background: var(--cbg); border: 2.5px solid var(--cink); display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 900; color: var(--cink) }
-.rc-tr small { display: block; margin-top: 3px; font-size: 13px; font-weight: 700; color: var(--cmuted) }
-.rc-tr .pc { font-size: 30px; font-weight: 900; letter-spacing: -.03em }
-.rc-stamp { position: absolute; right: 70px; top: -18px; transform: rotate(8deg); padding: 6px 12px; border-radius: 10px; background: ${ORANGE}; border: 2.5px solid var(--cink); font-size: 13px; font-weight: 900; letter-spacing: .04em; text-transform: uppercase; box-shadow: 3px 4px 0 rgba(22,22,22,.3) }
-.rc-stk.play .rc-stamp { animation: rc-stamp .5s cubic-bezier(.3,1.6,.5,1) both; animation-delay: var(--d, 0s) }
-@keyframes rc-stamp { from { opacity: 0; transform: rotate(8deg) scale(.3) } }
-.rc-more { margin-top: 14px; font-size: 15px; font-weight: 800; color: var(--cmuted) }
+/* Courses: one navy sticker band per course, stacked from the bottom in the order they were
+   finished, each as long as its score; the best one has an orange dot */
+.rc-big { display: flex; align-items: center; gap: 16px; margin-top: 10px } .rc-big b { font-size: 64px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 21px; font-weight: 800; line-height: 1.15 }
+.rc-stack { display: flex; flex-direction: column-reverse; gap: 4px; margin: 14px 50px 0 0 }
+.rc-band { position: relative; height: 38px; border-radius: 99px; background: #161E5A; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 18px; font-size: 15px; font-weight: 800; outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 3px 4px 0 rgba(22,22,22,.28); transform-origin: left }
+.rc-band > span { color: rgba(255,255,255,.7) }
+.rc-band .pin { position: absolute; right: -48px; top: 1px; width: 36px; height: 36px; border-radius: 50%; background: ${ORANGE}; outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 3px 4px 0 rgba(22,22,22,.28) }
+.rc-stk.play .rc-band { animation: rc-grow .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-grow { from { transform: scaleX(0) } }
+.rc-best { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 12px; align-items: center; margin-top: 12px }
+.rc-best i { width: 30px; height: 30px; border-radius: 50%; background: ${ORANGE}; outline: 2.5px solid ${INK}; outline-offset: -2.5px }
+.rc-best small { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--cmuted) }
+.rc-best > span { font-size: 17px; font-weight: 800; line-height: 1.2 } .rc-best > b { font-size: 30px; font-weight: 900; letter-spacing: -.03em }
+/* Learner type: a flat shape emblem, built piece by piece */
+.rc-type { align-items: center; text-align: center }
+.rc-type h4 { margin: 10px 0 0; font-size: 46px; font-weight: 900; letter-spacing: -.03em; line-height: 1.05 }
+.rc-type p { margin: 8px 0 0; max-width: 420px; font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--cmuted) }
+.rc-why { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px } .rc-why > span { padding: 7px 14px; border-radius: 99px; background: var(--csoft); font-size: 14px; font-weight: 800 }
+.rc-type .rc-foot { align-self: stretch }
+.rc-sh { transform-box: fill-box; transform-origin: center }
+.rc-stk.play .rc-sh { animation: rc-sh .6s cubic-bezier(.3,1.5,.5,1) both; animation-delay: var(--d, 0s) }
+@keyframes rc-sh { from { transform: scale(0) } }
+/* Each card builds in from three flat colour bands that slide away */
+.rc-wipe { position: absolute; inset: 0; z-index: 3; display: grid; grid-template-rows: repeat(3, 1fr); pointer-events: none }
+.rc-wipe i { display: block; transform: translateX(101%); animation: rc-wipe .6s cubic-bezier(.7,0,.3,1) both }
+.rc-wipe i:nth-child(1) { background: #3E93FF; animation-delay: var(--wd, .45s) } .rc-wipe i:nth-child(2) { background: ${ORANGE}; animation-delay: calc(var(--wd, .45s) + .08s) } .rc-wipe i:nth-child(3) { background: #161E5A; animation-delay: calc(var(--wd, .45s) + .16s) }
+@keyframes rc-wipe { from { transform: none } to { transform: translateX(101%) } }
 /* Projects */
 .rc-rail { display: grid; gap: 14px; margin-top: 22px }
 .rc-step { position: relative; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 14px; align-items: center; font-size: 17px; font-weight: 700 }
 .rc-step .mk { position: relative; z-index: 1; width: 44px; height: 44px; border-radius: 50%; background: #0B3D22; color: #B8F5D0; display: grid; place-items: center }
-.rc-step:not(:last-child)::after { content: ""; position: absolute; left: 21px; top: 50px; height: calc(100% - 36px); border-left: 3px dashed #0B3D22 }
+.rc-step:not(:last-child)::after { content: ""; position: absolute; left: 19px; top: 48px; width: 6px; height: calc(100% - 38px); border-radius: 3px; background: #0B3D22 }
 .rc-step small { display: block; font-size: 14px; font-weight: 600; color: var(--cmuted); margin-top: 2px }
 .rc-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px }
 .rc-tile { padding: 16px 18px; border-radius: 16px; background: var(--csoft) } .rc-tile b { display: flex; align-items: center; gap: 8px; font-size: 40px; font-weight: 900; letter-spacing: -.03em; font-variant-numeric: tabular-nums }
@@ -106,9 +121,14 @@ const CSS = `
 .rc-deco.dot { border-radius: 50%; outline: 3px solid ${INK}; outline-offset: -3px }
 .rc-deco svg { width: 100%; height: 100%; overflow: visible } .rc-deco.star path { stroke: ${INK}; stroke-width: 5; stroke-linejoin: round }
 .rc-deco.squig path { fill: none; stroke-width: 10; stroke-linecap: round }
-/* Headlines: one line of white text, key words in the card's accent */
+/* Headlines: white text, key words in the card's accent. Most land in three beats: a lead-in, the
+   number in the card's colour, then what it means. */
 .rc-hl { font-weight: 800; letter-spacing: -.03em; line-height: 1.03; color: #fff; text-wrap: balance }
 .rc-hl em { font-style: normal; color: var(--acc, ${ORANGE}) }
+.rc-hl .b1, .rc-hl .b2, .rc-hl .b3 { display: block }
+.rc-hl .b1 { font-size: .4em; font-weight: 700; letter-spacing: -.01em }
+.rc-hl .b2 { font-size: 1.2em; color: var(--acc, ${ORANGE}); margin: 8px 0 12px; line-height: .95 }
+.rc-hl .b3 { font-size: .34em; font-weight: 600; letter-spacing: 0; line-height: 1.35; color: rgba(255,255,255,.88) }
 /* The background: soft glows, faint rings and dotted patches */
 .rc-bg { position: absolute; pointer-events: none }
 .rc-bg.glow { border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,.2), rgba(255,255,255,0) 68%) }
@@ -166,11 +186,50 @@ export type Deco = ['star' | 'spark' | 'tag' | 'dot' | 'squig', number, number, 
 export interface Scene {
   key: string;
   title: string;
-  hl: ReactNode;
+  /** A one-line headline, or three beats: the lead-in, the number and what it means. */
+  hl: ReactNode | [string, string, string];
   theme: Theme;
   deco: Deco[];
   body: (run: boolean) => ReactNode;
 }
+
+/** A slide's headline, as one line or in its three beats. */
+export function Headline({ hl }: { hl: Scene['hl'] }) {
+  if (!Array.isArray(hl)) return <>{hl}</>;
+  // the number's words never break inside ("Hands-on" stays whole)
+  const words = hl[1].split(' ').map((word, i) => <span key={i} style={{ whiteSpace: 'nowrap' }}>{i ? ' ' : ''}{word}</span>);
+  return <><span className="b1">{hl[0]}</span><span className="b2">{words}</span><span className="b3">{hl[2]}</span></>;
+}
+
+const d = (s: number) => ({ '--d': `${s}s` } as CSSProperties);
+/** A flat shape that pops in, in turn, when its card plays. */
+const shape = (delay: number, el: ReactNode) => <g className="rc-sh" style={d(delay)}>{el}</g>;
+
+/** The five learner types: a name, a line, and an emblem of flat shapes (viewBox 300 x 300). */
+export const TYPES: Record<LearnerType, { name: string; line: string; emblem: ReactNode }> = {
+  skill: { name: 'Skill Builder', line: 'You kept learning and levelling up, one course at a time.', emblem: <>
+    {shape(0, <rect x="30" y="170" width="70" height="100" rx="14" fill="#F6B9A0" />)}{shape(0.12, <rect x="115" y="120" width="70" height="150" rx="14" fill={ORANGE} />)}
+    {shape(0.24, <rect x="200" y="70" width="70" height="200" rx="14" fill="#3E93FF" />)}{shape(0.38, <circle cx="235" cy="36" r="24" fill="#161E5A" />)}
+    {shape(0.46, <rect x="20" y="262" width="260" height="18" rx="9" fill="#161E5A" />)}</> },
+  hands: { name: 'Hands-on Pro', line: 'You learned by doing: real job roles and real deliverables.', emblem: <>
+    {shape(0, <circle cx="112" cy="150" r="92" fill="#3E93FF" />)}{shape(0.12, <circle cx="188" cy="150" r="92" fill={ORANGE} />)}
+    {shape(0.26, <path d="M150 79 A92 92 0 0 1 150 221 A92 92 0 0 1 150 79Z" fill="#161E5A" />)}{shape(0.38, <rect x="132" y="132" width="36" height="36" rx="8" fill="#F3EEE4" />)}</> },
+  cert: { name: 'Certified Pro', line: 'You turned your learning into proof you can show.', emblem: <>
+    {shape(0, <path d="M105 200 L80 290 L118 268 L140 296 L150 210Z" fill={ORANGE} />)}{shape(0, <path d="M195 200 L220 290 L182 268 L160 296 L150 210Z" fill={ORANGE} />)}
+    {shape(0.1, <rect x="40" y="20" width="220" height="220" rx="44" fill="#161E5A" />)}{shape(0.22, <circle cx="150" cy="130" r="84" fill="#FFD25E" />)}
+    {shape(0.33, <circle cx="150" cy="130" r="54" fill="#F3EEE4" />)}{shape(0.43, <circle cx="150" cy="130" r="24" fill="#3E93FF" />)}</> },
+  streak: { name: 'Steady Streaker', line: 'You showed up again and again, and it added up.', emblem: <>
+    {shape(0, <path d="M10 210 C 70 120, 120 280, 180 190 S 260 110, 292 150" fill="none" stroke="#3E93FF" strokeWidth="30" strokeLinecap="round" />)}
+    {shape(0.15, <circle cx="40" cy="168" r="12" fill="#F6B9A0" />)}{shape(0.25, <circle cx="105" cy="214" r="18" fill={ORANGE} />)}
+    {shape(0.35, <circle cx="180" cy="150" r="26" fill="#FFD25E" />)}{shape(0.45, <circle cx="250" cy="92" r="36" fill="#161E5A" />)}</> },
+  live: { name: 'Live Learner', line: 'You learned with others, live, and kept coming back.', emblem: <>
+    {shape(0, <circle cx="190" cy="120" r="80" fill={ORANGE} />)}
+    {shape(0.14, <path d="M30 90 h150 a24 24 0 0 1 24 24 v80 a24 24 0 0 1 -24 24 h-90 l-40 40 v-40 h-20 a24 24 0 0 1 -24 -24 v-80 a24 24 0 0 1 24 -24z" fill="#3E93FF" />)}
+    {shape(0.3, <circle cx="74" cy="154" r="12" fill="#F3EEE4" />)}{shape(0.36, <circle cx="117" cy="154" r="12" fill="#F3EEE4" />)}{shape(0.42, <circle cx="160" cy="154" r="12" fill="#F3EEE4" />)}</> },
+};
+const Emblem = ({ type, size }: { type: LearnerType; size: number }) => (
+  <svg viewBox="0 0 300 300" width={size} height={size} style={{ display: 'block', overflow: 'visible' }}>{TYPES[type].emblem}</svg>
+);
 
 function Foot({ b, r }: { b: Brand; r: Recap }) {
   return (
@@ -187,6 +246,8 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
   const year = r.period.to.slice(0, 4);
   const yearly = r.period.preset === 'year';
   const scenes: Scene[] = [];
+  const activeMonths = r.months.filter(m => m.count > 0).length;
+  const n = (v: number, one: string, many?: string) => `${v.toLocaleString('en-GB')} ${plural(v, one, many)}`;
 
   scenes.push({
     key: 'welcome', title: 'Welcome',
@@ -207,30 +268,34 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     ),
   });
 
-  if (r.courseCount > 0) scenes.push({
-    key: 'courses', title: 'Courses',
-    hl: <>You finished <em>{r.courseCount} {plural(r.courseCount, 'course')}</em> {w.courses}</>,
-    theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
-    deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
-    body: run => (
-      <>
-        <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
-        <div className="rc-big rc-in"><b><N v={r.courseCount} run={run} /></b><span>{plural(r.courseCount, 'course')}<br />finished</span></div>
-        <div className="rc-tracks">
-          {r.topCourses.map((c, i) => (
-            <div key={c.title} className="rc-tr rc-in" style={{ '--d': `${0.3 + i * 0.15}s` } as CSSProperties}>
-              <span className="tl"><Play size={26} weight="fill" /><i>{i + 1}</i></span>
-              <span>{c.title}<small>Finished</small></span>
-              <span className="pc">{c.score}%</span>
-              {i === 0 && <span className="rc-stamp" style={{ '--d': '1s' } as CSSProperties}>Top score</span>}
-            </div>
-          ))}
-        </div>
-        {r.courseCount > r.topCourses.length && <div className="rc-more rc-in" style={{ '--d': '0.9s' } as CSSProperties}>+ {r.courseCount - r.topCourses.length} more {plural(r.courseCount - r.topCourses.length, 'course')} finished</div>}
-        <Foot b={b} r={r} />
-      </>
-    ),
-  });
+  if (r.courseCount > 0) {
+    const top = r.courses.reduce((x, c) => (c.score > x.score ? c : x), r.courses[0]);
+    const weeks = (Date.parse(r.period.to) - Date.parse(r.period.from)) / 6048e5 + 1 / 7;
+    const every = Math.round(weeks / r.courseCount);
+    scenes.push({
+      key: 'courses', title: 'Courses',
+      hl: [`${yearly ? 'This year you' : 'You'} finished`, n(r.courseCount, 'course'),
+        r.courseCount === 1 ? `And you passed it with ${top.score}%.` : every <= 1 ? 'That is about one a week.' : `That is one every ${every} weeks.`],
+      theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
+      deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
+      body: run => (
+        <>
+          <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
+          <div className="rc-big"><b><N v={r.courseCount} run={run} /></b><span>{plural(r.courseCount, 'course')} finished<br />{w.courses}</span></div>
+          <div className="rc-stack">
+            {r.courses.map((c, i) => (
+              <div key={`${c.title}-${i}`} className="rc-band" style={{ width: `${Math.max(c.score, 30)}%`, ...d(0.15 + i * 0.09) }}>
+                <span>{monthName(c.month).slice(0, 3)}</span><b>{c.score}</b>
+                {c === top && <i className="pin" />}
+              </div>
+            ))}
+          </div>
+          <div className="rc-best"><i /><span><small>Best score</small>{top.title}</span><b>{`${top.score}%`}</b></div>
+          <Foot b={b} r={r} />
+        </>
+      ),
+    });
+  }
 
   const work = [
     ...r.experiences.map(t => ({ t, kind: 'Virtual experience' })),
@@ -239,8 +304,9 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
   if (work.length || r.assignmentCount || r.liveCount) scenes.push({
     key: 'projects', title: 'Projects',
     hl: r.experiences.length
-      ? <>You stepped into <em>{r.experiences.length} real job {plural(r.experiences.length, 'role')}</em></>
-      : <>You put your <em>skills to work</em></>,
+      ? ['You stepped into', n(r.experiences.length, 'job role'),
+        r.assignmentCount ? `and handed in ${n(r.assignmentCount, 'assignment')} along the way.` : r.liveCount ? `and joined ${n(r.liveCount, 'live session')}.` : 'Real work, done the way a team does it.']
+      : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined', r.paths.length && n(r.paths.length, 'learning path') + ' finished'].filter(Boolean).join(', ') + '.'],
     theme: { bg: '#B8F5D0', ink: '#0B3D22', soft: 'rgba(255,255,255,.6)', muted: '#2F6B49', acc: '#B8F5D0' },
     deco: [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
     body: run => (
@@ -271,7 +337,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     const fan = ['translate(-50%,0) rotate(-4deg)', 'translate(-47%,104px) rotate(2deg)', 'translate(-53%,208px) rotate(-1deg)'];
     scenes.push({
       key: 'certificates', title: 'Certificates',
-      hl: <>You earned <em>{r.certCount} {plural(r.certCount, 'certificate')}</em></>,
+      hl: ['You earned', n(r.certCount, 'certificate'), 'Proof of your skills that you can share.'],
       theme: { bg: '#FFD25E', ink: '#2E2300', soft: 'rgba(255,255,255,.45)', muted: '#6B5200', acc: '#FFD25E' },
       deco: [['spark', 530, -60, 90, ORANGE, 12], ['tag', 380, 486, 0, '#FFFFFF', -6, `${r.certCount} earned!`]],
       body: () => (
@@ -298,7 +364,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     const best = counts.indexOf(max);
     scenes.push({
       key: 'consistency', title: 'Busiest month',
-      hl: <><em>{monthName(r.months[best].month)}</em> was your biggest month</>,
+      hl: ['Your biggest month was', monthName(r.months[best].month), `${n(max, 'thing')} finished or attended in one month.`],
       theme: { bg: INK, ink: '#FFFFFF', soft: 'rgba(255,255,255,.1)', muted: 'rgba(255,255,255,.65)', acc: ORANGE },
       deco: [['star', 530, -60, 95, '#FFD25E', 10], ['dot', 625, 320, 60, ORANGE, 0]],
       body: run => (
@@ -326,7 +392,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
 
   if (r.topPercent) scenes.push({
     key: 'top', title: 'Top learner',
-    hl: <>You are in the <em>top {r.topPercent}%</em> of learners</>,
+    hl: ['You are in the', `top ${r.topPercent}%`, `Only ${r.topPercent} in every 100 learners on ${b.appName} got this far.`],
     theme: { bg: '#FF8FB1', ink: '#3A0A1C', soft: 'rgba(255,255,255,.4)', muted: '#7A2846', acc: '#FF8FB1' },
     deco: [['spark', 530, -60, 95, '#B8F5D0', -10], ['tag', 400, 450, 0, '#FFD25E', 7, `Top ${r.topPercent}%`]],
     body: run => (
@@ -348,6 +414,33 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     ),
   });
 
+  // Last, the learner's type, from where most of their period went.
+  const type = learnerType(r);
+  const ty = TYPES[type];
+  const why = {
+    skill: [n(r.courseCount, 'course'), r.courses.length ? `Best score ${Math.max(...r.courses.map(c => c.score))}%` : ''],
+    hands: [r.experiences.length ? n(r.experiences.length, 'job role') : '', r.assignmentCount ? n(r.assignmentCount, 'assignment') : ''],
+    cert: [n(r.certCount, 'certificate'), `Active in ${activeMonths} of ${r.months.length} months`],
+    streak: [`${r.longestStreak} day streak`, `Active in ${activeMonths} of ${r.months.length} months`],
+    live: [n(r.liveCount, 'live session'), `Active in ${activeMonths} of ${r.months.length} months`],
+  }[type].filter(Boolean);
+  scenes.push({
+    key: 'type', title: 'Your learner type',
+    hl: [yearly ? 'This year, you were a' : 'You were a', ty.name, ty.line],
+    theme: { bg: '#F3EEE4', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#5c6570', acc: '#FFD25E' },
+    deco: [['star', 530, -60, 100, ORANGE, -10], ['tag', 24, -28, 0, '#B8F5D0', -5, 'That is you!']],
+    body: () => (
+      <div className="rc-type" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        <span className="rc-eb"><Sparkle size={18} weight="fill" color={INK} />Your learner type</span>
+        <div style={{ marginTop: 14 }}><Emblem type={type} size={250} /></div>
+        <h4>{ty.name}</h4>
+        <p>{ty.line}</p>
+        <div className="rc-why">{why.map(x => <span key={x}>{x}</span>)}</div>
+        <Foot b={b} r={r} />
+      </div>
+    ),
+  });
+
   return scenes;
 }
 
@@ -359,6 +452,7 @@ export function SceneCard({ scene, play, style }: { scene: Scene; play: boolean;
       style={{ '--cbg': t.bg, '--cink': t.ink, '--csoft': t.soft, '--cmuted': t.muted, ...style } as CSSProperties}>
       <div className="rc-pad">{scene.body(play)}</div>
       <span className="rc-sheen" />
+      {play && <span className="rc-wipe" aria-hidden><i /><i /><i /></span>}
     </div>
   );
 }
@@ -403,7 +497,7 @@ export function SlideImage({ scene, b }: { scene: Scene; b: Brand }) {
     <div style={{ position: 'relative', width: SHOT_W, height: SHOT_H, overflow: 'hidden', background: b.ground, fontFamily: 'var(--platform-body-font, inherit)' }}>
       <div className="rc-bg glow" style={{ left: -380, top: 220, width: 1440, height: 1440 }} />
       <div className="rc-bg rings" style={{ left: 330, top: -420, width: 760, height: 760 }} />
-      <div className="rc-hl" style={{ position: 'absolute', left: 48, right: 48, top: 96, fontSize: 64, '--acc': scene.theme.acc } as CSSProperties}>{scene.hl}</div>
+      <div className="rc-hl" style={{ position: 'absolute', left: 48, right: 48, top: 96, fontSize: 64, '--acc': scene.theme.acc } as CSSProperties}><Headline hl={scene.hl} /></div>
       <SceneCard scene={scene} play={false} style={{ left: 40, top: 392 }} />
       <div style={{ position: 'absolute', left: 48, right: 48, bottom: 36, display: 'flex', justifyContent: 'space-between', fontSize: 21, fontWeight: 800, color: 'rgba(255,255,255,.85)' }}>
         <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" style={{ width: 26, height: 26 }} />}{b.appName}</span>
@@ -464,6 +558,17 @@ function CardFoot({ b, size }: { b: Brand; size: number }) {
   );
 }
 
+/** The learner type as a pill, on every size of card. */
+function TypePill({ r, size }: { r: Recap; size: number }) {
+  const type = learnerType(r);
+  return (
+    <div style={{ display: 'inline-flex', alignSelf: 'flex-start', alignItems: 'center', gap: size * 0.3, background: '#F3EEE4', color: INK, borderRadius: 99, padding: `${size * 0.15}px ${size * 0.45}px ${size * 0.15}px ${size * 0.15}px`, outline: `2px solid ${INK}`, outlineOffset: -2 }}>
+      <span style={{ width: size, height: size, borderRadius: '50%', background: '#fff', display: 'grid', placeItems: 'center' }}><Emblem type={type} size={size * 0.72} /></span>
+      <b style={{ fontSize: size * 0.46, fontWeight: 800 }}>{TYPES[type].name}</b>
+    </div>
+  );
+}
+
 function CardShell({ b, w, h, children }: { b: Brand; w: number; h: number; children: ReactNode }) {
   return (
     <div style={{ position: 'relative', width: w, height: h, overflow: 'hidden', background: b.ground, color: '#fff', fontFamily: 'var(--platform-body-font, inherit)' }}>
@@ -476,12 +581,13 @@ function CardShell({ b, w, h, children }: { b: Brand; w: number; h: number; chil
 
 /** The shareable card, story size (saved as 1080 x 1920). */
 export function StoryCard({ r, b }: { r: Recap; b: Brand }) {
-  const top = r.topCourses[0];
+  const top = r.courses.reduce<Recap['courses'][number] | undefined>((x, c) => (!x || c.score > x.score ? c : x), undefined);
   return (
     <CardShell b={b} w={SLIDE_W} h={SLIDE_H}>
       <div style={{ height: '100%', padding: '30px 22px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <Me b={b} size={42} />
         <CardTitle r={r} b={b} size={38} />
+        <TypePill r={r} size={28} />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>{stats(r).map(x => <StatTile key={x.key} x={x} />)}</div>
         {top && <div style={{ background: ORANGE, color: INK, borderRadius: 14, padding: '11px 13px', fontSize: 12.5, fontWeight: 800, outline: `2px solid ${INK}`, outlineOffset: -2 }}><small style={{ display: 'block', fontSize: 10, letterSpacing: '.1em' }}>TOP COURSE</small>{top.title}, {top.score}%</div>}
         <div style={{ marginTop: 'auto' }}><CardFoot b={b} size={11} /></div>
@@ -497,6 +603,7 @@ export function PostCard({ r, b }: { r: Recap; b: Brand }) {
       <div style={{ height: '100%', padding: 22, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Me b={b} size={36} />
         <CardTitle r={r} b={b} size={30} />
+        <TypePill r={r} size={26} />
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>{stats(r).map(x => <StatTile key={x.key} x={x} />)}</div>
         <div style={{ marginTop: 'auto' }}><CardFoot b={b} size={11} /></div>
       </div>
@@ -513,6 +620,7 @@ export function LandscapeCard({ r, b }: { r: Recap; b: Brand }) {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <Me b={b} size={28} />
             <CardTitle r={r} b={b} size={21} />
+            <TypePill r={r} size={20} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, alignContent: 'start' }}>{stats(r).map(x => <StatTile key={x.key} x={x} small />)}</div>
         </div>

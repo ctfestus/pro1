@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activePeriod, datesToStore, effectiveDates, hasRecap, periodMonths, presetDates, recapErrors, recapStatus,
+  activePeriod, datesToStore, effectiveDates, hasRecap, learnerType, periodMonths, presetDates, recapErrors, recapStatus,
   recapWording, settingsFromRow, suggestedShow, topPercent, type RecapSettings,
 } from '@/lib/learner-recap';
 
@@ -103,5 +103,20 @@ describe('hasRecap', () => {
   it('needs something finished, earned or submitted', () => {
     expect(hasRecap(none)).toBe(false);
     expect(hasRecap({ ...none, assignmentCount: 1 })).toBe(true);
+  });
+});
+
+describe('learnerType', () => {
+  const none = { courseCount: 0, experiences: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
+  it('goes to the part of the period that carried most', () => {
+    expect(learnerType({ ...none, courseCount: 9, certCount: 3 })).toBe('skill');
+    expect(learnerType({ ...none, courseCount: 2, experiences: ['a', 'b'], assignmentCount: 6 })).toBe('hands');
+    expect(learnerType({ ...none, courseCount: 1, certCount: 4 })).toBe('cert');
+    expect(learnerType({ ...none, courseCount: 2, longestStreak: 30 })).toBe('streak');
+    expect(learnerType({ ...none, courseCount: 1, liveCount: 12 })).toBe('live');
+  });
+  it('counts a streak only from two weeks, and gives ties to the earlier type', () => {
+    expect(learnerType({ ...none, courseCount: 1, longestStreak: 13 })).toBe('skill');
+    expect(learnerType({ ...none, courseCount: 3, certCount: 2 })).toBe('skill');
   });
 });

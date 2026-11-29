@@ -25,8 +25,8 @@ export interface Recap {
   period: RecapPeriod;
   /** Courses passed in the period. */
   courseCount: number;
-  /** The best three of them by score. */
-  topCourses: { title: string; score: number }[];
+  /** Up to nine of them (the best by score), in the order they were finished; month is "YYYY-MM". */
+  courses: { title: string; score: number; month: string }[];
   experiences: string[];
   paths: string[];
   assignmentCount: number;
@@ -195,6 +195,22 @@ export function topPercent(xp: number, above: number, total: number): number | n
   if (xp <= 0 || total <= 0) return null;
   const pct = Math.max(1, Math.ceil(((above + 1) / total) * 100));
   return pct <= 25 ? pct : null;
+}
+
+export type LearnerType = 'skill' | 'hands' | 'cert' | 'streak' | 'live';
+
+/** The learner's type: the part of the period that carried most of their learning. Each finished
+ *  course counts 2, each virtual experience 4 and each assignment 1, each certificate 3, each live
+ *  session 1, and a streak of two weeks or more a third of its days. Ties go to the earlier type. */
+export function learnerType(r: Pick<Recap, 'courseCount' | 'experiences' | 'assignmentCount' | 'certCount' | 'longestStreak' | 'liveCount'>): LearnerType {
+  const weights: [LearnerType, number][] = [
+    ['skill', r.courseCount * 2],
+    ['hands', r.experiences.length * 4 + r.assignmentCount],
+    ['cert', r.certCount * 3],
+    ['streak', r.longestStreak >= 14 ? r.longestStreak / 3 : 0],
+    ['live', r.liveCount],
+  ];
+  return weights.reduce((best, next) => (next[1] > best[1] ? next : best))[0];
 }
 
 /** Whether there is enough to make a recap: something finished, earned or submitted in the period. */
