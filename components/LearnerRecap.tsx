@@ -6,7 +6,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, LinkedinLogo, Copy, SpeakerHigh, SpeakerSlash } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, Copy, SpeakerHigh, SpeakerSlash, LinkSimple } from '@phosphor-icons/react';
 import { recapFx, startMusic, stopMusic, unlockRecapSound } from '@/lib/recap-sound';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
@@ -19,6 +20,15 @@ import {
 
 const CONTROL_BLUE = '#3E93FF';
 const LINKEDIN_BLUE = '#0A66C2';
+
+/** LinkedIn's own "in" mark, as on its share buttons. */
+function LinkedInMark({ size = 17 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden style={{ flexShrink: 0 }}>
+      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z" />
+    </svg>
+  );
+}
 export const NAVY = '#0C1A2E';
 /** The banner's line, also shown in the Platform page's preview of it. */
 export const BANNER_LINE = 'See the courses you finished, the certificates you earned and how you stacked up, then share your card.';
@@ -266,7 +276,7 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
           </div>
         </div>
       </section>
-      {open && <Story r={review} b={brand} onClose={() => setOpen(false)} />}
+      {open && <Story r={review} b={brand} mode="learner" onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -303,7 +313,7 @@ export function RecapPreviewButton({ period, className, style }: { period: Recap
         <Eye size={16} weight="bold" />Preview as a learner
       </button>
       {error && <p role="alert" className="mt-1.5 text-xs" style={{ color: '#DC2626' }}>{error}</p>}
-      {state && <Story r={state.recap} b={brand} onClose={() => setState(null)} />}
+      {state && <Story r={state.recap} b={brand} mode="preview" onClose={() => setState(null)} />}
     </>
   );
 }
@@ -331,7 +341,7 @@ const PLAYER_CSS = `
 .rp-ctrl button { display: inline-flex; align-items: center; gap: 7px; border: 0; border-radius: 12px; padding: 10px 14px; font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; background: #F4F6F9; color: ${INK} }
 .rp-ctrl button.main { background: ${INK}; color: #fff } .rp-ctrl button:disabled { opacity: .35; cursor: default }
 .rp.narrow .rp-ctrl { left: 12px; right: 12px; transform: none; justify-content: space-between } .rp.narrow .rp-ctrl button { padding: 10px; font-size: 13px }
-.rp-share { position: absolute; inset: 0; z-index: 8; display: flex; align-items: center; justify-content: center; gap: 36px; animation: rp-fade .5s ease both }
+.rp-share { position: absolute; inset: 0; z-index: 8; display: flex; align-items: safe center; justify-content: center; gap: 36px; overflow-y: auto; padding: 76px 0 84px; animation: rp-fade .5s ease both }
 @keyframes rp-fade { from { opacity: 0 } }
 .rp.narrow .rp-share { flex-direction: column; justify-content: flex-start; gap: 14px; padding: 92px 16px 16px; overflow-y: auto }
 .rp-card { border-radius: 22px; overflow: hidden; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 0 0 0 6px #fff, 9px 14px 0 6px rgba(22,22,22,.35); flex-shrink: 0 }
@@ -356,7 +366,10 @@ const PLAYER_CSS = `
 
 const CONFETTI = ['#FF982F', '#FFD25E', '#B8F5D0', '#FF8FB1', '#FFFFFF'];
 
-function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
+/** The story. A learner shares from its card screen; a preview is an instructor's own recap; a visitor
+ *  watches a learner's shared link and is offered their own. */
+function Story({ r, b, mode, onClose }: { r: Recap; b: Brand; mode: 'learner' | 'preview' | 'visitor'; onClose: () => void }) {
+  const visitor = mode === 'visitor';
   const w = recapWording(r.period, b.first);
   const scenes = useMemo(() => buildScenes(r, b), [r, b]);
   const PULL = scenes.length;
@@ -552,13 +565,13 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
   const makeRef = useRef(makePng);
   useEffect(() => { makeRef.current = makePng; });
   useEffect(() => {
-    if (step !== CARD) return;
+    if (step !== CARD || visitor) return;
     let cancelled = false;
     const t = setTimeout(() => {
       makeRef.current(size).then(png => { if (!cancelled) setReady({ size, png }); }).catch(() => { /* made on the tap instead */ });
     }, 400);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [step, size, CARD]);
+  }, [step, size, CARD, visitor]);
 
   const download = async (what: Size | 'slide') => {
     setBusy(true);
@@ -656,7 +669,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           {Array.from({ length: CARD + 1 }, (_, j) => <i key={j}><b ref={j === step ? (el => { bar.current = el; }) : undefined} style={{ width: j < step || (j === step && step === CARD) ? '100%' : 0 }} /></i>)}
         </div>
         <div className="rp-who">
-          <span><Avatar b={b} size={28} bg="#fff" fg={INK} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
+          <span><Avatar b={b} size={28} bg="#fff" fg={INK} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{visitor ? `${b.first || b.learner}'s ${r.period.preset === 'year' ? r.period.to.slice(0, 4) : 'recap'}` : r.period.preset === 'year' ? `Your ${r.period.from.slice(0, 4)}` : w.short}</span></span>
           <span style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
             <button type="button" className="rp-x" onClick={toggleSound} aria-label={muted ? 'Turn sound on' : 'Turn sound off'} aria-pressed={!muted}>
               {muted ? <SpeakerSlash size={20} weight="bold" /> : <SpeakerHigh size={20} weight="bold" />}
@@ -671,6 +684,16 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
           <div className="rp-card" style={{ width: chosen.w * cardScale, height: chosen.h * cardScale }}>
             <div style={{ width: chosen.w, height: chosen.h, transform: `scale(${cardScale})`, transformOrigin: '0 0' }}>{cardNode}</div>
           </div>
+          {visitor ? (
+            <div className="rp-panel">
+              <div>
+                <b style={{ display: 'block', fontSize: wide ? 18 : 16 }}>Get your own year in review</b>
+                <span style={{ display: 'block', marginTop: 2, fontSize: 13, color: '#5c6570' }}>See what you learned on {b.appName}, and share your card.</span>
+              </div>
+              <Link className="rp-act" href="/auth?mode=signup" style={{ background: CONTROL_BLUE, color: '#fff', textDecoration: 'none' }}>Sign up</Link>
+              <Link className="rp-act" href="/auth" style={{ background: '#F4F6F9', color: INK, textDecoration: 'none' }}>Sign in</Link>
+            </div>
+          ) : (
           <div className="rp-panel">
             <div>
               <b style={{ display: 'block', fontSize: wide ? 18 : 16 }}>Share your card</b>
@@ -689,10 +712,12 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
                 <DownloadSimple size={17} weight="bold" />
                 <span style={{ display: 'grid', textAlign: 'left', lineHeight: 1.2 }}><span>Download {chosen.label.toLowerCase()}</span><small style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.75 }}>{chosen.px} PNG</small></span>
               </button>
-              <button type="button" className="rp-act" style={{ background: LINKEDIN_BLUE, color: '#fff' }} onClick={share} disabled={busy} aria-label="Share on LinkedIn"><LinkedinLogo size={17} weight="fill" />{wide ? 'Share on LinkedIn' : 'LinkedIn'}</button>
+              <button type="button" className="rp-act" style={{ background: LINKEDIN_BLUE, color: '#fff' }} onClick={share} disabled={busy} aria-label="Share on LinkedIn"><LinkedInMark />{wide ? 'Share on LinkedIn' : 'LinkedIn'}</button>
               <button type="button" className="rp-act" style={{ background: '#F4F6F9', color: INK }} onClick={copy} aria-label="Copy caption"><Copy size={17} weight="bold" />{wide ? 'Copy caption' : 'Caption'}</button>
             </div>
+            {mode === 'learner' && <RecapLink text={caption(r, b)} onToast={setToast} />}
           </div>
+          )}
         </div>
       )}
 
@@ -707,7 +732,7 @@ function Story({ r, b, onClose }: { r: Recap; b: Brand; onClose: () => void }) {
             <>
               <button type="button" onClick={() => go(step - 1)} disabled={step === 0} aria-label="Previous"><CaretLeft size={16} weight="bold" />{wide && 'Back'}</button>
               <button type="button" onClick={() => setPlaying(p => !p)}>{playing ? <Pause size={16} weight="fill" /> : <Play size={16} weight="fill" />}{playing ? 'Pause' : 'Play'}</button>
-              {step < PULL && <button type="button" onClick={() => download('slide')} disabled={busy} aria-label="Save this slide"><DownloadSimple size={16} weight="bold" />{wide ? 'Save this slide' : 'Save'}</button>}
+              {step < PULL && !visitor && <button type="button" onClick={() => download('slide')} disabled={busy} aria-label="Save this slide"><DownloadSimple size={16} weight="bold" />{wide ? 'Save this slide' : 'Save'}</button>}
               <button type="button" onClick={() => go(PULL)}>Skip to my card</button>
               <button type="button" className="main" onClick={() => go(step + 1)} aria-label="Next">{wide && 'Next'}<CaretRight size={16} weight="bold" /></button>
             </>
@@ -767,6 +792,100 @@ async function playMove(kind: MoveKind, out: HTMLElement, inn: HTMLElement, next
   stickers(inn).forEach(x => run(x, [{ opacity: 0 }, { opacity: 0 }], 420));
   run(b.firstElementChild!, [{ opacity: 0 }, { opacity: 0 }], 420);
   await run(b, [{ ...dot, backgroundColor: nextBg }, { ...full, backgroundColor: nextBg }], 420, { easing: 'cubic-bezier(.2,.9,.3,1.1)' });
+}
+
+/** The learner's recap as a link anyone can open: off until they make it, and they can turn it off. */
+function RecapLink({ text, onToast }: { text: string; onToast: (m: string) => void }) {
+  // undefined while loading, or when links are unavailable (Student Mode, signed out)
+  const [code, setCode] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const call = useCallback(async (method: 'GET' | 'POST' | 'DELETE', query = '') => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('signed out');
+    const res = await fetch(`/api/student/recap/share${query}`, { method, headers: { Authorization: `Bearer ${session.access_token}` } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error ?? 'failed');
+    return json as { code?: string | null };
+  }, []);
+  useEffect(() => { call('GET').then(j => setCode(j.code ?? null), () => setCode(undefined)); }, [call]);
+  if (code === undefined) return null;
+  const url = code ? `${window.location.origin}/recap/${code}` : '';
+  const act = async (fn: () => Promise<void>, failed: string) => {
+    setBusy(true);
+    try { await fn(); } catch (e) { onToast(e instanceof Error && e.message !== 'failed' && e.message !== 'signed out' ? e.message : failed); }
+    setBusy(false);
+  };
+  const create = () => act(async () => { const j = await call('POST'); setCode(j.code ?? null); }, 'Could not make your link. Please try again.');
+  const turnOff = () => act(async () => { await call('DELETE', `?code=${encodeURIComponent(code!)}`); setCode(null); setConfirm(false); onToast('Your link is off.'); }, 'Could not turn the link off. Please try again.');
+  const copyLink = async () => { try { await navigator.clipboard.writeText(url); onToast('Link copied.'); } catch { onToast(url); } };
+  // Phones get the share sheet; computers open LinkedIn with the link, which shows a preview of the card.
+  const shareLink = async () => {
+    if (window.matchMedia('(pointer: coarse)').matches && navigator.share) {
+      try { await navigator.share({ url, text }); return; } catch (e) { if ((e as Error).name === 'AbortError') return; }
+    }
+    window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank', 'noopener');
+  };
+  return (
+    <div style={{ display: 'grid', gap: 8, paddingTop: 10, borderTop: '1px solid #E4E8EE' }}>
+      <b style={{ fontSize: 14 }}>Share your story as a link</b>
+      {code ? (
+        <>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0, padding: '9px 11px', borderRadius: 10, background: '#F4F6F9', fontSize: 13, fontWeight: 700 }}>
+            <LinkSimple size={15} weight="bold" style={{ flexShrink: 0 }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{url.replace(/^https?:\/\//, '')}</span>
+          </span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+            <button type="button" className="rp-act" style={{ background: '#F4F6F9', color: INK }} onClick={copyLink}><Copy size={16} weight="bold" />Copy link</button>
+            <button type="button" className="rp-act" style={{ background: LINKEDIN_BLUE, color: '#fff' }} onClick={shareLink}><LinkedInMark size={16} />Share link</button>
+          </div>
+          {confirm ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+              <span style={{ color: '#5c6570' }}>The link will stop working.</span>
+              <button type="button" onClick={turnOff} disabled={busy} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 800, color: '#DC2626', cursor: 'pointer' }}>Turn off</button>
+              <button type="button" onClick={() => setConfirm(false)} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 700, color: INK, cursor: 'pointer' }}>Keep it</button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setConfirm(true)} style={{ justifySelf: 'start', border: 0, background: 'none', padding: 0, font: 'inherit', fontSize: 12.5, fontWeight: 700, color: '#5c6570', cursor: 'pointer' }}>Turn off link</button>
+          )}
+        </>
+      ) : (
+        <>
+          <span style={{ fontSize: 12.5, color: '#5c6570', lineHeight: 1.4 }}>Anyone with the link can watch your recap. You can turn it off any time.</span>
+          <button type="button" className="rp-act" style={{ background: CONTROL_BLUE, color: '#fff' }} onClick={create} disabled={busy}><LinkSimple size={16} weight="bold" />Create my link</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A learner's shared recap, for anyone with the link: a cover to start the story, and an offer of their own. */
+export function SharedRecap({ recap, name }: { recap: Recap; name: string }) {
+  const b = useBrand(name, recap.avatarUrl);
+  const [open, setOpen] = useState(false);
+  const w = recapWording(recap.period, b.first);
+  const whose = b.first ? `${b.first}'s` : 'A';
+  return (
+    <main style={{ minHeight: '100vh', background: b.ground, color: '#fff', display: 'grid', placeItems: 'center', padding: '40px 16px', fontFamily: 'var(--platform-body-font, inherit)' }}>
+      <div style={{ width: '100%', maxWidth: 520, display: 'grid', gap: 20, justifyItems: 'center', textAlign: 'center' }}>
+        <Avatar b={b} size={84} bg="#fff" fg={INK} />
+        <h1 style={{ margin: 0, fontFamily: DISPLAY_FONT, fontSize: 'clamp(34px, 9vw, 54px)', fontWeight: 900, lineHeight: 1.04, letterSpacing: '-0.03em', textWrap: 'balance' }}>{whose} {w.card.replace(/^My /, '')}</h1>
+        <p style={{ margin: 0, fontSize: 16, fontWeight: 600, opacity: 0.85 }}>On {b.appName}</p>
+        <button type="button" onClick={() => { unlockRecapSound(); setOpen(true); }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 10, border: 0, borderRadius: 16, padding: '16px 26px', background: '#fff', color: INK, fontSize: 17, fontWeight: 800, cursor: 'pointer', outline: `3px solid ${INK}`, outlineOffset: -3, boxShadow: '6px 9px 0 rgba(22,22,22,.35)' }}>
+          <Play size={18} weight="fill" />Watch {b.first ? `${b.first}'s` : 'the'} {recap.period.preset === 'year' ? recap.period.to.slice(0, 4) : 'recap'}
+        </button>
+        <div style={{ width: '100%', marginTop: 12, display: 'grid', gap: 10, padding: 18, borderRadius: 20, background: '#fff', color: INK }}>
+          <b style={{ fontSize: 17 }}>Get your own year in review</b>
+          <span style={{ fontSize: 14, color: '#5c6570' }}>See what you learned on {b.appName}, and share your card.</span>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+            <Link href="/auth?mode=signup" style={{ borderRadius: 12, padding: '12px 14px', background: CONTROL_BLUE, color: '#fff', fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>Sign up</Link>
+            <Link href="/auth" style={{ borderRadius: 12, padding: '12px 14px', background: '#F4F6F9', color: INK, fontWeight: 800, fontSize: 14, textDecoration: 'none' }}>Sign in</Link>
+          </div>
+        </div>
+      </div>
+      {open && <Story r={recap} b={b} mode="visitor" onClose={() => setOpen(false)} />}
+    </main>
+  );
 }
 
 /** Confetti over the pull-back, once. */

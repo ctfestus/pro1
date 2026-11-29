@@ -8882,3 +8882,19 @@ $$;
 
 REVOKE EXECUTE ON FUNCTION public.event_seats_taken(uuid[]) FROM PUBLIC, anon, authenticated;
 GRANT  EXECUTE ON FUNCTION public.event_seats_taken(uuid[]) TO service_role;
+
+-- Learner recap links (migration 257): a learner's recap shared at /recap/<code>.
+CREATE TABLE IF NOT EXISTS public.recap_shares (
+  code          text        PRIMARY KEY,
+  student_id    uuid        NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  period_from   date        NOT NULL,
+  period_to     date        NOT NULL,
+  learner_name  text        NOT NULL DEFAULT '',
+  recap         jsonb       NOT NULL,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (student_id, period_from, period_to)
+);
+ALTER TABLE public.recap_shares ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS recap_shares_own_select ON public.recap_shares;
+CREATE POLICY recap_shares_own_select ON public.recap_shares
+  FOR SELECT TO authenticated USING (student_id = auth.uid());
