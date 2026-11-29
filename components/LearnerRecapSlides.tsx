@@ -23,6 +23,9 @@ export const SLIDE_H = 640;
 export const POST_H = 450;
 export const LAND_W = 400;
 export const LAND_H = 209;
+/** A saved slide, drawn at full size around a full-size card so nothing in it is scaled (saved as 1080 x 1920). */
+export const SHOT_W = 680;
+export const SHOT_H = 1209;
 
 /** Who the recap is for and whose platform it is from, all from Site Settings and the profile. */
 export interface Brand {
@@ -394,19 +397,16 @@ export function Backdrop({ pos }: { pos: { x: number; y: number }[] }) {
   );
 }
 
-/** A saved slide (1080 x 1920 at 3x): the headline over the card, on the brand colour. */
+/** A saved slide (1080 x 1920): the headline over the card, on the brand colour. */
 export function SlideImage({ scene, b }: { scene: Scene; b: Brand }) {
-  const k = 320 / CARD_W;
   return (
-    <div style={{ position: 'relative', width: SLIDE_W, height: SLIDE_H, overflow: 'hidden', background: b.ground, fontFamily: 'var(--platform-body-font, inherit)' }}>
-      <div className="rc-bg glow" style={{ left: -200, top: 120, width: 760, height: 760 }} />
-      <div className="rc-bg rings" style={{ left: 170, top: -230, width: 420, height: 420 }} />
-      <div className="rc-hl" style={{ position: 'absolute', left: 26, right: 26, top: 52, fontSize: 34, '--acc': scene.theme.acc } as CSSProperties}>{scene.hl}</div>
-      <div style={{ position: 'absolute', left: 20, top: 196, width: CARD_W, height: CARD_H, transform: `scale(${k})`, transformOrigin: '0 0' }}>
-        <SceneCard scene={scene} play={false} style={{ left: 0, top: 0 }} />
-      </div>
-      <div style={{ position: 'absolute', left: 26, right: 26, bottom: 18, display: 'flex', justifyContent: 'space-between', fontSize: 11, fontWeight: 800, color: 'rgba(255,255,255,.85)' }}>
-        <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" style={{ width: 14, height: 14 }} />}{b.appName}</span>
+    <div style={{ position: 'relative', width: SHOT_W, height: SHOT_H, overflow: 'hidden', background: b.ground, fontFamily: 'var(--platform-body-font, inherit)' }}>
+      <div className="rc-bg glow" style={{ left: -380, top: 220, width: 1440, height: 1440 }} />
+      <div className="rc-bg rings" style={{ left: 330, top: -420, width: 760, height: 760 }} />
+      <div className="rc-hl" style={{ position: 'absolute', left: 48, right: 48, top: 96, fontSize: 64, '--acc': scene.theme.acc } as CSSProperties}>{scene.hl}</div>
+      <SceneCard scene={scene} play={false} style={{ left: 40, top: 392 }} />
+      <div style={{ position: 'absolute', left: 48, right: 48, bottom: 36, display: 'flex', justifyContent: 'space-between', fontSize: 21, fontWeight: 800, color: 'rgba(255,255,255,.85)' }}>
+        <span className="rc-logo">{b.iconUrl && <img src={b.iconUrl} alt="" crossOrigin="anonymous" style={{ width: 26, height: 26 }} />}{b.appName}</span>
         <span>{b.site}</span>
       </div>
     </div>
