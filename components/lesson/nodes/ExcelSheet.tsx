@@ -27,6 +27,11 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   const [sheetIndex, setSheetIndex] = useState(0);
   const [anchor, setAnchor] = useState('A1');
   const [focus, setFocus] = useState('A1');
+  // Nothing shows as selected until someone clicks the sheet, so it opens without a cell outline
+  // or highlighted headers. Anchor and focus still default to A1 for the editing tools.
+  const [picked, setPicked] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const dragging = useRef(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -52,13 +57,13 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   const range = cellBox(anchor, focus);
   const selected = new Set(cellsIn(range));
   const multi = selected.size > 1;
-  const rangeName = multi ? `${colLetter(range.c1)}${range.r1}:${colLetter(range.c2)}${range.r2}` : focus;
-  const current = sheet.cells[focus];
+  const rangeName = !picked ? '' : multi ? `${colLetter(range.c1)}${range.r1}:${colLetter(range.c2)}${range.r2}` : focus;
+  const current = picked ? sheet.cells[focus] : undefined;
 
   const saveSheets = (next: ExcelSheetData[]) => updateAttributes({ sheets: next });
   const saveSheet = (next: ExcelSheetData) => saveSheets(sheets.map((s, i) => (i === index ? next : s)));
-  const select = (id: string, extend = false) => { setFocus(id); if (!extend) setAnchor(id); };
-  const showSheet = (i: number) => { setSheetIndex(i); select('A1'); setEditing(null); setResized(null); };
+  const select = (id: string, extend = false) => { setFocus(id); if (!extend) setAnchor(id); setPicked(true); };
+  const showSheet = (i: number) => { setSheetIndex(i); setAnchor('A1'); setFocus('A1'); setPicked(false); setEditing(null); setResized(null); };
 
   // Column widths and row heights, as in Excel: drag the edge of a column letter or row number,
   // double-click a column edge to fit its contents. The instructor's sizes save with the sheet;
@@ -155,11 +160,11 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   // shift-click extends from the current selection.
   const selectColumn = (c: number, extend: boolean) => {
     const startCol = extend ? colIndex(anchor) : c;
-    setAnchor(`${colLetter(startCol)}1`); setFocus(`${colLetter(c)}${sheet.rows}`); setEditing(null);
+    setAnchor(`${colLetter(startCol)}1`); setFocus(`${colLetter(c)}${sheet.rows}`); setPicked(true); setEditing(null);
   };
   const selectRow = (r: number, extend: boolean) => {
     const startRow = extend ? rowNumber(anchor) : r;
-    setAnchor(`A${startRow}`); setFocus(`${colLetter(sheet.cols - 1)}${r}`); setEditing(null);
+    setAnchor(`A${startRow}`); setFocus(`${colLetter(sheet.cols - 1)}${r}`); setPicked(true); setEditing(null);
   };
   const clearSelection = () => {
     const cells = { ...sheet.cells };
@@ -188,8 +193,30 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
     setPasteText('');
   };
 
-  // Typing on a selected cell starts editing it, as in Excel; Delete clears the selection.
+  // Copy puts the selected cells on the clipboard as tab-separated rows, which Excel and
+  // Google Sheets paste back as cells. Learners and instructors can both copy.
+  const copySelection = () => {
+    const rows: string[] = [];
+    for (let r = range.r1; r <= range.r2; r++) {
+      const values: string[] = [];
+      for (let c = range.c1; c <= range.c2; c++) values.push(sheet.cells[`${colLetter(c)}${r}`]?.v || '');
+      rows.push(values.join('\t'));
+    }
+    navigator.clipboard?.writeText(rows.join('\n')).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    }, () => {});
+  };
+
+  // Ctrl or Cmd with C copies, with A selects every cell. Typing on a selected cell starts
+  // editing it, as in Excel; Delete clears the selection.
   const onGridKey = (event: React.KeyboardEvent) => {
+    if (editing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'c' && picked) { event.preventDefault(); copySelection(); return; }
+      if (key === 'a') { event.preventDefault(); setAnchor('A1'); setFocus(`${colLetter(sheet.cols - 1)}${sheet.rows}`); setPicked(true); return; }
+    }
     if (!authoring || editing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); clearSelection(); return; }
     if (event.key === 'Enter') { event.preventDefault(); setDraft(current?.v || ''); setEditing(focus); return; }
@@ -253,7 +280,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
             <span className="lesson-xl__more" aria-hidden="true"><DotsThreeVertical weight="bold" width={14} height={14} /></span>
             <span className="lesson-xl__ctl" aria-hidden="true"><X width={14} height={14} /><Check width={14} height={14} /><span className="lesson-xl__fx">fx</span></span>
             {authoring
-              ? <input className="lesson-xl__formula" value={current?.f || ''} placeholder="Formula learners see for this cell, for example =C3/B3" aria-label={`Formula for ${focus}`} onChange={(e) => setFormula(e.target.value.slice(0, 300))} />
+              ? <input className="lesson-xl__formula" disabled={!picked} value={current?.f || ''} placeholder="Formula learners see for this cell, for example =C3/B3" aria-label={`Formula for ${focus}`} onChange={(e) => setFormula(e.target.value.slice(0, 300))} />
               : <span className="lesson-xl__formula" aria-live="polite">{current?.f || current?.v || ''}</span>}
           </div>
           <div className="lesson-xl__scroll">
@@ -267,7 +294,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
                 <tr>
                   <th className="lesson-xl__corner" aria-hidden="true" />
                   {Array.from({ length: sheet.cols }, (_, c) => (
-                    <th key={c} scope="col" data-col={colLetter(c)} data-on={c >= range.c1 && c <= range.c2 ? 'true' : 'false'} data-pick={authoring ? 'true' : undefined} onMouseDown={(e) => { if (!authoring) return; e.preventDefault(); selectColumn(c, e.shiftKey); }}>
+                    <th key={c} scope="col" data-col={colLetter(c)} data-on={picked && c >= range.c1 && c <= range.c2 ? 'true' : 'false'} data-pick="true" onMouseDown={(e) => { e.preventDefault(); selectColumn(c, e.shiftKey); gridRef.current?.focus(); }}>
                       {colLetter(c)}
                       <span className="lesson-xl__size lesson-xl__size--col" title="Drag to resize, double-click to fit" onMouseDown={(e) => startResize(e, 'col', colLetter(c))} onDoubleClick={(e) => fitColumn(e, colLetter(c))} />
                     </th>
@@ -277,7 +304,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
               <tbody>
                 {Array.from({ length: sheet.rows }, (_, r) => r + 1).map((r) => (
                   <tr key={r} data-tall={sizes.rows[r] > EXCEL_ROW_HEIGHT.min ? 'true' : undefined}>
-                    <th scope="row" style={sizes.rows[r] ? { height: sizes.rows[r] } : undefined} data-on={r >= range.r1 && r <= range.r2 ? 'true' : 'false'} data-pick={authoring ? 'true' : undefined} onMouseDown={(e) => { if (!authoring) return; e.preventDefault(); selectRow(r, e.shiftKey); }}>
+                    <th scope="row" style={sizes.rows[r] ? { height: sizes.rows[r] } : undefined} data-on={picked && r >= range.r1 && r <= range.r2 ? 'true' : 'false'} data-pick="true" onMouseDown={(e) => { e.preventDefault(); selectRow(r, e.shiftKey); gridRef.current?.focus(); }}>
                       {r}
                       <span className="lesson-xl__size lesson-xl__size--row" title="Drag to resize, double-click to reset" onMouseDown={(e) => startResize(e, 'row', String(r))} onDoubleClick={(e) => resetRow(e, String(r))} />
                     </th>
@@ -291,9 +318,16 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
                           data-cell={id}
                           data-style={cell?.s || undefined}
                           data-hl={cell?.h ? 'true' : undefined}
-                          data-current={id === focus ? 'true' : undefined}
-                          data-in-range={multi && selected.has(id) ? 'true' : undefined}
-                          onMouseDown={(e) => { if (editing === id) return; e.preventDefault(); select(id, e.shiftKey && authoring); setEditing(null); (e.currentTarget.closest('table') as HTMLTableElement | null)?.focus(); }}
+                          data-current={picked && id === focus ? 'true' : undefined}
+                          data-in-range={picked && multi && selected.has(id) ? 'true' : undefined}
+                          onMouseDown={(e) => {
+                            if (editing === id || e.button !== 0) return;
+                            e.preventDefault(); select(id, e.shiftKey); setEditing(null); gridRef.current?.focus();
+                            // Dragging across cells selects the range, as in Excel.
+                            dragging.current = true;
+                            document.addEventListener('mouseup', () => { dragging.current = false; }, { once: true });
+                          }}
+                          onMouseEnter={() => { if (dragging.current) select(id, true); }}
                           onDoubleClick={() => { if (!authoring) return; setDraft(cell?.v || ''); setEditing(id); }}
                         >
                           {editing === id ? (
@@ -356,8 +390,8 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
           </div>
           {/* Excel's status bar under the sheet tabs. */}
           <div className="lesson-xl__status">
-            <span>Ready</span>
-            <span className="lesson-xl__hint">{authoring ? 'Double-click a tab to rename it' : 'Click a cell to see its formula. Drag a column or row edge to resize it.'}</span>
+            <span>{copied ? 'Copied' : 'Ready'}</span>
+            <span className="lesson-xl__hint">{authoring ? 'Double-click a tab to rename it' : 'Click a cell to see its formula. Select cells and press Ctrl+C or Cmd+C to copy.'}</span>
           </div>
         </div>
 
