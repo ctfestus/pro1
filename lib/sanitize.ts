@@ -96,6 +96,18 @@ export function sanitizeRichText(html: string): string {
   }));
 }
 
+/**
+ * An Excel sheet frame note: the formatting its small editor makes, nothing else (no images or
+ * tables, unlike sanitizeRichText). Links get target and rel from the hook above.
+ */
+export function sanitizeFrameNote(html: string): string {
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: ['p', 'br', 'strong', 'b', 'em', 'i', 'u', 'ul', 'ol', 'li', 'a', 'mark'],
+    ALLOWED_ATTR: ['href'],
+    ALLOW_DATA_ATTR: false,
+  });
+}
+
 /** Rich text with HTTPS-only images for trusted authoring surfaces that support media. */
 export function sanitizeRichTextWithImages(html: string): string {
   // Images without a safe HTTPS source are removed (checked on the parsed element).

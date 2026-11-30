@@ -11,10 +11,14 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { CaretDown, CaretLeft, CaretRight, Check, ClipboardText, DotsThreeVertical, Eye, FrameCorners, HighlighterCircle, MicrosoftExcelLogo, Plus, X } from '@phosphor-icons/react';
 import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { ExcelFrameNote } from '@/components/lesson/nodes/ExcelFrameNote';
+import { sanitizeFrameNote } from '@/lib/sanitize';
 import {
   EXCEL_COL_WIDTH, EXCEL_MAX_COLS, EXCEL_MAX_ROWS, EXCEL_MAX_SHEETS, EXCEL_ROW_HEIGHT, badgeCell, blankSheet, cellBox, cellsIn, colIndex, colLetter,
-  looksNumeric, normalizeSheets, pasteInto, rowNumber, sheetsPlainText, type ExcelCellStyle, type ExcelSheetData,
+  frameNoteText, frameRange, looksNumeric, normalizeSheets, pasteInto, rowNumber, sheetsPlainText, type ExcelCellStyle, type ExcelSheetData,
 } from '@/lib/excel-sheet';
+
+const NOTE_CARD_WIDTH = 280;
 
 const STYLE_OPTIONS: { value: ExcelCellStyle; label: string }[] = [
   { value: '', label: 'Text' }, { value: 'num', label: 'Number' }, { value: 'hd', label: 'Header' }, { value: 'tot', label: 'Total' },
@@ -38,6 +42,10 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   const [preview, setPreview] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
+  // The frame whose note card a learner has open, and where that card sits.
+  const [noteIndex, setNoteIndex] = useState<number | null>(null);
+  const [cardAt, setCardAt] = useState<{ left: number; top: number } | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   // The editing tools show only while the instructor is working on this sheet: clicking into it
   // opens them, clicking anywhere else closes them, so an unselected sheet looks as learners see it.
   const [active, setActive] = useState(false);
@@ -45,7 +53,10 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   useEffect(() => {
     if (!editable || !active) return;
     const close = (event: MouseEvent) => {
-      if (!blockRef.current?.contains(event.target as globalThis.Node)) { setActive(false); setEditing(null); setPreview(false); }
+      if (blockRef.current?.contains(event.target as globalThis.Node)) return;
+      // Blur first so a frame note being typed saves before the panel holding it unmounts.
+      if (blockRef.current?.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      setActive(false); setEditing(null); setPreview(false);
     };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
@@ -63,7 +74,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   const saveSheets = (next: ExcelSheetData[]) => updateAttributes({ sheets: next });
   const saveSheet = (next: ExcelSheetData) => saveSheets(sheets.map((s, i) => (i === index ? next : s)));
   const select = (id: string, extend = false) => { setFocus(id); if (!extend) setAnchor(id); setPicked(true); };
-  const showSheet = (i: number) => { setSheetIndex(i); setAnchor('A1'); setFocus('A1'); setPicked(false); setEditing(null); setResized(null); };
+  const showSheet = (i: number) => { setSheetIndex(i); setAnchor('A1'); setFocus('A1'); setPicked(false); setEditing(null); setResized(null); setNoteIndex(null); };
 
   // Column widths and row heights, as in Excel: drag the edge of a column letter or row number,
   // double-click a column edge to fit its contents. The instructor's sizes save with the sheet;
@@ -173,6 +184,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   };
   const addFrame = () => saveSheet({ ...sheet, frames: [...sheet.frames, { a: `${colLetter(range.c1)}${range.r1}`, b: `${colLetter(range.c2)}${range.r2}`, n: sheet.frames.length + 1 }] });
   const removeFrame = (i: number) => saveSheet({ ...sheet, frames: sheet.frames.filter((_, j) => j !== i).map((f, n) => ({ ...f, n: n + 1 })) });
+  const setFrameNote = (i: number, note: string) => saveSheet({ ...sheet, frames: sheet.frames.map((f, j) => (j === i ? { ...f, note } : f)) });
   const addSheet = () => {
     if (sheets.length >= EXCEL_MAX_SHEETS) return;
     saveSheets([...sheets, blankSheet(`Sheet${sheets.length + 1}`)]);
@@ -245,8 +257,64 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameKey]);
 
-  const badges = new Map<string, number>();
-  sheet.frames.forEach((f) => { const at = badgeCell(sheet, f); if (at) badges.set(at, f.n); });
+  // The cell each frame's number sits in, mapped to that frame's index.
+  const badgeFrames = new Map<string, number>();
+  sheet.frames.forEach((f, i) => { const at = badgeCell(sheet, f); if (at) badgeFrames.set(at, i); });
+
+  // Frame notes: a learner clicks a frame's number to open its note beside the frame, then steps
+  // through the noted frames with Back and Next. Opening a note selects the frame's top-left cell,
+  // so the formula bar shows what it is about. Frames without a note keep a plain number.
+  const noted = sheet.frames.map((f, i) => (frameNoteText(f.note) ? i : -1)).filter((i) => i >= 0);
+  const notesOn = !authoring && noted.length > 0;
+  // noteIndex checked against the frames as they are now; null when no card should show.
+  const openFrame = notesOn && noteIndex !== null && noted.includes(noteIndex) ? noteIndex : null;
+  const position = openFrame === null ? -1 : noted.indexOf(openFrame);
+  const openNote = (i: number) => {
+    const box = cellBox(sheet.frames[i].a, sheet.frames[i].b);
+    setNoteIndex(i); select(`${colLetter(box.c1)}${box.r1}`);
+  };
+  useLayoutEffect(() => {
+    const block = blockRef.current;
+    const scroller = block?.querySelector<HTMLElement>('.lesson-xl__scroll');
+    if (openFrame === null || !block || !scroller) { setCardAt(null); return; }
+    // Beside the frame and its number when there is room, otherwise under the frame.
+    const place = () => {
+      const frame = block.querySelector<HTMLElement>(`[data-frame="${openFrame}"]`);
+      if (!frame) return;
+      const home = block.getBoundingClientRect();
+      const box = frame.getBoundingClientRect();
+      const badge = block.querySelector<HTMLElement>(`[data-badge="${openFrame}"]`)?.getBoundingClientRect();
+      const width = Math.min(NOTE_CARD_WIDTH, home.width);
+      const besideLeft = Math.max(box.right, badge?.right ?? 0) + 12 - home.left;
+      setCardAt(besideLeft >= 0 && besideLeft + width <= home.width
+        ? { left: besideLeft, top: box.top - home.top - 18 }
+        : { left: Math.max(0, Math.min(box.left - home.left, home.width - width)), top: box.bottom - home.top + 10 });
+    };
+    place();
+    scroller.addEventListener('scroll', place);
+    window.addEventListener('resize', place);
+    return () => { scroller.removeEventListener('scroll', place); window.removeEventListener('resize', place); };
+  }, [openFrame, frameBoxes]);
+  // A click outside the card or Escape closes it. A note badge's own click toggles it instead.
+  useEffect(() => {
+    if (openFrame === null) return;
+    const away = (e: MouseEvent) => { if (!cardRef.current?.contains(e.target as globalThis.Node)) setNoteIndex(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setNoteIndex(null); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [openFrame]);
+  const badgeEl = (i: number, pin: boolean) => {
+    const f = sheet.frames[i];
+    const cls = `lesson-xl__badge${pin ? ' lesson-xl__badge--pin' : ''}`;
+    if (!notesOn || !noted.includes(i)) return <span className={cls} data-badge={i}>{f.n}</span>;
+    return (
+      <button type="button" className={`${cls} lesson-xl__badge--note`} data-badge={i}
+        aria-label={`Open note ${f.n}`} aria-expanded={openFrame === i}
+        onMouseDown={(e) => e.stopPropagation()} onClick={() => (openFrame === i ? setNoteIndex(null) : openNote(i))}>{f.n}</button>
+    );
+  };
+  const openNoteFrame = openFrame === null ? null : sheet.frames[openFrame];
 
   return (
     <NodeViewWrapper ref={blockRef} className="lesson-xl-block" data-editing={authoring ? 'true' : 'false'} data-idle={editable && !active ? 'true' : 'false'}
@@ -259,7 +327,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
               <ClipboardText weight="duotone" width={15} height={15} aria-hidden="true" /> Paste from Excel
             </button>
           )}
-          <button type="button" className="lesson-xl__tool" data-on={preview ? 'true' : 'false'} aria-pressed={preview} onClick={() => { setPreview((p) => !p); setEditing(null); }}>
+          <button type="button" className="lesson-xl__tool" data-on={preview ? 'true' : 'false'} aria-pressed={preview} onClick={() => { setPreview((p) => !p); setEditing(null); setNoteIndex(null); }}>
             <Eye weight="duotone" width={15} height={15} aria-hidden="true" /> Preview as learner
           </button>
           <span className="lesson-xl__spacer" />
@@ -311,7 +379,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
                     {Array.from({ length: sheet.cols }, (_, c) => {
                       const id = colLetter(c) + r;
                       const cell = sheet.cells[id];
-                      const badge = badges.get(id);
+                      const frameAt = badgeFrames.get(id);
                       return (
                         <td
                           key={id}
@@ -344,7 +412,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
                               }}
                             />
                           ) : (
-                            <>{cell?.v}{badge && <span className="lesson-xl__badge">{badge}</span>}</>
+                            <>{cell?.v}{frameAt !== undefined && badgeEl(frameAt, false)}</>
                           )}
                         </td>
                       );
@@ -354,8 +422,8 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
               </tbody>
             </table>
             {sheet.frames.map((f, i) => frameBoxes[i] && frameBoxes[i].width > 0 && (
-              <span key={`${f.a}-${f.b}-${f.n}`} className="lesson-xl__frame" style={frameBoxes[i]} aria-hidden="true">
-                {!badgeCell(sheet, f) && <span className="lesson-xl__badge lesson-xl__badge--pin">{f.n}</span>}
+              <span key={`${f.a}-${f.b}-${f.n}`} className="lesson-xl__frame" style={frameBoxes[i]} data-frame={i} data-open={openFrame === i ? 'true' : undefined}>
+                {!badgeCell(sheet, f) && badgeEl(i, true)}
               </span>
             ))}
           </div>
@@ -391,7 +459,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
           {/* Excel's status bar under the sheet tabs. */}
           <div className="lesson-xl__status">
             <span>{copied ? 'Copied' : 'Ready'}</span>
-            <span className="lesson-xl__hint">{authoring ? 'Double-click a tab to rename it' : 'Click a cell to see its formula. Select cells and press Ctrl+C or Cmd+C to copy.'}</span>
+            <span className="lesson-xl__hint">{authoring ? 'Double-click a tab to rename it' : `${notesOn ? 'Click a number to read its note. ' : ''}Click a cell to see its formula. Select cells and press Ctrl+C or Cmd+C to copy.`}</span>
           </div>
         </div>
 
@@ -424,17 +492,39 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
               <div className="lesson-xl__frames">
                 {sheet.frames.map((f, i) => (
                   <div key={`${f.a}-${f.b}-${f.n}`} className="lesson-xl__frame-row">
-                    <span className="lesson-xl__badge">{f.n}</span>
-                    <span>{f.a === f.b ? f.a : `${f.a}:${f.b}`}</span>
-                    <button type="button" aria-label={`Remove frame ${f.n}`} onClick={() => removeFrame(i)}><X weight="bold" width={12} height={12} /></button>
+                    <div className="lesson-xl__frame-head">
+                      <span className="lesson-xl__badge">{f.n}</span>
+                      <span>{frameRange(f)}</span>
+                      <button type="button" aria-label={`Remove frame ${f.n}`} onClick={() => removeFrame(i)}><X weight="bold" width={12} height={12} /></button>
+                    </div>
+                    <p className="lesson-xl__label">Note learners see</p>
+                    <ExcelFrameNote value={f.note || ''} label={`Note for frame ${f.n}`} onCommit={(html) => setFrameNote(i, html)} />
                   </div>
                 ))}
               </div>
             )}
+            {sheet.frames.length > 0 && <p className="lesson-xl__note">A frame with no note still shows its number.</p>}
             <p className="lesson-xl__note">Learners can click cells to see formulas and switch sheets. They cannot change anything.</p>
           </aside>
         )}
       </div>
+
+      {openNoteFrame && openFrame !== null && cardAt && (
+        <div ref={cardRef} className="lesson-xl__note-card" role="dialog" aria-label={`Note ${openNoteFrame.n}`} style={{ ...cardAt, width: NOTE_CARD_WIDTH }}>
+          <div className="lesson-xl__note-head">
+            <span className="lesson-xl__badge">{openNoteFrame.n}</span>
+            <span>{frameRange(openNoteFrame)}, {position + 1} of {noted.length}</span>
+            <button type="button" className="lesson-xl__note-close" aria-label="Close note" onClick={() => setNoteIndex(null)}><X weight="bold" width={13} height={13} /></button>
+          </div>
+          <div className="lesson-xl__note-body" dangerouslySetInnerHTML={{ __html: sanitizeFrameNote(openNoteFrame.note || '') }} />
+          <div className="lesson-xl__note-actions">
+            {position > 0 && <button type="button" className="lesson-xl__tool" onClick={() => openNote(noted[position - 1])}>Back</button>}
+            {position < noted.length - 1
+              ? <button type="button" className="lesson-xl__tool lesson-xl__tool--next" onClick={() => openNote(noted[position + 1])}>Next</button>
+              : <button type="button" className="lesson-xl__tool lesson-xl__tool--next" onClick={() => setNoteIndex(null)}>Done</button>}
+          </div>
+        </div>
+      )}
 
       {pasteOpen && (
         <div className="lesson-xl__modal" role="dialog" aria-modal="true" aria-label="Paste from Excel" onMouseDown={(e) => { if (e.target === e.currentTarget) setPasteOpen(false); }}>
