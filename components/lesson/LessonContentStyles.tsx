@@ -1766,7 +1766,7 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 /* ---- Excel sheet block -------------------------------------------------------------------------
    Drawn in Excel's own colours (green title bar, grey headers, light blue table header, orange
    teaching frames) whatever the lesson colour, so it always reads as Excel. */
-.lesson-content .lesson-xl-block { margin: 1rem 0; }
+.lesson-content .lesson-xl-block { position: relative; margin: 1rem 0; }
 .lesson-content .lesson-xl { --x-green: #217346; --x-sel: #107c41; --x-head: #f3f3f3; --x-headtx: #444444; --x-grid: #e1e1e1; --x-cell: #ffffff; --x-tx: #111111; --x-hdrsel: #d3f0e0; --x-hd: #ddebf7; --x-hdline: #9bc2e6; --x-total: #f7f7f7; --x-range: #e8f3ec;
   overflow: hidden; border: 0; border-radius: 8px; color: var(--x-tx); background: var(--x-cell); font-family: "Segoe UI", Aptos, Calibri, Inter, system-ui, sans-serif; font-size: 13px; }
 .lesson-content.dark .lesson-xl { --x-head: #2b2b2b; --x-headtx: #c8c8c8; --x-grid: #3a3a3a; --x-cell: #1f1f1f; --x-tx: #eaeaea; --x-hdrsel: #1d3b2b; --x-hd: #22364a; --x-hdline: #3d5a78; --x-total: #262626; --x-range: #1d3326; }
@@ -1813,6 +1813,24 @@ input.lesson-xl__formula:focus { border-color: var(--x-sel); }
 .lesson-content .lesson-xl__frame { position: absolute; box-sizing: border-box; border: 2px solid #ed7d31; border-radius: 2px; pointer-events: none; }
 .lesson-content .lesson-xl__badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #ffffff; background: #ed7d31; font-size: 12px; font-weight: 700; vertical-align: middle; }
 .lesson-content .lesson-xl__badge--pin { position: absolute; top: -11px; left: -11px; box-shadow: 0 0 0 2px var(--x-cell); }
+.lesson-content .lesson-xl__badge--note { padding: 0; border: 0; font: inherit; font-size: 12px; font-weight: 700; pointer-events: auto; cursor: pointer; transition: box-shadow 0.15s ease; }
+.lesson-content .lesson-xl__badge--note:hover, .lesson-content .lesson-xl__badge--note[aria-expanded="true"] { box-shadow: 0 0 0 2px var(--x-cell), 0 0 0 4px #ed7d31; }
+.lesson-content .lesson-xl__frame[data-open="true"] { background: rgba(237,125,49,0.10); }
+.lesson-content .lesson-xl__note-card { position: absolute; z-index: 20; max-width: 100%; box-sizing: border-box; display: grid; gap: 10px; padding: 14px; border: 1px solid rgba(15,23,42,0.1); border-radius: 10px; color: #222222; background: #ffffff; box-shadow: 0 10px 28px rgba(17,17,17,0.14); font-family: "Segoe UI", Aptos, Calibri, Inter, system-ui, sans-serif; }
+.lesson-content.dark .lesson-xl__note-card { border-color: rgba(255,255,255,0.12); color: #eaeaea; background: #1f1f1f; box-shadow: 0 10px 28px rgba(0,0,0,0.5); }
+.lesson-content .lesson-xl__note-head { display: flex; align-items: center; gap: 8px; color: var(--lb-sub); font-size: 12px; }
+.lesson-content .lesson-xl__note-close { display: grid; place-items: center; width: 28px; height: 28px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; color: var(--lb-sub); background: transparent; cursor: pointer; }
+.lesson-content .lesson-xl__note-close:hover { background: var(--lb-chip); }
+.lesson-content .lesson-xl__note-body { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+/* Note text, the same in the learner's card and the instructor's note editor. */
+.lesson-content :is(.lesson-xl__note-body, .lesson-xl__rt-body) p { margin: 0 0 6px; }
+.lesson-content :is(.lesson-xl__note-body, .lesson-xl__rt-body) > :last-child { margin-bottom: 0; }
+.lesson-content :is(.lesson-xl__note-body, .lesson-xl__rt-body) :is(ul, ol) { margin: 0 0 6px; padding-left: 20px; }
+.lesson-content :is(.lesson-xl__note-body, .lesson-xl__rt-body) a { color: inherit; text-decoration: underline; }
+.lesson-content .lesson-xl__note-body mark, .lesson-content .lesson-xl__rt-body mark { padding: 0 2px; color: inherit; background: #fff2cc; }
+.lesson-content.dark .lesson-xl__note-body mark, .lesson-content.dark .lesson-xl__rt-body mark { background: #4a4120; }
+.lesson-content .lesson-xl__note-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.lesson-content .lesson-xl__tool.lesson-xl__tool--next { color: #ffffff; background: #3e93ff; box-shadow: none; }
 .lesson-content .lesson-xl__grow { display: flex; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--x-grid); background: var(--x-cell); }
 /* Sheet tabs and status bar, as Excel draws them: the active tab hangs from the grid (white, joined
    to the sheet, green name with a short green line), thin separators between tabs, a gap under
@@ -1854,7 +1872,7 @@ input.lesson-xl__formula:focus { border-color: var(--x-sel); }
 .lesson-content .lesson-xl__tool--wide { width: 100%; justify-content: center; }
 .lesson-content .lesson-xl__tool--wide[data-on="true"] { color: #7a5c00; background: #fff2cc; box-shadow: inset 0 0 0 1px #f1d37a; }
 .lesson-content .lesson-xl__tool--primary { color: #ffffff; background: #217346; box-shadow: none; }
-.lesson-content .lesson-xl__layout[data-panel="true"] { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 14px; align-items: start; }
+.lesson-content .lesson-xl__layout[data-panel="true"] { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
 @media (max-width: 900px) { .lesson-content .lesson-xl__layout[data-panel="true"] { grid-template-columns: 1fr; } }
 .lesson-content .lesson-xl__panel { display: grid; gap: 14px; padding: 14px; border-radius: 12px; background: var(--lb-card); box-shadow: inset 0 0 0 1px var(--lb-line); font-size: 13px; }
 .lesson-content .lesson-xl__panel p { margin: 0; }
@@ -1864,9 +1882,19 @@ input.lesson-xl__formula:focus { border-color: var(--x-sel); }
 .lesson-content .lesson-xl__seg button { padding: 7px; border: 0; border-radius: 7px; color: var(--lb-sub); background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .lesson-content .lesson-xl__seg button[data-on="true"] { color: var(--lb-text); background: var(--lb-card); box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
 .lesson-content .lesson-xl__frames { display: grid; gap: 6px; }
-.lesson-content .lesson-xl__frame-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--lb-line); }
-.lesson-content .lesson-xl__frame-row > span:nth-child(2) { flex: 1; font-family: Consolas, ui-monospace, monospace; }
-.lesson-content .lesson-xl__frame-row button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; color: var(--lb-faint); background: transparent; cursor: pointer; }
+.lesson-content .lesson-xl__frame-row { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--lb-line); }
+.lesson-content .lesson-xl__frame-head { display: flex; align-items: center; gap: 8px; }
+.lesson-content .lesson-xl__frame-head > span:nth-child(2) { flex: 1; font-family: Consolas, ui-monospace, monospace; }
+.lesson-content .lesson-xl__rt { overflow: hidden; border-radius: 8px; background: var(--lb-card); box-shadow: inset 0 0 0 1px var(--lb-line); }
+.lesson-content .lesson-xl__rt:focus-within { box-shadow: inset 0 0 0 2px #3e93ff; }
+.lesson-content .lesson-xl__rt-bar { display: flex; align-items: center; gap: 1px; padding: 4px; border-bottom: 1px solid var(--lb-line2); }
+.lesson-content .lesson-xl__rt-bar button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; color: var(--lb-sub); background: transparent; cursor: pointer; }
+.lesson-content .lesson-xl__rt-bar button:hover { color: var(--lb-text); background: var(--lb-chip); }
+.lesson-content .lesson-xl__rt-bar button[aria-pressed="true"] { color: var(--lb-text); background: color-mix(in oklab, #3e93ff 16%, transparent); }
+.lesson-content .lesson-xl__rt-sep { width: 1px; height: 16px; margin: 0 3px; background: var(--lb-line); }
+.lesson-content .lesson-xl__rt-body { min-height: 64px; padding: 8px 10px; outline: none; color: var(--lb-text); font-size: 13px; line-height: 1.45; }
+.lesson-content .lesson-xl__rt-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--lb-faint); pointer-events: none; }
+.lesson-content .lesson-xl__frame-head button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; color: var(--lb-faint); background: transparent; cursor: pointer; }
 .lesson-content .lesson-xl__note { color: var(--lb-faint); font-size: 12px; line-height: 1.45; }
 .lesson-content .lesson-xl__modal { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 16px; background: rgba(0,0,0,0.4); }
 .lesson-content .lesson-xl__modal-card { width: min(520px, 100%); box-sizing: border-box; padding: 20px; border-radius: 14px; color: var(--lb-text); background: #ffffff; } .lesson-content.dark .lesson-xl__modal-card { background: #1b1c21; }

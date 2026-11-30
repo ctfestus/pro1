@@ -16,8 +16,11 @@ export interface ExcelCell {
   h?: true;
 }
 
-/** An orange outline round a range, with its number badge. a and b are corner cells, like D2 and D4. */
-export interface ExcelFrame { a: string; b: string; n: number }
+/**
+ * An orange outline round a range, with its number badge. a and b are corner cells, like D2 and D4.
+ * note is optional rich text (HTML, sanitized where it renders) that learners open from the badge.
+ */
+export interface ExcelFrame { a: string; b: string; n: number; note?: string }
 
 export interface ExcelSheetData {
   name: string;
@@ -35,6 +38,7 @@ export const EXCEL_MAX_COLS = 12;
 export const EXCEL_MAX_ROWS = 60;
 export const EXCEL_MAX_SHEETS = 8;
 const MAX_TEXT = 300;
+const MAX_NOTE = 4000;
 export const EXCEL_COL_WIDTH = { min: 40, max: 600 };
 export const EXCEL_ROW_HEIGHT = { min: 26, max: 240 };
 
@@ -91,9 +95,14 @@ export function normalizeSheets(input: unknown): ExcelSheetData[] {
       if (cell.v || cell.f || cell.s || cell.h) cells[id] = cell;
     }
     const frames = (Array.isArray(s.frames) ? s.frames : [])
-      .filter((f): f is { a: string; b: string } => !!f && CELL_ID.test(String((f as ExcelFrame).a)) && CELL_ID.test(String((f as ExcelFrame).b)))
+      .filter((f): f is ExcelFrame => !!f && CELL_ID.test(String((f as ExcelFrame).a)) && CELL_ID.test(String((f as ExcelFrame).b)))
       .slice(0, 9)
-      .map((f, n) => ({ a: f.a, b: f.b, n: n + 1 }));
+      .map((f, n) => {
+        const frame: ExcelFrame = { a: f.a, b: f.b, n: n + 1 };
+        const note = typeof f.note === 'string' ? f.note.slice(0, MAX_NOTE) : '';
+        if (frameNoteText(note)) frame.note = note;
+        return frame;
+      });
     const sizes = (value: unknown, valid: (key: string) => boolean, limits: { min: number; max: number }) => {
       const out: Record<string, number> = {};
       for (const [key, n] of Object.entries((value && typeof value === 'object' ? value : {}) as Record<string, unknown>)) {
@@ -139,6 +148,17 @@ export function badgeCell(sheet: ExcelSheetData, frame: ExcelFrame): string | nu
   return null;
 }
 
+/** A frame's range as Excel names it: D2 for one cell, D2:D4 for several. */
+export const frameRange = (f: ExcelFrame) => (f.a === f.b ? f.a : `${f.a}:${f.b}`);
+
+const ENTITIES: Record<string, string> = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
+
+/** A frame note's words without its formatting; empty when the note has no text. */
+export const frameNoteText = (note: string | undefined) => (note || '')
+  .replace(/<[^>]*(>|$)/g, ' ') // a tag, or a tag cut off by the length limit
+  .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (e) => ENTITIES[e])
+  .replace(/\s+/g, ' ').trim();
+
 /** The workbook as plain text, row by row, for the lesson tutor and search. */
 export function sheetsPlainText(title: string, sheets: ExcelSheetData[]): string {
   const parts = [title];
@@ -151,6 +171,7 @@ export function sheetsPlainText(title: string, sheets: ExcelSheetData[]): string
       }).filter(Boolean);
       if (row.length) parts.push(row.join(' | '));
     }
+    for (const f of s.frames) if (f.note) parts.push(`Note ${f.n} (${frameRange(f)}): ${frameNoteText(f.note)}`);
   }
   return parts.filter(Boolean).join('\n');
 }
