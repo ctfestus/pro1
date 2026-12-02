@@ -71,18 +71,18 @@ const CSS = `
 .rc-big { display: flex; align-items: center; gap: 16px; margin-top: 10px } .rc-big b { font-size: 64px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 21px; font-weight: 800; line-height: 1.15 }
 .rc-stk.bare { background: transparent; outline: none; box-shadow: none; overflow: visible } .rc-stk.bare .rc-sheen { display: none }
 .rc-pile { position: relative; flex: 1; margin: -38px -40px }
-.rc-crs { position: absolute; left: 50%; top: 50%; width: 380px; margin: -200px 0 0 -190px; transform: var(--rest); perspective: 900px }
+.rc-crs { position: absolute; left: 50%; top: 50%; width: 470px; margin: -222px 0 0 -235px; transform: var(--rest); perspective: 900px }
 .rc-ccin { position: relative; transform-style: preserve-3d }
 .rc-ccf { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 14px 28px -14px rgba(16,24,40,.45) }
 .rc-cov { position: relative; aspect-ratio: 16 / 9; margin: 14px 14px 0; border-radius: 9px; overflow: hidden; background: #0b0b0d }
 .rc-cov > img { width: 100%; height: 100%; object-fit: cover; display: block }
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
-.rc-sc { position: absolute; right: 10px; top: 10px; padding: 5px 12px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 15px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
-.rc-cbody { display: flex; flex-direction: column; min-height: 168px; padding: 16px 18px 20px; color: ${INK}; font-size: 13px; line-height: 18px }
-.rc-ct { margin: 0; min-height: 44px; font-size: 17px; line-height: 22px; font-weight: 700 }
+.rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
+.rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
+.rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
 .rc-ccb > i { width: 56px; height: 56px; border-radius: 50%; background: ${ORANGE}; outline: 3px solid ${INK}; outline-offset: -3px }
-.rc-more { position: absolute; right: 0; top: 70px; z-index: 2; padding: 9px 18px; border-radius: 99px; background: #fff; color: ${INK}; font-size: 24px; font-weight: 900; letter-spacing: -.02em; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35); rotate: -6deg }
+.rc-more { position: absolute; right: -24px; top: 44px; z-index: 2; padding: 9px 18px; border-radius: 99px; background: #fff; color: ${INK}; font-size: 24px; font-weight: 900; letter-spacing: -.02em; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35); rotate: -6deg }
 .rc-stk.play .rc-crs.fly { animation: rc-fly .65s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d) }
 @keyframes rc-fly { 0% { opacity: 0; transform: var(--from) } 25% { opacity: 1 } 75% { transform: var(--land) } 100% { transform: var(--rest) } }
 .rc-stk.play .rc-crs.flip { animation: rc-drop .45s cubic-bezier(.3,1.3,.5,1) both; animation-delay: var(--d) }
@@ -329,7 +329,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
       hl: [`${yearly ? 'This year you' : 'You'} finished`, n(r.courseCount, 'course'),
         r.courseCount === 1 ? `And you passed it with ${top.score}%.` : every <= 1 ? 'That is about one a week.' : `That is one every ${every} weeks.`],
       theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
-      deco: [['spark', 20, 450, 80, ORANGE, -10]],
+      deco: [['spark', -30, 520, 70, ORANGE, -10]],
       bare: true,
       body: () => (
         <>
