@@ -28,6 +28,7 @@ import {
   paymentConfirmationRejectedEmail,
   paymentReceiptEmail,
   bookFreeDownloadEmail,
+  learnerRecapEmail,
   bookPurchaseEmail,
   productAnnouncementEmail,
   recordingPublishedEmail,
@@ -167,6 +168,8 @@ export function buildEmailTemplateSample(key: EmailTemplateKey, branding: EmailB
       return { subject: 'Your Learning Path Certificate is ready: Data Analyst Path', html: learningPathCertificateEmail({ name, pathTitle: 'Data Analyst Path', pathDescription: 'A complete practical foundation in data analytics.', certUrl: certificateUrl, items: courseItems, branding }), variables };
     case 'open_certificate':
       return { subject: 'Your Data Analytics Programme Certificate', html: openCertificateEmail({ recipientName: name, programName: 'Data Analytics Programme', issuedDate: '4 October 2026', certUrl: certificateUrl, branding }), variables };
+    case 'learner_recap':
+      return { subject: 'Ama Mensah, your 2026 in review is ready', html: learnerRecapEmail({ name, label: 'Your 2026 in learning', heading: 'Your year in review is ready', courseCount: 6, certificateCount: 7, availableUntil: '31 January 2027', recapUrl: `${studentUrl}?recap=open`, branding }), variables: { ...variables, recap_title: '2026 in review', course_count: 6, certificate_count: 7, available_until: '31 January 2027' } };
     case 'payment_receipt':
       return { subject: 'Payment received on your account', html: paymentReceiptEmail({ name, amount: 450, currency: 'GHS', paidAt: '4 October 2026', method: 'Mobile Money', reference: 'PAY-1024', dashboardUrl: paymentsUrl, branding }), variables };
     case 'book_free_download':

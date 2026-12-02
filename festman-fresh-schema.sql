@@ -3407,6 +3407,8 @@ CREATE TABLE IF NOT EXISTS public.platform_settings (
   recap_period_end   date,
   recap_show_from    date,
   recap_show_until   date,
+  -- migration 258: when the year in review email was last sent.
+  recap_email_sent_at timestamptz,
   updated_at      timestamptz DEFAULT now(),
   CONSTRAINT platform_settings_recap_dates_check CHECK (
     num_nonnulls(recap_period_start, recap_period_end, recap_show_from, recap_show_until) = 0

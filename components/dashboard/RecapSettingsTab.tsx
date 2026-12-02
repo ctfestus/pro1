@@ -3,8 +3,9 @@
 // The Learner recap tab on the Platform page: whether the recap shows, the period it covers and
 // when learners see it. Part of the page's shared form, so the page's Save changes saves it.
 
-import type { CSSProperties, ReactNode } from 'react';
-import { Sparkle } from '@phosphor-icons/react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { PaperPlaneTilt, Sparkle } from '@phosphor-icons/react';
+import { supabase } from '@/lib/supabase';
 import type { ThemeColors } from '@/lib/theme';
 import { DateField, formatDateKey } from '@/components/DatePicker';
 import { MenuSelect } from '@/components/MenuSelect';
@@ -107,6 +108,10 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
         )}
       </Section>
 
+      <Section C={C} title="Email learners" style={dim}>
+        <RecapEmail C={C} />
+      </Section>
+
       {w && (
         <Section C={C} title="How it reads">
           <div className="grid grid-cols-1 items-center gap-5 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -122,6 +127,69 @@ export function RecapSettingsTab({ C, value, onChange }: { C: ThemeColors; value
         </Section>
       )}
     </>
+  );
+}
+
+/** Sends the year in review email to every learner with a recap. Uses the saved settings, so it
+ *  only offers to send while the recap is showing. */
+function RecapEmail({ C }: { C: ThemeColors }) {
+  const [info, setInfo] = useState<{ live: boolean; count: number; sentAt: string | null } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const call = async (method: 'GET' | 'POST') => {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) throw new Error('Your session expired. Sign in again.');
+    const res = await fetch('/api/recap-email', { method, headers: { Authorization: `Bearer ${session.access_token}` } });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Something went wrong. Please try again.');
+    return json;
+  };
+  useEffect(() => {
+    call('GET').then(setInfo).catch(e => setNote({ ok: false, text: e.message }));
+  }, []);
+
+  const send = async () => {
+    setBusy(true); setNote(null);
+    try {
+      const { sent, sentAt } = await call('POST');
+      setInfo(i => i && { ...i, sentAt });
+      setNote({ ok: true, text: `Sent to ${sent} ${sent === 1 ? 'learner' : 'learners'}.` });
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof Error ? e.message : 'Could not send the email.' });
+    }
+    setBusy(false); setConfirming(false);
+  };
+
+  const who = info ? `${info.count} ${info.count === 1 ? 'learner' : 'learners'}` : '';
+  return (
+    <div className="grid max-w-[620px] gap-3">
+      <p className="text-sm" style={{ color: C.muted }}>
+        Each learner with a recap gets an email with their courses and certificates for the period, and a button that opens their story.
+        You can change the wording in Email templates, under Year in review.
+      </p>
+      {info && !info.live && <p className="text-sm" style={{ color: C.muted }}>You can send it while the recap is showing.</p>}
+      {info?.live && (
+        <div className="flex flex-wrap items-center gap-3">
+          {confirming ? (
+            <>
+              <span className="text-sm font-semibold" style={{ color: C.text }}>Send it to {who} now?</span>
+              <button type="button" onClick={send} disabled={busy} className={btnClass} style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
+                {busy ? 'Sending' : 'Send'}
+              </button>
+              <button type="button" onClick={() => setConfirming(false)} disabled={busy} className={btnClass} style={{ background: C.pill, color: C.text }}>Cancel</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => { setNote(null); setConfirming(true); }} disabled={!info.count} className={btnClass} style={{ background: CONTROL_BLUE, color: '#ffffff' }}>
+              <PaperPlaneTilt size={16} weight="bold" />Email {who}
+            </button>
+          )}
+        </div>
+      )}
+      {info?.sentAt && <p className="text-xs" style={{ color: C.muted }}>Last sent {formatDateKey(info.sentAt.slice(0, 10))}.</p>}
+      {note && <p className="text-sm font-semibold" style={{ color: note.ok ? '#15803D' : C.errorText }}>{note.text}</p>}
+    </div>
   );
 }
 
