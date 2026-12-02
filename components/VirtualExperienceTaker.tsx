@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { MenuIcon } from '@/components/MenuIcon';
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
-import { BookOpen, CaretDown, CaretLeft, CaretRight, ChatTeardrop, CheckCircle, Circle, CircleNotch, DownloadSimple, Eye, LinkSimple, Medal, SkipForward, Star, Trophy, X } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, Briefcase, CaretDown, CaretLeft, CaretRight, ChatTeardrop, CheckCircle, Circle, CircleNotch, DownloadSimple, Eye, LinkSimple, Medal, SkipForward, Star, Trophy, X } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useSessionToken } from '@/lib/use-session-token';
 import { useAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
@@ -771,7 +771,7 @@ export default function VirtualExperienceTaker({
             <button onClick={() => { setReviewMode(true); setCurrentModId(modules[0]?.id || ''); setCurrentLesId(modules[0]?.lessons[0]?.id || ''); }}
               className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold text-[14px] border transition-all hover:opacity-70"
               style={{ border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)'}`, color: muted, background: 'transparent' }}>
-              <BookOpen weight="duotone" className="w-4 h-4" /> Review Experience
+              <ArrowCounterClockwise weight="duotone" className="w-4 h-4" /> Review Experience
             </button>
             <a href={`/${formSlug}`}
               className="w-full flex items-center justify-center gap-2 py-3 rounded-2xl font-medium text-[13px] transition-all hover:opacity-70"
@@ -925,14 +925,14 @@ export default function VirtualExperienceTaker({
           )}
           {!currentLes && modules.length === 0 && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
-              <BookOpen weight="duotone" className="w-10 h-10 mb-3 opacity-20" style={{ color: muted }} />
+              <Briefcase weight="duotone" className="w-10 h-10 mb-3 opacity-20" style={{ color: muted }} />
               <p className="text-sm font-medium" style={{ color: muted }}>No content yet</p>
               <p className="text-xs mt-1 opacity-60" style={{ color: muted }}>This virtual experience has no modules.</p>
             </div>
           )}
           {!currentLes && modules.length > 0 && (
             <div className="flex flex-col items-center justify-center py-20 text-center">
-              <BookOpen weight="duotone" className="w-10 h-10 mb-3 opacity-20" style={{ color: muted }} />
+              <Briefcase weight="duotone" className="w-10 h-10 mb-3 opacity-20" style={{ color: muted }} />
               <p className="text-sm font-medium" style={{ color: muted }}>Select a mission from the sidebar</p>
             </div>
           )}
