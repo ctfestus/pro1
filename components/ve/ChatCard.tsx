@@ -233,7 +233,7 @@ export function ChatDecisionButtons({ isDark, accent, options, onPick, disabled 
         return (
           <button key={oi} onClick={() => onPick(opt)} disabled={disabled}
             style={{
-              display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 8,
+              display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 14px', borderRadius: 10,
               border: `1px solid ${p.line}`, background: isDark ? 'rgba(255,255,255,0.02)' : '#fff',
               textAlign: 'left', cursor: disabled ? 'default' : 'pointer', fontSize: 13.5, color: p.text,
               transition: 'border-color 0.15s, background 0.15s',

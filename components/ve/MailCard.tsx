@@ -233,7 +233,7 @@ export function MailCard({
           <>
             <span aria-hidden style={{ width: 1, height: 14, background: line, margin: '0 4px' }} />
             <button onClick={chatAction.onClick} title={chatAction.label}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', borderRadius: 14, border: `1px solid ${accent}45`, background: `${accent}16`, color: accent, fontSize: 12, fontWeight: 700, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}>
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 12px', borderRadius: 99, border: `1px solid ${accent}45`, background: `${accent}16`, color: accent, fontSize: 12, fontWeight: 700, cursor: 'pointer', flexShrink: 0, whiteSpace: 'nowrap' }}>
               <ChatTeardropDots weight="bold" size={13} />
               {chatAction.label}
               {chatAction.attention && (
@@ -499,7 +499,7 @@ export function MailComposer({
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 14px', borderTop: `1px solid ${line}` }}>
         <button onClick={onSend} disabled={!sendable}
           style={{
-            display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 22px', borderRadius: 18,
+            display: 'inline-flex', alignItems: 'center', gap: 7, height: 40, padding: '0 22px', borderRadius: 10,
             background: sendable ? accent : (isDark ? '#333' : '#e0e0e0'),
             color: sendable ? '#fff' : (isDark ? '#666' : '#aaa'),
             fontSize: 13.5, fontWeight: 700, border: 'none',

@@ -33,7 +33,7 @@ export function DebriefRequirement({ req, qi, rowStyle, ctx }: RequirementProps)
               {!reviewMode && (
                 <button
                   onClick={() => setOpenReplies(prev => new Set([...prev, req.id]))}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 18px', borderRadius: 18, border: `1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'}`, background: 'transparent', fontSize: 13.5, fontWeight: 600, color: isDark ? '#ddd' : '#444', cursor: 'pointer' }}>
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 7, height: 40, padding: '0 18px', borderRadius: 10, border: `1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'}`, background: 'transparent', fontSize: 13.5, fontWeight: 700, color: isDark ? '#ddd' : '#444', cursor: 'pointer' }}>
                   <ArrowBendUpLeft weight="bold" className="w-4 h-4" /> Reply
                 </button>
               )}

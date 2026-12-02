@@ -302,7 +302,7 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
                     setEfPending(prev => { const n = { ...prev }; delete n[req.id]; return n; });
                     setOpenReplies(prev => new Set([...prev, req.id]));
                   }}
-                  style={{ marginTop: 14, display: 'inline-flex', alignItems: 'center', gap: 7, padding: '7px 18px', borderRadius: 18, border: `1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'}`, background: 'transparent', fontSize: 13.5, fontWeight: 600, color: isDark ? '#ddd' : '#444', cursor: 'pointer' }}>
+                  style={{ marginTop: 14, display: 'inline-flex', alignItems: 'center', gap: 7, height: 40, padding: '0 18px', borderRadius: 10, border: `1px solid ${isDark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)'}`, background: 'transparent', fontSize: 13.5, fontWeight: 700, color: isDark ? '#ddd' : '#444', cursor: 'pointer' }}>
                   <ArrowBendUpLeft weight="bold" className="w-4 h-4" /> {fbErrored ? 'Try again' : 'Reply'}
                 </button>
               )}
@@ -421,7 +421,7 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
                   <b style={{ display: 'block', fontSize: 14, fontWeight: 700, color: t.text }}>{uploading ? 'Uploading...' : fileUrl ? 'File attached' : isDeliverable ? 'Attach your deliverable' : 'Attach your work'}</b>
                   <span style={{ display: 'block', fontSize: 12.5, color: t.faint, marginTop: 2 }}>{fileUrl ? 'Choose another file to replace it' : 'A file, or paste a link below'}</span>
                 </span>
-                <span style={{ padding: '9px 16px', borderRadius: 10, background: accentColor, color: isDark ? '#111' : '#fff', fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}>{fileUrl ? 'Replace' : 'Choose file'}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', height: 40, padding: '0 16px', borderRadius: 10, background: accentColor, color: isDark ? '#111' : '#fff', fontSize: 13.5, fontWeight: 700, flexShrink: 0 }}>{fileUrl ? 'Replace' : 'Choose file'}</span>
                 <input type="file" accept={VE_SUBMISSION_ACCEPT} className="sr-only" disabled={uploading} onChange={async e => {
                   const file = e.target.files?.[0]; if (!file) return;
                   await handleFileUpload(req.id, file, true);

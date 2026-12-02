@@ -82,7 +82,7 @@ export function TaskButton({ t, onClick, disabled, children, type = 'button' }: 
   return (
     // Not ready yet reads as grey, not as a washed-out version of the live button.
     <button type={type} onClick={onClick} disabled={disabled}
-      className="inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2.5 text-[13.5px] font-bold whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-100 disabled:cursor-not-allowed"
+      className="inline-flex items-center justify-center gap-2 rounded-[10px] px-4 h-10 text-[13.5px] font-bold whitespace-nowrap transition-opacity hover:opacity-90 disabled:opacity-100 disabled:cursor-not-allowed"
       style={disabled ? { background: t.soft, color: t.faint } : { background: t.accent, color: onAccent(t.accent) }}>
       {children}
     </button>

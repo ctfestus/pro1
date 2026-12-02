@@ -732,7 +732,7 @@ export default function VirtualExperienceTaker({
                   })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-bold text-[15px] transition-all hover:opacity-90"
+                  className="w-full flex items-center justify-center gap-2 h-12 rounded-[10px] font-bold text-[15px] transition-all hover:opacity-90"
                   style={{ background: '#0A66C2', color: '#fff' }}
                 >
                   <LinkedInIcon className="w-5 h-5" /> Add to LinkedIn Profile
@@ -741,7 +741,7 @@ export default function VirtualExperienceTaker({
                   href={`/certificate/${certId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold text-[14px] border transition-all hover:opacity-70"
+                  className="w-full flex items-center justify-center gap-2 h-12 rounded-[10px] font-semibold text-[14px] border transition-all hover:opacity-70"
                   style={{ border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)'}`, color: muted, background: 'transparent' }}
                 >
                   <Medal weight="duotone" className="w-4 h-4" /> View Certificate
@@ -758,7 +758,7 @@ export default function VirtualExperienceTaker({
             ) : (
               <>
                 <button onClick={handleGetCertificate} disabled={certLoading}
-                  className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl font-bold text-[15px] transition-all hover:opacity-90 disabled:opacity-60"
+                  className="w-full flex items-center justify-center gap-2 h-12 rounded-[10px] font-bold text-[15px] transition-all hover:opacity-90 disabled:opacity-60"
                   style={{ background: accentColor, color: isDark ? '#111' : '#fff' }}>
                   {certLoading ? <CircleNotch weight="bold" className="w-5 h-5 animate-spin" /> : <Medal weight="duotone" className="w-5 h-5" />}
                   {certLoading ? 'Generating Certificate…' : 'Get Certificate'}
@@ -769,7 +769,7 @@ export default function VirtualExperienceTaker({
               </>
             )}
             <button onClick={() => { setReviewMode(true); setCurrentModId(modules[0]?.id || ''); setCurrentLesId(modules[0]?.lessons[0]?.id || ''); }}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold text-[14px] border transition-all hover:opacity-70"
+              className="w-full flex items-center justify-center gap-2 h-12 rounded-[10px] font-semibold text-[14px] border transition-all hover:opacity-70"
               style={{ border: `1px solid ${isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.10)'}`, color: muted, background: 'transparent' }}>
               <BookOpen weight="duotone" className="w-4 h-4" /> Review Experience
             </button>
@@ -888,7 +888,7 @@ export default function VirtualExperienceTaker({
               Your instructor reviewed your work{review.score !== undefined ? ` - ${review.score}/100` : ''}
             </span>
             <button onClick={() => setReviewOpen(true)}
-              className="flex-shrink-0 text-[13px] font-semibold px-3 py-1.5 rounded-lg text-white transition-opacity hover:opacity-85"
+              className="flex-shrink-0 inline-flex items-center h-8 text-[13px] font-semibold px-3 rounded-[10px] text-white transition-opacity hover:opacity-85"
               style={{ background: accentColor }}>
               View review
             </button>
@@ -1024,7 +1024,7 @@ export default function VirtualExperienceTaker({
                       <div className="px-4 sm:px-8 pb-8 flex flex-col items-start gap-2"
                         style={{ borderBottom: `1px solid ${isDark ? 'rgba(255,255,255,0.06)' : '#F2F5FA'}` }}>
                         <button onClick={() => continueToTasks(currentLes.id)}
-                          className="flex items-center gap-2 px-6 py-3 rounded-2xl font-bold text-[14px] transition-all hover:opacity-90"
+                          className="flex items-center gap-2 px-6 h-10 rounded-[10px] font-bold text-[13.5px] transition-all hover:opacity-90"
                           style={{ background: accentColor, color: isDark ? '#111' : '#fff' }}>
                           Start the work <CaretRight weight="bold" className="w-4 h-4" />
                         </button>
