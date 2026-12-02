@@ -191,7 +191,7 @@ function PythonCodeEditor({
             '&': { fontSize: '13.5px', height: '100%', background: bg, color: isDark ? '#d4d4d4' : '#1e1e1e' },
             '.cm-content': { padding: '14px 0 24px', caretColor: accentColor, color: isDark ? '#d4d4d4' : '#1e1e1e' },
             '.cm-line': { padding: '0 20px', lineHeight: '1.75' },
-            '.cm-scroller': { fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace' },
+            '.cm-scroller': { fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace' },
             '.cm-gutters': { borderRight: 'none', background: bg, color: isDark ? '#444b6e' : '#c8d0e4', fontSize: '11px', minWidth: '44px' },
             '.cm-activeLine': { background: isDark ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.018)' },
             '.cm-activeLineGutter': { background: isDark ? 'rgba(255,255,255,0.018)' : 'rgba(0,0,0,0.018)' },
@@ -205,7 +205,7 @@ function PythonCodeEditor({
             },
             '.cm-tooltip-autocomplete': { padding: '4px' },
             '.cm-tooltip-autocomplete ul': {
-              fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+              fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
               fontSize: '12.5px',
               maxHeight: '220px',
               padding: '0',
@@ -217,7 +217,7 @@ function PythonCodeEditor({
             },
             '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: `${accentColor}22`, color: isDark ? '#ffffff' : '#0f1a2e' },
             '.cm-completionIcon': { display: 'none' },
-            '.cm-completionLabel': { fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace', fontSize: '12.5px' },
+            '.cm-completionLabel': { fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace', fontSize: '12.5px' },
             '.cm-completionMatchedText': { color: accentColor, fontWeight: '700', textDecoration: 'none' },
             '.cm-completionDetail': { marginLeft: '8px', fontSize: '11px', opacity: '0.45', fontStyle: 'normal', fontFamily: 'ui-sans-serif,system-ui,sans-serif' },
           }),
@@ -639,8 +639,8 @@ export default function PythonExercisePlayer({
       style={{ top: topOffset, left: leftOffset, right: rightOffset, transition: 'left 300ms ease, right 300ms ease', background: canvas, color: text }}
     >
       <style>{`
-        .task-body code { font-family: "JetBrains Mono","Fira Code",ui-monospace,monospace !important; font-size: 0.85em; background: ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}; color: ${isDark ? '#86efac' : '#166534'}; border-radius: 4px; padding: 1px 5px; }
-        .task-body pre { font-family: "JetBrains Mono","Fira Code",ui-monospace,monospace; font-size: 0.85em; background: ${isDark ? '#0f1120' : '#f1f3f8'}; color: ${isDark ? '#c9d1d9' : '#1a1d2e'}; border-radius: 6px; padding: 12px 16px; margin: 0.75rem 0; overflow-x: auto; }
+        .task-body code { font-family: var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace !important; font-size: 0.85em; background: ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)'}; color: ${isDark ? '#86efac' : '#166534'}; border-radius: 4px; padding: 1px 5px; }
+        .task-body pre { font-family: var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace; font-size: 0.85em; background: ${isDark ? '#0f1120' : '#f1f3f8'}; color: ${isDark ? '#c9d1d9' : '#1a1d2e'}; border-radius: 6px; padding: 12px 16px; margin: 0.75rem 0; overflow-x: auto; }
         .task-body pre code { background: none; padding: 0; border-radius: 0; color: inherit; font-size: inherit; }
         .task-body p { margin: 0 0 12px; }
         .task-body ul, .task-body ol { margin: 0 0 12px; padding-left: 22px; }
@@ -922,12 +922,12 @@ export default function PythonExercisePlayer({
                   <div className="flex-1 min-h-0 overflow-auto p-4">
                     {error ? (
                       <>
-                        <pre className="text-[12.5px] leading-relaxed whitespace-pre-wrap" style={{ color: '#fda4af', fontFamily: '"JetBrains Mono",ui-monospace,monospace' }}>{error}</pre>
+                        <pre className="text-[12.5px] leading-relaxed whitespace-pre-wrap" style={{ color: '#fda4af', fontFamily: 'var(--font-mono),"JetBrains Mono",ui-monospace,monospace' }}>{error}</pre>
                         {plots.length > 0 && <PythonPlots plots={plots} />}
                       </>
                     ) : output || plots.length > 0 ? (
                       <>
-                        {output && <pre className="text-[12.5px] leading-relaxed whitespace-pre-wrap" style={{ color: '#c9d1d9', fontFamily: '"JetBrains Mono",ui-monospace,monospace' }}>{output}</pre>}
+                        {output && <pre className="text-[12.5px] leading-relaxed whitespace-pre-wrap" style={{ color: '#c9d1d9', fontFamily: 'var(--font-mono),"JetBrains Mono",ui-monospace,monospace' }}>{output}</pre>}
                         {plots.length > 0 && <PythonPlots plots={plots} />}
                       </>
                     ) : (
@@ -994,7 +994,7 @@ export default function PythonExercisePlayer({
                         {feedback.passed ? 'Correct!' : 'Not quite right'}
                       </p>
                       {!feedback.passed && (
-                        <pre className="text-[11.5px] mt-1 whitespace-pre-wrap" style={{ color: isDark ? '#94a3b8' : '#64748b', fontFamily: '"JetBrains Mono",ui-monospace,monospace' }}>
+                        <pre className="text-[11.5px] mt-1 whitespace-pre-wrap" style={{ color: isDark ? '#94a3b8' : '#64748b', fontFamily: 'var(--font-mono),"JetBrains Mono",ui-monospace,monospace' }}>
                           {feedback.message}
                         </pre>
                       )}
