@@ -69,8 +69,9 @@ const CSS = `
    top); any others flip over onto it first. Each card rests at --rest, so a saved slide needs no
    animation. */
 .rc-big { display: flex; align-items: center; gap: 16px; margin-top: 10px } .rc-big b { font-size: 64px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 21px; font-weight: 800; line-height: 1.15 }
-.rc-pile { position: relative; flex: 1; margin: 6px -40px 0 }
-.rc-crs { position: absolute; left: 50%; top: 50%; width: 290px; margin: -150px 0 0 -145px; transform: var(--rest); perspective: 900px }
+.rc-stk.bare { background: transparent; outline: none; box-shadow: none; overflow: visible } .rc-stk.bare .rc-sheen { display: none }
+.rc-pile { position: relative; flex: 1; margin: -38px -40px }
+.rc-crs { position: absolute; left: 50%; top: 50%; width: 380px; margin: -172px 0 0 -190px; transform: var(--rest); perspective: 900px }
 .rc-ccin { position: relative; transform-style: preserve-3d }
 .rc-ccf { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 14px 28px -14px rgba(16,24,40,.45) }
 .rc-cov { position: relative; aspect-ratio: 16 / 9; background: #0b0b0d }
@@ -78,10 +79,10 @@ const CSS = `
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 5px 12px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 15px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
 .rc-cbody { display: flex; flex-direction: column; min-height: 130px; padding: 12px 16px 16px; color: ${INK}; font-size: 13px; line-height: 18px }
-.rc-ct { margin: 0; min-height: 40px; font-size: 15px; line-height: 20px; font-weight: 700 }
+.rc-ct { margin: 0; min-height: 44px; font-size: 17px; line-height: 22px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
 .rc-ccb > i { width: 56px; height: 56px; border-radius: 50%; background: ${ORANGE}; outline: 3px solid ${INK}; outline-offset: -3px }
-.rc-more { position: absolute; right: 52px; top: 4px; z-index: 2; padding: 9px 18px; border-radius: 99px; background: #fff; color: ${INK}; font-size: 24px; font-weight: 900; letter-spacing: -.02em; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35); rotate: -6deg }
+.rc-more { position: absolute; right: 0; top: 70px; z-index: 2; padding: 9px 18px; border-radius: 99px; background: #fff; color: ${INK}; font-size: 24px; font-weight: 900; letter-spacing: -.02em; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35); rotate: -6deg }
 .rc-stk.play .rc-crs.fly { animation: rc-fly .65s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d) }
 @keyframes rc-fly { 0% { opacity: 0; transform: var(--from) } 25% { opacity: 1 } 75% { transform: var(--land) } 100% { transform: var(--rest) } }
 .rc-stk.play .rc-crs.flip { animation: rc-drop .45s cubic-bezier(.3,1.3,.5,1) both; animation-delay: var(--d) }
@@ -205,6 +206,8 @@ export interface Scene {
   theme: Theme;
   deco: Deco[];
   body: (run: boolean) => ReactNode;
+  /** No sticker card behind the body: it sits straight on the background. */
+  bare?: boolean;
 }
 
 /** A slide's headline, as one line or in its three beats. */
@@ -326,11 +329,10 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
       hl: [`${yearly ? 'This year you' : 'You'} finished`, n(r.courseCount, 'course'),
         r.courseCount === 1 ? `And you passed it with ${top.score}%.` : every <= 1 ? 'That is about one a week.' : `That is one every ${every} weeks.`],
       theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
-      deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
-      body: run => (
+      deco: [['spark', 20, 450, 80, ORANGE, -10]],
+      bare: true,
+      body: () => (
         <>
-          <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
-          <div className="rc-big"><b><N v={r.courseCount} run={run} /></b><span>{plural(r.courseCount, 'course')} finished<br />{w.courses}</span></div>
           <div className="rc-pile">
             {flips.map((c, i) => (
               <CourseCard key={`f${i}`} c={c} flip delay={0.35 + i * 0.28}
@@ -347,8 +349,6 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
             })}
             {more > 0 && <span className="rc-more rc-pop" style={d(flyFrom + flyers.length * 0.55 + 0.1)}>+{more} more</span>}
           </div>
-          <div className="rc-best"><i /><span><small>Best score</small>{top.title}</span><b>{`${top.score}%`}</b></div>
-          <Foot b={b} r={r} />
         </>
       ),
     });
@@ -505,7 +505,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
 export function SceneCard({ scene, play, style }: { scene: Scene; play: boolean; style?: CSSProperties }) {
   const t = scene.theme;
   return (
-    <div className={`rc-stk${play ? ' play' : ''}`}
+    <div className={`rc-stk${play ? ' play' : ''}${scene.bare ? ' bare' : ''}`}
       style={{ '--cbg': t.bg, '--cink': t.ink, '--csoft': t.soft, '--cmuted': t.muted, ...style } as CSSProperties}>
       <div className="rc-pad">{scene.body(play)}</div>
       <span className="rc-sheen" />
