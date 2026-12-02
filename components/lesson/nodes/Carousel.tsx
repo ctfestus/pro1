@@ -20,7 +20,7 @@ import { CaretLeft, CaretRight, ImageSquare, Plus, Trash } from '@phosphor-icons
 import { ImageLibrary } from '@/components/ImageLibrary';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { ColorField, Segmented, StyleMenu, MenuRow, accentScope, BORDER_STYLE_OPTIONS, type BorderStyle } from '@/components/lesson/nodes/StyleControls';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 
 const MAX_SLIDES = 20;
 
@@ -177,6 +177,7 @@ function CarouselView({ node, editor, getPos, updateAttributes }: NodeViewProps)
               )}
               <MenuRow label="Accent"><ColorField value={accentColor} onChange={(v) => updateAttributes({ accentColor: v })} title="Carousel accent" /></MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="carousel" />
           </div>
         </div>

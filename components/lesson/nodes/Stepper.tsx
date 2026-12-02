@@ -17,7 +17,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, useEditorState
 import { ArrowCounterClockwise, CaretDown, CaretUp, Check, Copy, Plus, Trash } from '@phosphor-icons/react';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { ColorField, Segmented, StyleMenu, MenuRow, accentScope } from '@/components/lesson/nodes/StyleControls';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconButton } from '@/components/lesson/LessonIconPicker';
 import { resolveLessonIconKey } from '@/lib/lesson-icons';
@@ -198,6 +198,7 @@ function StepperView({ node, editor, getPos, updateAttributes }: NodeViewProps) 
                 />
               </MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="guided steps" />
           </span>
         </div>

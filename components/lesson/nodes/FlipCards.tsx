@@ -12,7 +12,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, useEditorState
 import { ArrowDown, ArrowUp, ArrowsClockwise, Copy, ImageSquare, Plus, Trash } from '@phosphor-icons/react';
 import { ImageLibrary } from '@/components/ImageLibrary';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { ColorField, MenuRow, StyleMenu, accentScope } from '@/components/lesson/nodes/StyleControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconPanel } from '@/components/lesson/LessonIconPicker';
@@ -203,6 +203,7 @@ function FlipDeckView({ node, editor, getPos, updateAttributes }: NodeViewProps)
             <StyleMenu width={210}>
               <MenuRow label="Accent"><ColorField value={accentColor} onChange={(v) => updateAttributes({ accentColor: v })} title="Card accent" /></MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="flip-card deck" />
           </span>
         </div>
