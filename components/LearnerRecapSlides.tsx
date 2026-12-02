@@ -79,14 +79,15 @@ const CSS = `
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
 .rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
-.rc-box-back { position: absolute; left: 26px; right: 26px; top: 262px; height: 340px; border-radius: 24px; background: #E58F72; outline: 3px solid ${INK}; outline-offset: -3px }
+.rc-box-back { position: absolute; left: 26px; right: 26px; top: 262px; height: 340px; border-radius: 24px; background: #0C1140; outline: 3px solid ${INK}; outline-offset: -3px }
 .rc-crs.rc-boxed { width: 290px; top: 70px; margin: 0 0 0 -145px }
-.rc-box-front { position: absolute; left: 14px; right: 14px; top: 362px; height: 252px; z-index: 20; padding: 26px 30px 24px; border-radius: 18px 18px 28px 28px; background: #F6B9A0; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 8px 12px 0 rgba(22,22,22,.3); display: flex; flex-direction: column; gap: 10px }
-.rc-box-front > small { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #7A3A22 }
+.rc-box-front { position: absolute; left: 14px; right: 14px; top: 362px; height: 252px; z-index: 20; padding: 26px 30px 24px; border-radius: 18px 18px 28px 28px; background: #161E5A; color: #ffffff; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 8px 12px 0 rgba(22,22,22,.3); display: flex; flex-direction: column; gap: 10px }
+.rc-box-front > small { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #9CC9FF }
 .rc-box-front > b { font-size: 32px; line-height: 1.08; font-weight: 900; letter-spacing: -.02em }
 .rc-box-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 17px; font-weight: 800 }
 .rc-box-done > span { display: inline-flex; align-items: center; gap: 10px }
-.rc-box-done i { width: 30px; height: 30px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center }
+.rc-box-done i { width: 30px; height: 30px; border-radius: 50%; background: #22A35A; color: #fff; display: grid; place-items: center }
+.rc-box-tools { display: inline-flex; padding: 6px 10px; border-radius: 99px; background: #ffffff }
 .rc-done { position: absolute; right: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center; outline: 2.5px solid #fff; outline-offset: -2.5px }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
 .rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
@@ -372,15 +373,19 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     });
   }
 
-  // A learning path as an open box with its name on the front: the courses and experiences in it
-  // drop in one by one, as their catalogue cards, each ticked.
-  const path = r.paths[0];
-  if (path) {
+  // Each learning path (up to three) gets its own slide: an open box with its name on the front,
+  // the courses and experiences in it dropping in one by one as their catalogue cards, each ticked.
+  const shownPaths = r.paths.slice(0, 3);
+  shownPaths.forEach((path, pi) => {
     const items = path.items.slice(0, BOX_ITEMS);
+    const total = r.paths.length;
+    const extra = pi === shownPaths.length - 1 ? total - shownPaths.length : 0;
     scenes.push({
-      key: 'paths', title: 'Learning paths',
-      hl: ['You finished', n(r.paths.length, 'path'), r.paths.length === 1 ? 'A whole learning path, every step of it.' : 'Whole learning paths, every step of them.'],
-      theme: { bg: '#F6B9A0', ink: INK, soft: 'rgba(255,255,255,.5)', muted: '#7A3A22', acc: '#F6B9A0' },
+      key: pi ? `paths-${pi + 1}` : 'paths', title: total > 1 ? `Learning path ${pi + 1}` : 'Learning path',
+      hl: total === 1 ? ['You finished', '1 path', 'A whole learning path, every step of it.']
+        : pi === 0 ? ['You finished', n(total, 'path'), 'Here is the first one, every step of it.']
+        : ['And then', `path ${pi + 1}`, 'Every step of it, done.'],
+      theme: { bg: '#161E5A', ink: '#ffffff', soft: 'rgba(255,255,255,.12)', muted: '#9CC9FF', acc: '#9CC9FF' },
       deco: [['dot', -36, 210, 50, '#FFD25E', 0]],
       bare: true,
       body: () => (
@@ -400,14 +405,14 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
             <b>{path.title}</b>
             <div className="rc-box-done">
               <span><i><Check size={18} weight="bold" /></i>{path.items.length ? `${path.items.length} of ${path.items.length} complete` : 'Complete'}</span>
-              {path.tools.length > 0 && <ToolLogos tools={path.tools} muted="#7A3A22" />}
+              {path.tools.length > 0 && <span className="rc-box-tools"><ToolLogos tools={path.tools} muted="#161E5A" /></span>}
             </div>
           </div>
-          {r.paths.length > 1 && <span className="rc-more rc-pop" style={d(0.5 + items.length * 0.5)}>+{r.paths.length - 1} more</span>}
+          {extra > 0 && <span className="rc-more rc-pop" style={d(0.5 + items.length * 0.5)}>+{extra} more</span>}
         </div>
       ),
     });
-  }
+  });
 
   // Virtual experiences as their catalogue cards; without any, the slide shows the assignments
   // and live sessions.
