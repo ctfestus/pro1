@@ -299,7 +299,7 @@ function CodeMirrorEditor({
             '&': { fontSize: '13.5px', height: '100%', background: bg, color: isDark ? '#d4d4d4' : '#1e1e1e' },
             '.cm-content': { padding: '14px 0 24px', caretColor: accentColor, color: isDark ? '#d4d4d4' : '#1e1e1e' },
             '.cm-line': { padding: '0 20px', lineHeight: '1.75' },
-            '.cm-scroller': { fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace' },
+            '.cm-scroller': { fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace' },
             '.cm-gutters': {
               borderRight: 'none',
               background: bg,
@@ -321,7 +321,7 @@ function CodeMirrorEditor({
               padding: '4px',
             },
             '.cm-tooltip-autocomplete ul': {
-              fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+              fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
               fontSize: '12.5px',
               maxHeight: '220px',
               padding: '0',
@@ -343,7 +343,7 @@ function CodeMirrorEditor({
               display: 'none',
             },
             '.cm-completionLabel': {
-              fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+              fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
               fontSize: '12.5px',
               letterSpacing: '0.01em',
             },

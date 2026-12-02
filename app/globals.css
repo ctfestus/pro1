@@ -673,7 +673,7 @@ html .landing-scope .text-white { color: #fff !important; }
   padding: 0.1rem 0.35rem;
   border-radius: 0.25rem;
   background: rgba(113,113,122,0.12);
-  font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+  font-family: var(--font-mono),"JetBrains Mono", "Fira Code", ui-monospace, monospace;
   font-size: 0.85em;
 }
 .rich-content pre {

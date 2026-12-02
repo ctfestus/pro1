@@ -97,7 +97,7 @@ export function CodeMirrorEditor({ value, language, dark, readOnly = false, onCh
             '&.cm-focused': { outline: 'none' },
             // Pin the same line-height on the content + line so the caret height matches
             // the rendered line (otherwise it inherits .lesson-content's 1.6 and looks taller).
-            '.cm-scroller': { fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace', maxHeight: '340px', lineHeight: '1.5' },
+            '.cm-scroller': { fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace', maxHeight: '340px', lineHeight: '1.5' },
             '.cm-content': { padding: '10px 0', lineHeight: '1.5' },
             '.cm-line': { padding: '0 12px', lineHeight: '1.5' },
             '.cm-gutters': { background: dark ? '#0f1120' : '#f6f8fa', border: 'none', color: dark ? '#475066' : '#b8c0cc', fontSize: '11px', minWidth: '38px' },
@@ -105,7 +105,7 @@ export function CodeMirrorEditor({ value, language, dark, readOnly = false, onCh
             '.cm-activeLineGutter': { background: 'transparent' },
             '.cm-cursor': { borderLeftColor: dark ? '#c9d1d9' : '#1f2328' },
             '.cm-tooltip': { border: `1px solid ${dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)'}`, background: dark ? '#13152a' : '#ffffff', color: dark ? '#e2e8f6' : '#1a1d2e', borderRadius: '8px', overflow: 'hidden' },
-            '.cm-tooltip-autocomplete ul': { fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace', fontSize: '12px', maxHeight: '200px' },
+            '.cm-tooltip-autocomplete ul': { fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace', fontSize: '12px', maxHeight: '200px' },
             '.cm-tooltip-autocomplete ul li[aria-selected]': { background: 'rgba(16,185,129,0.18)', color: dark ? '#fff' : '#0f1a2e' },
             '.cm-completionIcon': { display: 'none' },
           }, { dark }),

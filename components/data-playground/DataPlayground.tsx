@@ -337,13 +337,13 @@ const lightSQLEditorTheme = EditorView.theme({
     backgroundColor: 'transparent',
   },
   '.cm-content': {
-    fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+    fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
     lineHeight: '1.6',
     padding: '2px 0',
     minHeight: '100%',
   },
   '.cm-scroller': {
-    fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+    fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
     overflow: 'auto',
   },
   '.cm-line': {
@@ -395,13 +395,13 @@ const darkSQLEditorTheme = EditorView.theme({
     backgroundColor: 'transparent',
   },
   '.cm-content': {
-    fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+    fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
     lineHeight: '1.6',
     padding: '2px 0',
     minHeight: '100%',
   },
   '.cm-scroller': {
-    fontFamily: '"JetBrains Mono","Fira Code",ui-monospace,monospace',
+    fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace',
     overflow: 'auto',
   },
   '.cm-line': {
