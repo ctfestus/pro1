@@ -5,7 +5,7 @@
 // details on the student dashboard (where the review email lands) and inside the completed VE.
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, FileText, MessageSquare } from 'lucide-react';
+import { CaretRight, ChatTeardropText, FileText } from '@phosphor-icons/react';
 import InstructorFileReportView from '@/components/InstructorFileReportView';
 import { isReportStale } from '@/lib/ve-instructor-report';
 
@@ -71,7 +71,7 @@ export default function VeInstructorReview({ review, modules, progress, accentCo
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center gap-2.5">
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full" style={{ background: `${accentColor}1f`, color: accentColor }}>
-              <MessageSquare className="h-[18px] w-[18px]" aria-hidden="true" />
+              <ChatTeardropText weight="duotone" className="h-[18px] w-[18px]" aria-hidden="true" />
             </span>
             <h2 className="text-xl font-bold tracking-[-0.02em] sm:text-2xl" style={{ color: colors.text }}>Your instructor reviewed your work</h2>
           </div>
@@ -107,7 +107,7 @@ export default function VeInstructorReview({ review, modules, progress, accentCo
               <div key={reqId} className="space-y-3">
                 <button onClick={() => setOpenReport(open ? null : reqId)} aria-expanded={open}
                   className="flex min-h-[44px] w-full items-center gap-3 rounded-[14px] p-4 text-left" style={{ background: row }}>
-                  <FileText className="h-5 w-5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
+                  <FileText weight="duotone" className="h-5 w-5 shrink-0" style={{ color: accentColor }} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold leading-snug" style={{ color: colors.text }}>{label}</span>
                     <span className="mt-0.5 block text-xs" style={{ color: colors.muted }}>
@@ -115,7 +115,7 @@ export default function VeInstructorReview({ review, modules, progress, accentCo
                     </span>
                   </span>
                   <span className="shrink-0 text-[13px] font-semibold tabular-nums" style={{ color: colors.text }}>{report.score} / 100</span>
-                  <ChevronRight className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} style={{ color: colors.muted }} aria-hidden="true" />
+                  <CaretRight weight="bold" className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} style={{ color: colors.muted }} aria-hidden="true" />
                 </button>
                 {open && (
                   <div className="space-y-3">
