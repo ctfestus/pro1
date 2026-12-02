@@ -107,7 +107,7 @@ describe('hasRecap', () => {
 });
 
 describe('learnerType', () => {
-  const none = { courseCount: 0, experiences: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
+  const none = { courseCount: 0, experiences: [] as string[], paths: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
   it('goes to the part of the period that carried most', () => {
     expect(learnerType({ ...none, courseCount: 9, certCount: 3 })).toBe('skill');
     expect(learnerType({ ...none, courseCount: 2, experiences: ['a', 'b'], assignmentCount: 6 })).toBe('hands');
@@ -118,5 +118,9 @@ describe('learnerType', () => {
   it('counts a streak only from two weeks, and gives ties to the earlier type', () => {
     expect(learnerType({ ...none, courseCount: 1, longestStreak: 13 })).toBe('skill');
     expect(learnerType({ ...none, courseCount: 3, certCount: 2 })).toBe('skill');
+  });
+  it('counts only the certificates beyond those its courses, experiences and paths issued', () => {
+    expect(learnerType({ ...none, courseCount: 6, paths: ['p'], certCount: 7 })).toBe('skill');
+    expect(learnerType({ ...none, courseCount: 2, certCount: 5 })).toBe('cert');
   });
 });

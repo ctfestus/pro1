@@ -12,6 +12,7 @@ import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
   Check, Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
+import { CardMeta } from '@/components/CardMeta';
 import { learnerType, monthName, recapWording, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
@@ -64,15 +65,34 @@ const CSS = `
 .rc-cover { font-size: 210px; font-weight: 900; letter-spacing: -.08em; line-height: .8; margin-top: 30px }
 .rc-me { display: flex; align-items: center; gap: 14px; margin-top: auto }
 .rc-me b { display: block; font-size: 22px } .rc-me small { display: block; font-size: 15px; color: var(--cmuted); font-weight: 600 }
-/* Courses: one navy sticker band per course, stacked from the bottom in the order they were
-   finished, each as long as its score; the best one has an orange dot */
+/* Courses: the best five as their catalogue cards, flying onto a pile (the best lands last, on
+   top); any others flip over onto it first. Each card rests at --rest, so a saved slide needs no
+   animation. */
 .rc-big { display: flex; align-items: center; gap: 16px; margin-top: 10px } .rc-big b { font-size: 64px; font-weight: 900; letter-spacing: -.06em; line-height: .85 } .rc-big span { font-size: 21px; font-weight: 800; line-height: 1.15 }
-.rc-stack { display: flex; flex-direction: column-reverse; gap: 4px; margin: 14px 50px 0 0 }
-.rc-band { position: relative; height: 38px; border-radius: 99px; background: #161E5A; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 0 16px 0 18px; font-size: 15px; font-weight: 800; outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 3px 4px 0 rgba(22,22,22,.28); transform-origin: left }
-.rc-band > span { color: rgba(255,255,255,.7) }
-.rc-band .pin { position: absolute; right: -48px; top: 1px; width: 36px; height: 36px; border-radius: 50%; background: ${ORANGE}; outline: 2.5px solid ${INK}; outline-offset: -2.5px; box-shadow: 3px 4px 0 rgba(22,22,22,.28) }
-.rc-stk.play .rc-band { animation: rc-grow .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d, 0s) }
-@keyframes rc-grow { from { transform: scaleX(0) } }
+.rc-stk.bare { background: transparent; outline: none; box-shadow: none; overflow: visible } .rc-stk.bare .rc-sheen { display: none }
+.rc-pile { position: relative; flex: 1; margin: -38px -40px }
+.rc-crs { position: absolute; left: 50%; top: 50%; width: 380px; margin: -200px 0 0 -190px; transform: var(--rest); perspective: 900px }
+.rc-ccin { position: relative; transform-style: preserve-3d }
+.rc-ccf { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 14px 28px -14px rgba(16,24,40,.45) }
+.rc-cov { position: relative; aspect-ratio: 16 / 9; margin: 14px 14px 0; border-radius: 9px; overflow: hidden; background: #0b0b0d }
+.rc-cov > img { width: 100%; height: 100%; object-fit: cover; display: block }
+.rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
+.rc-sc { position: absolute; right: 10px; top: 10px; padding: 5px 12px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 15px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
+.rc-cbody { display: flex; flex-direction: column; min-height: 168px; padding: 16px 18px 20px; color: ${INK}; font-size: 13px; line-height: 18px }
+.rc-ct { margin: 0; min-height: 44px; font-size: 17px; line-height: 22px; font-weight: 700 }
+.rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
+.rc-ccb > i { width: 56px; height: 56px; border-radius: 50%; background: ${ORANGE}; outline: 3px solid ${INK}; outline-offset: -3px }
+.rc-more { position: absolute; right: 0; top: 70px; z-index: 2; padding: 9px 18px; border-radius: 99px; background: #fff; color: ${INK}; font-size: 24px; font-weight: 900; letter-spacing: -.02em; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 5px 8px 0 rgba(22,22,22,.35); rotate: -6deg }
+.rc-stk.play .rc-crs.fly { animation: rc-fly .65s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--d) }
+@keyframes rc-fly { 0% { opacity: 0; transform: var(--from) } 25% { opacity: 1 } 75% { transform: var(--land) } 100% { transform: var(--rest) } }
+.rc-stk.play .rc-crs.flip { animation: rc-drop .45s cubic-bezier(.3,1.3,.5,1) both; animation-delay: var(--d) }
+@keyframes rc-drop { from { opacity: 0; transform: translateY(-70px) scale(1.08) } 1% { opacity: 1 } }
+.rc-stk.play .rc-crs.flip .rc-ccin { animation: rc-turn .45s ease-out both; animation-delay: var(--d) }
+@keyframes rc-turn { from { transform: rotateY(180deg) } }
+.rc-stk.play .rc-crs.flip .rc-ccb { animation: rc-backside .45s linear both; animation-delay: var(--d) }
+@keyframes rc-backside { 0%, 49% { opacity: 1 } 50%, 100% { opacity: 0 } }
+.rc-stk.play .rc-crs.flip .rc-ccf { animation: rc-frontside .45s linear both; animation-delay: var(--d) }
+@keyframes rc-frontside { 0%, 49% { opacity: 0 } 50%, 100% { opacity: 1 } }
 .rc-best { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 12px; align-items: center; margin-top: 12px }
 .rc-best i { width: 30px; height: 30px; border-radius: 50%; background: ${ORANGE}; outline: 2.5px solid ${INK}; outline-offset: -2.5px }
 .rc-best small { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--cmuted) }
@@ -186,9 +206,40 @@ export interface Scene {
   theme: Theme;
   deco: Deco[];
   body: (run: boolean) => ReactNode;
+  /** No sticker card behind the body: it sits straight on the background. */
+  bare?: boolean;
 }
 
 /** A slide's headline, as one line or in its three beats. */
+/** Where the best five rest on the courses pile, from the top card (the best) down: x, y, turn. */
+const PILE: [number, number, number][] = [[0, -2, -1], [10, 4, 5], [-8, -10, -3], [14, -6, 4], [-14, 8, -6]];
+
+/** A finished course as its catalogue card (cover, title, level, tags and tools) with the score on
+ *  the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
+function CourseCard({ c, rest, from, land, flip, delay }: {
+  c: Recap['courses'][number]; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
+}) {
+  return (
+    <div className={`rc-crs ${flip ? 'flip' : 'fly'}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
+      <div className="rc-ccin">
+        <div className="rc-ccf">
+          <div className="rc-cov">
+            {c.image
+              ? <img src={c.image} alt="" crossOrigin="anonymous" />
+              : <span className="rc-nocov"><MonitorPlay size={34} weight="duotone" color="#8a929c" /></span>}
+            <b className="rc-sc">{c.score}%</b>
+          </div>
+          <div className="rc-cbody">
+            <p className="rc-ct">{c.title}</p>
+            <CardMeta tags={c.tags} level={c.level || undefined} tools={c.tools} text={INK} muted="#5c6570" />
+          </div>
+        </div>
+        {flip && <div className="rc-ccb"><i /></div>}
+      </div>
+    </div>
+  );
+}
+
 export function Headline({ hl }: { hl: Scene['hl'] }) {
   if (!Array.isArray(hl)) return <>{hl}</>;
   // the number's words never break inside ("Hands-on" stays whole)
@@ -265,6 +316,12 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
 
   if (r.courseCount > 0) {
     const top = r.courses.reduce((x, c) => (c.score > x.score ? c : x), r.courses[0]);
+    // The best five fly onto a pile one by one, the best landing last, on top; any others flip on
+    // first, underneath.
+    const flyers = r.courses.slice(0, 5).reverse();
+    const flips = r.courses.slice(5);
+    const flyFrom = flips.length ? 0.5 + flips.length * 0.28 : 0.35;
+    const more = r.courseCount - Math.min(5, r.courses.length);
     const weeks = (Date.parse(r.period.to) - Date.parse(r.period.from)) / 6048e5 + 1 / 7;
     const every = Math.round(weeks / r.courseCount);
     scenes.push({
@@ -272,21 +329,26 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
       hl: [`${yearly ? 'This year you' : 'You'} finished`, n(r.courseCount, 'course'),
         r.courseCount === 1 ? `And you passed it with ${top.score}%.` : every <= 1 ? 'That is about one a week.' : `That is one every ${every} weeks.`],
       theme: { bg: '#5FE0D2', ink: INK, soft: 'rgba(22,22,22,.07)', muted: '#0E4F48', acc: '#5FE0D2' },
-      deco: [['spark', 530, -60, 90, ORANGE, 14], ['dot', 625, 300, 60, '#FFD25E', 0]],
-      body: run => (
+      deco: [['spark', 20, 450, 80, ORANGE, -10]],
+      bare: true,
+      body: () => (
         <>
-          <span className="rc-eb"><MonitorPlay size={18} weight="duotone" color={INK} />Your courses</span>
-          <div className="rc-big"><b><N v={r.courseCount} run={run} /></b><span>{plural(r.courseCount, 'course')} finished<br />{w.courses}</span></div>
-          <div className="rc-stack">
-            {r.courses.map((c, i) => (
-              <div key={`${c.title}-${i}`} className="rc-band" style={{ width: `${Math.max(c.score, 30)}%`, ...d(0.15 + i * 0.09) }}>
-                <span>{monthName(c.month).slice(0, 3)}</span><b>{c.score}</b>
-                {c === top && <i className="pin" />}
-              </div>
+          <div className="rc-pile">
+            {flips.map((c, i) => (
+              <CourseCard key={`f${i}`} c={c} flip delay={0.35 + i * 0.28}
+                rest={`translate(${i * 5 - 8}px, ${-i * 3}px) rotate(${i % 2 ? 3 : -3}deg)`} />
             ))}
+            {flyers.map((c, k) => {
+              const [x, y, rot] = PILE[flyers.length - 1 - k];
+              return (
+                <CourseCard key={`c${k}`} c={c} delay={flyFrom + k * 0.55}
+                  rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+                  land={`translate(${x}px, ${y - 10}px) rotate(${rot}deg) scale(1.05)`}
+                  from={k % 2 ? 'translate(440px, -260px) rotate(-26deg) scale(.85)' : 'translate(460px, 280px) rotate(24deg) scale(.85)'} />
+              );
+            })}
+            {more > 0 && <span className="rc-more rc-pop" style={d(flyFrom + flyers.length * 0.55 + 0.1)}>+{more} more</span>}
           </div>
-          <div className="rc-best"><i /><span><small>Best score</small>{top.title}</span><b>{`${top.score}%`}</b></div>
-          <Foot b={b} r={r} />
         </>
       ),
     });
@@ -443,7 +505,7 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
 export function SceneCard({ scene, play, style }: { scene: Scene; play: boolean; style?: CSSProperties }) {
   const t = scene.theme;
   return (
-    <div className={`rc-stk${play ? ' play' : ''}`}
+    <div className={`rc-stk${play ? ' play' : ''}${scene.bare ? ' bare' : ''}`}
       style={{ '--cbg': t.bg, '--cink': t.ink, '--csoft': t.soft, '--cmuted': t.muted, ...style } as CSSProperties}>
       <div className="rc-pad">{scene.body(play)}</div>
       <span className="rc-sheen" />

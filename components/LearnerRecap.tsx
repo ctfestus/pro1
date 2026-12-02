@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { Sparkle, Play, Pause, Eye, X, CaretLeft, CaretRight, DownloadSimple, Copy, SpeakerHigh, SpeakerSlash, LinkSimple } from '@phosphor-icons/react';
 import { recapFx, startMusic, stopMusic, unlockRecapSound } from '@/lib/recap-sound';
 import { supabase } from '@/lib/supabase';
+import { takeRecapLink } from '@/lib/pending-recap';
 import { useTenant } from '@/components/TenantProvider';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import { recapWording, type Recap, type RecapPeriod } from '@/lib/learner-recap';
@@ -222,7 +223,10 @@ export function LearnerRecapBanner({ userId, name }: { userId: string; name: str
       const res = await fetch('/api/student/recap', { headers: { Authorization: `Bearer ${session.access_token}` } });
       if (!res.ok) return;
       const json = await res.json();
-      if (!cancelled) setReview(json.recap ?? null);
+      if (cancelled) return;
+      setReview(json.recap ?? null);
+      // Arrived from the year in review email: open the story straight away.
+      if (takeRecapLink() && json.recap) { setLater(false); setOpen(true); }
     })().catch(() => { /* no banner when it cannot load */ });
     return () => { cancelled = true; };
   }, [userId]);

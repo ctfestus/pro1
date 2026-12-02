@@ -41,6 +41,7 @@ import { COHORT_KIND_BOOTCAMP } from '@/lib/cohort-kind';
 import { rememberPurchaseIntent, takePurchaseIntent, purchaseIntentHref } from '@/lib/pending-purchase';
 import { rememberBookReturn, takeBookPageHref, takeBookReturnHref } from '@/lib/books/pending-return';
 import { hasPendingVeReview, rememberVeReviewTarget } from '@/lib/pending-ve-review';
+import { hasPendingRecap, rememberRecapLink } from '@/lib/pending-recap';
 import {
   clearStudentMode,
   getStudentMode,
@@ -189,6 +190,9 @@ export default function StudentDashboard() {
         // A review link that survived signing in opens Virtual Experiences, where the review shows.
         const target: SectionId = hasPendingVeReview(window.location.search)
           ? 'virtual_experiences'
+          // The year in review email opens the recap, which is on the overview.
+          : hasPendingRecap(window.location.search)
+            ? 'overview'
           : validSaved && MY_LEARNING_SECTIONS.includes(validSaved)
             ? 'courses'
             : validSaved ?? 'overview';
@@ -286,7 +290,7 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     const init = async () => {
-      const toSignIn = () => { rememberPurchaseIntent(window.location.search); rememberBookReturn(window.location.search, window.location.hash); rememberVeReviewTarget(window.location.search); router.replace('/auth'); };
+      const toSignIn = () => { rememberPurchaseIntent(window.location.search); rememberBookReturn(window.location.search, window.location.hash); rememberVeReviewTarget(window.location.search); rememberRecapLink(window.location.search); router.replace('/auth'); };
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
       if (!session?.user) {
         // A renewal that failed on a bad connection leaves no session but keeps the sign-in: that is
@@ -312,7 +316,7 @@ export default function StudentDashboard() {
       }
       // No student row yet (PGRST116) means onboarding; any other failure is the connection.
       if (studentError && studentError.code !== 'PGRST116') { setConnectionLost(true); return; }
-      if (!studentData?.onboarding_done) { rememberPurchaseIntent(window.location.search); rememberBookReturn(window.location.search, window.location.hash); rememberVeReviewTarget(window.location.search); router.replace('/onboarding'); return; }
+      if (!studentData?.onboarding_done) { rememberPurchaseIntent(window.location.search); rememberBookReturn(window.location.search, window.location.hash); rememberVeReviewTarget(window.location.search); rememberRecapLink(window.location.search); router.replace('/onboarding'); return; }
 
       // They asked to buy something before signing in. Put them back where they were going.
       // Single use, and an explicit target in the URL always wins over a remembered one.

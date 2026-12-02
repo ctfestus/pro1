@@ -25,8 +25,8 @@ export interface Recap {
   period: RecapPeriod;
   /** Courses passed in the period. */
   courseCount: number;
-  /** Up to nine of them (the best by score), in the order they were finished; month is "YYYY-MM". */
-  courses: { title: string; score: number; month: string }[];
+  /** Up to nine of them, best score first, with what their catalogue card shows. */
+  courses: { title: string; score: number; image: string; level: string; tags: string[]; tools: string[] }[];
   experiences: string[];
   paths: string[];
   assignmentCount: number;
@@ -201,12 +201,15 @@ export type LearnerType = 'skill' | 'hands' | 'cert' | 'streak' | 'live';
 
 /** The learner's type: the part of the period that carried most of their learning. Each finished
  *  course counts 2, each virtual experience 4 and each assignment 1, each certificate 3, each live
- *  session 1, and a streak of two weeks or more a third of its days. Ties go to the earlier type. */
-export function learnerType(r: Pick<Recap, 'courseCount' | 'experiences' | 'assignmentCount' | 'certCount' | 'longestStreak' | 'liveCount'>): LearnerType {
+ *  session 1, and a streak of two weeks or more a third of its days. Ties go to the earlier type.
+ *  Finished courses, experiences and paths issue certificates of their own, so only the certificates
+ *  beyond those count; otherwise nearly every learner would be a certificate collector. */
+export function learnerType(r: Pick<Recap, 'courseCount' | 'experiences' | 'paths' | 'assignmentCount' | 'certCount' | 'longestStreak' | 'liveCount'>): LearnerType {
+  const extraCerts = Math.max(0, r.certCount - r.courseCount - r.experiences.length - r.paths.length);
   const weights: [LearnerType, number][] = [
     ['skill', r.courseCount * 2],
     ['hands', r.experiences.length * 4 + r.assignmentCount],
-    ['cert', r.certCount * 3],
+    ['cert', extraCerts * 3],
     ['streak', r.longestStreak >= 14 ? r.longestStreak / 3 : 0],
     ['live', r.liveCount],
   ];

@@ -1472,6 +1472,53 @@ export function productAnnouncementEmail(data: {
   });
 }
 
+// -- Learner recap ---
+/** One big figure on the recap panel. */
+function recapFigure(value: number, label: string): string {
+  return `<td valign="top" style="padding:0 28px 0 0;">
+    <p style="margin:0;font-size:40px;line-height:1;font-weight:800;color:#ffffff;">${value}</p>
+    <p style="margin:6px 0 0;font-size:13px;font-weight:700;color:#ffffff;opacity:0.8;">${label}</p>
+  </td>`;
+}
+
+export function learnerRecapEmail(data: {
+  name: string;
+  /** "Your 2026 in learning". */
+  label: string;
+  /** "Your year in review is ready". */
+  heading: string;
+  courseCount: number;
+  certificateCount: number;
+  /** "31 January 2027": the last day it shows. */
+  availableUntil: string;
+  recapUrl: string;
+  branding?: EmailBranding;
+}) {
+  const { name, label, heading, courseCount, certificateCount, availableUntil, recapUrl, branding } = data;
+  const figures = [
+    courseCount > 0 ? recapFigure(courseCount, courseCount === 1 ? 'course finished' : 'courses finished') : '',
+    certificateCount > 0 ? recapFigure(certificateCount, certificateCount === 1 ? 'certificate earned' : 'certificates earned') : '',
+  ].join('');
+  const content = `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 20px;border-radius:16px;">
+      <tr><td style="background:#2563eb;color:#ffffff;border-radius:16px;padding:24px 24px 22px;">
+        <p style="margin:0 0 ${figures ? 16 : 8}px;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#ffffff;opacity:0.8;">${esc(label)}</p>
+        ${figures ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr>${figures}</tr></table>` : ''}
+        <p style="margin:${figures ? 18 : 0}px 0 0;font-size:16px;line-height:1.5;font-weight:700;color:#ffffff;">Your courses, your best scores and the kind of learner you are, in one short story.</p>
+      </td></tr>
+    </table>
+    <p style="margin:0 0 14px;">We have turned your learning on ${esc(branding?.appName || 'the platform')} into a story you can watch in about a minute: every course you finished, the certificates you earned and the moments you should be proud of.</p>
+    <p style="margin:0 0 14px;">At the end you get your own card to share on LinkedIn, WhatsApp or Instagram, so the people around you can see how far you have come.</p>
+    ${cta('Watch my year in review', esc(recapUrl))}
+    ${availableUntil ? small(`It is here for you until ${esc(availableUntil)}.`, 'calendar-blank') : ''}
+    ${signoff('Here is to an even bigger year,')}
+  `;
+  return shell(content, {
+    ...branding, kind: 'Year in review',
+    hero: hero('star', 'Year in review', esc(heading), `Hi ${esc(name)},`, 'good'),
+  });
+}
+
 // -- Subscription payment request ---
 export function subscriptionPaymentAssignedEmail(data: {
   name: string;
