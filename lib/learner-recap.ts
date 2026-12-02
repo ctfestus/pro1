@@ -21,14 +21,23 @@ export interface RecapSettings {
   from: string | null; to: string | null; showFrom: string | null; showUntil: string | null;
 }
 
+/** What a catalogue card shows: cover, title, level, tags and tools. */
+export interface CatalogueCard { title: string; image: string; level: string; tags: string[]; tools: string[] }
+
+/** A finished learning path: its title and tools, and the courses and experiences in it, in order,
+ *  as their catalogue cards. */
+export interface PathCard { title: string; tools: string[]; items: CatalogueCard[] }
+
 export interface Recap {
   period: RecapPeriod;
   /** Courses passed in the period. */
   courseCount: number;
   /** Up to nine of them, best score first, with what their catalogue card shows. */
-  courses: { title: string; score: number; image: string; level: string; tags: string[]; tools: string[] }[];
-  experiences: string[];
-  paths: string[];
+  courses: (CatalogueCard & { score: number })[];
+  /** Virtual experiences finished in the period, in the order they were finished. */
+  experiences: (CatalogueCard & { industry: string })[];
+  /** Learning paths finished in the period, as their catalogue cards show them. */
+  paths: PathCard[];
   assignmentCount: number;
   liveCount: number;
   certCount: number;

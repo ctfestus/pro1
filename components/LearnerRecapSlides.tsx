@@ -12,8 +12,8 @@ import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
   Check, Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
-import { CardMeta } from '@/components/CardMeta';
-import { learnerType, monthName, recapWording, type LearnerType, type Recap } from '@/lib/learner-recap';
+import { CardMeta, ToolLogos } from '@/components/CardMeta';
+import { learnerType, monthName, recapWording, type CatalogueCard, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
 export const CARD_W = 600;
@@ -78,6 +78,17 @@ const CSS = `
 .rc-cov > img { width: 100%; height: 100%; object-fit: cover; display: block }
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
+.rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
+.rc-box-back { position: absolute; left: 26px; right: 26px; top: 262px; height: 340px; border-radius: 24px; background: #0C1140; outline: 3px solid ${INK}; outline-offset: -3px }
+.rc-crs.rc-boxed { width: 290px; top: 70px; margin: 0 0 0 -145px }
+.rc-box-front { position: absolute; left: 14px; right: 14px; top: 362px; height: 252px; z-index: 20; padding: 26px 30px 24px; border-radius: 18px 18px 28px 28px; background: #161E5A; color: #ffffff; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 8px 12px 0 rgba(22,22,22,.3); display: flex; flex-direction: column; gap: 10px }
+.rc-box-front > small { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #9CC9FF }
+.rc-box-front > b { font-size: 32px; line-height: 1.08; font-weight: 900; letter-spacing: -.02em }
+.rc-box-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 17px; font-weight: 800 }
+.rc-box-done > span { display: inline-flex; align-items: center; gap: 10px }
+.rc-box-done i { width: 30px; height: 30px; border-radius: 50%; background: #22A35A; color: #fff; display: grid; place-items: center }
+.rc-box-tools { display: inline-flex; padding: 6px 10px; border-radius: 99px; background: #ffffff }
+.rc-done { position: absolute; right: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center; outline: 2.5px solid #fff; outline-offset: -2.5px }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
 .rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
@@ -211,23 +222,31 @@ export interface Scene {
 }
 
 /** A slide's headline, as one line or in its three beats. */
+/** Where the items dropped into a learning path's box land: x, y, turn. Up to five. */
+const BOX_ITEMS = 5;
+const BOX_SLOTS: [number, number, number][] = [[-110, 30, -8], [100, 24, 7], [-40, 6, -3], [50, 12, 4], [0, -6, 0]];
+
 /** Where the best five rest on the courses pile, from the top card (the best) down: x, y, turn. */
 const PILE: [number, number, number][] = [[0, -2, -1], [10, 4, 5], [-8, -10, -3], [14, -6, 4], [-14, 8, -6]];
 
-/** A finished course as its catalogue card (cover, title, level, tags and tools) with the score on
- *  the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
-function CourseCard({ c, rest, from, land, flip, delay }: {
-  c: Recap['courses'][number]; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
+/** A finished course or virtual experience as its catalogue card (cover, title, level, tags and
+ *  tools), with a course's score or an experience's industry on the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
+function CourseCard({ c, rest, from, land, flip, delay, done, className = '' }: {
+  c: CatalogueCard & { score?: number; industry?: string }; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
+  /** A tick on the cover: the item is complete. */
+  done?: boolean; className?: string;
 }) {
   return (
-    <div className={`rc-crs ${flip ? 'flip' : 'fly'}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
+    <div className={`rc-crs ${flip ? 'flip' : 'fly'} ${className}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
       <div className="rc-ccin">
         <div className="rc-ccf">
           <div className="rc-cov">
             {c.image
               ? <img src={c.image} alt="" crossOrigin="anonymous" />
               : <span className="rc-nocov"><MonitorPlay size={34} weight="duotone" color="#8a929c" /></span>}
-            <b className="rc-sc">{c.score}%</b>
+            {c.score != null && <b className="rc-sc">{c.score}%</b>}
+            {c.industry && <span className="rc-ind">{c.industry}</span>}
+            {done && <span className="rc-done"><Check size={18} weight="bold" /></span>}
           </div>
           <div className="rc-cbody">
             <p className="rc-ct">{c.title}</p>
@@ -354,37 +373,79 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     });
   }
 
-  const work = [
-    ...r.experiences.map(t => ({ t, kind: 'Virtual experience' })),
-    ...r.paths.map(t => ({ t, kind: 'Learning path' })),
-  ].slice(0, 3);
-  if (work.length || r.assignmentCount || r.liveCount) scenes.push({
+  // Each learning path (up to three) gets its own slide: an open box with its name on the front,
+  // the courses and experiences in it dropping in one by one as their catalogue cards, each ticked.
+  const shownPaths = r.paths.slice(0, 3);
+  shownPaths.forEach((path, pi) => {
+    const items = path.items.slice(0, BOX_ITEMS);
+    const total = r.paths.length;
+    const extra = pi === shownPaths.length - 1 ? total - shownPaths.length : 0;
+    scenes.push({
+      key: pi ? `paths-${pi + 1}` : 'paths', title: total > 1 ? `Learning path ${pi + 1}` : 'Learning path',
+      hl: total === 1 ? ['You finished', '1 path', 'A whole learning path, every step of it.']
+        : pi === 0 ? ['You finished', n(total, 'path'), 'Here is the first one, every step of it.']
+        : ['And then', `path ${pi + 1}`, 'Every step of it, done.'],
+      theme: { bg: '#161E5A', ink: '#ffffff', soft: 'rgba(255,255,255,.12)', muted: '#9CC9FF', acc: '#9CC9FF' },
+      deco: [['dot', -36, 210, 50, '#FFD25E', 0]],
+      bare: true,
+      body: () => (
+        <div className="rc-pile">
+          <div className="rc-box-back" />
+          {items.map((c, k) => {
+            const [x, y, rot] = BOX_SLOTS[k];
+            return (
+              <CourseCard key={`b${k}`} c={c} done className="rc-boxed" delay={0.4 + k * 0.5}
+                rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+                land={`translate(${x}px, ${y + 14}px) rotate(${rot}deg)`}
+                from={`translate(${x}px, -560px) rotate(${rot * 3}deg)`} />
+            );
+          })}
+          <div className="rc-box-front">
+            <small>Learning path</small>
+            <b>{path.title}</b>
+            <div className="rc-box-done">
+              <span><i><Check size={18} weight="bold" /></i>{path.items.length ? `${path.items.length} of ${path.items.length} complete` : 'Complete'}</span>
+              {path.tools.length > 0 && <span className="rc-box-tools"><ToolLogos tools={path.tools} muted="#161E5A" /></span>}
+            </div>
+          </div>
+          {extra > 0 && <span className="rc-more rc-pop" style={d(0.5 + items.length * 0.5)}>+{extra} more</span>}
+        </div>
+      ),
+    });
+  });
+
+  // Virtual experiences as their catalogue cards; without any, the slide shows the assignments
+  // and live sessions.
+  const ves = r.experiences.slice(0, 3);
+  if (ves.length || r.assignmentCount || r.liveCount) scenes.push({
     key: 'projects', title: 'Projects',
     hl: r.experiences.length
       ? ['You stepped into', n(r.experiences.length, 'job role'),
         r.assignmentCount ? `and handed in ${n(r.assignmentCount, 'assignment')} along the way.` : r.liveCount ? `and joined ${n(r.liveCount, 'live session')}.` : 'Real work, done the way a team does it.']
-      : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined', r.paths.length && n(r.paths.length, 'learning path') + ' finished'].filter(Boolean).join(', ') + '.'],
+      : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined'].filter(Boolean).join(', ') + '.'],
     theme: { bg: '#B8F5D0', ink: '#0B3D22', soft: 'rgba(255,255,255,.6)', muted: '#2F6B49', acc: '#B8F5D0' },
-    deco: [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
-    body: run => (
+    deco: ves.length ? [['star', -30, 520, 70, '#FF8FB1', -8]] : [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
+    bare: ves.length > 0,
+    body: run => ves.length ? (
+      <div className="rc-pile">
+        {ves.map((c, k) => {
+          const [x, y, rot] = PILE[ves.length - 1 - k];
+          return (
+            <CourseCard key={`v${k}`} c={c} delay={0.35 + k * 0.55}
+              rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+              land={`translate(${x}px, ${y - 10}px) rotate(${rot}deg) scale(1.05)`}
+              from={k % 2 ? 'translate(440px, -260px) rotate(-26deg) scale(.85)' : 'translate(460px, 280px) rotate(24deg) scale(.85)'} />
+          );
+        })}
+        {r.experiences.length > ves.length && <span className="rc-more rc-pop" style={d(0.45 + ves.length * 0.55)}>+{r.experiences.length - ves.length} more</span>}
+      </div>
+    ) : (
       <>
-        <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />{r.experiences.length ? 'Virtual experiences' : 'Your work'}</span>
-        {work.length > 0 && (
-          <div className="rc-rail">
-            {work.map((x, i) => (
-              <div key={x.t} className="rc-step rc-in" style={{ '--d': `${0.3 + i * 0.3}s` } as CSSProperties}>
-                <span className="mk">{x.kind === 'Learning path' ? <Path size={22} weight="bold" /> : <Check size={22} weight="bold" />}</span>
-                <span>{x.t}<small>{x.kind}</small></span>
-              </div>
-            ))}
-          </div>
-        )}
-        {(r.assignmentCount > 0 || r.liveCount > 0) && (
-          <div className="rc-tiles">
-            {r.assignmentCount > 0 && <div className="rc-tile"><b><ClipboardText size={30} weight="duotone" /><N v={r.assignmentCount} run={run} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
-            {r.liveCount > 0 && <div className="rc-tile"><b><VideoCamera size={30} weight="duotone" /><N v={r.liveCount} run={run} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
-          </div>
-        )}
+        <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />Your work</span>
+        <div className="rc-tiles">
+          {r.assignmentCount > 0 && <div className="rc-tile"><b><ClipboardText size={30} weight="duotone" /><N v={r.assignmentCount} run={run} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
+          {r.liveCount > 0 && <div className="rc-tile"><b><VideoCamera size={30} weight="duotone" /><N v={r.liveCount} run={run} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
+        </div>
         <Foot b={b} r={r} />
       </>
     ),
