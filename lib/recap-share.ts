@@ -29,6 +29,6 @@ export async function getSharedRecap(code: string): Promise<{ recap: Recap; name
   recap.experiences = (recap.experiences ?? []).map(e => (typeof e === 'string'
     ? { title: e, image: '', level: '', tags: [], tools: [], industry: '' } : e));
   recap.paths = (recap.paths ?? []).map(p => (typeof p === 'string'
-    ? { title: p, image: '', tools: [], items: [] } : p));
+    ? { title: p, tools: [], items: [] } : p));
   return { recap, name: data.learner_name ?? '' };
 }

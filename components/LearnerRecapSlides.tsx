@@ -79,20 +79,15 @@ const CSS = `
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
 .rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
-.rc-crs.rc-pth { width: 420px; height: 480px; margin: -240px 0 0 -210px; perspective: none }
-/* Only the top card's pill shows; the ones underneath would peek out of its notch. */
-.rc-pth:not(:last-of-type) .pth-btn { visibility: hidden }
-.pth-panel { position: absolute; inset: 0 0 60px 0; border-radius: 22px 22px 22px 0; background: var(--tint); overflow: hidden; box-shadow: 0 14px 28px -14px rgba(16,24,40,.45) }
-.pth-cover { position: relative; height: 38%; background: #0b0b0d } .pth-cover > img { width: 100%; height: 100%; object-fit: cover; display: block }
-.pth-body { padding: 16px 22px 0; color: ${INK}; display: flex; flex-direction: column; gap: 10px }
-.pth-t { margin: 0; font-size: 21px; line-height: 26px; font-weight: 600 }
-.pth-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; font-size: 14px; color: #4b5160 }
-.pth-list { display: flex; flex-direction: column; gap: 7px }
-.pth-item { display: flex; align-items: center; gap: 9px; font-size: 14.5px; line-height: 19px; font-weight: 600; color: ${INK} }
-.pth-item > i { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center }
-.pth-moreitems { padding-left: 29px; font-size: 13px; color: #4b5160 }
-.pth-foot { position: absolute; left: 0; bottom: 0; width: calc(100% - 156px); height: 61px; background: var(--tint); border-radius: 0 0 22px 22px }
-.pth-btn { position: absolute; right: 0; bottom: 4px; height: 50px; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; border-radius: 999px; background: var(--deep); color: #fff; font-size: 16px; font-weight: 700; white-space: nowrap }
+.rc-box-back { position: absolute; left: 26px; right: 26px; top: 262px; height: 340px; border-radius: 24px; background: #E58F72; outline: 3px solid ${INK}; outline-offset: -3px }
+.rc-crs.rc-boxed { width: 290px; top: 70px; margin: 0 0 0 -145px }
+.rc-box-front { position: absolute; left: 14px; right: 14px; top: 362px; height: 252px; z-index: 20; padding: 26px 30px 24px; border-radius: 18px 18px 28px 28px; background: #F6B9A0; color: ${INK}; outline: 3px solid ${INK}; outline-offset: -3px; box-shadow: 8px 12px 0 rgba(22,22,22,.3); display: flex; flex-direction: column; gap: 10px }
+.rc-box-front > small { font-size: 13px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: #7A3A22 }
+.rc-box-front > b { font-size: 32px; line-height: 1.08; font-weight: 900; letter-spacing: -.02em }
+.rc-box-done { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; font-size: 17px; font-weight: 800 }
+.rc-box-done > span { display: inline-flex; align-items: center; gap: 10px }
+.rc-box-done i { width: 30px; height: 30px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center }
+.rc-done { position: absolute; right: 10px; top: 10px; width: 34px; height: 34px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center; outline: 2.5px solid #fff; outline-offset: -2.5px }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
 .rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
@@ -226,16 +221,22 @@ export interface Scene {
 }
 
 /** A slide's headline, as one line or in its three beats. */
+/** Where the items dropped into a learning path's box land: x, y, turn. Up to five. */
+const BOX_ITEMS = 5;
+const BOX_SLOTS: [number, number, number][] = [[-110, 30, -8], [100, 24, 7], [-40, 6, -3], [50, 12, 4], [0, -6, 0]];
+
 /** Where the best five rest on the courses pile, from the top card (the best) down: x, y, turn. */
 const PILE: [number, number, number][] = [[0, -2, -1], [10, 4, 5], [-8, -10, -3], [14, -6, 4], [-14, 8, -6]];
 
 /** A finished course or virtual experience as its catalogue card (cover, title, level, tags and
  *  tools), with a course's score or an experience's industry on the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
-function CourseCard({ c, rest, from, land, flip, delay }: {
+function CourseCard({ c, rest, from, land, flip, delay, done, className = '' }: {
   c: CatalogueCard & { score?: number; industry?: string }; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
+  /** A tick on the cover: the item is complete. */
+  done?: boolean; className?: string;
 }) {
   return (
-    <div className={`rc-crs ${flip ? 'flip' : 'fly'}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
+    <div className={`rc-crs ${flip ? 'flip' : 'fly'} ${className}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
       <div className="rc-ccin">
         <div className="rc-ccf">
           <div className="rc-cov">
@@ -244,6 +245,7 @@ function CourseCard({ c, rest, from, land, flip, delay }: {
               : <span className="rc-nocov"><MonitorPlay size={34} weight="duotone" color="#8a929c" /></span>}
             {c.score != null && <b className="rc-sc">{c.score}%</b>}
             {c.industry && <span className="rc-ind">{c.industry}</span>}
+            {done && <span className="rc-done"><Check size={18} weight="bold" /></span>}
           </div>
           <div className="rc-cbody">
             <p className="rc-ct">{c.title}</p>
@@ -252,46 +254,6 @@ function CourseCard({ c, rest, from, land, flip, delay }: {
         </div>
         {flip && <div className="rc-ccb"><i /></div>}
       </div>
-    </div>
-  );
-}
-
-/** The landing page's path tint: 16% of the brand colour on white. Worked out here rather than
- *  with color-mix(), which the saved image (html2canvas) cannot read. */
-function paleTint(hex: string): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return '#EEF0FF';
-  const v = parseInt(m[1], 16);
-  const mix = (c: number) => Math.round(255 - (255 - c) * 0.16).toString(16).padStart(2, '0');
-  return `#${mix(v >> 16)}${mix((v >> 8) & 255)}${mix(v & 255)}`;
-}
-
-/** A finished learning path as its catalogue card: the cover over a panel in a pale tint of the
- *  brand colour, with the title, item count and tools, then the items it holds, each ticked, and a
- *  Completed pill in the notch where the landing page has its View path button. */
-const PATH_ITEMS = 4;
-function PathCardView({ p, b, rest, from, land, delay }: {
-  p: Recap['paths'][number]; b: Brand; rest: string; from: string; land: string; delay: number;
-}) {
-  return (
-    <div className="rc-crs fly rc-pth" style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s`, '--tint': paleTint(b.ground), '--deep': b.ground } as CSSProperties}>
-      <div className="pth-panel">
-        <div className="pth-cover">{p.image ? <img src={p.image} alt="" crossOrigin="anonymous" /> : <span className="rc-nocov"><Path size={34} weight="bold" color="#8a929c" /></span>}</div>
-        <div className="pth-body">
-          <p className="pth-t">{p.title}</p>
-          {(p.items.length > 0 || p.tools.length > 0) && (
-            <div className="pth-row"><span>{p.items.length > 0 ? `${p.items.length} ${plural(p.items.length, 'learning item')}` : ''}</span>{p.tools.length > 0 && <ToolLogos tools={p.tools} muted="#4b5160" />}</div>
-          )}
-          {p.items.length > 0 && (
-            <div className="pth-list">
-              {p.items.slice(0, PATH_ITEMS).map((t, i) => <span key={i} className="pth-item"><i><Check size={13} weight="bold" /></i>{t}</span>)}
-              {p.items.length > PATH_ITEMS && <span className="pth-moreitems">and {p.items.length - PATH_ITEMS} more</span>}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="pth-foot" />
-      <span className="pth-btn"><Check size={18} weight="bold" />Completed</span>
     </div>
   );
 }
@@ -410,29 +372,42 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     });
   }
 
-  // Learning paths as their catalogue cards, flying onto a pile like the courses.
-  const paths = r.paths.slice(0, 3);
-  if (paths.length) scenes.push({
-    key: 'paths', title: 'Learning paths',
-    hl: ['You finished', n(r.paths.length, 'path'), r.paths.length === 1 ? 'A whole learning path, every step of it.' : 'Whole learning paths, every step of them.'],
-    theme: { bg: '#F6B9A0', ink: INK, soft: 'rgba(255,255,255,.5)', muted: '#7A3A22', acc: '#F6B9A0' },
-    deco: [['dot', -24, 540, 56, '#FFD25E', 0]],
-    bare: true,
-    body: () => (
-      <div className="rc-pile">
-        {paths.map((p, k) => {
-          const [x, y, rot] = PILE[paths.length - 1 - k];
-          return (
-            <PathCardView key={`p${k}`} p={p} b={b} delay={0.35 + k * 0.55}
-              rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
-              land={`translate(${x}px, ${y - 10}px) rotate(${rot}deg) scale(1.05)`}
-              from={k % 2 ? 'translate(440px, -260px) rotate(-26deg) scale(.85)' : 'translate(460px, 280px) rotate(24deg) scale(.85)'} />
-          );
-        })}
-        {r.paths.length > paths.length && <span className="rc-more rc-pop" style={d(0.45 + paths.length * 0.55)}>+{r.paths.length - paths.length} more</span>}
-      </div>
-    ),
-  });
+  // A learning path as an open box with its name on the front: the courses and experiences in it
+  // drop in one by one, as their catalogue cards, each ticked.
+  const path = r.paths[0];
+  if (path) {
+    const items = path.items.slice(0, BOX_ITEMS);
+    scenes.push({
+      key: 'paths', title: 'Learning paths',
+      hl: ['You finished', n(r.paths.length, 'path'), r.paths.length === 1 ? 'A whole learning path, every step of it.' : 'Whole learning paths, every step of them.'],
+      theme: { bg: '#F6B9A0', ink: INK, soft: 'rgba(255,255,255,.5)', muted: '#7A3A22', acc: '#F6B9A0' },
+      deco: [['dot', -36, 210, 50, '#FFD25E', 0]],
+      bare: true,
+      body: () => (
+        <div className="rc-pile">
+          <div className="rc-box-back" />
+          {items.map((c, k) => {
+            const [x, y, rot] = BOX_SLOTS[k];
+            return (
+              <CourseCard key={`b${k}`} c={c} done className="rc-boxed" delay={0.4 + k * 0.5}
+                rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+                land={`translate(${x}px, ${y + 14}px) rotate(${rot}deg)`}
+                from={`translate(${x}px, -560px) rotate(${rot * 3}deg)`} />
+            );
+          })}
+          <div className="rc-box-front">
+            <small>Learning path</small>
+            <b>{path.title}</b>
+            <div className="rc-box-done">
+              <span><i><Check size={18} weight="bold" /></i>{path.items.length ? `${path.items.length} of ${path.items.length} complete` : 'Complete'}</span>
+              {path.tools.length > 0 && <ToolLogos tools={path.tools} muted="#7A3A22" />}
+            </div>
+          </div>
+          {r.paths.length > 1 && <span className="rc-more rc-pop" style={d(0.5 + items.length * 0.5)}>+{r.paths.length - 1} more</span>}
+        </div>
+      ),
+    });
+  }
 
   // Virtual experiences as their catalogue cards; without any, the slide shows the assignments
   // and live sessions.

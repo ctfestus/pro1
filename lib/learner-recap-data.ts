@@ -6,7 +6,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { addDays, periodMonths, topPercent, type CatalogueCard, type Recap, type RecapPeriod } from '@/lib/learner-recap';
 
-type PathRow = { id: string; title: string; cover_image: string | null; tools: string[] | null };
+type PathRow = { id: string; title: string; tools: string[] | null };
+type PathItemRow = { path_id: string; id: string; title: string; cover_image: string | null; type: string };
 type CardRow = { id: string; title: string; cover_image: string | null; difficulty: string | null; tags: string[] | null; tools: string[] | null; industry?: string | null };
 
 export async function loadRecap(db: SupabaseClient, id: string, period: RecapPeriod): Promise<Recap> {
@@ -81,19 +82,32 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
   const rank = (q: PromiseLike<{ count: number | null }>) => (xp > 0 ? q : { count: 0 });
   const [courseT, veT, pathT, certT, aboveRes, totalRes, pathItemsRes] = await Promise.all([
     titles('courses', courseIds, 'id, title, cover_image, difficulty, tags, tools'), titles('virtual_experiences', allVeIds, 'id, title, cover_image, difficulty, tags, tools, industry'),
-    titles('learning_paths', allPathIds, 'id, title, cover_image, tools'), titles('certifications', certificationIds),
+    titles('learning_paths', allPathIds, 'id, title, tools'), titles('certifications', certificationIds),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp)),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0)),
     // What each finished path holds, in order, as its card lists them.
     pathIds.length
-      ? db.from('published_path_items').select('path_id, title, position').in('path_id', pathIds).order('position')
-      : Promise.resolve({ data: [] as { path_id: string; title: string }[], error: null }),
+      ? db.from('published_path_items').select('path_id, id, title, cover_image, type, position').in('path_id', pathIds).order('position')
+      : Promise.resolve({ data: [] as PathItemRow[], error: null }),
   ]);
   if (pathItemsRes.error) throw pathItemsRes.error;
-  const pathItems = new Map<string, string[]>();
-  for (const it of pathItemsRes.data ?? []) {
+  const itemRows = (pathItemsRes.data ?? []) as PathItemRow[];
+  // Each item's level, tags and tools, for its card.
+  const idsOf = (type: string) => itemRows.filter(i => i.type === type).map(i => i.id);
+  const [itemCourses, itemVes] = await Promise.all([
+    titles('courses', idsOf('course'), 'id, title, difficulty, tags, tools'),
+    titles('virtual_experiences', idsOf('ve'), 'id, title, difficulty, tags, tools'),
+  ]);
+  if (itemCourses.error || itemVes.error) throw itemCourses.error ?? itemVes.error;
+  const itemFacts = new Map([...(itemCourses.data ?? []), ...(itemVes.data ?? [])].map(c => [c.id, c as CardRow]));
+  const pathItems = new Map<string, CatalogueCard[]>();
+  for (const it of itemRows) {
+    const f = itemFacts.get(it.id);
     if (!pathItems.has(it.path_id)) pathItems.set(it.path_id, []);
-    pathItems.get(it.path_id)!.push(it.title);
+    pathItems.get(it.path_id)!.push({
+      title: it.title, image: resolveCoverUrl(it.cover_image, 'f_auto,q_auto,w_600,c_limit'),
+      level: f?.difficulty ? f.difficulty.charAt(0).toUpperCase() + f.difficulty.slice(1) : '', tags: f?.tags ?? [], tools: f?.tools ?? [],
+    });
   }
   const title = new Map<string, string>();
   for (const r of [courseT, veT, pathT, certT]) for (const row of r.data ?? []) title.set(row.id, row.title);
@@ -122,7 +136,7 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
     experiences: veIds.filter(v => card.has(v)).map(v => ({ ...cardOf(v, 'Virtual experience'), industry: card.get(v)?.industry ?? '' })),
     paths: pathIds.filter(id => pathCard.has(id)).map(id => {
       const p = pathCard.get(id)!;
-      return { title: p.title, image: resolveCoverUrl(p.cover_image, 'f_auto,q_auto,w_800,c_limit'), tools: p.tools ?? [], items: pathItems.get(id) ?? [] };
+      return { title: p.title, tools: p.tools ?? [], items: pathItems.get(id) ?? [] };
     }),
     assignmentCount: submitted.size,
     liveCount: liveRes.data?.length ?? 0,
