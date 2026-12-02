@@ -21,7 +21,7 @@ import { BrandfetchLogoPicker } from '@/components/BrandfetchLogoPicker';
 import { BRANDFETCH_CLIENT_ID, resolveBrandLogoUrl } from '@/lib/brandfetch';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { ColorField, Segmented, StyleMenu, MenuRow, accentScope, BORDER_STYLE_OPTIONS, type BorderStyle } from '@/components/lesson/nodes/StyleControls';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconButton } from '@/components/lesson/LessonIconPicker';
 import { resolveLessonIconKey } from '@/lib/lesson-icons';
@@ -214,6 +214,7 @@ function AccordionView({ node, editor, getPos, updateAttributes }: NodeViewProps
                 <MenuRow label="Color"><ColorField value={borderColor} onChange={(v) => updateAttributes({ borderColor: v })} /></MenuRow>
               )}
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="collapsible sections" />
           </span>
         </div>

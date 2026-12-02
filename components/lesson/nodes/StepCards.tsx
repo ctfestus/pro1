@@ -11,7 +11,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, useEditorState
 import { ArrowDown, ArrowUp, Copy, Plus, X } from '@phosphor-icons/react';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { ColorField, Segmented, StyleMenu, MenuRow, accentScope } from '@/components/lesson/nodes/StyleControls';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconButton } from '@/components/lesson/LessonIconPicker';
 import { resolveLessonIconKey } from '@/lib/lesson-icons';
@@ -214,6 +214,7 @@ function StepCardsView({ node, editor, getPos, updateAttributes }: NodeViewProps
               <MenuRow label="Layout"><Segmented<StepLayout> value={layout} onChange={(v) => updateAttributes({ layout: v })} options={LAYOUT_OPTIONS} /></MenuRow>
               <MenuRow label="Accent"><ColorField value={accentColor} onChange={(v) => updateAttributes({ accentColor: v })} title="Step accent" /></MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="step cards" />
           </span>
         </div>

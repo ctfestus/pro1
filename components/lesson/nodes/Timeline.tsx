@@ -13,7 +13,7 @@ import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, useEditorState
 import { ArrowDown, ArrowUp, Copy, Plus, Trash } from '@phosphor-icons/react';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { ColorField, StyleMenu, MenuRow, accentScope } from '@/components/lesson/nodes/StyleControls';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconButton } from '@/components/lesson/LessonIconPicker';
 import { resolveLessonIconKey } from '@/lib/lesson-icons';
@@ -176,6 +176,7 @@ function TimelineView({ node, editor, getPos, updateAttributes }: NodeViewProps)
             <StyleMenu width={210}>
               <MenuRow label="Accent"><ColorField value={accentColor} onChange={(v) => updateAttributes({ accentColor: v })} title="Timeline accent" /></MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="timeline" />
           </span>
         </div>

@@ -9,7 +9,7 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, NodeViewContent, useEditorState, type NodeViewProps } from '@tiptap/react';
 import { Plus, X } from '@phosphor-icons/react';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
-import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { NodeConvertButton, NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { ColorField, MenuRow, Segmented, StyleMenu, accentScope } from '@/components/lesson/nodes/StyleControls';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconButton } from '@/components/lesson/LessonIconPicker';
@@ -128,6 +128,7 @@ function IconGridView({ node, editor, getPos, updateAttributes }: NodeViewProps)
               <MenuRow label="Columns"><Segmented<GridColumns> value={columns} onChange={(v) => updateAttributes({ columns: v })} options={COLUMN_OPTIONS} /></MenuRow>
               <MenuRow label="Accent"><ColorField value={accentColor} onChange={(v) => updateAttributes({ accentColor: v })} title="Icon grid accent" /></MenuRow>
             </StyleMenu>
+            <NodeConvertButton editor={editor} getPos={getPos} node={node} />
             <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="icon grid" />
           </span>
         </div>
