@@ -19,7 +19,7 @@ export function MissionSignOff({
   finishing: boolean;
   onFinish: () => void;
 }) {
-  const btn = 'inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl font-bold text-[13.5px] transition-all hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed';
+  const btn = 'inline-flex items-center gap-2 px-5 h-10 rounded-[10px] font-bold text-[13.5px] transition-all hover:opacity-90 disabled:opacity-45 disabled:cursor-not-allowed';
   const btnStyle = { background: accentColor, color: isDark ? '#111' : '#fff' };
 
   return (

@@ -104,7 +104,7 @@ export function LinkedInShareRequirement({ req, rowStyle, ctx }: RequirementProp
       <a
         href="https://www.linkedin.com/feed/?shareActive=true"
         target="_blank" rel="noopener noreferrer"
-        className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg text-[12.5px] font-semibold transition-all active:scale-[0.98] hover:opacity-90"
+        className="inline-flex items-center justify-center gap-2.5 px-4 h-10 rounded-[10px] text-[13.5px] font-bold transition-all active:scale-[0.98] hover:opacity-90"
         style={{ background: '#0A66C2', color: '#fff' }}
       >
         <LinkedInIcon className="w-4 h-4" /> Write my post
