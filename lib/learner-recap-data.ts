@@ -3,7 +3,10 @@
 // every other read is filtered to the learner.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { addDays, periodMonths, topPercent, type Recap, type RecapPeriod } from '@/lib/learner-recap';
+
+type CourseCard = { id: string; title: string; cover_image: string | null; difficulty: string | null; tags: string[] | null; tools: string[] | null };
 
 export async function loadRecap(db: SupabaseClient, id: string, period: RecapPeriod): Promise<Recap> {
   // Streak and XP are all-time figures, so only a full-year recap shows them.
@@ -71,18 +74,20 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
   const certificationIds = ids('certification_id');
 
   const xp = xpRes.data?.total_xp ?? 0;
-  const titles = (table: string, list: string[]) => list.length
-    ? db.from(table).select('id, title').in('id', list)
+  const titles = (table: string, list: string[], cols = 'id, title') => list.length
+    ? db.from(table).select(cols).in('id', list).returns<{ id: string; title: string }[]>()
     : Promise.resolve({ data: [] as { id: string; title: string }[], error: null });
   const rank = (q: PromiseLike<{ count: number | null }>) => (xp > 0 ? q : { count: 0 });
   const [courseT, veT, pathT, certT, aboveRes, totalRes] = await Promise.all([
-    titles('courses', courseIds), titles('virtual_experiences', allVeIds),
+    titles('courses', courseIds, 'id, title, cover_image, difficulty, tags, tools'), titles('virtual_experiences', allVeIds),
     titles('learning_paths', allPathIds), titles('certifications', certificationIds),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp)),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0)),
   ]);
   const title = new Map<string, string>();
   for (const r of [courseT, veT, pathT, certT]) for (const row of r.data ?? []) title.set(row.id, row.title);
+  // The course card's cover, level, tags and tools, as the catalogue shows them.
+  const card = new Map((courseT.data as CourseCard[] | null ?? []).map(c => [c.id, c]));
 
   const certScore = new Map<string, number>();
   for (const a of certAttemptRes.data ?? []) certScore.set(a.certification_id, Math.max(certScore.get(a.certification_id) ?? 0, a.score ?? 0));
@@ -94,8 +99,13 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
     courses: [...best.entries()]
       .sort((a, b) => b[1].score - a[1].score)
       .slice(0, 9)
-      .sort((a, b) => a[1].at.localeCompare(b[1].at))
-      .map(([cid, b]) => ({ title: title.get(cid) ?? 'Course', score: b.score, month: b.at.slice(0, 7) })),
+      .map(([cid, b]) => {
+        const c = card.get(cid);
+        return {
+          title: c?.title ?? 'Course', score: b.score, image: resolveCoverUrl(c?.cover_image, 'f_auto,q_auto,w_600,c_limit'),
+          level: c?.difficulty ? c.difficulty.charAt(0).toUpperCase() + c.difficulty.slice(1) : '', tags: c?.tags ?? [], tools: c?.tools ?? [],
+        };
+      }),
     experiences: veIds.map(v => title.get(v)).filter(Boolean) as string[],
     paths: pathIds.map(p => title.get(p)).filter(Boolean) as string[],
     assignmentCount: submitted.size,

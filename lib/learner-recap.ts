@@ -25,8 +25,8 @@ export interface Recap {
   period: RecapPeriod;
   /** Courses passed in the period. */
   courseCount: number;
-  /** Up to nine of them (the best by score), in the order they were finished; month is "YYYY-MM". */
-  courses: { title: string; score: number; month: string }[];
+  /** Up to nine of them, best score first, with what their catalogue card shows. */
+  courses: { title: string; score: number; image: string; level: string; tags: string[]; tools: string[] }[];
   experiences: string[];
   paths: string[];
   assignmentCount: number;
