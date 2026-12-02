@@ -335,6 +335,8 @@ const PLAYER_CSS = `
 .rp-wall .rc-stk { transition: opacity .6s ease, transform .6s ease, filter .6s ease }
 .rp-stage { position: absolute; left: 0; top: 0; width: ${CARD_W}px; height: ${CARD_H}px; transform-origin: 0 0 }
 .rp-sc { position: absolute; left: 0; top: 0; width: ${CARD_W}px; height: ${CARD_H}px; transform-origin: 50% 50% }
+/* The course cards drop in once the slide has arrived, so they are hidden while it comes in */
+.rp-sc[data-role="in"] .rc-stk:not(.play) .rc-crs, .rp-sc[data-role="in"] .rc-stk:not(.play) .rc-more { opacity: 0 }
 .rp-hl { position: absolute; z-index: 6; pointer-events: none; text-shadow: 0 4px 24px rgba(10,30,120,.35); animation: rp-rise .8s cubic-bezier(.2,.8,.2,1) both; animation-delay: var(--hd, 1.05s) }
 @keyframes rp-rise { from { opacity: 0; transform: translateY(60px); clip-path: inset(-20% -10% 100% -10%) } to { opacity: 1; transform: none; clip-path: inset(-20% -10% -20% -10%) } }
 .rp-top { position: absolute; z-index: 10; left: 20px; right: 20px; top: 16px; display: grid; gap: 10px }
