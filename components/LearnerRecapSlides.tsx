@@ -10,10 +10,10 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
-  Check, Target, Sparkle, ClipboardText, CalendarCheck,
+  Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
 import { CardMeta } from '@/components/CardMeta';
-import { learnerType, monthName, recapWording, type LearnerType, type Recap } from '@/lib/learner-recap';
+import { learnerType, monthName, recapWording, type CatalogueCard, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
 export const CARD_W = 600;
@@ -78,6 +78,7 @@ const CSS = `
 .rc-cov > img { width: 100%; height: 100%; object-fit: cover; display: block }
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
+.rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
 .rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
@@ -214,10 +215,10 @@ export interface Scene {
 /** Where the best five rest on the courses pile, from the top card (the best) down: x, y, turn. */
 const PILE: [number, number, number][] = [[0, -2, -1], [10, 4, 5], [-8, -10, -3], [14, -6, 4], [-14, 8, -6]];
 
-/** A finished course as its catalogue card (cover, title, level, tags and tools) with the score on
- *  the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
+/** A finished course or virtual experience as its catalogue card (cover, title, level, tags and
+ *  tools), with a course's score or an experience's industry on the cover. It flies in from `from`, or flips over from its back, and rests at `rest`. */
 function CourseCard({ c, rest, from, land, flip, delay }: {
-  c: Recap['courses'][number]; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
+  c: CatalogueCard & { score?: number; industry?: string }; rest: string; from?: string; land?: string; flip?: boolean; delay: number;
 }) {
   return (
     <div className={`rc-crs ${flip ? 'flip' : 'fly'}`} style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s` } as CSSProperties}>
@@ -227,7 +228,8 @@ function CourseCard({ c, rest, from, land, flip, delay }: {
             {c.image
               ? <img src={c.image} alt="" crossOrigin="anonymous" />
               : <span className="rc-nocov"><MonitorPlay size={34} weight="duotone" color="#8a929c" /></span>}
-            <b className="rc-sc">{c.score}%</b>
+            {c.score != null && <b className="rc-sc">{c.score}%</b>}
+            {c.industry && <span className="rc-ind">{c.industry}</span>}
           </div>
           <div className="rc-cbody">
             <p className="rc-ct">{c.title}</p>
@@ -354,26 +356,40 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     });
   }
 
-  const work = [
-    ...r.experiences.map(t => ({ t, kind: 'Virtual experience' })),
-    ...r.paths.map(t => ({ t, kind: 'Learning path' })),
-  ].slice(0, 3);
-  if (work.length || r.assignmentCount || r.liveCount) scenes.push({
+  // Virtual experiences show as their catalogue cards, flying onto a pile like the courses; without
+  // any, the slide lists the learning paths.
+  const work = r.experiences.length ? [] : r.paths.slice(0, 3).map(t => ({ t, kind: 'Learning path' }));
+  const ves = r.experiences.slice(0, 3);
+  if (ves.length || work.length || r.assignmentCount || r.liveCount) scenes.push({
     key: 'projects', title: 'Projects',
     hl: r.experiences.length
       ? ['You stepped into', n(r.experiences.length, 'job role'),
         r.assignmentCount ? `and handed in ${n(r.assignmentCount, 'assignment')} along the way.` : r.liveCount ? `and joined ${n(r.liveCount, 'live session')}.` : 'Real work, done the way a team does it.']
       : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined', r.paths.length && n(r.paths.length, 'learning path') + ' finished'].filter(Boolean).join(', ') + '.'],
     theme: { bg: '#B8F5D0', ink: '#0B3D22', soft: 'rgba(255,255,255,.6)', muted: '#2F6B49', acc: '#B8F5D0' },
-    deco: [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
-    body: run => (
+    deco: ves.length ? [['star', -30, 520, 70, '#FF8FB1', -8]] : [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
+    bare: ves.length > 0,
+    body: run => ves.length ? (
+      <div className="rc-pile">
+        {ves.map((c, k) => {
+          const [x, y, rot] = PILE[ves.length - 1 - k];
+          return (
+            <CourseCard key={`v${k}`} c={c} delay={0.35 + k * 0.55}
+              rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+              land={`translate(${x}px, ${y - 10}px) rotate(${rot}deg) scale(1.05)`}
+              from={k % 2 ? 'translate(440px, -260px) rotate(-26deg) scale(.85)' : 'translate(460px, 280px) rotate(24deg) scale(.85)'} />
+          );
+        })}
+        {r.experiences.length > ves.length && <span className="rc-more rc-pop" style={d(0.45 + ves.length * 0.55)}>+{r.experiences.length - ves.length} more</span>}
+      </div>
+    ) : (
       <>
-        <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />{r.experiences.length ? 'Virtual experiences' : 'Your work'}</span>
+        <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />Your work</span>
         {work.length > 0 && (
           <div className="rc-rail">
             {work.map((x, i) => (
               <div key={x.t} className="rc-step rc-in" style={{ '--d': `${0.3 + i * 0.3}s` } as CSSProperties}>
-                <span className="mk">{x.kind === 'Learning path' ? <Path size={22} weight="bold" /> : <Check size={22} weight="bold" />}</span>
+                <span className="mk"><Path size={22} weight="bold" /></span>
                 <span>{x.t}<small>{x.kind}</small></span>
               </div>
             ))}

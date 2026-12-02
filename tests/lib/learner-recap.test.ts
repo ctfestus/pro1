@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   activePeriod, datesToStore, effectiveDates, hasRecap, learnerType, periodMonths, presetDates, recapErrors, recapStatus,
-  recapWording, settingsFromRow, suggestedShow, topPercent, type RecapSettings,
+  recapWording, settingsFromRow, suggestedShow, topPercent, type Recap, type RecapSettings,
 } from '@/lib/learner-recap';
 
 const never: RecapSettings = settingsFromRow(null);
@@ -107,10 +107,11 @@ describe('hasRecap', () => {
 });
 
 describe('learnerType', () => {
-  const none = { courseCount: 0, experiences: [] as string[], paths: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
+  const ve = { title: 'Analyst', image: '', level: '', tags: [], tools: [], industry: '' };
+  const none = { courseCount: 0, experiences: [] as Recap['experiences'], paths: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
   it('goes to the part of the period that carried most', () => {
     expect(learnerType({ ...none, courseCount: 9, certCount: 3 })).toBe('skill');
-    expect(learnerType({ ...none, courseCount: 2, experiences: ['a', 'b'], assignmentCount: 6 })).toBe('hands');
+    expect(learnerType({ ...none, courseCount: 2, experiences: [ve, ve], assignmentCount: 6 })).toBe('hands');
     expect(learnerType({ ...none, courseCount: 1, certCount: 4 })).toBe('cert');
     expect(learnerType({ ...none, courseCount: 2, longestStreak: 30 })).toBe('streak');
     expect(learnerType({ ...none, courseCount: 1, liveCount: 12 })).toBe('live');
