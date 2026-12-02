@@ -10,9 +10,9 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
-  Target, Sparkle, ClipboardText, CalendarCheck,
+  Check, Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
-import { CardMeta } from '@/components/CardMeta';
+import { CardMeta, FitTags, ToolLogos } from '@/components/CardMeta';
 import { learnerType, monthName, recapWording, type CatalogueCard, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
@@ -79,6 +79,17 @@ const CSS = `
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
 .rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
+.rc-crs.rc-pth { width: 400px; height: 420px; margin: -210px 0 0 -200px; perspective: none }
+/* Only the top card's pill shows; the ones underneath would peek out of its notch. */
+.rc-pth:not(:last-of-type) .pth-btn { visibility: hidden }
+.pth-panel { position: absolute; inset: 0 0 60px 0; border-radius: 22px 22px 22px 0; background: var(--tint); overflow: hidden; box-shadow: 0 14px 28px -14px rgba(16,24,40,.45) }
+.pth-cover { position: relative; height: 52%; background: #0b0b0d } .pth-cover > img { width: 100%; height: 100%; object-fit: cover; display: block }
+.pth-body { padding: 20px 22px 0; color: ${INK}; display: flex; flex-direction: column; gap: 10px }
+.pth-t { margin: 0; font-size: 21px; line-height: 26px; font-weight: 600 }
+.pth-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; font-size: 14px; color: #4b5160 }
+.pth-d { margin: 0; font-size: 14px; line-height: 20px; color: #4b5160 }
+.pth-foot { position: absolute; left: 0; bottom: 0; width: calc(100% - 156px); height: 61px; background: var(--tint); border-radius: 0 0 22px 22px }
+.pth-btn { position: absolute; right: 0; bottom: 4px; height: 50px; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; border-radius: 999px; background: var(--deep); color: #fff; font-size: 16px; font-weight: 700; white-space: nowrap }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
 .rc-ct { margin: 0; min-height: 50px; font-size: 20px; line-height: 25px; font-weight: 700 }
 .rc-ccb { position: absolute; inset: 0; border-radius: 12px; background: #161E5A; outline: 3px solid ${INK}; outline-offset: -3px; display: grid; place-items: center; opacity: 0; transform: rotateY(180deg) }
@@ -242,6 +253,41 @@ function CourseCard({ c, rest, from, land, flip, delay }: {
   );
 }
 
+/** The landing page's path tint: 16% of the brand colour on white. Worked out here rather than
+ *  with color-mix(), which the saved image (html2canvas) cannot read. */
+function paleTint(hex: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#EEF0FF';
+  const v = parseInt(m[1], 16);
+  const mix = (c: number) => Math.round(255 - (255 - c) * 0.16).toString(16).padStart(2, '0');
+  return `#${mix(v >> 16)}${mix((v >> 8) & 255)}${mix(v & 255)}`;
+}
+
+/** A finished learning path as its catalogue card: the cover over a panel in a pale tint of the
+ *  brand colour, with the title, item count, tools, a short description and the skills, and a
+ *  Completed pill in the notch where the landing page has its View path button. */
+function PathCardView({ p, b, rest, from, land, delay }: {
+  p: Recap['paths'][number]; b: Brand; rest: string; from: string; land: string; delay: number;
+}) {
+  return (
+    <div className="rc-crs fly rc-pth" style={{ '--rest': rest, '--from': from, '--land': land, '--d': `${delay}s`, '--tint': paleTint(b.ground), '--deep': b.ground } as CSSProperties}>
+      <div className="pth-panel">
+        <div className="pth-cover">{p.image ? <img src={p.image} alt="" crossOrigin="anonymous" /> : <span className="rc-nocov"><Path size={34} weight="bold" color="#8a929c" /></span>}</div>
+        <div className="pth-body">
+          <p className="pth-t">{p.title}</p>
+          {(p.items > 0 || p.tools.length > 0) && (
+            <div className="pth-row"><span>{p.items > 0 ? `${p.items} ${plural(p.items, 'learning item')}` : ''}</span>{p.tools.length > 0 && <ToolLogos tools={p.tools} muted="#4b5160" />}</div>
+          )}
+          {p.description && <p className="pth-d">{p.description}</p>}
+          {p.tags.length > 0 && <FitTags tags={p.tags} lines={2} onTint />}
+        </div>
+      </div>
+      <div className="pth-foot" />
+      <span className="pth-btn"><Check size={18} weight="bold" />Completed</span>
+    </div>
+  );
+}
+
 export function Headline({ hl }: { hl: Scene['hl'] }) {
   if (!Array.isArray(hl)) return <>{hl}</>;
   // the number's words never break inside ("Hands-on" stays whole)
@@ -356,16 +402,39 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     });
   }
 
-  // Virtual experiences show as their catalogue cards, flying onto a pile like the courses; without
-  // any, the slide lists the learning paths.
-  const work = r.experiences.length ? [] : r.paths.slice(0, 3).map(t => ({ t, kind: 'Learning path' }));
+  // Learning paths as their catalogue cards, flying onto a pile like the courses.
+  const paths = r.paths.slice(0, 3);
+  if (paths.length) scenes.push({
+    key: 'paths', title: 'Learning paths',
+    hl: ['You finished', n(r.paths.length, 'path'), r.paths.length === 1 ? 'A whole learning path, every step of it.' : 'Whole learning paths, every step of them.'],
+    theme: { bg: '#F6B9A0', ink: INK, soft: 'rgba(255,255,255,.5)', muted: '#7A3A22', acc: '#F6B9A0' },
+    deco: [['dot', -24, 540, 56, '#FFD25E', 0]],
+    bare: true,
+    body: () => (
+      <div className="rc-pile">
+        {paths.map((p, k) => {
+          const [x, y, rot] = PILE[paths.length - 1 - k];
+          return (
+            <PathCardView key={`p${k}`} p={p} b={b} delay={0.35 + k * 0.55}
+              rest={`translate(${x}px, ${y}px) rotate(${rot}deg)`}
+              land={`translate(${x}px, ${y - 10}px) rotate(${rot}deg) scale(1.05)`}
+              from={k % 2 ? 'translate(440px, -260px) rotate(-26deg) scale(.85)' : 'translate(460px, 280px) rotate(24deg) scale(.85)'} />
+          );
+        })}
+        {r.paths.length > paths.length && <span className="rc-more rc-pop" style={d(0.45 + paths.length * 0.55)}>+{r.paths.length - paths.length} more</span>}
+      </div>
+    ),
+  });
+
+  // Virtual experiences as their catalogue cards; without any, the slide shows the assignments
+  // and live sessions.
   const ves = r.experiences.slice(0, 3);
-  if (ves.length || work.length || r.assignmentCount || r.liveCount) scenes.push({
+  if (ves.length || r.assignmentCount || r.liveCount) scenes.push({
     key: 'projects', title: 'Projects',
     hl: r.experiences.length
       ? ['You stepped into', n(r.experiences.length, 'job role'),
         r.assignmentCount ? `and handed in ${n(r.assignmentCount, 'assignment')} along the way.` : r.liveCount ? `and joined ${n(r.liveCount, 'live session')}.` : 'Real work, done the way a team does it.']
-      : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined', r.paths.length && n(r.paths.length, 'learning path') + ' finished'].filter(Boolean).join(', ') + '.'],
+      : ['You put your', 'skills to work', [r.assignmentCount && n(r.assignmentCount, 'assignment') + ' handed in', r.liveCount && n(r.liveCount, 'live session') + ' joined'].filter(Boolean).join(', ') + '.'],
     theme: { bg: '#B8F5D0', ink: '#0B3D22', soft: 'rgba(255,255,255,.6)', muted: '#2F6B49', acc: '#B8F5D0' },
     deco: ves.length ? [['star', -30, 520, 70, '#FF8FB1', -8]] : [['star', 530, -60, 86, '#FF8FB1', -8], ['squig', 330, 672, 220, '#FFFFFF', 0]],
     bare: ves.length > 0,
@@ -385,22 +454,10 @@ export function buildScenes(r: Recap, b: Brand): Scene[] {
     ) : (
       <>
         <span className="rc-eb"><Briefcase size={18} weight="duotone" color="#0B3D22" />Your work</span>
-        {work.length > 0 && (
-          <div className="rc-rail">
-            {work.map((x, i) => (
-              <div key={x.t} className="rc-step rc-in" style={{ '--d': `${0.3 + i * 0.3}s` } as CSSProperties}>
-                <span className="mk"><Path size={22} weight="bold" /></span>
-                <span>{x.t}<small>{x.kind}</small></span>
-              </div>
-            ))}
-          </div>
-        )}
-        {(r.assignmentCount > 0 || r.liveCount > 0) && (
-          <div className="rc-tiles">
-            {r.assignmentCount > 0 && <div className="rc-tile"><b><ClipboardText size={30} weight="duotone" /><N v={r.assignmentCount} run={run} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
-            {r.liveCount > 0 && <div className="rc-tile"><b><VideoCamera size={30} weight="duotone" /><N v={r.liveCount} run={run} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
-          </div>
-        )}
+        <div className="rc-tiles">
+          {r.assignmentCount > 0 && <div className="rc-tile"><b><ClipboardText size={30} weight="duotone" /><N v={r.assignmentCount} run={run} /></b><small>{plural(r.assignmentCount, 'assignment')} submitted</small></div>}
+          {r.liveCount > 0 && <div className="rc-tile"><b><VideoCamera size={30} weight="duotone" /><N v={r.liveCount} run={run} /></b><small>live {plural(r.liveCount, 'session')} attended</small></div>}
+        </div>
         <Foot b={b} r={r} />
       </>
     ),

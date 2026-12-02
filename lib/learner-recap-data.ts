@@ -4,8 +4,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
+import { toPlainText } from '@/lib/plain-text';
 import { addDays, periodMonths, topPercent, type CatalogueCard, type Recap, type RecapPeriod } from '@/lib/learner-recap';
 
+type PathRow = { id: string; title: string; cover_image: string | null; description: string | null; item_ids: string[] | null; tools: string[] | null; skills: string[] | null };
 type CardRow = { id: string; title: string; cover_image: string | null; difficulty: string | null; tags: string[] | null; tools: string[] | null; industry?: string | null };
 
 export async function loadRecap(db: SupabaseClient, id: string, period: RecapPeriod): Promise<Recap> {
@@ -80,7 +82,7 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
   const rank = (q: PromiseLike<{ count: number | null }>) => (xp > 0 ? q : { count: 0 });
   const [courseT, veT, pathT, certT, aboveRes, totalRes] = await Promise.all([
     titles('courses', courseIds, 'id, title, cover_image, difficulty, tags, tools'), titles('virtual_experiences', allVeIds, 'id, title, cover_image, difficulty, tags, tools, industry'),
-    titles('learning_paths', allPathIds), titles('certifications', certificationIds),
+    titles('learning_paths', allPathIds, 'id, title, cover_image, description, item_ids, tools, skills'), titles('certifications', certificationIds),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', xp)),
     rank(db.from('student_xp').select('student_id', { count: 'exact', head: true }).gt('total_xp', 0)),
   ]);
@@ -88,6 +90,7 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
   for (const r of [courseT, veT, pathT, certT]) for (const row of r.data ?? []) title.set(row.id, row.title);
   // Each course's and experience's cover, level, tags and tools, as the catalogue cards show them.
   const card = new Map([...(courseT.data ?? []), ...(veT.data ?? [])].map(c => [c.id, c as CardRow]));
+  const pathCard = new Map((pathT.data as PathRow[] | null ?? []).map(p => [p.id, p]));
   const cardOf = (id: string, fallback: string): CatalogueCard => {
     const c = card.get(id);
     return {
@@ -108,7 +111,14 @@ export async function loadRecap(db: SupabaseClient, id: string, period: RecapPer
       .slice(0, 9)
       .map(([cid, b]) => ({ ...cardOf(cid, 'Course'), score: b.score })),
     experiences: veIds.filter(v => card.has(v)).map(v => ({ ...cardOf(v, 'Virtual experience'), industry: card.get(v)?.industry ?? '' })),
-    paths: pathIds.map(p => title.get(p)).filter(Boolean) as string[],
+    paths: pathIds.map(id => pathCard.get(id)).filter(Boolean).map(p => {
+      const text = toPlainText(p!.description);
+      return {
+        title: p!.title, image: resolveCoverUrl(p!.cover_image, 'f_auto,q_auto,w_800,c_limit'),
+        description: text.length > 140 ? `${text.slice(0, 137).trimEnd()}...` : text,
+        items: p!.item_ids?.length ?? 0, tools: p!.tools ?? [], tags: p!.skills ?? [],
+      };
+    }),
     assignmentCount: submitted.size,
     liveCount: liveRes.data?.length ?? 0,
     certCount: certs.length,

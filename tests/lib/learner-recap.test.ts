@@ -108,7 +108,8 @@ describe('hasRecap', () => {
 
 describe('learnerType', () => {
   const ve = { title: 'Analyst', image: '', level: '', tags: [], tools: [], industry: '' };
-  const none = { courseCount: 0, experiences: [] as Recap['experiences'], paths: [] as string[], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
+  const path = { title: 'Data Analyst', image: '', description: '', items: 6, tools: [], tags: [] };
+  const none = { courseCount: 0, experiences: [] as Recap['experiences'], paths: [] as Recap['paths'], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
   it('goes to the part of the period that carried most', () => {
     expect(learnerType({ ...none, courseCount: 9, certCount: 3 })).toBe('skill');
     expect(learnerType({ ...none, courseCount: 2, experiences: [ve, ve], assignmentCount: 6 })).toBe('hands');
@@ -121,7 +122,7 @@ describe('learnerType', () => {
     expect(learnerType({ ...none, courseCount: 3, certCount: 2 })).toBe('skill');
   });
   it('counts only the certificates beyond those its courses, experiences and paths issued', () => {
-    expect(learnerType({ ...none, courseCount: 6, paths: ['p'], certCount: 7 })).toBe('skill');
+    expect(learnerType({ ...none, courseCount: 6, paths: [path], certCount: 7 })).toBe('skill');
     expect(learnerType({ ...none, courseCount: 2, certCount: 5 })).toBe('cert');
   });
 });

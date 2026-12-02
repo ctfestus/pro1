@@ -25,8 +25,10 @@ export async function getSharedRecap(code: string): Promise<{ recap: Recap; name
     .from('recap_shares').select('recap, learner_name').eq('code', code).maybeSingle();
   if (!data) return null;
   const recap = data.recap as Recap;
-  // Links made before experiences had cards stored only their titles.
+  // Links made before experiences and paths had cards stored only their titles.
   recap.experiences = (recap.experiences ?? []).map(e => (typeof e === 'string'
     ? { title: e, image: '', level: '', tags: [], tools: [], industry: '' } : e));
+  recap.paths = (recap.paths ?? []).map(p => (typeof p === 'string'
+    ? { title: p, image: '', description: '', items: 0, tools: [], tags: [] } : p));
   return { recap, name: data.learner_name ?? '' };
 }
