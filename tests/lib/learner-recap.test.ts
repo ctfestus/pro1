@@ -108,7 +108,7 @@ describe('hasRecap', () => {
 
 describe('learnerType', () => {
   const ve = { title: 'Analyst', image: '', level: '', tags: [], tools: [], industry: '' };
-  const path = { title: 'Data Analyst', image: '', description: '', items: 6, tools: [], tags: [] };
+  const path = { title: 'Data Analyst', image: '', tools: [], items: ['SQL Basics'] };
   const none = { courseCount: 0, experiences: [] as Recap['experiences'], paths: [] as Recap['paths'], assignmentCount: 0, certCount: 0, longestStreak: 0, liveCount: 0 };
   it('goes to the part of the period that carried most', () => {
     expect(learnerType({ ...none, courseCount: 9, certCount: 3 })).toBe('skill');

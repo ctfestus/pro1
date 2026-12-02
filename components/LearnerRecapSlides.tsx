@@ -12,7 +12,7 @@ import {
   MonitorPlay, Certificate, Fire, Lightning, Briefcase, VideoCamera, Path, Medal, Trophy, Star,
   Check, Target, Sparkle, ClipboardText, CalendarCheck,
 } from '@phosphor-icons/react';
-import { CardMeta, FitTags, ToolLogos } from '@/components/CardMeta';
+import { CardMeta, ToolLogos } from '@/components/CardMeta';
 import { learnerType, monthName, recapWording, type CatalogueCard, type LearnerType, type Recap } from '@/lib/learner-recap';
 
 /** A slide card's design size; the story wall is built from these. */
@@ -79,15 +79,18 @@ const CSS = `
 .rc-nocov { position: absolute; inset: 0; display: grid; place-items: center; background: #E9ECEF }
 .rc-sc { position: absolute; right: 10px; top: 10px; padding: 6px 14px; border-radius: 99px; background: ${ORANGE}; color: ${INK}; font-size: 18px; font-weight: 900; outline: 2px solid ${INK}; outline-offset: -2px }
 .rc-ind { position: absolute; left: 0; top: 14px; max-width: 70%; padding: 5px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: #F5D77A; color: #3d2e00; font-size: 14px; font-weight: 700 }
-.rc-crs.rc-pth { width: 400px; height: 420px; margin: -210px 0 0 -200px; perspective: none }
+.rc-crs.rc-pth { width: 420px; height: 480px; margin: -240px 0 0 -210px; perspective: none }
 /* Only the top card's pill shows; the ones underneath would peek out of its notch. */
 .rc-pth:not(:last-of-type) .pth-btn { visibility: hidden }
 .pth-panel { position: absolute; inset: 0 0 60px 0; border-radius: 22px 22px 22px 0; background: var(--tint); overflow: hidden; box-shadow: 0 14px 28px -14px rgba(16,24,40,.45) }
-.pth-cover { position: relative; height: 52%; background: #0b0b0d } .pth-cover > img { width: 100%; height: 100%; object-fit: cover; display: block }
-.pth-body { padding: 20px 22px 0; color: ${INK}; display: flex; flex-direction: column; gap: 10px }
+.pth-cover { position: relative; height: 38%; background: #0b0b0d } .pth-cover > img { width: 100%; height: 100%; object-fit: cover; display: block }
+.pth-body { padding: 16px 22px 0; color: ${INK}; display: flex; flex-direction: column; gap: 10px }
 .pth-t { margin: 0; font-size: 21px; line-height: 26px; font-weight: 600 }
 .pth-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; font-size: 14px; color: #4b5160 }
-.pth-d { margin: 0; font-size: 14px; line-height: 20px; color: #4b5160 }
+.pth-list { display: flex; flex-direction: column; gap: 7px }
+.pth-item { display: flex; align-items: center; gap: 9px; font-size: 14.5px; line-height: 19px; font-weight: 600; color: ${INK} }
+.pth-item > i { flex-shrink: 0; width: 20px; height: 20px; border-radius: 50%; background: #15803D; color: #fff; display: grid; place-items: center }
+.pth-moreitems { padding-left: 29px; font-size: 13px; color: #4b5160 }
 .pth-foot { position: absolute; left: 0; bottom: 0; width: calc(100% - 156px); height: 61px; background: var(--tint); border-radius: 0 0 22px 22px }
 .pth-btn { position: absolute; right: 0; bottom: 4px; height: 50px; display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; border-radius: 999px; background: var(--deep); color: #fff; font-size: 16px; font-weight: 700; white-space: nowrap }
 .rc-cbody { display: flex; flex-direction: column; min-height: 172px; padding: 18px 22px 22px; color: ${INK}; font-size: 13px; line-height: 18px }
@@ -264,8 +267,9 @@ function paleTint(hex: string): string {
 }
 
 /** A finished learning path as its catalogue card: the cover over a panel in a pale tint of the
- *  brand colour, with the title, item count, tools, a short description and the skills, and a
+ *  brand colour, with the title, item count and tools, then the items it holds, each ticked, and a
  *  Completed pill in the notch where the landing page has its View path button. */
+const PATH_ITEMS = 4;
 function PathCardView({ p, b, rest, from, land, delay }: {
   p: Recap['paths'][number]; b: Brand; rest: string; from: string; land: string; delay: number;
 }) {
@@ -275,11 +279,15 @@ function PathCardView({ p, b, rest, from, land, delay }: {
         <div className="pth-cover">{p.image ? <img src={p.image} alt="" crossOrigin="anonymous" /> : <span className="rc-nocov"><Path size={34} weight="bold" color="#8a929c" /></span>}</div>
         <div className="pth-body">
           <p className="pth-t">{p.title}</p>
-          {(p.items > 0 || p.tools.length > 0) && (
-            <div className="pth-row"><span>{p.items > 0 ? `${p.items} ${plural(p.items, 'learning item')}` : ''}</span>{p.tools.length > 0 && <ToolLogos tools={p.tools} muted="#4b5160" />}</div>
+          {(p.items.length > 0 || p.tools.length > 0) && (
+            <div className="pth-row"><span>{p.items.length > 0 ? `${p.items.length} ${plural(p.items.length, 'learning item')}` : ''}</span>{p.tools.length > 0 && <ToolLogos tools={p.tools} muted="#4b5160" />}</div>
           )}
-          {p.description && <p className="pth-d">{p.description}</p>}
-          {p.tags.length > 0 && <FitTags tags={p.tags} lines={2} onTint />}
+          {p.items.length > 0 && (
+            <div className="pth-list">
+              {p.items.slice(0, PATH_ITEMS).map((t, i) => <span key={i} className="pth-item"><i><Check size={13} weight="bold" /></i>{t}</span>)}
+              {p.items.length > PATH_ITEMS && <span className="pth-moreitems">and {p.items.length - PATH_ITEMS} more</span>}
+            </div>
+          )}
         </div>
       </div>
       <div className="pth-foot" />

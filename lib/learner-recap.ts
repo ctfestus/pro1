@@ -24,8 +24,8 @@ export interface RecapSettings {
 /** What a catalogue card shows: cover, title, level, tags and tools. */
 export interface CatalogueCard { title: string; image: string; level: string; tags: string[]; tools: string[] }
 
-/** What a learning path's card shows: cover, title, a short description, item count, tools and skills. */
-export interface PathCard { title: string; image: string; description: string; items: number; tools: string[]; tags: string[] }
+/** What a learning path's card shows: cover, title, tools and the items in it, in order. */
+export interface PathCard { title: string; image: string; tools: string[]; items: string[] }
 
 export interface Recap {
   period: RecapPeriod;
