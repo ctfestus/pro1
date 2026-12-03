@@ -2037,8 +2037,8 @@ function VirtualExperienceCreatePageInner() {
                                     <X className="w-3.5 h-3.5" />
                                   </button>
                                 ) : (
-                                  <label className="cursor-pointer flex-shrink-0" title={`Upload a solution file (max ${VE_DATASET_UPLOAD_MAX_LABEL})`}>
-                                    <input type="file" className="hidden" onChange={async e => {
+                                  <label className={`${uploadingSolution ? 'cursor-wait opacity-60' : 'cursor-pointer'} flex-shrink-0`} title={`Upload a solution file (max ${VE_DATASET_UPLOAD_MAX_LABEL})`}>
+                                    <input type="file" className="hidden" disabled={!!uploadingSolution} onChange={async e => {
                                       const file = e.target.files?.[0];
                                       if (!file) return;
                                       e.target.value = '';

@@ -72,6 +72,17 @@ describe('assignment GitHub upload route', () => {
     expect(json.url).toContain('/owner/repo/main/ve-datasets/');
   });
 
+  it('lets instructors upload VE milestone solutions to GitHub', async () => {
+    authState.requireRole.mockResolvedValue(auth('instructor'));
+    const file = new File([new Uint8Array([37, 80, 68, 70])], 'solution.pdf', { type: 'application/pdf' });
+
+    const response = await POST(request(file, 've-solutions'));
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.url).toContain('/owner/repo/main/ve-solutions/');
+  });
+
   it('accepts legacy Excel workbooks for instructor VE uploads', async () => {
     authState.requireRole.mockResolvedValue(auth('instructor'));
     const file = new File(['legacy workbook'], 'analysis.xls', { type: 'application/vnd.ms-excel' });
