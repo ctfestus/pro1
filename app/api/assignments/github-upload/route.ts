@@ -23,7 +23,7 @@ function sanitizeFilename(raw: string): string {
 // app stores on GitHub lives under one of these roots (see lib/uploadToGithub + create/edit flows).
 // Both POST and DELETE are confined to these roots so an instructor can never plant a file at an
 // arbitrary repo path, nor delete source/workflow/other-content files by passing a crafted URL.
-const MANAGED_ROOTS = new Set(['assignment-resources', 'sql-datasets', 'python-datasets', 've-email-attachments', 've-datasets']);
+const MANAGED_ROOTS = new Set(['assignment-resources', 'sql-datasets', 'python-datasets', 've-email-attachments', 've-datasets', 've-solutions']);
 const DEFAULT_ROOT = 'assignment-resources';
 
 const SAFE_FOLDER = /^[a-zA-Z0-9_\-/]+$/;

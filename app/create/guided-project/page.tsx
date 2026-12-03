@@ -2037,15 +2037,15 @@ function VirtualExperienceCreatePageInner() {
                                     <X className="w-3.5 h-3.5" />
                                   </button>
                                 ) : (
-                                  <label className="cursor-pointer flex-shrink-0" title="Upload a solution file (max 50 MB)">
+                                  <label className="cursor-pointer flex-shrink-0" title={`Upload a solution file (max ${VE_DATASET_UPLOAD_MAX_LABEL})`}>
                                     <input type="file" className="hidden" onChange={async e => {
                                       const file = e.target.files?.[0];
                                       if (!file) return;
                                       e.target.value = '';
-                                      if (file.size > 50 * 1024 * 1024) { alert(`File is too large (${(file.size / 1048576).toFixed(1)} MB). Maximum is 50 MB.`); return; }
+                                      if (file.size > VE_DATASET_UPLOAD_MAX_BYTES) { alert(`File is too large (${(file.size / 1048576).toFixed(1)} MB). Maximum is ${VE_DATASET_UPLOAD_MAX_LABEL}.`); return; }
                                       setUploadingSolution(mod.id);
                                       try {
-                                        const url = await uploadToStorage(file, 've-solutions');
+                                        const { url } = await uploadToGithub(file, 've-solutions');
                                         updateModule(mod.id, { solutionVideo: url, solutionFileName: file.name });
                                       } catch (err: any) { alert('Upload failed: ' + (err?.message || 'Please try again.')); }
                                       finally { setUploadingSolution(null); }
