@@ -53,6 +53,7 @@ export interface Module {
   description: string;
   lessons: Lesson[];
   solutionVideo?: string;
+  solutionFileName?: string;  // original name of an uploaded solution file
 }
 export interface ProjectConfig {
   isVirtualExperience: true;

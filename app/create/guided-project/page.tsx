@@ -188,6 +188,7 @@ function VirtualExperienceCreatePageInner() {
     resolve?.(url);
   }, []);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [uploadingSolution, setUploadingSolution] = useState<string | null>(null);
   const [saving,      setSaving]      = useState(false);
   const [saveError,   setSaveError]   = useState('');
   const [saveWarning, setSaveWarning] = useState('');
@@ -2022,12 +2023,38 @@ function VirtualExperienceCreatePageInner() {
                               <div className="ve-shell flex items-center gap-2 px-3 rounded-[10px]" style={{ background: C.input }}>
                                 <LinkIcon className="w-3.5 h-3.5 flex-shrink-0" style={{ color: C.faint }} />
                                 <input
-                                  value={mod.solutionVideo || ''}
+                                  value={mod.solutionFileName || mod.solutionVideo || ''}
+                                  readOnly={!!mod.solutionFileName}
                                   onChange={e => updateModule(mod.id, { solutionVideo: e.target.value })}
                                   aria-label={`Solution video or file for ${mod.title || 'this milestone'}`}
                                   className="flex-1 min-w-0 bg-transparent py-3 text-sm outline-none"
                                   style={{ color: C.text }}
                                   placeholder="Solution video or file link for this milestone (optional)" />
+                                {mod.solutionFileName ? (
+                                  <button type="button" onClick={() => updateModule(mod.id, { solutionVideo: '', solutionFileName: undefined })}
+                                    aria-label="Remove solution file" title="Remove solution file"
+                                    className="p-1 rounded flex-shrink-0" style={{ color: C.faint }}>
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                ) : (
+                                  <label className="cursor-pointer flex-shrink-0" title="Upload a solution file (max 50 MB)">
+                                    <input type="file" className="hidden" onChange={async e => {
+                                      const file = e.target.files?.[0];
+                                      if (!file) return;
+                                      e.target.value = '';
+                                      if (file.size > 50 * 1024 * 1024) { alert(`File is too large (${(file.size / 1048576).toFixed(1)} MB). Maximum is 50 MB.`); return; }
+                                      setUploadingSolution(mod.id);
+                                      try {
+                                        const url = await uploadToStorage(file, 've-solutions');
+                                        updateModule(mod.id, { solutionVideo: url, solutionFileName: file.name });
+                                      } catch (err: any) { alert('Upload failed: ' + (err?.message || 'Please try again.')); }
+                                      finally { setUploadingSolution(null); }
+                                    }} />
+                                    <div className={btnSmClass} style={{ ...btnStyle('sec', C), margin: '6px 0' }}>
+                                      {uploadingSolution === mod.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />} Upload file
+                                    </div>
+                                  </label>
+                                )}
                               </div>
                             </div>
                           </div>

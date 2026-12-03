@@ -1129,9 +1129,9 @@ export default function VirtualExperienceTaker({
                         </div>
                         <div className="flex-1 min-w-0">
                           <p className="text-[13px] font-semibold truncate" style={{ color: isDark ? '#f0f0f0' : '#111' }}>
-                            {solUrl.split('/').pop()?.split('?')[0] || 'Solution File'}
+                            {currentMod?.solutionFileName || solUrl.split('/').pop()?.split('?')[0] || 'Solution File'}
                           </p>
-                          <p className="text-[12px] truncate" style={{ color: isDark ? '#666' : '#999' }}>{solUrl}</p>
+                          {!currentMod?.solutionFileName && <p className="text-[12px] truncate" style={{ color: isDark ? '#666' : '#999' }}>{solUrl}</p>}
                         </div>
                         <a href={solUrl} target="_blank" rel="noreferrer"
                           className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-[13px] font-semibold flex-shrink-0 transition-all hover:opacity-80"
