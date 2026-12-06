@@ -583,7 +583,6 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const [eventAssistantPrompt, setEventAssistantPrompt] = useState('');
   const [aiLoadingLabel, setAiLoadingLabel] = useState('');
   const [aiError, setAiError] = useState('');
-  const [aiSuccess, setAiSuccess] = useState('');
   const [aiFailed, setAiFailed] = useState(false);
   // Bunny video picker
   const [bunnyPickerOpen, setBunnyPickerOpen] = useState(false);
@@ -806,13 +805,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
 
   const runAiAction = async <T,>(label: string, task: () => Promise<T>) => {
     setAiError('');
-    setAiSuccess('');
     setAiFailed(false);
     setAiLoadingLabel(label);
     try {
-      const result = await task();
-      setAiSuccess(label);
-      return result;
+      return await task();
     } catch (e: any) {
       const msg = e?.message || 'AI request failed';
       setAiError(msg);
@@ -3034,7 +3030,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                         </div>
 
                         {isExpanded && <div className="p-4 space-y-3">
-                          {!q.lessonOnly && <p className="text-xs font-semibold -mb-1" style={{ color: FE.muted }}>Write with AI</p>}
+                          <div>
+                          {!q.lessonOnly && <p className="text-xs font-semibold mb-2" style={{ color: FE.muted }}>Write with AI</p>}
                           <div className="flex flex-wrap gap-2">
                             {/* Delete sits with the content it removes, and always asks first. */}
                             <button type="button" onClick={() => askDelete(q)}
@@ -3081,6 +3078,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                               {busyQuestionId === q.id && aiLoadingLabel === 'Generating explanation...' ? 'Generating...' : 'Explanation'}
                             </button>
                             </>)}
+                          </div>
                           </div>
                           {!q.lessonOnly && (<>
 
@@ -3982,7 +3980,6 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                     ) : <div className="pt-1">{actions}</div>;
                   })()}
                   {activeSection === 'curriculum' && aiError && <p className="text-[11px]" style={{ color: '#D93025' }}>{aiError}</p>}
-                  {activeSection === 'curriculum' && !aiError && aiSuccess && <p className="text-[11px]" style={{ color: '#10b981' }}>{aiSuccess}</p>}
                 </div>
               </div>
             )}
