@@ -12,7 +12,7 @@ import {
   CheckCircle, XCircle, CircleNotch, Lightbulb, CaretRight, ArrowCounterClockwise,
   Clock, Warning, BookOpen, X, ArrowSquareOut, ArrowRight, DownloadSimple, Lock,
   Check, PlayCircle, FileText, Flask, ListChecks, Copy, CursorClick,
-  PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, Medal, GraduationCap, ShareNetwork, type IconWeight,
+  PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, GraduationCap, type IconWeight,
 } from '@phosphor-icons/react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { MenuIcon } from '@/components/MenuIcon';
@@ -23,7 +23,6 @@ import type { QuestionType, DownloadItem, CourseQuestion } from '@/lib/course-sc
 import { linkedInSharePointsFor } from '@/lib/course-schema';
 import { REVIEW_TYPES, isAnswerRight } from '@/lib/answer-rules';
 import { courseProgressCounts, answeredScorableCount, completedLessonCount, courseContentCounts } from '@/lib/course-progress';
-import type { CourseRankResult } from '@/lib/course-rank';
 import { preflightLinkedInPostUrl } from '@/lib/linkedin-post-url';
 import { saveMyLinkedInProfileUrl, shareClaimErrorMessage } from '@/lib/linkedin-profile';
 import { sanitizeRichText } from '@/lib/sanitize';
@@ -36,7 +35,7 @@ import { postWithFreshSession } from '@/lib/fresh-session-fetch';
 import { supabaseSession } from '@/lib/fresh-session-supabase';
 import { getFontById, loadGoogleFont } from '@/lib/fonts';
 import { ScoreGauge } from '@/components/ScoreGauge';
-import { CourseShareModal } from '@/components/CourseShare';
+import { CourseShareSection } from '@/components/CourseShare';
 import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
@@ -192,9 +191,6 @@ function kindIcon(kind: string): React.ComponentType<{ className?: string; weigh
     : ListChecks;
 }
 
-// Gold, silver and bronze for the top three on the leaderboard.
-const MEDAL = ['#f5b301', '#a8b2bd', '#c9824a'];
-
 // Minutes a reading takes at about 200 words a minute; 0 when it has no text.
 function readingMinutes(lesson: any): number {
   const text = lesson?.doc ? lessonPlainText(lesson.doc, Infinity) : String(lesson?.body ?? '').replace(/<[^>]*>/g, ' ');
@@ -342,7 +338,6 @@ export function CourseTaker({
   const answersRef  = useRef<Record<string, string>>({});
 
   // Leaderboard rank context (shown on result screen)
-  const [rankCtx, setRankCtx] = useState<Extract<CourseRankResult, { eligible: true }> | null>(null);
 
   // Existing certificate (student already completed this course)
   const [existingCertId, setExistingCertId] = useState<string | null>(null);
@@ -1227,26 +1222,6 @@ export function CourseTaker({
     return () => clearTimeout(timer);
   }, [totalPoints, displayedPoints]);
 
-  // -- Fetch leaderboard rank when result appears --
-  // Ranked server-side within the student's bootcamp cohort: course_attempts RLS only lets a
-  // student read their own rows, so a browser query here always produced "#1 out of 1".
-  useEffect(() => {
-    if (!isSuccess || !formId) return;
-    let cancelled = false;
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (!session?.access_token) return;
-      fetch(`/api/course-rank?course_id=${encodeURIComponent(formId)}`, {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      })
-        .then(r => r.ok ? r.json() : null)
-        .then((res: CourseRankResult | null) => {
-          if (!cancelled && res?.eligible) setRankCtx(res);
-        })
-        .catch(() => {});
-    });
-    return () => { cancelled = true; };
-  }, [isSuccess, formId]);
-
   // -- Smart course recommendations (fetch when student passes) --
   const [recommendations, setRecommendations] = useState<any[]>([]);
   useEffect(() => {
@@ -1268,7 +1243,6 @@ export function CourseTaker({
   // -- Fetch public certificate metadata for LinkedIn sharing when cert is available --
   const [certInstitutionName, setCertInstitutionName] = useState('');
   const [certIssuedAt, setCertIssuedAt] = useState<string | null>(null);
-  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => {
     if (!certificateId) return;
     fetch(`/api/certificate/${certificateId}`)
@@ -1302,9 +1276,11 @@ export function CourseTaker({
     const scoreDisplay = String(correctCount);
 
     const resultColor = submittedPassed ? '#10b981' : wrongInk;
+    const certUrl = certificateId ? `${window.location.origin}/certificate/${certificateId}` : '';
+    const showShare = submittedPassed && !!certificateId;
 
     return (
-      <div className={`max-w-2xl mx-auto space-y-3 pt-8 px-4 sm:px-6`} style={fontStyle}>
+      <div className={`${showShare ? 'max-w-[960px]' : 'max-w-2xl'} mx-auto space-y-3 pt-8 px-4 sm:px-6`} style={fontStyle}>
 
         {/* -- Hero card -- */}
         <motion.div
@@ -1330,14 +1306,14 @@ export function CourseTaker({
                   <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider" style={PASSED_BADGE}>COMPLETED</span>
                 </div>
               ) : (
-                <div className="flex flex-col gap-5">
-                  {config.title && <p className={`text-center text-lg font-bold tracking-wide uppercase ${mutedColor}`}>{config.title}</p>}
-                  {/* Left: gauge + PASSED + score. Right: XP earned. Stacks and centers on narrow screens. */}
-                  <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-6 w-full max-w-lg mx-auto">
-                    <div className="flex flex-col items-center gap-2.5">
-                      <ScoreGauge score={submittedPct} passmark={passmark} passed={submittedPassed} width={190}
-                        track={isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'}
-                        scoreColor={isDark ? '#f4f4f5' : '#18181b'} mutedColor={txtMuted} tickColor={isDark ? '#f4f4f5' : '#18181b'} failColor={wrongInk} />
+                /* Gauge, then the course, PASSED and the score; XP on the right. Stacks and centers on narrow screens. */
+                <div className="flex flex-col sm:flex-row items-center sm:justify-between gap-6 w-full">
+                  <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-7 min-w-0">
+                    <ScoreGauge score={submittedPct} passmark={passmark} passed={submittedPassed} width={170}
+                      track={isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'}
+                      scoreColor={isDark ? '#f4f4f5' : '#18181b'} mutedColor={txtMuted} tickColor={isDark ? '#f4f4f5' : '#18181b'} failColor={wrongInk} />
+                    <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-2 min-w-0">
+                      {config.title && <p className={`text-[13px] font-bold tracking-wider uppercase ${mutedColor}`}>{config.title}</p>}
                       <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider" style={submittedPassed ? PASSED_BADGE : { background: resultColor, color: isDark ? '#2B0B09' : '#ffffff' }}>
                         {submittedPassed ? 'PASSED' : 'FAILED'}
                       </span>
@@ -1345,66 +1321,18 @@ export function CourseTaker({
                         Scored <b className={textColor}>{scoreDisplay} of {totalQuestions}</b> correct. Pass mark {passmark}%.
                       </p>
                     </div>
-                    {pointsEnabled && (
-                      <div className="text-center sm:text-left flex-shrink-0">
-                        <p className={`text-[11px] font-semibold tracking-widest uppercase ${mutedColor}`}>XP Earned</p>
-                        <p className="text-6xl font-black leading-none mt-1" style={{ color: isDark ? '#facc15' : '#10b981' }}>
-                          {displayedPoints.toLocaleString()}<span className="text-2xl font-bold ml-1.5">XP</span>
-                        </p>
-                      </div>
-                    )}
                   </div>
+                  {pointsEnabled && (
+                    <div className="text-center sm:text-right flex-shrink-0">
+                      <p className={`text-[11px] font-semibold tracking-widest uppercase ${mutedColor}`}>XP Earned</p>
+                      <p className="text-6xl font-black leading-none mt-1" style={{ color: isDark ? '#facc15' : '#10b981' }}>
+                        {displayedPoints.toLocaleString()}<span className="text-2xl font-bold ml-1.5">XP</span>
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-
-            {/* Certificate + share actions */}
-            {submittedPassed && certificateId && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setShareOpen(true)}
-                  className="flex items-center justify-center gap-2.5 w-full py-3 rounded-xl font-bold text-sm transition-all hover:opacity-90"
-                  style={{ background: '#3E93FF', color: '#ffffff' }}
-                >
-                  <ShareNetwork weight="bold" className="w-4 h-4" /> Share your achievement
-                </button>
-                <a
-                  href={`/certificate/${certificateId}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center justify-center gap-2.5 w-full py-2.5 rounded-xl font-bold text-sm transition-all hover:opacity-90"
-                  style={{ background: isDark ? 'rgba(255,255,255,0.07)' : '#F4F4F5', color: isDark ? '#E4E4E7' : '#18181B' }}
-                >
-                  View Your Certificate
-                </a>
-                <a
-                  href={linkedInAddCertUrl({ name: config.title || 'Course Certificate', certId: certificateId, certUrl: `${window.location.origin}/certificate/${certificateId}`, organizationName: certInstitutionName || undefined, issuedAt: certIssuedAt })}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl font-semibold text-sm transition-all hover:opacity-90"
-                  style={{ background: '#0A66C2', color: '#fff' }}
-                >
-                  <LinkedInIcon className="w-4 h-4" /> Add to LinkedIn Profile
-                </a>
-              </div>
-            )}
-
-            {shareOpen && submittedPassed && certificateId && (
-              <CourseShareModal
-                isDark={isDark}
-                onClose={() => setShareOpen(false)}
-                data={{
-                  courseTitle: config.title || 'Course',
-                  learner: studentName || 'Learner',
-                  score: isLessonOnly ? null : submittedPct,
-                  xp: pointsEnabled ? totalPoints : null,
-                  certId: certificateId,
-                  certUrl: `${window.location.origin}/certificate/${certificateId}`,
-                  issuedAt: certIssuedAt,
-                }}
-              />
-            )}
 
             {/* Streak + milestones (XP earned now sits beside the gauge above) */}
             {pointsEnabled && (streak >= (ps?.streakCount ?? 3) || (ps?.milestones ?? []).length > 0) && (
@@ -1478,62 +1406,19 @@ export function CourseTaker({
           </div>
         </motion.div>
 
-        {/* -- Leaderboard rank card -- */}
-        {rankCtx && (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className={`rounded-2xl overflow-hidden ${isDark ? 'bg-zinc-900/80' : 'bg-white'}`}
-            style={{ boxShadow: isDark ? 'none' : '0 1px 4px rgba(0,0,0,0.06)' }}
-          >
-            {/* Header */}
-            <div className="px-5 pt-4 pb-3 flex items-center justify-between">
-              <div>
-                <p className={`text-[11px] font-semibold uppercase tracking-widest ${mutedColor}`}>Leaderboard</p>
-                <p className={`text-sm font-bold mt-0.5 ${textColor}`}>
-                  You ranked <span style={{ color: accent }}>#{rankCtx.rank}</span> out of {rankCtx.total}
-                </p>
-              </div>
-              <div
-                className="w-10 h-10 rounded-xl flex items-center justify-center text-lg font-black"
-                style={{ background: `${accent}18`, color: accent }}
-              >
-                {rankCtx.rank <= 3 ? <Medal weight="fill" className="w-5 h-5" style={{ color: MEDAL[rankCtx.rank - 1] }} aria-label={`Rank ${rankCtx.rank}`} /> : `#${rankCtx.rank}`}
-              </div>
-            </div>
-
-            {/* Rows */}
-            <div className={`mx-4 mb-4 rounded-xl overflow-hidden ${isDark ? 'bg-zinc-800/40' : 'bg-zinc-50'}`}>
-              {/* One above */}
-              {rankCtx.above && (
-                <div className={`flex items-center gap-3 px-4 py-3 ${isDark ? 'border-b border-zinc-700/40' : 'border-b border-zinc-200/60'}`}>
-                  <span className={`text-[11px] font-bold w-5 tabular-nums text-right ${mutedColor}`}>{rankCtx.above.rank}</span>
-                  <span className={`text-sm flex-1 truncate ${mutedColor}`}>{rankCtx.above.name || 'Anonymous'}</span>
-                </div>
-              )}
-
-              {/* Me */}
-              <div
-                className={`flex items-center gap-3 px-4 py-3.5 ${rankCtx.above && (isDark ? 'border-b border-zinc-700/40' : 'border-b border-zinc-200/60')}`}
-                style={{ background: `${accent}14` }}
-              >
-                <span className="text-[11px] font-black w-5 tabular-nums text-right" style={{ color: accent }}>{rankCtx.rank}</span>
-                <span className={`text-sm font-semibold flex-1 truncate ${textColor}`}>
-                  {rankCtx.me.name || 'You'}
-                  <span className={`ml-1.5 text-[10px] font-normal px-1.5 py-0.5 rounded-md ${isDark ? 'bg-zinc-700 text-[#A8B5C2]' : 'bg-zinc-200 text-[#555555]'}`}>you</span>
-                </span>
-                <span className="text-sm font-bold tabular-nums" style={{ color: accent }}>{rankCtx.me.score}%</span>
-              </div>
-
-              {/* One below */}
-              {rankCtx.below && (
-                <div className="flex items-center gap-3 px-4 py-3">
-                  <span className={`text-[11px] font-bold w-5 tabular-nums text-right ${mutedColor}`}>{rankCtx.below.rank}</span>
-                  <span className={`text-sm flex-1 truncate ${mutedColor}`}>{rankCtx.below.name || 'Anonymous'}</span>
-                </div>
-              )}
-            </div>
+        {showShare && (
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 }}>
+            <CourseShareSection
+              isDark={isDark}
+              data={{
+                courseTitle: config.title || 'Course',
+                learner: studentName || 'Learner',
+                xp: pointsEnabled && totalPoints > 0 ? totalPoints : null,
+                certId: certificateId,
+                certUrl,
+              }}
+              profileHref={linkedInAddCertUrl({ name: config.title || 'Course Certificate', certId: certificateId, certUrl, organizationName: certInstitutionName || undefined, issuedAt: certIssuedAt })}
+            />
           </motion.div>
         )}
 
