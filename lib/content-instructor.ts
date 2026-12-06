@@ -18,9 +18,15 @@ const SOURCE = {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+// Thrown instead of returning null, so unstable_cache never stores a miss: an item that becomes
+// public must show its instructor on the next visit, not after the cache expires.
+const NOT_PUBLIC = Symbol('not public');
+
 /**
- * Kept for a minute across visitors, on the landing catalogue's timer and tag. Throws on a query
- * error so a failure is not cached; the caller below turns it into a hidden card.
+ * Cached across visitors on the landing catalogue's timer and tag; only hits are cached. Query
+ * errors on the item and offer checks throw, so they are not cached either. loadInstructor
+ * swallows its own errors (the books store relies on that), so a failed profile read can still
+ * hide the card until the entry refreshes.
  */
 const findContentInstructor = unstable_cache(
   async (ref: string, type: 'course' | 'learning_path'): Promise<StoreInstructor | null> => {
@@ -33,14 +39,14 @@ const findContentInstructor = unstable_cache(
       .eq(byId ? 'id' : 'slug', ref)
       .maybeSingle();
     if (error) throw error;
-    if (!row) return null;
+    if (!row) throw NOT_PUBLIC;
     const { data: offered, error: offeredError } = await db.from('publicly_offered_content')
       .select('content_id')
       .eq('content_table', source.table)
       .eq('content_id', (row as any).id)
       .maybeSingle();
     if (offeredError) throw offeredError;
-    if (!offered) return null;
+    if (!offered) throw NOT_PUBLIC;
     return await loadInstructor(db, (row as any)[source.owner]);
   },
   ['share-page-instructor'],
@@ -54,7 +60,7 @@ export async function loadContentInstructor(ref: string, type: string | null): P
   try {
     return await findContentInstructor(ref, type);
   } catch (e: any) {
-    console.error('[content-instructor] lookup failed', e?.message ?? e);
+    if (e !== NOT_PUBLIC) console.error('[content-instructor] lookup failed', e?.message ?? e);
     return null;
   }
 }
