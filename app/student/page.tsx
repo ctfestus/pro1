@@ -24,6 +24,7 @@ import { BUTTON } from '@/components/dashboard/subscriptions/Modal';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import type { LearningStatusFilter } from '@/components/student/learning-card';
 import { NAV_ITEMS, NAV_GROUPS, type SectionId } from '@/components/student/nav';
+import { LearningSwitch } from '@/components/student/learning-switch';
 import { GearSix } from '@phosphor-icons/react';
 import { OverviewSection } from '@/components/student/overview';
 import {
@@ -141,10 +142,6 @@ export default function StudentDashboard() {
   const [learningSearch, setLearningSearch] = useState('');
   const [learningStatus, setLearningStatus] = useState<LearningStatusFilter>('all');
   // How many items each My Learning tab holds, filled in as each tab loads.
-  const [learningCounts, setLearningCounts] = useState<Partial<Record<SectionId, number>>>({});
-  const countCourses = useCallback((n: number) => setLearningCounts(c => ({ ...c, courses: n })), []);
-  const countPaths = useCallback((n: number) => setLearningCounts(c => ({ ...c, learning_paths: n })), []);
-  const countExperiences = useCallback((n: number) => setLearningCounts(c => ({ ...c, virtual_experiences: n })), []);
   // A lighter, neutral background than the shared page grey, so the white cards read softly.
   const pageBg = theme === 'dark' ? C.page : '#F8F9FB';
   const [isOutstanding,        setIsOutstanding]        = useState(false);
@@ -827,27 +824,8 @@ export default function StudentDashboard() {
 
             {isMyLearning && user && (
               <div className="mb-6 grid gap-3">
-                {/* The dashboard's white step switch; the open tab in blue, with its count. On a
-                    phone the three tabs share the width, so none sits off-screen. */}
-                <div role="tablist" aria-label="My Learning sections" className="grid w-full grid-cols-3 gap-1 rounded-[14px] p-1 sm:inline-flex sm:w-auto sm:max-w-full sm:justify-self-start sm:overflow-x-auto"
-                  style={{ background: C.card }}>
-                  {([
-                    { id: 'courses', label: 'Courses' },
-                    { id: 'learning_paths', label: 'Learning paths' },
-                    { id: 'virtual_experiences', label: 'Virtual experiences' },
-                  ] as const).map(({ id, label }) => {
-                    const selected = activeSection === id;
-                    const count = learningCounts[id];
-                    return (
-                      <button key={id} role="tab" aria-selected={selected}
-                        onClick={() => { setLearningSearch(''); goSection(id); }}
-                        className="h-9 rounded-[10px] px-2 text-center text-[13px] font-semibold leading-5 sm:whitespace-nowrap sm:px-4"
-                        style={selected ? { background: DARK_C.cta, color: '#ffffff' } : { color: C.muted }}>
-                        {label}{count !== undefined && <span className="ml-1 text-xs" style={{ opacity: 0.7 }}>{count}</span>}
-                      </button>
-                    );
-                  })}
-                </div>
+                <LearningSwitch active={activeSection as 'courses' | 'learning_paths' | 'virtual_experiences'} C={C}
+                  onPick={id => { setLearningSearch(''); goSection(id); }}/>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex min-w-0 flex-[1_1_240px] items-center gap-2 rounded-xl border border-[var(--search-line)] px-3 py-2 transition-colors focus-within:border-[var(--search-focus)]"
                     style={{ background: C.card, ['--search-line' as string]: C.divider, ['--search-focus' as string]: theme === 'dark' ? 'rgba(255,255,255,0.28)' : '#b6bcc6' }}>
@@ -876,10 +854,10 @@ export default function StudentDashboard() {
               <MyProgramSection C={C} coursesLocked={isOutstanding}/>
             )}
             {activeSection === 'courses' && user && (
-              <CoursesSection userEmail={effectiveEmail} userId={effectiveId} C={C} isOutstandingProp={isOutstanding} searchQuery={learningSearch} statusFilter={learningStatus} onCount={countCourses}/>
+              <CoursesSection userEmail={effectiveEmail} userId={effectiveId} C={C} isOutstandingProp={isOutstanding} searchQuery={learningSearch} statusFilter={learningStatus}/>
             )}
             {activeSection === 'learning_paths' && user && (
-              <LearningPathsSection C={C} searchQuery={learningSearch} statusFilter={learningStatus} onCount={countPaths}/>
+              <LearningPathsSection C={C} searchQuery={learningSearch} statusFilter={learningStatus}/>
             )}
             {isLiveSessions && user && (
               // Upcoming and Recordings as two tabs: the selected one blue on a white track.
@@ -909,7 +887,7 @@ export default function StudentDashboard() {
               <AnnouncementsSection userId={effectiveId} C={C}/>
             )}
             {activeSection === 'virtual_experiences' && user && (
-              <VirtualExperiencesSection userId={effectiveId} userEmail={effectiveEmail} C={C} searchQuery={learningSearch} statusFilter={learningStatus} onCount={countExperiences}/>
+              <VirtualExperiencesSection userId={effectiveId} userEmail={effectiveEmail} C={C} searchQuery={learningSearch} statusFilter={learningStatus}/>
             )}
             {activeSection === 'certifications' && user && (
               <CertificationsSection userId={effectiveId} userEmail={effectiveEmail} C={C}/>

@@ -261,7 +261,7 @@ function pathState(path: any) {
   return { totalItems, completedCount, complete, pct: totalItems ? (completedCount / totalItems) * 100 : 0 };
 }
 
-export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all', onCount }: { C: typeof LIGHT_C; searchQuery?: string; statusFilter?: LearningStatusFilter; onCount?: (n: number) => void }) {
+export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all' }: { C: typeof LIGHT_C; searchQuery?: string; statusFilter?: LearningStatusFilter }) {
   const [paths, setPaths]         = useState<any[]>([]);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState('');
@@ -271,7 +271,6 @@ export function LearningPathsSection({ C, searchQuery = '', statusFilter = 'all'
   const [learnerName, setLearnerName] = useState<string | null>(null);
 
   // The tab bar's count, once the list is known.
-  useEffect(() => { if (!loading && !error) onCount?.(paths.length); }, [loading, error, paths.length, onCount]);
 
   useEffect(() => {
     const syncSelectedPath = () => setSelectedPathId(new URLSearchParams(window.location.search).get('path'));
@@ -1301,7 +1300,7 @@ async function loadOutlines(ids: string[]): Promise<Record<string, any[]>> {
   return Object.fromEntries((full ?? []).map((r: any) => [r.id, stripSqlSolutions(r.questions ?? [])]));
 }
 
-export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstandingProp, searchQuery = '', statusFilter = 'all', onCount }: { userEmail: string; userId?: string; C: typeof LIGHT_C; isOutstandingProp?: boolean; searchQuery?: string; statusFilter?: LearningStatusFilter; onCount?: (n: number) => void }) {
+export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstandingProp, searchQuery = '', statusFilter = 'all' }: { userEmail: string; userId?: string; C: typeof LIGHT_C; isOutstandingProp?: boolean; searchQuery?: string; statusFilter?: LearningStatusFilter }) {
   const [courses,   setCourses]   = useState<any[]>([]);
   const [deadlines, setDeadlines] = useState<Record<string, Date | null>>({});
   const [loading,   setLoading]   = useState(true);
@@ -1490,7 +1489,6 @@ export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstanding
 
 
   // The tab bar's count, once the list is known.
-  useEffect(() => { if (!loading && !loadError) onCount?.(courses.length); }, [loading, loadError, courses.length, onCount]);
 
   const searchResults = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
