@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
+vi.mock('next/cache', () => ({ unstable_cache: (fn: any) => fn }));
 vi.mock('@/lib/subscription-plan-access', () => ({ loadPlansForContent: h.plans }));
 vi.mock('@/lib/get-tenant-settings', () => ({ getTenantSettings: async () => h.tenant }));
 vi.mock('@/lib/admin-client', () => ({

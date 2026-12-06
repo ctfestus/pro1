@@ -1,5 +1,6 @@
 import 'server-only';
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import type { Metadata } from 'next';
 import type { StoreInstructor } from '@/lib/books/store';
 import { adminClient } from '@/lib/admin-client';
@@ -47,11 +48,19 @@ export function shareImage(content: Pick<ShareContent, 'id' | 'type' | 'coverIma
 }
 
 /**
- * The public item for a page, once per request: the link preview and the search data below both
- * need it. A failed lookup must not take the page down with it; it just gets neither.
+ * The public item for a page. Kept for a minute across visitors, on the landing catalogue's
+ * timer and tag, so a shared link is not a database read per visit; deduped within the request
+ * too, since the link preview and the search data below both need it. A failed lookup is not
+ * cached (it throws through unstable_cache) and must not take the page down; it just gets neither.
  */
+const findSharedItemCached = unstable_cache(
+  (id: string, catalogueType: string | null) => findPublicCatalogueItem(adminClient(), id, catalogueType),
+  ['share-page-item'],
+  { revalidate: 60, tags: ['landing-programmes'] },
+);
+
 const findSharedItem = cache((id: string, catalogueType: string | null) =>
-  findPublicCatalogueItem(adminClient(), id, catalogueType).catch(error => {
+  findSharedItemCached(id, catalogueType).catch(error => {
     console.error('[share-metadata] lookup failed', error?.message ?? error);
     return null;
   }));
