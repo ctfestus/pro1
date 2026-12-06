@@ -250,7 +250,7 @@ function VeCard({ form, attempt, deadline, C, onDetails }: {
   );
 }
 
-export function VirtualExperiencesSection({ userId, userEmail, C, searchQuery = '', statusFilter = 'all', onCount }: { userId: string; userEmail: string; C: typeof LIGHT_C; searchQuery?: string; statusFilter?: LearningStatusFilter; onCount?: (n: number) => void }) {
+export function VirtualExperiencesSection({ userId, userEmail, C, searchQuery = '', statusFilter = 'all' }: { userId: string; userEmail: string; C: typeof LIGHT_C; searchQuery?: string; statusFilter?: LearningStatusFilter }) {
   const [items,       setItems]       = useState<any[]>([]);
   const [attempts,    setAttempts]    = useState<Record<string, any>>({});
   const [deadlines,   setDeadlines]   = useState<Record<string, Date | null>>({});
@@ -259,7 +259,6 @@ export function VirtualExperiencesSection({ userId, userEmail, C, searchQuery = 
   const [reloadKey,   setReloadKey]   = useState(0);
   const [detail,      setDetail]      = useState<any | null>(null);
   // The tab bar's count, once the list is known.
-  useEffect(() => { if (!loading && !loadError) onCount?.(items.length); }, [loading, loadError, items.length, onCount]);
   const [focusReview, setFocusReview] = useState(false);
 
   useEffect(() => {
