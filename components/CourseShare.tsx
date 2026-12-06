@@ -35,8 +35,10 @@ function titleSize(title: string) {
 
 /** The card at its design size. Saved at 2x. */
 export function CourseWrapCard({ data }: { data: CourseShareData }) {
-  const { appName, appUrl, faviconUrl, primaryColor: primary, accentColor: accent } = useTenant();
+  const { appName, appUrl, faviconUrl, logoUrl, logoDarkUrl, primaryColor: primary, accentColor: accent } = useTenant();
   const fg = onColour(primary);
+  // The logo made for this background: the dark-mode one (light lettering) on a dark primary.
+  const logo = fg === '#FFFFFF' ? logoDarkUrl || logoUrl : logoUrl || logoDarkUrl;
   const mark = sealMark(accent);
   let site = '';
   try { site = new URL(appUrl).host.replace(/^www\./, ''); } catch { site = typeof window !== 'undefined' ? window.location.host : ''; }
@@ -73,11 +75,15 @@ export function CourseWrapCard({ data }: { data: CourseShareData }) {
         </svg>
       </div>
 
-      <div style={{ position: 'relative', padding: '34px 34px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
-        {faviconUrl
-          ? <img src={faviconUrl} alt="" crossOrigin="anonymous" style={{ width: 30, height: 30, borderRadius: 8, objectFit: 'cover', display: 'block', background: '#FFFFFF', flexShrink: 0 }} />
-          : <span style={{ width: 30, height: 30, borderRadius: 8, background: '#FFFFFF', color: INK, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 11, flexShrink: 0 }}>{initials(appName || '')}</span>}
-        {appName && <span style={{ fontSize: 14, fontWeight: 900 }}>{appName}</span>}
+      <div style={{ position: 'relative', padding: '34px 34px 0', display: 'flex', alignItems: 'center', gap: 10, height: 46 }}>
+        {logo
+          ? <img src={logo} alt={appName || ''} crossOrigin="anonymous" style={{ height: 46, maxWidth: 220, objectFit: 'contain', objectPosition: 'left center', display: 'block' }} />
+          : <>
+            {faviconUrl
+              ? <img src={faviconUrl} alt="" crossOrigin="anonymous" style={{ width: 30, height: 30, borderRadius: 8, objectFit: 'cover', display: 'block', background: '#FFFFFF', flexShrink: 0 }} />
+              : <span style={{ width: 30, height: 30, borderRadius: 8, background: '#FFFFFF', color: INK, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 11, flexShrink: 0 }}>{initials(appName || '')}</span>}
+            {appName && <span style={{ fontSize: 14, fontWeight: 900 }}>{appName}</span>}
+          </>}
       </div>
 
       {data.xp !== null && (

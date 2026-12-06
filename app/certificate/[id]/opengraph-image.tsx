@@ -25,13 +25,16 @@ async function lato(weight: number) {
   } catch { return null; }
 }
 
-/** The favicon as a data URI, when it is a format the renderer can draw. */
-async function favicon(url: string) {
+/** A PNG or JPEG as a data URI with its size, when it is a format the renderer can draw. */
+async function picture(url: string) {
   try {
     const res = await fetch(url);
     const type = res.headers.get('content-type') ?? '';
     if (!res.ok || !/image\/(png|jpeg)/.test(type)) return null;
-    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
+    const buf = Buffer.from(await res.arrayBuffer());
+    // A PNG keeps its width and height at bytes 16-23; anything else is drawn square.
+    const png = type === 'image/png' && buf.length > 24;
+    return { src: `data:${type};base64,${buf.toString('base64')}`, ratio: png ? buf.readUInt32BE(16) / buf.readUInt32BE(20) : 1 };
   } catch { return null; }
 }
 
@@ -82,7 +85,10 @@ export default async function Image({ params }: { params: Promise<{ id: string }
   const appName = t.appName || t.orgName || '';
   const fg = onColour(primary);
   const mark = sealMark(accent);
-  const icon = t.faviconUrl ? await favicon(t.faviconUrl) : null;
+  // The logo made for this background: the dark-mode one (light lettering) on a dark primary.
+  const logoUrl = fg === '#FFFFFF' ? t.logoDarkUrl || t.logoUrl : t.logoUrl || t.logoDarkUrl;
+  const logo = logoUrl ? await picture(logoUrl) : null;
+  const icon = !logo && t.faviconUrl ? await picture(t.faviconUrl) : null;
 
   // The mockup is 600 x 314; drawn here at 2x.
   const deco = svgUri(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="628" viewBox="0 0 600 314">
@@ -115,11 +121,13 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         <img src={deco} width={1200} height={628} alt="" style={{ position: 'absolute', left: 0, top: 0 }} />
         <img src={seal} width={256} height={280} alt="" style={{ position: 'absolute', left: 908, top: 26 }} />
 
-        <div style={{ position: 'absolute', left: 60, top: 48, display: 'flex', alignItems: 'center', gap: 16 }}>
-          {icon
-            ? <img src={icon} width={48} height={48} alt="" style={{ borderRadius: 14, background: '#FFFFFF', objectFit: 'cover' }} />
-            : <div style={{ width: 48, height: 48, borderRadius: 14, background: '#FFFFFF', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 18 }}>{initials(appName || 'C')}</div>}
-          {appName && <div style={{ fontSize: 24, fontWeight: 900 }}>{appName}</div>}
+        <div style={{ position: 'absolute', left: 60, top: 44, height: 64, display: 'flex', alignItems: 'center', gap: 16 }}>
+          {logo
+            ? <img src={logo.src} width={Math.round(64 * logo.ratio)} height={64} alt="" />
+            : icon
+              ? <img src={icon.src} width={48} height={48} alt="" style={{ borderRadius: 14, background: '#FFFFFF', objectFit: 'cover' }} />
+              : <div style={{ width: 48, height: 48, borderRadius: 14, background: '#FFFFFF', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 18 }}>{initials(appName || 'C')}</div>}
+          {!logo && appName && <div style={{ fontSize: 24, fontWeight: 900 }}>{appName}</div>}
         </div>
 
         <div style={{ position: 'absolute', left: 96, top: 176, width: 600, display: 'flex', flexDirection: 'column' }}>
