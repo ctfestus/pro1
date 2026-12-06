@@ -173,11 +173,14 @@ export function CourseShareSection({ data, isDark, profileHref }: { data: Course
     try { await navigator.clipboard.writeText(caption); setToast(done); } catch { setToast('Could not copy. Select the caption and copy it.'); }
   };
 
-  // LinkedIn's share link takes a URL only. It shows the certificate with its link picture; the
-  // caption goes on the clipboard for the learner to paste.
+  // Opens a LinkedIn post with the caption filled in. LinkedIn turns the certificate link in it into
+  // a preview with the certificate's link picture. The caption is also copied, in case LinkedIn
+  // drops the text: copied before the tab opens, as a page that has lost focus cannot copy.
   const postOnLinkedIn = () => {
-    window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(data.certUrl)}`, '_blank', 'noopener,noreferrer');
-    void copy('Caption copied. Paste it into your LinkedIn post.');
+    const text = caption.includes(data.certUrl) ? caption : `${caption}\n\n${data.certUrl}`;
+    const copied = navigator.clipboard?.writeText(text);
+    window.open(`https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
+    copied?.then(() => setToast('Caption copied too, in case LinkedIn leaves it out.')).catch(() => {});
   };
 
   const firstLine = caption.split('\n')[0];
@@ -213,7 +216,7 @@ export function CourseShareSection({ data, isDark, profileHref }: { data: Course
             <DownloadSimple size={18} weight="bold" /> Download image
           </button>
         </div>
-        <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.5, color: C.muted }}>Post on LinkedIn opens a new post with your certificate link, shown with this card as its picture. Your caption is copied: paste it into the post.</p>
+        <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.5, color: C.muted }}>Post on LinkedIn opens a new post with your caption filled in. The certificate link in it shows as a preview with a picture of your certificate.</p>
         <div style={{ marginTop: 10, display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13, fontWeight: 700 }}>
           <button type="button" onClick={() => copy('Caption copied.')} style={textLink}>Copy caption</button>
           <a href={xHref} target="_blank" rel="noopener noreferrer" style={textLink}>Share on X</a>

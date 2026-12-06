@@ -420,6 +420,16 @@ function ctaSmall(label: string, url: string): string {
   </td></tr></table>`;
 }
 
+/** The course wrap card (app/certificate/[id]/card), for the learner to save and post. */
+function shareCardBlock(certUrl: string) {
+  return `
+    ${sectionLabel('Share your achievement')}
+    <a href="${certUrl}" style="display:inline-block;"><img src="${certUrl}/card" alt="Your course completion card" width="270" height="338" style="display:block;width:270px;height:338px;border-radius:12px;" /></a>
+    <p style="margin:12px 0 4px;font-size:13px;line-height:1.55;color:#6b7280;">Save it and post it on LinkedIn or wherever you share your work. Anyone who sees it can open your certificate and check it is real.</p>
+    ${ctaGhost('Download image', `${certUrl}/card?download=1`)}
+  `;
+}
+
 function badgeBlock(badgeName: string, badgeImageUrl: string, badgesUrl: string) {
   return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px;border:1px solid #e5e7eb;border-radius:14px;">
@@ -604,6 +614,7 @@ export function courseResultEmail(data: {
       <p style="margin:0 0 14px;color:#555;">You have successfully completed <b>${esc(courseTitle)}</b>. Your certificate is ready to view, download, and share.</p>
       ${resultsHtml}
       ${certUrl ? cta('View your certificate', certUrl) : cta('View course', formUrl)}
+      ${certUrl ? shareCardBlock(certUrl) : ''}
     ` : `
       <p style="margin:0 0 14px;">Thanks for completing <b>${esc(courseTitle)}</b>. Keep practising. You can retake it to improve your score.</p>
       ${cta('Retake course', formUrl)}
