@@ -1,12 +1,13 @@
 import 'server-only';
 import { cache } from 'react';
+import { unstable_cache } from 'next/cache';
 import type { Metadata } from 'next';
 import type { StoreInstructor } from '@/lib/books/store';
 import { adminClient } from '@/lib/admin-client';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { IMG_SOCIAL, socialImageUrl } from '@/lib/cloudinary-url';
 import { normalizeAbsoluteBaseUrl } from '@/lib/public-url';
-import { findPublicCatalogueItem, type PublicCatalogueType } from '@/lib/public-catalogue-item';
+import { findPublicCatalogueItem, PUBLIC_CATALOGUE_TABLE, type PublicCatalogueType } from '@/lib/public-catalogue-item';
 
 /**
  * Link-preview metadata (Open Graph / Twitter) for the shared detail route, app/[id].
@@ -46,15 +47,36 @@ export function shareImage(content: Pick<ShareContent, 'id' | 'type' | 'coverIma
   return brand;
 }
 
+// Thrown instead of returning null, so unstable_cache never stores a miss: a link opened while
+// still a draft must not hand crawlers a blank preview after it is published and shared.
+const NOT_PUBLIC = Symbol('not public');
+
 /**
- * The public item for a page, once per request: the link preview and the search data below both
- * need it. A failed lookup must not take the page down with it; it just gets neither.
+ * The public item for a page, cached across visitors on the landing catalogue's timer and tag, so
+ * a shared link is not a database read per visit. Only hits are cached. Next serves an expired
+ * entry once more while it refreshes, so a withdrawn item can linger until the next visit after
+ * the minute, not exactly a minute. Deduped within the request too, since the link preview and the
+ * search data below both need it. A failed lookup is not cached and must not take the page down;
+ * it just gets neither.
  */
-const findSharedItem = cache((id: string, catalogueType: string | null) =>
-  findPublicCatalogueItem(adminClient(), id, catalogueType).catch(error => {
-    console.error('[share-metadata] lookup failed', error?.message ?? error);
+const findSharedItemCached = unstable_cache(
+  async (id: string, catalogueType: PublicCatalogueType | null) => {
+    const found = await findPublicCatalogueItem(adminClient(), id, catalogueType);
+    if (!found) throw NOT_PUBLIC;
+    return found;
+  },
+  ['share-page-item'],
+  { revalidate: 60, tags: ['landing-programmes'] },
+);
+
+const findSharedItem = cache((id: string, catalogueType: string | null) => {
+  // An unknown type searches every type, the same as none, so it shares that cache entry.
+  const type = catalogueType && catalogueType in PUBLIC_CATALOGUE_TABLE ? catalogueType as PublicCatalogueType : null;
+  return findSharedItemCached(id, type).catch(error => {
+    if (error !== NOT_PUBLIC) console.error('[share-metadata] lookup failed', error?.message ?? error);
     return null;
-  }));
+  });
+});
 
 export async function buildShareMetadata(id: string, catalogueType?: string | null): Promise<Metadata> {
   const [found, tenant] = await Promise.all([findSharedItem(id, catalogueType ?? null), getTenantSettings()]);
