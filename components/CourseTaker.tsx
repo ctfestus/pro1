@@ -12,7 +12,7 @@ import {
   CheckCircle, XCircle, CircleNotch, Lightbulb, CaretRight, ArrowCounterClockwise,
   Clock, Warning, BookOpen, X, ArrowSquareOut, ArrowRight, DownloadSimple, Lock,
   Check, PlayCircle, FileText, Flask, ListChecks, Copy, CursorClick,
-  PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, Medal, GraduationCap, type IconWeight,
+  PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, Medal, GraduationCap, ShareNetwork, type IconWeight,
 } from '@phosphor-icons/react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { MenuIcon } from '@/components/MenuIcon';
@@ -36,6 +36,7 @@ import { postWithFreshSession } from '@/lib/fresh-session-fetch';
 import { supabaseSession } from '@/lib/fresh-session-supabase';
 import { getFontById, loadGoogleFont } from '@/lib/fonts';
 import { ScoreGauge } from '@/components/ScoreGauge';
+import { CourseShareModal } from '@/components/CourseShare';
 import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
@@ -43,6 +44,9 @@ import { useSqlRuntime } from '@/lib/use-sql-runtime';
 
 // Loaded only when a slide needs them, so a course without AI reviews, PDFs, code or ordering
 // questions does not download them. (next/dynamic options must stay inline object literals.)
+/** Status badges are green on white: a pass, or a lesson-only course completed. */
+const PASSED_BADGE = { background: '#ffffff', color: '#0E7A3C', boxShadow: 'inset 0 0 0 1.5px #12A150' };
+
 const DashboardCritiquePlayer = dynamic(() => import('@/components/DashboardCritiquePlayer'), { ssr: false });
 const CodeReviewPlayer = dynamic(() => import('@/components/CodeReviewPlayer'), { ssr: false });
 const ExcelReviewPlayer = dynamic(() => import('@/components/ExcelReviewPlayer'), { ssr: false });
@@ -1264,6 +1268,7 @@ export function CourseTaker({
   // -- Fetch public certificate metadata for LinkedIn sharing when cert is available --
   const [certInstitutionName, setCertInstitutionName] = useState('');
   const [certIssuedAt, setCertIssuedAt] = useState<string | null>(null);
+  const [shareOpen, setShareOpen] = useState(false);
   useEffect(() => {
     if (!certificateId) return;
     fetch(`/api/certificate/${certificateId}`)
@@ -1322,7 +1327,7 @@ export function CourseTaker({
                     <CheckCircle weight="fill" className="w-7 h-7 text-emerald-400" />
                   </div>
                   <p className="text-sm font-medium" style={{ color: txtMuted }}>You have completed all lessons in this course.</p>
-                  <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider text-white" style={{ background: resultColor }}>COMPLETED</span>
+                  <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider" style={PASSED_BADGE}>COMPLETED</span>
                 </div>
               ) : (
                 <div className="flex flex-col gap-5">
@@ -1333,7 +1338,7 @@ export function CourseTaker({
                       <ScoreGauge score={submittedPct} passmark={passmark} passed={submittedPassed} width={190}
                         track={isDark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)'}
                         scoreColor={isDark ? '#f4f4f5' : '#18181b'} mutedColor={txtMuted} tickColor={isDark ? '#f4f4f5' : '#18181b'} failColor={wrongInk} />
-                      <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider" style={{ background: resultColor, color: !submittedPassed && isDark ? '#2B0B09' : '#ffffff' }}>
+                      <span className="inline-block px-3 py-1 rounded-full text-[11px] font-bold tracking-wider" style={submittedPassed ? PASSED_BADGE : { background: resultColor, color: isDark ? '#2B0B09' : '#ffffff' }}>
                         {submittedPassed ? 'PASSED' : 'FAILED'}
                       </span>
                       <p className={`text-sm ${mutedColor}`}>
@@ -1356,12 +1361,20 @@ export function CourseTaker({
             {/* Certificate + share actions */}
             {submittedPassed && certificateId && (
               <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(true)}
+                  className="flex items-center justify-center gap-2.5 w-full py-3 rounded-xl font-bold text-sm transition-all hover:opacity-90"
+                  style={{ background: '#3E93FF', color: '#ffffff' }}
+                >
+                  <ShareNetwork weight="bold" className="w-4 h-4" /> Share your achievement
+                </button>
                 <a
                   href={`/certificate/${certificateId}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center justify-center gap-2.5 w-full py-3 rounded-xl font-bold text-sm transition-all"
-                  style={{ background: accent, color: '#ffffff' }}
+                  className="flex items-center justify-center gap-2.5 w-full py-2.5 rounded-xl font-bold text-sm transition-all hover:opacity-90"
+                  style={{ background: isDark ? 'rgba(255,255,255,0.07)' : '#F4F4F5', color: isDark ? '#E4E4E7' : '#18181B' }}
                 >
                   View Your Certificate
                 </a>
@@ -1375,6 +1388,22 @@ export function CourseTaker({
                   <LinkedInIcon className="w-4 h-4" /> Add to LinkedIn Profile
                 </a>
               </div>
+            )}
+
+            {shareOpen && submittedPassed && certificateId && (
+              <CourseShareModal
+                isDark={isDark}
+                onClose={() => setShareOpen(false)}
+                data={{
+                  courseTitle: config.title || 'Course',
+                  learner: studentName || 'Learner',
+                  score: isLessonOnly ? null : submittedPct,
+                  xp: pointsEnabled ? totalPoints : null,
+                  certId: certificateId,
+                  certUrl: `${window.location.origin}/certificate/${certificateId}`,
+                  issuedAt: certIssuedAt,
+                }}
+              />
             )}
 
             {/* Streak + milestones (XP earned now sits beside the gauge above) */}
