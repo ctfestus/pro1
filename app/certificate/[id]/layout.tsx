@@ -27,37 +27,32 @@ export async function generateMetadata({
   const appUrl   = t.appUrl;
 
   let contentTitle  = '';
-  let badgeImageUrl: string | null = null;
 
   if (cert.ve_id) {
     const { data } = await supabase
       .from('virtual_experiences')
-      .select('title, badge_image_url')
+      .select('title')
       .eq('id', cert.ve_id)
       .single();
     contentTitle  = data?.title ?? 'Virtual Experience';
-    badgeImageUrl = data?.badge_image_url ?? null;
   } else if (cert.learning_path_id) {
     const { data } = await supabase
       .from('learning_paths')
-      .select('title, badge_image_url')
+      .select('title')
       .eq('id', cert.learning_path_id)
       .single();
     contentTitle  = data?.title ?? 'Learning Path';
-    badgeImageUrl = data?.badge_image_url ?? null;
   } else if (cert.course_id) {
     const { data } = await supabase
       .from('courses')
-      .select('title, badge_image_url')
+      .select('title')
       .eq('id', cert.course_id)
       .maybeSingle();
     contentTitle  = data?.title ?? 'Course';
-    badgeImageUrl = data?.badge_image_url ?? null;
   }
 
   const title       = `${contentTitle} Certificate issued to ${cert.student_name} by ${platform}`;
   const description = `${cert.student_name} completed ${contentTitle} on ${platform} and earned this certificate of completion.`;
-  const ogImage     = badgeImageUrl?.startsWith('http') ? badgeImageUrl : undefined;
 
   return {
     title,
@@ -66,13 +61,12 @@ export async function generateMetadata({
       title,
       description,
       url: `${appUrl}/certificate/${id}`,
-      images: ogImage ? [{ url: ogImage }] : [],
     },
+    // The picture comes from ./opengraph-image.tsx, drawn for each certificate.
     twitter: {
-      card: ogImage ? 'summary_large_image' : 'summary',
+      card: 'summary_large_image',
       title,
       description,
-      images: ogImage ? [ogImage] : [],
     },
   };
 }
