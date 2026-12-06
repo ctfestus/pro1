@@ -117,7 +117,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
 
         <div style={{ position: 'absolute', left: 60, top: 48, display: 'flex', alignItems: 'center', gap: 16 }}>
           {icon
-            ? <div style={{ width: 48, height: 48, borderRadius: 14, background: '#FFFFFF', padding: 4, display: 'flex' }}><img src={icon} width={40} height={40} alt="" style={{ borderRadius: 10 }} /></div>
+            ? <img src={icon} width={48} height={48} alt="" style={{ borderRadius: 14, background: '#FFFFFF', objectFit: 'cover' }} />
             : <div style={{ width: 48, height: 48, borderRadius: 14, background: '#FFFFFF', color: INK, display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 900, fontSize: 18 }}>{initials(appName || 'C')}</div>}
           {appName && <div style={{ fontSize: 24, fontWeight: 900 }}>{appName}</div>}
         </div>
@@ -125,6 +125,7 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         <div style={{ position: 'absolute', left: 96, top: 176, width: 600, display: 'flex', flexDirection: 'column' }}>
           <div style={{ fontSize: 34, fontWeight: 900 }}>{facts ? 'I have completed' : 'Certificate'}</div>
           {facts && <div style={{ marginTop: 8, fontSize: titleSize, lineHeight: 1, fontWeight: 900, letterSpacing: '-0.035em' }}>{title}</div>}
+          {facts && appName && <div style={{ marginTop: 14, fontSize: 30, fontWeight: 900, opacity: 0.85 }}>{`on ${appName}`}</div>}
         </div>
 
         {facts?.xp != null && (

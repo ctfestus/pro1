@@ -75,7 +75,7 @@ export function CourseWrapCard({ data }: { data: CourseShareData }) {
 
       <div style={{ position: 'relative', padding: '34px 34px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
         {faviconUrl
-          ? <span style={{ width: 30, height: 30, borderRadius: 8, background: '#FFFFFF', padding: 2, boxSizing: 'border-box', flexShrink: 0 }}><img src={faviconUrl} alt="" crossOrigin="anonymous" style={{ width: 26, height: 26, borderRadius: 6, objectFit: 'cover', display: 'block' }} /></span>
+          ? <img src={faviconUrl} alt="" crossOrigin="anonymous" style={{ width: 30, height: 30, borderRadius: 8, objectFit: 'cover', display: 'block', background: '#FFFFFF', flexShrink: 0 }} />
           : <span style={{ width: 30, height: 30, borderRadius: 8, background: '#FFFFFF', color: INK, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 11, flexShrink: 0 }}>{initials(appName || '')}</span>}
         {appName && <span style={{ fontSize: 14, fontWeight: 900 }}>{appName}</span>}
       </div>
@@ -92,6 +92,7 @@ export function CourseWrapCard({ data }: { data: CourseShareData }) {
         <h2 style={{ margin: '6px 0 0', fontFamily: DISPLAY, fontSize: titleSize(data.courseTitle), lineHeight: 0.98, fontWeight: 900, letterSpacing: '-0.035em', overflowWrap: 'anywhere' }}>
           {data.courseTitle}
         </h2>
+        {appName && <p style={{ margin: '12px 0 0', fontSize: 22, fontWeight: 900, fontFamily: DISPLAY, opacity: 0.85 }}>on {appName}</p>}
       </div>
 
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#FFFFFF', color: INK, padding: '16px 34px', display: 'flex', alignItems: 'center', gap: 14 }}>
