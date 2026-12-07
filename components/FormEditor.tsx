@@ -41,6 +41,8 @@ import { loadLessonHtmlToDoc } from '@/components/lesson/loadLessonHtmlToDoc';
 import { QuestionTypePicker, TYPE_LABELS } from '@/components/create/QuestionTypePicker';
 import { CompareEditor } from '@/components/create/CompareEditor';
 import { newCompareQuestion } from '@/lib/compare';
+import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
+import { ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
 import type { QuestionTypeOrDownloads } from '@/components/create/QuestionTypePicker';
 import { getFontById } from '@/lib/fonts';
 import { FontPickerModal } from '@/components/FontPickerModal';
@@ -1281,6 +1283,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
       compare:             newCompareQuestion(),
+      chart_fix:           newChartFixQuestion(),
+      chart_find:          newChartFindQuestion(),
     };
     updateConfig({
       questions: [...(formConfig.questions || []), {
@@ -1358,6 +1362,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
       compare:             newCompareQuestion(),
+      chart_fix:           newChartFixQuestion(),
+      chart_find:          newChartFindQuestion(),
     };
     const qs = [...(formConfig.questions || [])];
     qs.splice(afterIndex + 1, 0, {
@@ -1395,10 +1401,18 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
         if (qType !== 'compare') handleUpdateQuestion(q.id, { type: v, ...newCompareQuestion(), sqlTables: q.sqlTables ?? [] });
         return;
       }
+      if (v === 'chart_fix' || v === 'chart_find') {
+        // The chart and its data carry over between the two chart types; the answer key does not.
+        if (qType !== v) {
+          const fresh = v === 'chart_fix' ? newChartFixQuestion() : newChartFindQuestion();
+          handleUpdateQuestion(q.id, { type: v, ...fresh, ...(q.chart ? { chart: { ...fresh.chart!, data: q.chart.data } } : {}) });
+        }
+        return;
+      }
       handleUpdateQuestion(q.id, {
         type: v,
-        // A compare key is a card id, which means nothing to any other type.
-        ...(qType === 'compare' ? { correctAnswer: '' } : {}),
+        // A compare key is a card id and a chart key is rules or labels, which mean nothing to any other type.
+        ...(qType === 'compare' || qType === 'chart_fix' || qType === 'chart_find' ? { correctAnswer: '' } : {}),
         ...(isReview || isSql || isPython ? { options: [], correctAnswer: '' } : {}),
         ...(isSql ? { sqlTables: q.sqlTables ?? [], sqlStarterCode: q.sqlStarterCode ?? 'SELECT * FROM table_name LIMIT 10;', sqlSolution: q.sqlSolution ?? '', sqlHints: q.sqlHints ?? [], sqlResultOrdered: q.sqlResultOrdered ?? false, sqlNumericTolerance: q.sqlNumericTolerance ?? 0, sqlRequiredPatterns: q.sqlRequiredPatterns ?? [] } : {}),
         ...(isPython ? { pythonDatasets: q.pythonDatasets ?? [], pythonStarterCode: q.pythonStarterCode ?? '# Write your solution here\n', pythonSolution: q.pythonSolution ?? '', pythonExpectedOutput: q.pythonExpectedOutput ?? '', pythonSetupCode: q.pythonSetupCode ?? '', pythonHints: q.pythonHints ?? [] } : {}),
@@ -3140,7 +3154,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                               <Sparkles className="w-3.5 h-3.5" style={{ color: FE.muted }} />
                               {busyQuestionId === q.id && aiLoadingLabel === 'Generating lesson...' ? 'Generating...' : (q.lessonOnly ? 'Write lesson with AI' : 'Lesson')}
                             </button>
-                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'compare'] as const).includes(qType as any) && (<>
+                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'compare', 'chart_fix', 'chart_find'] as const).includes(qType as any) && (<>
                             <button
                               type="button"
                               onClick={() => generateQuestionAsset(q, 'generate_hint')}
@@ -3209,6 +3223,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                           {qType === 'compare' && (
                             <CompareEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} tablesField={renderSqlTables(q)} />
                           )}
+                          {qType === 'chart_fix' && <ChartFixEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}
+                          {qType === 'chart_find' && <ChartFindEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}
 
                           {qType === 'image' && (
                             <div className="space-y-3">

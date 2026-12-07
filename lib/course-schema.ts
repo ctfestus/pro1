@@ -36,10 +36,27 @@ export interface FormField {
 export type QuestionType =
   | 'multiple_choice' | 'fill_blank' | 'arrange' | 'image' | 'image_choice' | 'code'
   | 'code_review' | 'excel_review' | 'dashboard_critique' | 'sql_exercise' | 'document_review'
-  | 'python_exercise' | 'written_response' | 'compare';
+  | 'python_exercise' | 'written_response' | 'compare' | 'chart_fix' | 'chart_find';
 
 /** What the cards of a compare question show. */
-export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text';
+export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text' | 'chart';
+
+/** How a chart draws its data (compare chart cards, fix-the-chart and find-on-the-chart questions). */
+export type ChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut';
+
+/** One row of a chart's data: a category and its value. */
+export interface ChartRow { label: string; value: number }
+
+/** A chart: how it draws its data, and the data itself where the chart owns it (a compare card
+ *  when the question's `compareChartOwnData` is on, and fix/find questions). Drawn by
+ *  components/Chart.tsx from lib/chart.ts. */
+export interface ChartSpec {
+  type: ChartType;
+  sorted?: boolean;              // largest first
+  zero?: boolean;                // value axis starts at zero (default true; not used by pie/donut)
+  labels?: boolean;              // value labels on the marks
+  data?: ChartRow[];
+}
 
 /** One card of a compare question. Only the fields of the question's `compareKind` are used. */
 export interface CompareCard {
@@ -51,6 +68,7 @@ export interface CompareCard {
   imageUrl?: string;             // image
   imageAlt?: string;
   text?: string;                 // text
+  chart?: ChartSpec;          // chart
 }
 
 export interface DownloadItem {
@@ -139,6 +157,16 @@ export interface CourseQuestion {
   compareCards?: CompareCard[];
   compareIntro?: string;      // one line under the question, e.g. "Compare the results, then pick one."
   compareSharedData?: boolean; // certifications: SQL cards also load the shared certification tables (default on)
+  compareChartData?: ChartRow[]; // chart cards: the data every card draws (learners see it as a table when cards have their own)
+  compareChartUnit?: string;            // chart cards: shown after values in tooltips, e.g. "GHS"
+  compareChartOwnData?: boolean;        // chart cards: each card draws its own copy of the data
+  // chart_fix: learners change `chart` (the chart they start with) until it meets the rules, which
+  // correctAnswer holds as JSON (lib/chart-questions). chart_find: learners click the answer on
+  // `chart`; correctAnswer is the right label, or several '|||'-joined when multiSelect.
+  chart?: ChartSpec;
+  chartTitle?: string;
+  chartUnit?: string;
+  chartHideValues?: boolean;  // chart_find: no values on hover, so learners read the axis
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;

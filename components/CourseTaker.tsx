@@ -28,6 +28,8 @@ import { saveMyLinkedInProfileUrl, shareClaimErrorMessage } from '@/lib/linkedin
 import { sanitizeRichText } from '@/lib/sanitize';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import { CompareQuestion } from '@/components/CompareQuestion';
+import { ChartFindQuestion, ChartFixQuestion } from '@/components/ChartQuestions';
+import { fixRulesText, parseFixRules, settingsText, splitLabels } from '@/lib/chart-questions';
 import { compareAnswerName } from '@/lib/compare';
 import { lessonPlainText } from '@/lib/lesson-doc';
 import { LessonMedia } from '@/components/course/LessonMedia';
@@ -1150,6 +1152,8 @@ export function CourseTaker({
       return idx >= 0 ? `Option ${String.fromCharCode(65 + idx)}` : answer;
     }
     if (qType === 'compare') return compareAnswerName(q, answer);
+    if (qType === 'chart_find') return splitLabels(answer).join(', ');
+    if (qType === 'chart_fix') return settingsText(answer);
     return answer;
   };
 
@@ -1451,7 +1455,11 @@ export function CourseTaker({
                       ? (() => { const i = q.options.indexOf(q.correctAnswer); return i >= 0 ? `Option ${String.fromCharCode(65 + i)}` : q.correctAnswer; })()
                       : qType === 'compare'
                         ? compareAnswerName(q, q.correctAnswer)
-                        : q.correctAnswer;
+                        : qType === 'chart_find'
+                          ? splitLabels(q.correctAnswer).join(', ')
+                          : qType === 'chart_fix'
+                            ? fixRulesText(parseFixRules(q.correctAnswer))
+                            : q.correctAnswer;
                 return (
                   <div
                     key={q.id}
@@ -1875,9 +1883,9 @@ export function CourseTaker({
     // Ignore if vertical scroll is dominant or swipe too short
     if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
 
-    // Never swipe on arrange (drag-and-drop) or compare questions (their cards scroll sideways)
+    // Never swipe on arrange (drag-and-drop), compare (cards scroll sideways) or chart questions (charts are tapped)
     const swipeType = currentQuestion?.type ?? 'multiple_choice';
-    if (swipeType === 'arrange' || swipeType === 'compare') return;
+    if (swipeType === 'arrange' || swipeType === 'compare' || swipeType === 'chart_fix' || swipeType === 'chart_find') return;
 
     if (deltaX < 0) {
       // Swipe left -> next
@@ -3275,6 +3283,15 @@ export function CourseTaker({
                       onSelect={id => { if (!isChecking) setSelectedOption(id); }} />
                   )}
 
+                  {/* -- Chart questions: fix a misleading chart, or click the answer on a chart -- */}
+                  {(questionType === 'chart_fix' || questionType === 'chart_find') && (() => {
+                    const ChartQ = questionType === 'chart_fix' ? ChartFixQuestion : ChartFindQuestion;
+                    return (
+                      <ChartQ key={currentQuestion.id} q={currentQuestion} isDark={isDark} accent={accent} rightInk={rightInk} wrongInk={wrongInk}
+                        value={selectedOption} checked={isChecking} onChange={a => { if (!isChecking) setSelectedOption(a || null); }} />
+                    );
+                  })()}
+
                   {/* -- Image options -- */}
                   {questionType === 'image' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -3556,8 +3573,8 @@ export function CourseTaker({
                       // Nothing to say until there is an answer: choice questions check on click, so only
                       // fill-in and ordering questions need a Check button before then.
                       if (!isChecking) {
-                        // Compare waits for Check answer too: each card takes reading, and there is one attempt.
-                        if (questionType !== 'fill_blank' && questionType !== 'arrange' && questionType !== 'compare') return null;
+                        // Compare and chart questions wait for Check answer too: they take reading or changing, and there is one attempt.
+                        if (!['fill_blank', 'arrange', 'compare', 'chart_fix', 'chart_find'].includes(questionType)) return null;
                         return (
                           <div className={`px-4 sm:px-8 py-3 sm:py-4 flex justify-end ${PIN_ON_PHONES}`} style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
                             <button onClick={() => handleCheck()} disabled={!isAnswered()}
@@ -3573,8 +3590,8 @@ export function CourseTaker({
                       return (
                         <div className={`px-4 sm:px-8 py-3 sm:py-4 flex flex-col gap-3 sm:grid sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4 ${PIN_ON_PHONES}`}
                           style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
-                          {/* Compare shows the result only as the cards' green and red outlines; the words stay for screen readers. */}
-                          <p role="status" className={`order-1 sm:order-2 flex items-center gap-2 font-bold text-[14px] ${questionType === 'compare' ? 'sr-only' : ''}`} style={{ color: isCorrect ? rightInk : wrongInk }}>
+                          {/* Compare and chart questions show the result only as green and red outlines; the words stay for screen readers. */}
+                          <p role="status" className={`order-1 sm:order-2 flex items-center gap-2 font-bold text-[14px] ${['compare', 'chart_fix', 'chart_find'].includes(questionType) ? 'sr-only' : ''}`} style={{ color: isCorrect ? rightInk : wrongInk }}>
                             {isCorrect ? <CheckCircle weight="fill" className="w-4 h-4" /> : <XCircle weight="fill" className="w-4 h-4" />}
                             {isCorrect ? 'Correct' : 'Not quite'}
                           </p>

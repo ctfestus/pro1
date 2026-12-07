@@ -5,6 +5,7 @@
 // Drafts may be incomplete; these checks decide only whether a course is ready to publish.
 
 import { compareCardFilled } from '@/lib/compare';
+import { chartSettings, fixPasses, parseFixRules, splitLabels } from '@/lib/chart-questions';
 
 export interface CourseIssue {
   /** The outline item the issue belongs to. */
@@ -77,8 +78,28 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
   } else if (type === 'compare') {
     const cards: any[] = Array.isArray(q.compareCards) ? q.compareCards : [];
     if (!cards.some(c => c?.id === q.correctAnswer)) add('No correct answer', `${name} has no correct card`);
-    if (cards.length < 2) add('Needs two cards', `${name} needs at least two cards to compare`);
+    if (cards.length < 2) add('Needs two cards', `${name} needs at least two cards to pick from`);
     else if (cards.some(c => !compareCardFilled(q.compareKind ?? 'code', c ?? {}))) add('Empty card', `${name} has an empty card`);
+    if (q.compareKind === 'chart') {
+      const rows: any[] = Array.isArray(q.compareChartData) ? q.compareChartData : [];
+      if (rows.filter(r => String(r?.label ?? '').trim()).length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
+      const copies = (Array.isArray(q.compareCards) ? q.compareCards : []).flatMap((c: any) => (Array.isArray(c?.chart?.data) ? c.chart.data : []));
+      if ([...rows, ...copies].some(r => Number(r?.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+    }
+  } else if (type === 'chart_fix' || type === 'chart_find') {
+    const rows: any[] = (Array.isArray(q.chart?.data) ? q.chart.data : []).filter((r: any) => String(r?.label ?? '').trim());
+    const labels = rows.map(r => String(r.label).trim());
+    if (rows.length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
+    else if (new Set(labels).size < labels.length) add('Repeated label', `${name} has two rows with the same label`);
+    if (rows.some(r => Number(r.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+    if (type === 'chart_fix') {
+      const rules = parseFixRules(q.correctAnswer);
+      if (!rules.types.length) add('No chart type', `${name} has no chart type that counts as fixed`);
+      else if (q.chart && fixPasses(rules, chartSettings(q.chart))) add('Nothing to fix', `${name} starts with a chart that already counts as fixed`);
+    } else {
+      const right = splitLabels(q.correctAnswer);
+      if (!right.length || right.some(l => !labels.includes(l))) add('No correct answer', `${name} has no correct bar or point marked`);
+    }
   } else if (REVIEW_TYPES.includes(type)) {
     const rubric: unknown[] = Array.isArray(q.rubric) ? q.rubric : [];
     if (!rubric.some(nonEmpty)) add('No rubric', `${name} has no rubric for the AI review`);

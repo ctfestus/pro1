@@ -8,6 +8,8 @@
 // AI-review question types: correct once the review player has stored the 'completed' sentinel.
 export const REVIEW_TYPES = ['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response'];
 
+import { findIsRight, fixPasses, parseFixRules, parseSettings } from '@/lib/chart-questions';
+
 // Is `answer` (the stored string form) the right answer to question `q`?
 export function isAnswerRight(q: any, answer: unknown): boolean {
   if (answer == null) return false;
@@ -15,6 +17,13 @@ export function isAnswerRight(q: any, answer: unknown): boolean {
   const type = q?.type ?? 'multiple_choice';
 
   if (REVIEW_TYPES.includes(type)) return answer === 'completed';
+
+  // Chart questions: the right label(s) clicked, or a chart that meets the author's rules.
+  if (type === 'chart_find') return findIsRight(q?.correctAnswer, ua);
+  if (type === 'chart_fix') {
+    const s = parseSettings(ua);
+    return !!s && fixPasses(parseFixRules(q?.correctAnswer), s);
+  }
 
   // Multiple-answer MCQ (multiple_choice / image_choice / code with multiSelect): correctAnswer and
   // the student answer are both '|||'-joined option text; grade is order-independent set equality.
