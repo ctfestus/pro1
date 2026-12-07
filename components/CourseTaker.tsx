@@ -1875,8 +1875,9 @@ export function CourseTaker({
     // Ignore if vertical scroll is dominant or swipe too short
     if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
 
-    // Never swipe on arrange (drag-and-drop) questions
-    if ((currentQuestion?.type ?? 'multiple_choice') === 'arrange') return;
+    // Never swipe on arrange (drag-and-drop) or compare questions (their cards scroll sideways)
+    const swipeType = currentQuestion?.type ?? 'multiple_choice';
+    if (swipeType === 'arrange' || swipeType === 'compare') return;
 
     if (deltaX < 0) {
       // Swipe left -> next

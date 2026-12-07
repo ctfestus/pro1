@@ -42,14 +42,14 @@ export function compareCardName(kind: CompareKind, index: number, codeLanguage?:
 
 export function newCompareCard(kind: CompareKind): CompareCard {
   const id = Math.random().toString(36).slice(2, 10);
-  if (kind === 'excel') return { id, sheets: [{ ...blankSheet('Sheet1'), cells: { A1: { v: 'Item', s: 'hd' }, B1: { v: 'Value', s: 'hd' } } }] };
+  if (kind === 'excel') return { id, sheets: [blankSheet('Sheet1')] };
   return { id };
 }
 
 /** A card has what learners need to judge it. */
 export function compareCardFilled(kind: CompareKind, card: CompareCard): boolean {
   if (kind === 'code') return !!card.code?.trim();
-  if (kind === 'excel') return (card.sheets ?? []).some(s => Object.values(s.cells ?? {}).some(c => c?.v?.trim()));
+  if (kind === 'excel') return (card.sheets ?? []).some(s => Object.values(s.cells ?? {}).some(c => String(c?.v ?? '').trim()));
   if (kind === 'claude') return !!card.prompt?.trim() && !!card.reply?.trim();
   if (kind === 'image') return !!card.imageUrl?.trim();
   return !!card.text?.trim();

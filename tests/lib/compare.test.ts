@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { itemIssues } from '@/lib/course-validation';
 import { isAnswerRight } from '@/lib/answer-rules';
-import { compareAnswerName, compareCardFilled, newCompareQuestion } from '@/lib/compare';
+import { compareAnswerName, compareCardFilled, newCompareCard, newCompareQuestion } from '@/lib/compare';
+import type { ExcelSheetData } from '@/lib/excel-sheet';
 import type { CompareKind } from '@/lib/course-schema';
 
 const question = (over: Record<string, unknown> = {}) => ({
@@ -37,6 +38,12 @@ describe('compare questions', () => {
   it('counts a Claude card as filled only with both prompt and reply', () => {
     expect(compareCardFilled('claude', { id: 'a', prompt: 'Summarise this' })).toBe(false);
     expect(compareCardFilled('claude', { id: 'a', prompt: 'Summarise this', reply: 'Q3 revenue rose.' })).toBe(true);
+  });
+
+  it('counts a new Excel card as empty, and reads numbers in imported cells', () => {
+    expect(compareCardFilled('excel', newCompareCard('excel'))).toBe(false);
+    const sheet = { name: 'S', cols: 2, rows: 2, cells: { A1: { v: 42 } }, frames: [] } as unknown as ExcelSheetData;
+    expect(compareCardFilled('excel', { id: 'a', sheets: [sheet] })).toBe(true);
   });
 
   it('starts new questions with two SQL cards, the first marked right', () => {

@@ -27,13 +27,17 @@ export function useCompareSql(tables: Tables | undefined, codes: string[], enabl
     if (!enabled) return;
     let cancelled = false;
     let rt: SQLRuntime | null = null;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears an old error as a new load starts
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- clears an old error and results as a new load starts
     setLoadError('');
-    initSQLRuntime(tablesRef.current)
-      .then(r => { if (cancelled) { r.close(); return; } rt = r; setRuntime(r); })
-      .catch(e => { if (!cancelled) setLoadError(e instanceof Error ? e.message : 'The tables could not be loaded'); });
-    return () => { cancelled = true; setRuntime(null); rt?.close(); };
-  }, [enabled, tablesKey]);
+    setResults([]);
+    // Waits for the tables to settle: the editor changes them on every keystroke of the seed SQL.
+    const timer = setTimeout(() => {
+      initSQLRuntime(tablesRef.current)
+        .then(r => { if (cancelled) { r.close(); return; } rt = r; setRuntime(r); })
+        .catch(e => { if (!cancelled) setLoadError(e instanceof Error ? e.message : 'The tables could not be loaded'); });
+    }, delayMs);
+    return () => { cancelled = true; clearTimeout(timer); setRuntime(null); rt?.close(); };
+  }, [enabled, tablesKey, delayMs]);
 
   useEffect(() => {
     if (!runtime) return;

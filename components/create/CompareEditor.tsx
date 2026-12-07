@@ -17,7 +17,6 @@ import { useC } from '@/lib/theme';
 import { useTheme } from '@/components/ThemeProvider';
 import { MenuSelect } from '@/components/MenuSelect';
 import { ImageLibrary } from '@/components/ImageLibrary';
-import { deleteUploadedFile } from '@/lib/storage-cleanup';
 import { lessonExtensions } from '@/components/lesson/extensions';
 import { LessonContentStyles } from '@/components/lesson/LessonContentStyles';
 import { CodeMirrorEditor } from '@/components/lesson/CodeMirrorEditorLazy';
@@ -108,9 +107,8 @@ export function CompareEditor({ q, onUpdate, tablesField }: CompareEditorProps) 
   });
 
   const removeCard = (card: CompareCard) => {
-    if (card.imageUrl) deleteUploadedFile(card.imageUrl);
     const rest = cards.filter(c => c.id !== card.id);
-    onUpdate({ compareCards: rest, ...(q.correctAnswer === card.id ? { correctAnswer: rest[0]?.id ?? '' } : {}) });
+    onUpdate({ compareCards: rest, ...(q.correctAnswer === card.id ? { correctAnswer: '' } : {}) });
   };
 
   return (
@@ -216,7 +214,7 @@ export function CompareEditor({ q, onUpdate, tablesField }: CompareEditorProps) 
                         <img src={card.imageUrl} alt={card.imageAlt || ''} className="block h-auto w-full rounded-lg" />
                         <div className="flex gap-2">
                           <button type="button" onClick={() => setImageFor(card.id)} className="rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: C.pill, color: C.text }}>Change</button>
-                          <button type="button" onClick={() => { deleteUploadedFile(card.imageUrl); setCard(card.id, { imageUrl: '' }); }}
+                          <button type="button" onClick={() => setCard(card.id, { imageUrl: '' })}
                             className="rounded-lg px-3 py-2 text-xs font-semibold" style={{ background: C.pill, color: C.text }}>Remove</button>
                         </div>
                       </div>
@@ -258,8 +256,6 @@ export function CompareEditor({ q, onUpdate, tablesField }: CompareEditorProps) 
       {imageFor && (
         <ImageLibrary uploadFolder="course-options" initialFolder="course-options"
           onSelect={url => {
-            const old = cards.find(c => c.id === imageFor)?.imageUrl;
-            if (old && old !== url) deleteUploadedFile(old);
             setCard(imageFor, { imageUrl: url });
             setImageFor(null);
           }}
