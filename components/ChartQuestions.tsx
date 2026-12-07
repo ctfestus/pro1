@@ -6,12 +6,14 @@
 // answers the question. As with compare cards, outlines are the only right and wrong signal: once
 // checked, the chart and each ruled control turn green or red, and the player's result line names
 // the right answer. Both sit in two halves from md up:
-// the chart, and beside it the controls (fix) or the answer list (find). Rules: lib/chart-questions.ts.
+// the chart, and beside it the controls (fix) or the answer list (find). With two or more series
+// (`chartSeries`), pie and donut are off, fix gains a Stack the series switch, and find picks a
+// whole category. Rules: lib/chart-questions.ts.
 
 import { useMemo, useState } from 'react';
 import type { ChartSpec, CourseQuestion } from '@/lib/course-schema';
-import { CHART_TYPES } from '@/lib/chart';
-import { CHART_SWITCHES, CHART_SWITCH_LABEL, chartSettings, fixChecks, fixedSettings, parseFixRules, parseSettings, settingsAnswer, splitLabels, type ChartSwitch } from '@/lib/chart-questions';
+import { CHART_TYPES, isRound, seriesCount } from '@/lib/chart';
+import { CHART_SWITCH_LABEL, chartSettings, chartSwitches, fixChecks, fixPasses, fixedSettings, parseFixRules, parseSettings, settingsAnswer, splitLabels, type ChartSwitch } from '@/lib/chart-questions';
 import { Chart } from '@/components/Chart';
 import { CompareBar } from '@/components/CompareQuestion';
 
@@ -38,7 +40,7 @@ const ink = (dark: boolean) => ({
 });
 
 const SWITCH_HELP: Record<ChartSwitch, string> = {
-  zero: 'Bar lengths match the values', sorted: 'Sorts the categories by value', labels: 'Shows each value on the chart',
+  stacked: 'One bar per category, split by series', zero: 'Bar lengths match the values', sorted: 'Sorts the categories by value', labels: 'Shows each value on the chart',
 };
 
 export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value, onChange, checked }: ChartQuestionProps) {
@@ -49,7 +51,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
   const [showFixed, setShowFixed] = useState(false);
   const rules = useMemo(() => parseFixRules(q.correctAnswer), [q.correctAnswer]);
   const mine = fixChecks(rules, settings);
-  const pass = mine.type && mine.zero && mine.sorted && mine.labels;
+  const pass = fixPasses(rules, settings);
   // After a wrong answer learners can flip between their chart and one that meets the rules; the
   // controls follow whichever chart is showing.
   const fixed = checked && !pass && showFixed && rules.types.length > 0;
@@ -58,7 +60,10 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
   const chart: ChartSpec = { ...start, ...shown };
   const ring = (ruled: boolean, ok: boolean) => (checked && ruled ? `0 0 0 3px ${ok ? rightInk : wrongInk}` : 'none');
   const set = (patch: Partial<typeof settings>) => { if (!checked) onChange(settingsAnswer(chartSettings({ ...settings, ...patch }))); };
-  const round = chart.type === 'pie' || chart.type === 'donut';
+  const round = isRound(chart.type);
+  const n = seriesCount(q.chartSeries);
+  // A switch that does not apply to the chart showing: the axis on a pie, stacking on a line.
+  const offNote = (k: ChartSwitch) => (k === 'zero' && round ? 'Not used by pie charts' : k === 'stacked' && chart.type === 'line' ? 'Lines are never stacked' : null);
 
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
@@ -66,7 +71,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
           style={{ background: t.card, boxShadow: checked ? `0 0 0 3px ${pass || fixed ? rightInk : wrongInk}` : t.idle }}>
           <CompareBar kind="chart" dark={isDark} name={fixed ? 'The fixed chart' : q.chartTitle || 'Your chart'} />
           <div className="px-4 pb-3 pt-6 sm:px-6">
-            <Chart chart={chart} rows={start.data ?? []} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover} />
+            <Chart chart={chart} rows={start.data ?? []} series={q.chartSeries} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover} />
           </div>
         </div>
 
@@ -76,9 +81,10 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
             <div role="group" aria-label="Chart type" className="flex flex-wrap gap-1.5 rounded-xl p-0.5" style={{ boxShadow: ring(rules.types.length > 0, checks.type) }}>
               {CHART_TYPES.map(ct => {
                 const on = shown.type === ct.value;
+                const one = n > 1 && isRound(ct.value);  // a pie shows one series only
                 return (
-                  <button key={ct.value} type="button" disabled={checked} onClick={() => set({ type: ct.value })} aria-pressed={on}
-                    className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default" style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head }}>
+                  <button key={ct.value} type="button" disabled={checked || one} onClick={() => set({ type: ct.value })} aria-pressed={on}
+                    className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default" style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head, opacity: one ? 0.4 : 1 }}>
                     {ct.label}
                   </button>
                 );
@@ -86,8 +92,9 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            {CHART_SWITCHES.map(k => {
-              const off = k === 'zero' && round;
+            {chartSwitches(n).map(k => {
+              const note = offNote(k);
+              const off = !!note;
               const on = !off && shown[k];
               return (
                 <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || off} onClick={() => set({ [k]: !settings[k] })}
@@ -95,7 +102,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
                   style={{ background: isDark ? '#17181E' : '#F2F5FA', boxShadow: ring(rules[k] !== 'any' && !off, checks[k]) }}>
                   <span className="flex flex-col gap-0.5">
                     <span className="text-[14px] font-medium" style={{ color: t.head }}>{CHART_SWITCH_LABEL[k]}</span>
-                    <span className="text-[12px]" style={{ color: t.faint }}>{off ? 'Not used by pie charts' : SWITCH_HELP[k]}</span>
+                    <span className="text-[12px]" style={{ color: t.faint }}>{note ?? SWITCH_HELP[k]}</span>
                   </span>
                   <span className="relative h-[22px] w-9 flex-shrink-0 rounded-full transition-colors" style={{ background: on ? accent : (isDark ? '#4a5060' : '#c4cad3'), opacity: off ? 0.4 : 1 }}>
                     <span className="absolute top-[3px] h-4 w-4 rounded-full bg-white transition-[left]" style={{ left: on ? 17 : 3 }} />
@@ -154,7 +161,7 @@ export function ChartFindQuestion({ q, isDark, accent, rightInk, wrongInk, value
       <div className="min-w-0 overflow-hidden rounded-2xl" style={{ background: t.card, boxShadow: t.idle }}>
         <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Chart'} />
         <div className="px-4 pb-3 pt-6 sm:px-6">
-          <Chart chart={chart} rows={rows} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
+          <Chart chart={chart} rows={rows} series={q.chartSeries} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
             onPick={pick} ringFor={ringFor} tooltips={!q.chartHideValues} />
         </div>
       </div>
