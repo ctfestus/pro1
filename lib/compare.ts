@@ -1,0 +1,68 @@
+// Compare questions: learners pick the better of 2-4 cards that show the same kind of thing
+// (code, Excel sheets, Claude chats, images or writing). Pure rules shared by the course editor,
+// the course player and the publish checks. The cards' view is components/CompareQuestion.tsx.
+
+import type { CompareCard, CompareKind, CourseQuestion } from '@/lib/course-schema';
+import { blankSheet } from '@/lib/excel-sheet';
+
+export const MAX_COMPARE_CARDS = 4;
+
+export const COMPARE_KINDS: CompareKind[] = ['code', 'excel', 'claude', 'image', 'text'];
+
+export const COMPARE_KIND_LABEL: Record<CompareKind, string> = {
+  code: 'Code', excel: 'Excel sheet', claude: 'Claude', image: 'Image', text: 'Text',
+};
+
+/** Claude's brand clay, used for the Claude logo. */
+export const CLAUDE_CLAY = '#D97757';
+
+/** Each card's title bar takes its tool's colour, so learners know the tool at a glance. */
+export function compareBar(kind: CompareKind, dark: boolean): { bg: string; ink: string; dot: string; line: boolean } {
+  if (kind === 'code') return { bg: '#00758F', ink: '#ffffff', dot: 'rgba(255,255,255,0.55)', line: false };   // MySQL blue
+  if (kind === 'excel') return { bg: '#217346', ink: '#ffffff', dot: 'rgba(255,255,255,0.55)', line: false };  // Excel green
+  if (kind === 'claude') {
+    return dark
+      ? { bg: '#262624', ink: '#FAF9F5', dot: 'rgba(250,249,245,0.3)', line: true }
+      : { bg: '#FAF9F5', ink: '#141413', dot: 'rgba(20,20,19,0.22)', line: true };
+  }
+  return dark
+    ? { bg: '#1b1b1f', ink: '#f8fafc', dot: '#33353f', line: true }
+    : { bg: '#f8fafc', ink: '#111111', dot: '#d9dde3', line: true };
+}
+
+/** What a card is called: "Query 2", "Sheet 1", "Prompt 1" ... */
+export function compareCardName(kind: CompareKind, index: number, codeLanguage?: string): string {
+  const noun = kind === 'code' ? ((codeLanguage || 'sql') === 'sql' ? 'Query' : 'Code')
+    : kind === 'excel' ? 'Sheet'
+    : kind === 'claude' ? 'Prompt'
+    : kind === 'image' ? 'Image'
+    : 'Option';
+  return `${noun} ${index + 1}`;
+}
+
+export function newCompareCard(kind: CompareKind): CompareCard {
+  const id = Math.random().toString(36).slice(2, 10);
+  if (kind === 'excel') return { id, sheets: [{ ...blankSheet('Sheet1'), cells: { A1: { v: 'Item', s: 'hd' }, B1: { v: 'Value', s: 'hd' } } }] };
+  return { id };
+}
+
+/** A card has what learners need to judge it. */
+export function compareCardFilled(kind: CompareKind, card: CompareCard): boolean {
+  if (kind === 'code') return !!card.code?.trim();
+  if (kind === 'excel') return (card.sheets ?? []).some(s => Object.values(s.cells ?? {}).some(c => c?.v?.trim()));
+  if (kind === 'claude') return !!card.prompt?.trim() && !!card.reply?.trim();
+  if (kind === 'image') return !!card.imageUrl?.trim();
+  return !!card.text?.trim();
+}
+
+/** A card id written out for learners, e.g. "Query 2", in answer reviews. */
+export function compareAnswerName(q: { compareKind?: CompareKind; compareCards?: CompareCard[]; codeLanguage?: string }, cardId: string): string {
+  const i = (q.compareCards ?? []).findIndex(c => c.id === cardId);
+  return i >= 0 ? compareCardName(q.compareKind ?? 'code', i, q.codeLanguage) : cardId;
+}
+
+/** A new compare question: two SQL query cards, the first marked right until the author picks. */
+export function newCompareQuestion(): Partial<CourseQuestion> {
+  const cards = [newCompareCard('code'), newCompareCard('code')];
+  return { options: [], correctAnswer: cards[0].id, compareKind: 'code', codeLanguage: 'sql', compareCards: cards, sqlTables: [] };
+}

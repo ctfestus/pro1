@@ -10,6 +10,7 @@
 
 import type { ThemeColor, ThemeMode } from '@/lib/theme-types';
 import type { LessonDoc } from '@/lib/lesson-doc';
+import type { ExcelSheetData } from '@/lib/excel-sheet';
 import { normalizeReviewSheetNames } from '@/lib/excel-review-config';
 
 export type { ThemeColor, ThemeMode };
@@ -35,7 +36,22 @@ export interface FormField {
 export type QuestionType =
   | 'multiple_choice' | 'fill_blank' | 'arrange' | 'image' | 'image_choice' | 'code'
   | 'code_review' | 'excel_review' | 'dashboard_critique' | 'sql_exercise' | 'document_review'
-  | 'python_exercise' | 'written_response';
+  | 'python_exercise' | 'written_response' | 'compare';
+
+/** What the cards of a compare question show. */
+export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text';
+
+/** One card of a compare question. Only the fields of the question's `compareKind` are used. */
+export interface CompareCard {
+  id: string;
+  code?: string;                 // code: the query or script (language: the question's codeLanguage)
+  sheets?: ExcelSheetData[];     // excel: the workbook, as the Excel sheet lesson block stores it
+  prompt?: string;               // claude: the prompt sent to Claude
+  reply?: string;                // claude: Claude's reply
+  imageUrl?: string;             // image
+  imageAlt?: string;
+  text?: string;                 // text
+}
 
 export interface DownloadItem {
   id: string;
@@ -117,6 +133,11 @@ export interface CourseQuestion {
   sqlResultOrdered?: boolean;
   sqlNumericTolerance?: number;
   sqlRequiredPatterns?: string[];
+  // compare: learners pick the better of 2-4 cards. correctAnswer is the right card's id.
+  // Code cards in SQL run on `sqlTables`, so each card shows its own result.
+  compareKind?: CompareKind;
+  compareCards?: CompareCard[];
+  compareIntro?: string;      // one line under the question, e.g. "Compare the results, then pick one."
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;

@@ -4,6 +4,8 @@
 //
 // Drafts may be incomplete; these checks decide only whether a course is ready to publish.
 
+import { compareCardFilled } from '@/lib/compare';
+
 export interface CourseIssue {
   /** The outline item the issue belongs to. */
   id: string;
@@ -72,6 +74,11 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
   } else if (type === 'image') {
     const images: unknown[] = Array.isArray(q.optionImages) ? q.optionImages : [];
     if (images.filter(nonEmpty).length < 2) add('Needs two images', `${name} needs at least two images`);
+  } else if (type === 'compare') {
+    const cards: any[] = Array.isArray(q.compareCards) ? q.compareCards : [];
+    if (!cards.some(c => c?.id === q.correctAnswer)) add('No correct answer', `${name} has no correct card`);
+    if (cards.length < 2) add('Needs two cards', `${name} needs at least two cards to compare`);
+    else if (cards.some(c => !compareCardFilled(q.compareKind ?? 'code', c ?? {}))) add('Empty card', `${name} has an empty card`);
   } else if (REVIEW_TYPES.includes(type)) {
     const rubric: unknown[] = Array.isArray(q.rubric) ? q.rubric : [];
     if (!rubric.some(nonEmpty)) add('No rubric', `${name} has no rubric for the AI review`);
