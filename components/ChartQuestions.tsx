@@ -4,13 +4,14 @@
 // Fix the chart: learners change a misleading chart's type and switches until it is fair; their
 // answer is the chart as they leave it. Find on the chart: learners click the bar or point that
 // answers the question. As with compare cards, outlines are the only right and wrong signal: once
-// checked, the chart and each ruled control turn green or red. Both sit in two halves from md up:
+// checked, the chart and each ruled control turn green or red, and the player's result line names
+// the right answer. Both sit in two halves from md up:
 // the chart, and beside it the controls (fix) or the answer list (find). Rules: lib/chart-questions.ts.
 
 import { useMemo, useState } from 'react';
 import type { ChartSpec, CourseQuestion } from '@/lib/course-schema';
 import { CHART_TYPES } from '@/lib/chart';
-import { CHART_SWITCHES, CHART_SWITCH_LABEL, chartSettings, fixChecks, parseFixRules, parseSettings, settingsAnswer, splitLabels, type ChartSwitch } from '@/lib/chart-questions';
+import { CHART_SWITCHES, CHART_SWITCH_LABEL, chartSettings, fixChecks, fixedSettings, parseFixRules, parseSettings, settingsAnswer, splitLabels, type ChartSwitch } from '@/lib/chart-questions';
 import { Chart } from '@/components/Chart';
 import { CompareBar } from '@/components/CompareQuestion';
 
@@ -45,10 +46,16 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
   const [hover, setHover] = useState<string | null>(null);
   const start: ChartSpec = q.chart ?? { type: 'column' };
   const settings = parseSettings(value) ?? chartSettings(start);
-  const chart: ChartSpec = { ...start, ...settings };
+  const [showFixed, setShowFixed] = useState(false);
   const rules = useMemo(() => parseFixRules(q.correctAnswer), [q.correctAnswer]);
-  const checks = fixChecks(rules, settings);
-  const pass = checks.type && checks.zero && checks.sorted && checks.labels;
+  const mine = fixChecks(rules, settings);
+  const pass = mine.type && mine.zero && mine.sorted && mine.labels;
+  // After a wrong answer learners can flip between their chart and one that meets the rules; the
+  // controls follow whichever chart is showing.
+  const fixed = checked && !pass && showFixed && rules.types.length > 0;
+  const shown = fixed ? fixedSettings(rules, settings) : settings;
+  const checks = fixed ? fixChecks(rules, shown) : mine;
+  const chart: ChartSpec = { ...start, ...shown };
   const ring = (ruled: boolean, ok: boolean) => (checked && ruled ? `0 0 0 3px ${ok ? rightInk : wrongInk}` : 'none');
   const set = (patch: Partial<typeof settings>) => { if (!checked) onChange(settingsAnswer(chartSettings({ ...settings, ...patch }))); };
   const round = chart.type === 'pie' || chart.type === 'donut';
@@ -56,8 +63,8 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
         <div className="min-w-0 overflow-hidden rounded-2xl transition-shadow"
-          style={{ background: t.card, boxShadow: checked ? `0 0 0 3px ${pass ? rightInk : wrongInk}` : t.idle }}>
-          <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Your chart'} />
+          style={{ background: t.card, boxShadow: checked ? `0 0 0 3px ${pass || fixed ? rightInk : wrongInk}` : t.idle }}>
+          <CompareBar kind="chart" dark={isDark} name={fixed ? 'The fixed chart' : q.chartTitle || 'Your chart'} />
           <div className="px-4 pb-3 pt-6 sm:px-6">
             <Chart chart={chart} rows={start.data ?? []} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover} />
           </div>
@@ -68,7 +75,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
             <span className="mb-2 block text-[13px] font-semibold" style={{ color: t.muted }}>Chart type</span>
             <div role="group" aria-label="Chart type" className="flex flex-wrap gap-1.5 rounded-xl p-0.5" style={{ boxShadow: ring(rules.types.length > 0, checks.type) }}>
               {CHART_TYPES.map(ct => {
-                const on = settings.type === ct.value;
+                const on = shown.type === ct.value;
                 return (
                   <button key={ct.value} type="button" disabled={checked} onClick={() => set({ type: ct.value })} aria-pressed={on}
                     className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default" style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head }}>
@@ -81,7 +88,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
           <div className="flex flex-col gap-1.5">
             {CHART_SWITCHES.map(k => {
               const off = k === 'zero' && round;
-              const on = !off && settings[k];
+              const on = !off && shown[k];
               return (
                 <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || off} onClick={() => set({ [k]: !settings[k] })}
                   className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left disabled:cursor-default"
@@ -97,10 +104,11 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
               );
             })}
           </div>
-          {checked && rules.types.length > 0 && (
-            <p role="status" className="sr-only">
-              {pass ? 'Your chart meets every rule.' : `Still to fix: ${[!checks.type && 'chart type', ...CHART_SWITCHES.filter(k => !checks[k]).map(k => CHART_SWITCH_LABEL[k].toLowerCase())].filter(Boolean).join(', ')}.`}
-            </p>
+          {checked && !pass && rules.types.length > 0 && (
+            <button type="button" onClick={() => setShowFixed(v => !v)} aria-pressed={showFixed}
+              className="self-start rounded-lg px-3 py-2 text-[13px] font-semibold" style={{ background: t.chip, color: t.head }}>
+              {showFixed ? 'Show my chart' : 'Show the fixed chart'}
+            </button>
           )}
           {!checked && value && (
             <button type="button" onClick={() => onChange(settingsAnswer(chartSettings(start)))}
@@ -172,7 +180,6 @@ export function ChartFindQuestion({ q, isDark, accent, rightInk, wrongInk, value
             );
           })}
         </div>
-        {checked && right.size > 0 && <p role="status" className="sr-only">Right answer: {[...right].join(', ')}.</p>}
       </div>
     </div>
   );

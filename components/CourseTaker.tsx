@@ -207,6 +207,15 @@ function readingMinutes(lesson: any): number {
 // and -bottom-4 cancels the scroller's bottom padding so nothing shows through under the bar.
 const PIN_ON_PHONES = 'max-sm:sticky max-sm:-bottom-4 max-sm:z-10';
 
+/** The right answer in words for questions that mark it only with outlines: compare cards and the
+ *  chart questions. Empty for every other type, which shows its answer in place. */
+function rightAnswerText(q: any): string {
+  if (q?.type === 'compare') return compareAnswerName(q, q.correctAnswer);
+  if (q?.type === 'chart_find') return splitLabels(q.correctAnswer).join(', ');
+  if (q?.type === 'chart_fix') return fixRulesText(parseFixRules(q.correctAnswer));
+  return '';
+}
+
 // "2 questions", "1 reading": the counts on a module's opening card.
 const KIND_NOUN: Record<string, [string, string]> = {
   Reading: ['reading', 'readings'], Video: ['video', 'videos'], Interactive: ['interactive tool', 'interactive tools'],
@@ -3593,23 +3602,27 @@ export function CourseTaker({
                           </div>
                         );
                       }
-                      // One result line, said once. Phones read result, explanation, then the button;
-                      // wider screens put the explanation first and the result beside the button.
+                      // One result line, said once, then the explanation, then the button, on every screen.
                       return (
                         <div className={`px-4 sm:px-8 py-3 sm:py-4 flex flex-col gap-3 sm:grid sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4 ${PIN_ON_PHONES}`}
                           style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
-                          {/* Compare and chart questions show the result only as green and red outlines; the words stay for screen readers. */}
-                          <p role="status" className={`order-1 sm:order-2 flex items-center gap-2 font-bold text-[14px] ${['compare', 'chart_fix', 'chart_find'].includes(questionType) ? 'sr-only' : ''}`} style={{ color: isCorrect ? rightInk : wrongInk }}>
-                            {isCorrect ? <CheckCircle weight="fill" className="w-4 h-4" /> : <XCircle weight="fill" className="w-4 h-4" />}
-                            {isCorrect ? 'Correct' : 'Not quite'}
+                          {/* Compare and chart questions also name the right answer, since their outlines alone do not say it. */}
+                          <p role="status" className="order-1 sm:col-span-2 flex items-start gap-2 font-bold text-[14px]" style={{ color: isCorrect ? rightInk : wrongInk }}>
+                            {isCorrect ? <CheckCircle weight="fill" className="mt-0.5 w-4 h-4 flex-shrink-0" /> : <XCircle weight="fill" className="mt-0.5 w-4 h-4 flex-shrink-0" />}
+                            <span>
+                              {isCorrect ? 'Correct' : 'Not quite'}
+                              {!isCorrect && rightAnswerText(currentQuestion) && (
+                                <span className="font-medium" style={{ color: txt }}>. Right answer: {rightAnswerText(currentQuestion)}</span>
+                              )}
+                            </span>
                           </p>
                           {currentQuestion?.explanation && (
-                            <div className="order-2 sm:order-1 sm:col-span-2 rounded-xl px-3.5 py-3 text-sm leading-relaxed" style={{ color: txtMuted, background: isDark ? 'rgba(255,255,255,0.035)' : '#f7f7f8' }}>
+                            <div className="order-2 sm:col-span-2 rounded-xl px-3.5 py-3 text-sm leading-relaxed" style={{ color: txtMuted, background: isDark ? 'rgba(255,255,255,0.035)' : '#f7f7f8' }}>
                               <span className="flex items-center gap-1.5 mb-1 font-semibold text-[13px]" style={{ color: txt }}><Lightbulb weight="duotone" className="w-4 h-4" />Explanation</span>
                               <span>{currentQuestion.explanation}</span>
                             </div>
                           )}
-                          <div className="order-3 flex items-center gap-2 sm:justify-end">
+                          <div className="order-3 sm:col-span-2 flex items-center gap-2 sm:justify-end">
                             {hasLesson && (
                               <button onClick={() => setLessonOpen(true)}
                                 className="px-4 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95"

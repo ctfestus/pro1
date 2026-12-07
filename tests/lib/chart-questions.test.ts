@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isAnswerRight } from '@/lib/answer-rules';
 import { itemIssues } from '@/lib/course-validation';
 import { sanitizeExamQuestions } from '@/lib/grade-question';
-import { DEFAULT_FIX_RULES, fixRulesAnswer, fixRulesText, settingsAnswer, settingsText } from '@/lib/chart-questions';
+import { DEFAULT_FIX_RULES, fixPasses, fixRulesAnswer, fixRulesText, fixedSettings, settingsAnswer, settingsText } from '@/lib/chart-questions';
 
 const DATA = [{ label: 'Accra', value: 12400 }, { label: 'Ashanti', value: 9850 }, { label: 'Northern', value: 3950 }];
 const fix = (over: Record<string, unknown> = {}) => ({
@@ -40,8 +40,20 @@ describe('fix the chart', () => {
   });
 
   it('writes the rules and a learner chart out for answer reviews', () => {
-    expect(fixRulesText({ types: ['bar', 'column'], zero: 'on', sorted: 'any', labels: 'off' })).toBe('Bar or Column, axis starts at zero on, value labels off');
+    expect(fixRulesText({ types: ['bar', 'column'], zero: 'on', sorted: 'any', labels: 'off' })).toBe('Bar or Column, axis starts at zero, no value labels');
     expect(settingsText(answer('column', false, true))).toBe('Column, axis starts at zero off, largest first on, value labels off');
+  });
+
+  it('builds a fixed chart that passes and keeps what the rules leave open', () => {
+    const rules = { types: ['bar', 'column'] as ('bar' | 'column')[], zero: 'on' as const, sorted: 'on' as const, labels: 'any' as const };
+    const fixed = fixedSettings(rules, { type: 'donut', zero: false, sorted: false, labels: true });
+    expect(fixed).toEqual({ type: 'bar', zero: true, sorted: true, labels: true });
+    expect(fixPasses(rules, fixed)).toBe(true);
+    expect(fixedSettings(rules, { type: 'column', zero: false, sorted: true, labels: false }).type).toBe('column');
+  });
+
+  it('leaves the axis out of the right answer when only pie or donut counts', () => {
+    expect(fixRulesText({ types: ['pie'], zero: 'on', sorted: 'any', labels: 'on' })).toBe('Pie, value labels on');
   });
 
   it('keeps the rules out of certification exams', () => {
