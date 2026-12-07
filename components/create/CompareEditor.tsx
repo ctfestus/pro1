@@ -1,14 +1,14 @@
 'use client';
 
 // Course editor panel for a compare question: choose what the cards show (code, Excel sheet,
-// Claude, image or text), fill in 2-4 cards and mark the right one. Each card is edited with the
+// Claude, chart, image or text), fill in 2-4 cards and mark the right one. Each card is edited with the
 // same tools used elsewhere: the code editor, the Excel sheet lesson block, the image library.
 // SQL cards run on the question's tables as you type, so you see what learners will see.
 // The learner view is components/CompareQuestion.tsx; rules and colours are in lib/compare.ts.
 
 import { useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
-import { Code, MicrosoftExcelLogo, ImageSquare, TextAlignLeft, Plus, Trash } from '@phosphor-icons/react';
+import { Code, MicrosoftExcelLogo, ImageSquare, TextAlignLeft, ChartBar, Plus, Trash } from '@phosphor-icons/react';
 import type { CompareCard, CompareKind, CourseQuestion } from '@/lib/course-schema';
 import { CLAUDE_CLAY, COMPARE_KINDS, COMPARE_KIND_LABEL, MAX_COMPARE_CARDS, compareBar, compareCardName, newCompareCard } from '@/lib/compare';
 import { normalizeSheets, type ExcelSheetData } from '@/lib/excel-sheet';
@@ -21,6 +21,7 @@ import { lessonExtensions } from '@/components/lesson/extensions';
 import { LessonContentStyles } from '@/components/lesson/LessonContentStyles';
 import { CodeMirrorEditor } from '@/components/lesson/CodeMirrorEditorLazy';
 import { ClaudeLogo, COMPARE_SHEET_CSS, CompareBar, CompareResultTable } from '@/components/CompareQuestion';
+import { ChartCardEditor, ChartDataEditor } from '@/components/create/CompareChartEditor';
 
 const BLUE = '#3E93FF';
 const inputCls = 'w-full rounded-lg px-4 py-3 text-sm outline-none transition-colors placeholder:text-zinc-400';
@@ -30,6 +31,7 @@ const HELP: Record<CompareKind, string> = {
   code: 'Each card is a query or script. SQL runs on the tables below, and each card shows its result.',
   excel: 'Each card is a small workbook. Paste from Excel, set the formulas learners read, and add orange frames to point at cells.',
   claude: 'Each card is a prompt and the reply Claude gave. Paste both from Claude.',
+  chart: 'Each card is a chart drawn from your data. Set its type and style; learners pick the one that does the job.',
   image: 'Each card is a screenshot or design, from any tool: Power BI, Tableau, Canva, a website.',
   text: 'Each card is a piece of writing: an email, a summary, a report paragraph.',
 };
@@ -45,6 +47,7 @@ function KindIcon({ kind, color }: { kind: CompareKind; color: string }) {
   if (kind === 'excel') return <MicrosoftExcelLogo {...p} />;
   if (kind === 'image') return <ImageSquare {...p} />;
   if (kind === 'text') return <TextAlignLeft {...p} />;
+  if (kind === 'chart') return <ChartBar {...p} />;
   return <Code {...p} />;
 }
 
@@ -90,6 +93,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
   const { theme } = useTheme();
   const dark = theme === 'dark';
   const [imageFor, setImageFor] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
   const kind: CompareKind = q.compareKind ?? 'code';
   const cards = q.compareCards ?? [];
   const isSql = kind === 'code' && (q.codeLanguage || 'sql') === 'sql';
@@ -105,8 +109,19 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
     compareKind: next,
     compareCards: next === 'excel'
       ? cards.map(c => (c.sheets?.length ? c : { ...c, sheets: newCompareCard('excel').sheets }))
-      : cards,
+      : next === 'chart'
+        ? cards.map(c => (c.chart ? c : { ...c, chart: newCompareCard('chart').chart }))
+        : cards,
+    ...(next === 'chart' && !q.compareChartData?.length
+      ? { compareChartData: [{ label: '', value: 0 }, { label: '', value: 0 }, { label: '', value: 0 }] } : {}),
   });
+
+  // A new chart card gets its own copy of the data when cards have their own.
+  const addCard = () => {
+    const card = newCompareCard(kind);
+    if (card.chart && q.compareChartOwnData) card.chart.data = (q.compareChartData ?? []).map(r => ({ ...r }));
+    onUpdate({ compareCards: [...cards, card] });
+  };
 
   const removeCard = (card: CompareCard) => {
     const rest = cards.filter(c => c.id !== card.id);
@@ -149,6 +164,8 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
           {isSql && tablesField}
         </div>
       )}
+
+      {kind === 'chart' && <ChartDataEditor q={q} onUpdate={onUpdate} hover={hover} onHover={setHover} />}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {cards.map((card, i) => {
@@ -209,6 +226,10 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
                   </>
                 )}
 
+                {kind === 'chart' && (
+                  <ChartCardEditor q={q} card={card} dark={dark} hover={hover} onHover={setHover} onChange={chart => setCard(card.id, { chart })} />
+                )}
+
                 {kind === 'image' && (
                   <>
                     {card.imageUrl ? (
@@ -248,7 +269,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
       </div>
 
       {cards.length < MAX_COMPARE_CARDS && (
-        <button type="button" onClick={() => onUpdate({ compareCards: [...cards, newCompareCard(kind)] })}
+        <button type="button" onClick={addCard}
           className="flex h-11 w-full items-center justify-center gap-2 rounded-lg text-[13px] font-semibold"
           style={{ border: `2px dashed ${dark ? 'rgba(255,255,255,0.14)' : '#c4cad3'}`, color: C.muted }}>
           <Plus className="h-4 w-4" weight="bold" /> Add card, up to four

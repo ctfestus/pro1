@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import {
   X, ListChecks, PenLine, ArrowUpDown, Image as ImageIcon, Images,
   Code2, Bot, Table2, BarChart2, ScrollText, MessageSquareText,
-  Database, Terminal, Download, BookOpen, Columns2,
+  Database, Terminal, Download, BookOpen, Columns2, Wrench, MousePointerClick,
 } from 'lucide-react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTheme } from '@/components/ThemeProvider';
@@ -27,7 +27,9 @@ export const TYPE_LABELS: Record<QuestionTypeOrDownloads, string> = {
   written_response:   'AI Written Response',
   sql_exercise:       'SQL Exercise',
   python_exercise:    'Python Exercise',
-  compare:            'Compare',
+  compare:            'Pick a Card',
+  chart_fix:          'Fix the Chart',
+  chart_find:         'Find on the Chart',
   downloads:          'Downloads',
   linkedin_share:     'LinkedIn Share',
   lesson:             'Lesson',
@@ -61,7 +63,9 @@ const CATEGORIES: Array<{ label: string; color: string; types: TypeEntry[] }> = 
       { value: 'arrange',         label: 'Arrange / Order',   icon: <ArrowUpDown className="w-[15px] h-[15px]" /> },
       { value: 'image',           label: 'Image Options',     icon: <Images      className="w-[15px] h-[15px]" /> },
       { value: 'image_choice',    label: 'Image Question',    icon: <ImageIcon   className="w-[15px] h-[15px]" /> },
-      { value: 'compare',         label: 'Compare',           icon: <Columns2    className="w-[15px] h-[15px]" /> },
+      { value: 'compare',         label: 'Pick a Card',       icon: <Columns2    className="w-[15px] h-[15px]" /> },
+      { value: 'chart_fix',       label: 'Fix the Chart',     icon: <Wrench      className="w-[15px] h-[15px]" /> },
+      { value: 'chart_find',      label: 'Find on the Chart', icon: <MousePointerClick className="w-[15px] h-[15px]" /> },
     ],
   },
   {

@@ -16,6 +16,7 @@ import SQLExercisePlayer from '@/components/sql-course/SQLExercisePlayer';
 import PythonExercisePlayer from '@/components/sql-course/PythonExercisePlayer';
 import { CertificationPlayground } from '@/components/CertificationPlayground';
 import { CompareQuestion } from '@/components/CompareQuestion';
+import { ChartFindQuestion, ChartFixQuestion } from '@/components/ChartQuestions';
 import { compareTables } from '@/lib/compare';
 import { ScoreGauge } from '@/components/ScoreGauge';
 import { HoverPreviewCard } from '@/components/student/shared';
@@ -1250,6 +1251,10 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     // both themes, so the cards are too.
     body = <CompareQuestion q={q} isDark accent={accentColor} rightInk={accentColor} wrongInk={accentColor}
       selected={value} onSelect={onChange} checked={false} tables={compareTables(q, sharedPlayground)} />;
+  } else if (qType === 'chart_fix' || qType === 'chart_find') {
+    // Like compare: the key is stripped from exams, so the chart only ever shows the learner's answer.
+    const ChartQ = qType === 'chart_fix' ? ChartFixQuestion : ChartFindQuestion;
+    body = <ChartQ q={q} isDark accent={accentColor} rightInk={accentColor} wrongInk={accentColor} value={value || null} onChange={onChange} checked={false} />;
   } else if (qType === 'image') {
     const images: string[] = Array.isArray(q.optionImages) ? q.optionImages : [];
     body = (

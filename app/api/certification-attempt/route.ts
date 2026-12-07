@@ -6,6 +6,7 @@ import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { courseResultEmail } from '@/lib/email-templates';
 import { applyEmailTemplate } from '@/lib/email-template-service';
 import { compareAnswerName } from '@/lib/compare';
+import { fixRulesText, parseFixRules } from '@/lib/chart-questions';
 import { gradeQuestion, normalizePythonOutput, signProof, verifyProof, sanitizeExamQuestions, assembleExamFormIds, withShuffledOptions, seededRng } from '@/lib/grade-question';
 import { ensureCertificate, awardContentBadge, sendCertificateEmailOnce } from '@/lib/issue-certificate';
 import { retakeReadyAt } from '@/lib/cert-cooldown';
@@ -856,6 +857,7 @@ export async function POST(req: NextRequest) {
         if (ok) { correct++; correctIds.add(q.id); }
         // Practice-only questions -- safe to reveal the key + explanation.
         const correctAnswer = q.type === 'compare' ? compareAnswerName(q, String(q.correctAnswer ?? ''))
+          : q.type === 'chart_fix' ? fixRulesText(parseFixRules(q.correctAnswer))
           : plain(String(q.correctAnswer ?? '').split('|||').join(' | '));
         const qtext = plain(q.question);
         return { id: q.id, question: qtext.length > 140 ? `${qtext.slice(0, 140)}...` : qtext,

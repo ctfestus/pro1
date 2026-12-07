@@ -32,9 +32,11 @@ import { ImageLibrary } from '@/components/ImageLibrary';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { CompareEditor } from '@/components/create/CompareEditor';
 import { compareTables, newCompareQuestion } from '@/lib/compare';
+import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
+import { ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
 import type { CourseQuestion, QuestionType, SkillArea, CertificationPrepItem, CertificationType, PlaygroundData, CertificationScenario } from '@/lib/course-schema';
 
-const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare'];
+const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find'];
 
 type EditorTab = 'overview' | 'settings' | 'blueprint' | 'resources' | 'questions' | 'practice' | 'publish';
 
@@ -67,6 +69,10 @@ function blankQuestion(type: QuestionType): CourseQuestion {
       return { ...base, options: ['', '', ''], correctAnswer: '' };
     case 'compare':
       return { ...base, ...newCompareQuestion() };
+    case 'chart_fix':
+      return { ...base, ...newChartFixQuestion() };
+    case 'chart_find':
+      return { ...base, ...newChartFindQuestion() };
     case 'python_exercise':
       return { ...base, pythonStarterCode: '', pythonSolution: '', pythonExpectedOutput: '', pythonHasExpectedOutput: true };
     case 'fill_blank':
@@ -1142,6 +1148,9 @@ function PlaygroundEditor({ q, C, inputStyle, hasSharedData, onUpdate }: { q: Co
 function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: CourseQuestion; type: QuestionType; C: any; inputStyle: any; onUpdate: (patch: Partial<CourseQuestion>) => void; sharedData?: PlaygroundData }) {
   const mono = { ...inputStyle, fontFamily: 'ui-monospace, monospace', fontSize: 14 };
   const [imgUploading, setImgUploading] = useState(false);
+
+  if (type === 'chart_fix') return <ChartFixEditor q={q} onUpdate={onUpdate} />;
+  if (type === 'chart_find') return <ChartFindEditor q={q} onUpdate={onUpdate} />;
 
   if (type === 'compare') {
     const useShared = q.compareSharedData !== false;

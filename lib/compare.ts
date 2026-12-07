@@ -1,5 +1,5 @@
 // Compare questions: learners pick the better of 2-4 cards that show the same kind of thing
-// (code, Excel sheets, Claude chats, images or writing). Pure rules shared by the course editor,
+// (code, Excel sheets, Claude chats, charts, images or writing). Pure rules shared by the course editor,
 // the course player and the publish checks. The cards' view is components/CompareQuestion.tsx.
 
 import type { CompareCard, CompareKind, CourseQuestion, PlaygroundData } from '@/lib/course-schema';
@@ -7,10 +7,10 @@ import { blankSheet } from '@/lib/excel-sheet';
 
 export const MAX_COMPARE_CARDS = 4;
 
-export const COMPARE_KINDS: CompareKind[] = ['code', 'excel', 'claude', 'image', 'text'];
+export const COMPARE_KINDS: CompareKind[] = ['code', 'excel', 'claude', 'chart', 'image', 'text'];
 
 export const COMPARE_KIND_LABEL: Record<CompareKind, string> = {
-  code: 'Code', excel: 'Excel sheet', claude: 'Claude', image: 'Image', text: 'Text',
+  code: 'Code', excel: 'Excel sheet', claude: 'Claude', chart: 'Chart', image: 'Image', text: 'Text',
 };
 
 /** Claude's brand clay, used for the Claude logo. */
@@ -35,6 +35,7 @@ export function compareCardName(kind: CompareKind, index: number, codeLanguage?:
   const noun = kind === 'code' ? ((codeLanguage || 'sql') === 'sql' ? 'Query' : 'Code')
     : kind === 'excel' ? 'Sheet'
     : kind === 'claude' ? 'Prompt'
+    : kind === 'chart' ? 'Chart'
     : kind === 'image' ? 'Image'
     : 'Option';
   return `${noun} ${index + 1}`;
@@ -43,6 +44,7 @@ export function compareCardName(kind: CompareKind, index: number, codeLanguage?:
 export function newCompareCard(kind: CompareKind): CompareCard {
   const id = Math.random().toString(36).slice(2, 10);
   if (kind === 'excel') return { id, sheets: [blankSheet('Sheet1')] };
+  if (kind === 'chart') return { id, chart: { type: 'column' } };
   return { id };
 }
 
@@ -51,6 +53,7 @@ export function compareCardFilled(kind: CompareKind, card: CompareCard): boolean
   if (kind === 'code') return !!card.code?.trim();
   if (kind === 'excel') return (card.sheets ?? []).some(s => Object.values(s.cells ?? {}).some(c => String(c?.v ?? '').trim()));
   if (kind === 'claude') return !!card.prompt?.trim() && !!card.reply?.trim();
+  if (kind === 'chart') return !!card.chart?.type;
   if (kind === 'image') return !!card.imageUrl?.trim();
   return !!card.text?.trim();
 }
