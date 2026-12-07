@@ -171,7 +171,7 @@ export function CompareQuestion({ q, isDark, accent, rightInk, wrongInk, selecte
     <div className="space-y-4">
       {q.compareIntro && <p className="-mt-3 text-[15px] leading-relaxed sm:-mt-5" style={{ color: isDark ? '#A8B5C2' : '#555555' }}>{q.compareIntro}</p>}
       {kind === 'chart' && q.compareChartOwnData && (
-        <ChartTable rows={q.compareChartData ?? []} unit={q.compareChartUnit} dark={isDark} hover={hover} onHover={setHover} />
+        <ChartTable rows={q.compareChartData ?? []} series={q.chartSeries} unit={q.compareChartUnit} dark={isDark} hover={hover} onHover={setHover} />
       )}
       <div className={`grid grid-cols-1 gap-4 ${cards.length > 1 ? 'md:grid-cols-2' : ''} ${kind === 'chart' && cards.length === 3 ? 'lg:grid-cols-3' : ''}`}>
         {cards.map((card, i) => {
@@ -204,7 +204,7 @@ export function CompareQuestion({ q, isDark, accent, rightInk, wrongInk, selecte
               {kind === 'claude' && <ClaudeChat card={card} dark={isDark} />}
               {kind === 'chart' && card.chart && (
                 <div className="px-4 pb-3 pt-6 sm:px-5">
-                  <Chart chart={card.chart} rows={chartRows(q, card.chart)} unit={q.compareChartUnit} dark={isDark}
+                  <Chart chart={card.chart} rows={chartRows(q, card.chart)} series={q.chartSeries} unit={q.compareChartUnit} dark={isDark}
                     surface={cardBg} hover={hover} onHover={setHover} />
                 </div>
               )}

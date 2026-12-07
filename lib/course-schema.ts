@@ -45,7 +45,9 @@ export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text' | 'char
 export type ChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut';
 
 /** One row of a chart's data: a category and its value. */
-export interface ChartRow { label: string; value: number }
+/** One category of a chart. With two or more series (the question's `chartSeries`), `values`
+ *  holds one value per series and `value` mirrors the first. */
+export interface ChartRow { label: string; value: number; values?: number[] }
 
 /** A chart: how it draws its data, and the data itself where the chart owns it (a compare card
  *  when the question's `compareChartOwnData` is on, and fix/find questions). Drawn by
@@ -55,6 +57,7 @@ export interface ChartSpec {
   sorted?: boolean;              // largest first
   zero?: boolean;                // value axis starts at zero (default true; not used by pie/donut)
   labels?: boolean;              // value labels on the marks
+  stacked?: boolean;             // two or more series: stacked instead of side by side (lines never stack)
   data?: ChartRow[];
 }
 
@@ -167,6 +170,7 @@ export interface CourseQuestion {
   chartTitle?: string;
   chartUnit?: string;
   chartHideValues?: boolean;  // chart_find: no values on hover, so learners read the axis
+  chartSeries?: string[];     // chart questions and chart cards: 2-4 series names; rows then carry `values` (one per series)
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;

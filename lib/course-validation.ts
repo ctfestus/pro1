@@ -58,6 +58,15 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
   const type = q?.type ?? 'multiple_choice';
   const name = qNo > 0 ? `Q${qNo}` : 'A question';
   if (!nonEmpty(q?.question)) add('No question text', `${name} has no question text`);
+  const negative = (r: any) => Number(r?.value) < 0 || (Array.isArray(r?.values) && r.values.some((v: unknown) => Number(v) < 0));
+  // Charts with several series: 2-4 named series, and no pie or donut (they show one series).
+  const seriesIssues = (types: unknown[]) => {
+    if (!Array.isArray(q.chartSeries)) return;
+    const names = q.chartSeries.map((s: unknown) => String(s ?? '').trim());
+    if (names.length < 2 || names.length > 4) add('Series count', `${name} needs two to four series, or one`);
+    else if (names.some((s: string) => !s) || new Set(names).size < names.length) add('Series name', `${name} needs a different name for each series`);
+    if (types.some(t => t === 'pie' || t === 'donut')) add('Pie with series', `${name} uses a pie or donut chart, which shows one series only`);
+  };
 
   if (CHOICE_TYPES.includes(type)) {
     const options: unknown[] = Array.isArray(q.options) ? q.options : [];
@@ -84,16 +93,18 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
       const rows: any[] = Array.isArray(q.compareChartData) ? q.compareChartData : [];
       if (rows.filter(r => String(r?.label ?? '').trim()).length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
       const copies = (Array.isArray(q.compareCards) ? q.compareCards : []).flatMap((c: any) => (Array.isArray(c?.chart?.data) ? c.chart.data : []));
-      if ([...rows, ...copies].some(r => Number(r?.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+      if ([...rows, ...copies].some(negative)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+      seriesIssues(cards.map(c => c?.chart?.type));
     }
   } else if (type === 'chart_fix' || type === 'chart_find') {
     const rows: any[] = (Array.isArray(q.chart?.data) ? q.chart.data : []).filter((r: any) => String(r?.label ?? '').trim());
     const labels = rows.map(r => String(r.label).trim());
     if (rows.length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
     else if (new Set(labels).size < labels.length) add('Repeated label', `${name} has two rows with the same label`);
-    if (rows.some(r => Number(r.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+    if (rows.some(negative)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
+    const rules = parseFixRules(q.correctAnswer);
+    seriesIssues(type === 'chart_fix' ? [q.chart?.type, ...rules.types] : [q.chart?.type]);
     if (type === 'chart_fix') {
-      const rules = parseFixRules(q.correctAnswer);
       if (!rules.types.length) add('No chart type', `${name} has no chart type that counts as fixed`);
       else if (q.chart && fixPasses(rules, chartSettings(q.chart))) add('Nothing to fix', `${name} starts with a chart that already counts as fixed`);
     } else {

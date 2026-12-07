@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartInk, chartLayout, chartRows, chartScale, chartSummary, parseChartRows } from '@/lib/chart';
+import { chartInk, chartLayout, chartRows, chartScale, chartSummary, parseChartTable, reshapeSeries } from '@/lib/chart';
 import { compareAnswerName, compareCardFilled, newCompareCard } from '@/lib/compare';
 import { itemIssues } from '@/lib/course-validation';
 
@@ -29,8 +29,43 @@ describe('chart cards', () => {
   });
 
   it('draws a line path for line and area charts', () => {
-    expect(chartLayout({ type: 'line' }, DATA, ink, null).line).toMatch(/^M/);
-    expect(chartLayout({ type: 'area' }, DATA, ink, null).area).toMatch(/Z$/);
+    expect(chartLayout({ type: 'line' }, DATA, ink, null).paths.map(p => p.d)).toEqual([expect.stringMatching(/^M/)]);
+    const area = chartLayout({ type: 'area' }, DATA, ink, null).paths;
+    expect(area[0].d).toMatch(/Z$/);
+    expect(area[1].stroke).toBe(ink.series);
+  });
+
+  const SALES = [
+    { label: 'Jan', value: 40, values: [40, 30] }, { label: 'Feb', value: 20, values: [20, 60] }, { label: 'Mar', value: 50, values: [50, 10] },
+  ];
+  const SERIES = ['Online', 'Store'];
+
+  it('groups or stacks two series, one colour each, with a legend and every series in the tooltip', () => {
+    const grouped = chartLayout({ type: 'column' }, SALES, ink, null, SERIES);
+    expect(grouped.legend).toEqual([{ name: 'Online', color: ink.cat[0] }, { name: 'Store', color: ink.cat[1] }]);
+    expect(grouped.marks.filter(m => m.part).map(m => m.bg)).toEqual([ink.cat[0], ink.cat[1], ink.cat[0], ink.cat[1], ink.cat[0], ink.cat[1]]);
+    expect(grouped.tips.Feb.rows).toEqual([{ name: 'Online', color: ink.cat[0], value: 20 }, { name: 'Store', color: ink.cat[1], value: 60 }]);
+    expect(grouped.tips.Feb.total).toBeUndefined();
+    const stacked = chartLayout({ type: 'bar', stacked: true }, SALES, ink, null, SERIES);
+    expect(stacked.tips.Feb.total).toBe(80);
+    // One outline box per category, so find-on-the-chart picks the whole category.
+    expect(stacked.marks.filter(m => m.box).map(m => m.region)).toEqual(['Jan', 'Feb', 'Mar']);
+  });
+
+  it('sorts several series by their total and never stacks lines', () => {
+    const sorted = chartLayout({ type: 'column', sorted: true, stacked: true }, SALES, ink, null, SERIES);
+    expect(sorted.marks.filter(m => m.box).map(m => m.region)).toEqual(['Feb', 'Jan', 'Mar']);
+    expect(chartLayout({ type: 'line', stacked: true }, SALES, ink, null, SERIES).tips.Jan.total).toBeUndefined();
+    const areas = chartLayout({ type: 'area', stacked: true }, SALES, ink, null, SERIES).paths;
+    expect(areas.filter(p => p.fill)).toHaveLength(2);
+    expect(areas.filter(p => p.stroke)).toHaveLength(2);
+  });
+
+  it('adds and removes series, keeping value as the first series', () => {
+    const three = reshapeSeries(SALES, 2, 2);
+    expect(three[0]).toEqual({ label: 'Jan', value: 40, values: [40, 30, 0] });
+    expect(reshapeSeries(SALES, 2, 0)[1]).toEqual({ label: 'Feb', value: 60 });
+    expect(reshapeSeries([{ label: 'A', value: 5 }], 1, 1)[0]).toEqual({ label: 'A', value: 5, values: [5, 0] });
   });
 
   it('skips rows without a label and draws nothing with no data', () => {
@@ -49,9 +84,17 @@ describe('chart cards', () => {
   });
 
   it('reads two columns pasted from Excel, skipping the header', () => {
-    expect(parseChartRows('Region\tSales\nAccra\t12,400\nAshanti\t9850\n')).toEqual([{ label: 'Accra', value: 12400 }, { label: 'Ashanti', value: 9850 }]);
-    expect(parseChartRows('Accra, 12400')).toEqual([{ label: 'Accra', value: 12400 }]);
-    expect(parseChartRows('Loss\t-300')).toEqual([{ label: 'Loss', value: -300 }]);
+    expect(parseChartTable('Region\tSales\nAccra\t12,400\nAshanti\t9850\n')).toEqual({ rows: [{ label: 'Accra', value: 12400 }, { label: 'Ashanti', value: 9850 }] });
+    expect(parseChartTable('Accra, 12400').rows).toEqual([{ label: 'Accra', value: 12400 }]);
+    expect(parseChartTable('Loss\t-300').rows).toEqual([{ label: 'Loss', value: -300 }]);
+  });
+
+  it('reads a pasted table with a header row as several named series', () => {
+    expect(parseChartTable('Month\tOnline\tStore 2025\nJan\t40\t30\nFeb\t20\t60')).toEqual({
+      series: ['Online', 'Store 2025'],
+      rows: [{ label: 'Jan', value: 40, values: [40, 30] }, { label: 'Feb', value: 20, values: [20, 60] }],
+    });
+    expect(parseChartTable('Jan\t1\t2\t3').series).toEqual(['Series 1', 'Series 2', 'Series 3']);
   });
 
   it('names chart cards and needs two rows of data to publish', () => {

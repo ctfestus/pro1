@@ -6,10 +6,10 @@
 // the card's own values when it has them. Every preview redraws as the author types.
 
 import type { CompareCard, ChartSpec, ChartRow, CourseQuestion } from '@/lib/course-schema';
-import { chartRows } from '@/lib/chart';
+import { chartRows, isRound, rowValues, seriesCount, withRowValue } from '@/lib/chart';
 import { useC } from '@/lib/theme';
 import { Chart } from '@/components/Chart';
-import { ChartDataTable, ChartSwitches, ChartTypeChips, Toggle, ValueInput, type RowEdit } from '@/components/create/ChartKit';
+import { ChartDataTable, ChartSwitches, ChartTypeChips, Toggle, ValueInput, dataTableBasis, type RowEdit } from '@/components/create/ChartKit';
 
 interface DataProps {
   q: CourseQuestion;
@@ -31,6 +31,19 @@ export function ChartDataEditor({ q, onUpdate, hover, onHover }: DataProps) {
     compareChartData: next,
     ...(own && edit ? { compareCards: cards.map(c => (c.chart ? { ...c, chart: { ...c.chart, data: edit(c.chart.data ?? rows) } } : c)) } : {}),
   });
+  // Series reach every card: their own copies reshape the same way, and two or more series turn
+  // pie and donut cards into columns.
+  const setSeries = (names: string[] | undefined, edit: RowEdit) => onUpdate({
+    chartSeries: names,
+    compareChartData: edit(rows),
+    compareCards: cards.map(c => {
+      if (!c.chart) return c;
+      const chart = { ...c.chart, ...(own && c.chart.data ? { data: edit(c.chart.data) } : {}) };
+      if (names && isRound(chart.type)) chart.type = 'column';
+      if (!names) delete chart.stacked;
+      return { ...c, chart };
+    }),
+  });
   const toggleOwn = (on: boolean) => onUpdate({
     compareChartOwnData: on,
     compareCards: cards.map(c => {
@@ -42,8 +55,8 @@ export function ChartDataEditor({ q, onUpdate, hover, onHover }: DataProps) {
 
   return (
     <div className="flex flex-wrap items-start gap-6">
-      <div className="min-w-0 flex-[0_1_400px]">
-        <ChartDataTable rows={rows} onChange={setRows} hover={hover} onHover={onHover} />
+      <div className="min-w-0 flex-[0_1_auto]" style={{ flexBasis: dataTableBasis(q.chartSeries) }}>
+        <ChartDataTable rows={rows} series={q.chartSeries} onChange={setRows} onSeries={setSeries} hover={hover} onHover={onHover} />
       </div>
 
       <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-4">
@@ -83,19 +96,20 @@ export function ChartCardEditor({ q, card, dark, onChange, hover, onHover }: Car
   const rows = chartRows(q, chart);
   const truth = q.compareChartData ?? [];
   const set = (patch: Partial<ChartSpec>) => onChange({ ...chart, ...patch });
+  const n = seriesCount(q.chartSeries);
 
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-lg px-3 pb-2 pt-5" style={{ background: C.card }}>
-        <Chart chart={chart} rows={rows} unit={q.compareChartUnit} dark={dark} surface={C.card} hover={hover} onHover={onHover} />
+        <Chart chart={chart} rows={rows} series={q.chartSeries} unit={q.compareChartUnit} dark={dark} surface={C.card} hover={hover} onHover={onHover} />
       </div>
 
       <div>
         <span className="mb-2 block text-xs font-semibold" style={{ color: C.faint }}>Chart type</span>
-        <ChartTypeChips value={chart.type} onChange={type => set({ type })} surface={C.card} />
+        <ChartTypeChips value={chart.type} onChange={type => set({ type })} surface={C.card} multi={n > 1} />
       </div>
 
-      <ChartSwitches chart={chart} onChange={set} surface={C.card} />
+      <ChartSwitches chart={chart} onChange={set} surface={C.card} multi={n > 1} />
 
       {q.compareChartOwnData && (
         <div className="rounded-lg px-3 py-2.5" style={{ background: C.card }} onMouseLeave={() => onHover(null)}>
@@ -107,15 +121,20 @@ export function ChartCardEditor({ q, card, dark, onChange, hover, onHover }: Car
             </button>
           </div>
           {rows.map((r, i) => {
-            const differs = truth[i] !== undefined && truth[i].value !== r.value;
+            const truthVals = truth[i] ? rowValues(truth[i], n) : undefined;
             return (
               <div key={i} className="flex items-center gap-2 rounded-md py-0.5" onMouseEnter={() => onHover(r.label.trim() || null)}
                 style={{ background: hover && hover === r.label.trim() ? 'rgba(62,147,255,0.10)' : 'transparent' }}>
                 <span className="min-w-0 flex-1 truncate pl-1 text-[13px]" style={{ color: C.text }}>{r.label || `Row ${i + 1}`}</span>
-                <ValueInput label={`${r.label || `Row ${i + 1}`}, this card`} value={r.value}
-                  onChange={v => set({ data: rows.map((x, k) => (k === i ? { ...x, value: v } : x)) })}
-                  className="w-28 rounded-md px-2 py-1 text-right text-[13px] tabular-nums outline-none"
-                  style={{ background: differs ? (dark ? 'rgba(244,114,48,0.14)' : '#fff4ec') : C.input, border: `1px solid ${differs ? '#f47230' : C.inputBorder}`, color: C.text }} />
+                {rowValues(r, n).map((v, s) => {
+                  const differs = truthVals !== undefined && truthVals[s] !== v;
+                  return (
+                    <ValueInput key={s} label={`${r.label || `Row ${i + 1}`}${n > 1 ? `, ${q.chartSeries![s]}` : ''}, this card`} value={v}
+                      onChange={nv => set({ data: rows.map((x, k) => (k === i ? withRowValue(x, n, s, nv) : x)) })}
+                      className={`${n > 1 ? 'w-20' : 'w-28'} rounded-md px-2 py-1 text-right text-[13px] tabular-nums outline-none`}
+                      style={{ background: differs ? (dark ? 'rgba(244,114,48,0.14)' : '#fff4ec') : C.input, border: `1px solid ${differs ? '#f47230' : C.inputBorder}`, color: C.text }} />
+                  );
+                })}
               </div>
             );
           })}
