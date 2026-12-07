@@ -37,8 +37,9 @@ describe('chart cards', () => {
     expect(chartLayout({ type: 'column' }, [{ label: ' ', value: 4 }], ink, null).marks).toEqual([]);
   });
 
-  it('reads the chart out for screen readers', () => {
+  it('reads the chart out for screen readers, without values when they are hidden', () => {
     expect(chartSummary({ type: 'column', zero: false }, DATA.slice(0, 2), 'GHS')).toBe('Column chart, axis not from zero: Accra 12,400 GHS, Ashanti 9,850 GHS');
+    expect(chartSummary({ type: 'column' }, DATA.slice(0, 2), 'GHS', true)).toBe('Column chart: Accra, Ashanti');
   });
 
   it('uses a card\'s own data only when the question turns it on', () => {
@@ -50,6 +51,7 @@ describe('chart cards', () => {
   it('reads two columns pasted from Excel, skipping the header', () => {
     expect(parseChartRows('Region\tSales\nAccra\t12,400\nAshanti\t9850\n')).toEqual([{ label: 'Accra', value: 12400 }, { label: 'Ashanti', value: 9850 }]);
     expect(parseChartRows('Accra, 12400')).toEqual([{ label: 'Accra', value: 12400 }]);
+    expect(parseChartRows('Loss\t-300')).toEqual([{ label: 'Loss', value: -300 }]);
   });
 
   it('names chart cards and needs two rows of data to publish', () => {

@@ -29,7 +29,7 @@ export function ChartDataEditor({ q, onUpdate, hover, onHover }: DataProps) {
   // up with the labels.
   const setRows = (next: ChartRow[], edit?: RowEdit) => onUpdate({
     compareChartData: next,
-    ...(own && edit ? { compareCards: cards.map(c => (c.chart ? { ...c, chart: { ...c.chart, data: edit(c.chart.data ?? []) } } : c)) } : {}),
+    ...(own && edit ? { compareCards: cards.map(c => (c.chart ? { ...c, chart: { ...c.chart, data: edit(c.chart.data ?? rows) } } : c)) } : {}),
   });
   const toggleOwn = (on: boolean) => onUpdate({
     compareChartOwnData: on,

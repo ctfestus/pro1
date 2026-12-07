@@ -9,7 +9,7 @@
 // the Excel sheet lesson block through LessonRenderer, so learners can click cells and read
 // formulas exactly as in a lesson. Chart cards draw the question's data (or each card's own copy)
 // and share one hover, so a region lights up in every chart at once. Rules and colours:
-// lib/compare.ts and lib/compare-chart.ts.
+// lib/compare.ts and lib/chart.ts.
 
 import { useMemo, useState } from 'react';
 import { Database } from '@phosphor-icons/react';

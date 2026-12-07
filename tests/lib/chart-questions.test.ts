@@ -26,6 +26,12 @@ describe('fix the chart', () => {
     expect(isAnswerRight(fix(), 'not json')).toBe(false);
   });
 
+  it('does not hold a pie or donut to the axis rule, since they have no value axis', () => {
+    const toPie = fix({ correctAnswer: fixRulesAnswer({ types: ['pie'], zero: 'on', sorted: 'any', labels: 'any' }) });
+    expect(isAnswerRight(toPie, answer('pie', false, false))).toBe(true);
+    expect(isAnswerRight(toPie, answer('column', true, false))).toBe(false);
+  });
+
   it('is ready to publish, and flags a start chart that is already fixed', () => {
     expect(itemIssues(fix(), 1)).toEqual([]);
     const already = fix({ chart: { type: 'bar', sorted: true, data: DATA } });
@@ -59,5 +65,6 @@ describe('find on the chart', () => {
     expect(itemIssues(find({ correctAnswer: '' }), 1).map(i => i.flag)).toContain('No correct answer');
     expect(itemIssues(find({ correctAnswer: 'Volta' }), 1).map(i => i.flag)).toContain('No correct answer');
     expect(itemIssues(find({ chart: { type: 'column', data: [...DATA, { label: 'Accra', value: 1 }] } }), 1).map(i => i.flag)).toContain('Repeated label');
+    expect(itemIssues(find({ chart: { type: 'column', data: [...DATA, { label: 'Volta', value: -5 }] } }), 1).map(i => i.flag)).toContain('Negative value');
   });
 });

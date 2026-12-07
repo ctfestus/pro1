@@ -24,9 +24,9 @@ export interface ChartInk {
 export function chartInk(dark: boolean, card: string): ChartInk {
   return dark
     ? { card, head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', series: '#338ced', areaFill: 'rgba(51,140,237,0.16)', grid: 'rgba(255,255,255,0.08)', axis: 'rgba(255,255,255,0.28)',
-        cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'] }
+        cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'] }
     : { card, head: '#111111', text: '#333333', faint: '#767676', series: '#257de0', areaFill: 'rgba(37,125,224,0.14)', grid: 'rgba(0,0,0,0.08)', axis: 'rgba(0,0,0,0.3)',
-        cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'] };
+        cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17'] };
 }
 
 /** The rows a card draws: its own copy when the question gives each card its own data. */
@@ -66,7 +66,7 @@ export interface ChartLayout {
 }
 
 const fmt = (n: number) => n.toLocaleString('en-US');
-/** Slice colours follow the categorical order and never repeat: slices past the eighth are grey. */
+/** Slice colours follow the categorical order and never repeat: slices past the sixth are grey. */
 const sliceInk = (ink: ChartInk, i: number) => ink.cat[i] ?? (ink.head === '#111111' ? '#9aa3af' : '#5b6472');
 const tickLabel = (v: number) => (Math.abs(v) >= 1000 ? `${+(v / 1000).toPrecision(6)}k` : String(v));
 
@@ -165,11 +165,12 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
 }
 
 /** What a chart shows, read out for screen readers. */
-export function chartSummary(chart: ChartSpec, data: ChartRow[], unit?: string): string {
+export function chartSummary(chart: ChartSpec, data: ChartRow[], unit?: string, hideValues?: boolean): string {
   const name = CHART_TYPES.find(t => t.value === chart.type)?.label ?? 'Chart';
   let d = data.filter(r => r.label.trim());
   if (chart.sorted) d = [...d].sort((a, b) => b.value - a.value);
   const axis = !isRound(chart.type) && chart.zero === false ? ', axis not from zero' : '';
+  if (hideValues) return `${name} chart${axis}: ${d.map(r => r.label).join(', ')}`;
   return `${name} chart${axis}: ${d.map(r => `${r.label} ${fmt(r.value)}${unit ? ` ${unit}` : ''}`).join(', ')}`;
 }
 

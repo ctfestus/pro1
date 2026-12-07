@@ -26,14 +26,15 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (on: bo
   );
 }
 
-/** A number field that lets the author type freely ("12,4", "-") and stores the number. */
+/** A number field that lets the author type freely ("12,4") and stores the number. Charts here
+ *  draw from zero up, so values are never negative. */
 export function ValueInput({ value, onChange, label, className, style }: { value: number; onChange: (v: number) => void; label: string; className: string; style: React.CSSProperties }) {
   const [draft, setDraft] = useState(String(value));
   const [focused, setFocused] = useState(false);
   return (
     <input type="text" inputMode="decimal" aria-label={label} value={focused ? draft : value.toLocaleString('en-US')}
       onFocus={() => { setFocused(true); setDraft(String(value)); }} onBlur={() => setFocused(false)}
-      onChange={e => { setDraft(e.target.value); onChange(Number(e.target.value.replace(/[^0-9.\-]/g, '')) || 0); }}
+      onChange={e => { setDraft(e.target.value); onChange(Number(e.target.value.replace(/[^0-9.]/g, '')) || 0); }}
       className={className} style={style} />
   );
 }
@@ -91,6 +92,9 @@ export function ChartDataTable({ rows, onChange, hover, onHover }: {
         </div>
       </div>
       <p className="mt-2 text-xs" style={{ color: C.faint }}>Up to twelve rows. Paste two columns from Excel into a label to fill the table.</p>
+      {rows.some(r => r.value < 0) && (
+        <p role="status" className="mt-1 text-xs" style={{ color: '#b45309' }}>Charts here start from zero, so negative values cannot be drawn. Change them to zero or more.</p>
+      )}
     </div>
   );
 }

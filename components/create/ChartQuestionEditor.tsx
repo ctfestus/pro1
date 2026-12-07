@@ -131,12 +131,15 @@ export function ChartFindEditor({ q, onUpdate }: Props) {
   const right = splitLabels(q.correctAnswer);
   const many = !!q.multiSelect;
 
-  // Renaming a row keeps it marked right.
+  // Renaming one row keeps it marked right. Any other change (a paste, a removed row) keeps only
+  // the marked labels still in the data, so the key never jumps to a different row.
   const setRows = (data: ChartRow[]) => {
-    const renamed = data.length === rows.length
-      ? right.map(l => { const i = rows.findIndex(r => r.label.trim() === l); return i >= 0 ? data[i].label.trim() : l; })
-      : right;
-    onUpdate({ chart: { ...chart, data }, correctAnswer: renamed.filter(Boolean).join('|||') });
+    const changed = data.length === rows.length ? data.flatMap((r, i) => (r.label !== rows[i].label ? [i] : [])) : [];
+    const labels = new Set(data.map(r => r.label.trim()));
+    const next = changed.length === 1
+      ? right.map(l => (l === rows[changed[0]].label.trim() ? data[changed[0]].label.trim() : l))
+      : right.filter(l => labels.has(l));
+    onUpdate({ chart: { ...chart, data }, correctAnswer: next.filter(Boolean).join('|||') });
   };
   const mark = (label: string) => onUpdate({
     correctAnswer: (many ? (right.includes(label) ? right.filter(l => l !== label) : [...right, label]) : [label]).join('|||'),

@@ -38,9 +38,10 @@ export function parseFixRules(raw: unknown): ChartFixRules {
 
 export const fixRulesAnswer = (rules: ChartFixRules) => JSON.stringify(rules);
 
-/** A chart's settings as the learner sees them. A pie has no value axis, so its axis is off. */
+/** A chart's settings. The axis switch keeps the learner's choice even on a pie, which has no
+ *  value axis, so trying a pie and going back does not turn it off. */
 export function chartSettings(chart: Pick<ChartSpec, 'type' | 'zero' | 'sorted' | 'labels'>): ChartSettings {
-  return { type: chart.type, zero: !isRound(chart.type) && chart.zero !== false, sorted: !!chart.sorted, labels: !!chart.labels };
+  return { type: chart.type, zero: chart.zero !== false, sorted: !!chart.sorted, labels: !!chart.labels };
 }
 
 export function parseSettings(raw: unknown): ChartSettings | null {
@@ -55,10 +56,11 @@ export function parseSettings(raw: unknown): ChartSettings | null {
 
 export const settingsAnswer = (s: ChartSettings) => JSON.stringify(s);
 
-/** Which parts of a chart meet the rules: its type, and each switch. */
+/** Which parts of a chart meet the rules: its type, and each switch. The axis rule does not apply
+ *  to pie and donut charts, which have no value axis. */
 export function fixChecks(rules: ChartFixRules, s: ChartSettings): { type: boolean } & Record<ChartSwitch, boolean> {
   const ok = (rule: ChartRule, on: boolean) => rule === 'any' || (rule === 'on') === on;
-  return { type: rules.types.includes(s.type), zero: ok(rules.zero, s.zero), sorted: ok(rules.sorted, s.sorted), labels: ok(rules.labels, s.labels) };
+  return { type: rules.types.includes(s.type), zero: isRound(s.type) || ok(rules.zero, s.zero), sorted: ok(rules.sorted, s.sorted), labels: ok(rules.labels, s.labels) };
 }
 
 export function fixPasses(rules: ChartFixRules, s: ChartSettings): boolean {
@@ -78,7 +80,8 @@ export function settingsText(raw: unknown): string {
   const s = parseSettings(raw);
   if (!s) return String(raw ?? '');
   const type = CHART_TYPES.find(c => c.value === s.type)?.label ?? s.type;
-  return [type, ...CHART_SWITCHES.map(k => `${CHART_SWITCH_LABEL[k].toLowerCase()} ${s[k] ? 'on' : 'off'}`)].join(', ');
+  const shown = CHART_SWITCHES.filter(k => !(k === 'zero' && isRound(s.type)));
+  return [type, ...shown.map(k => `${CHART_SWITCH_LABEL[k].toLowerCase()} ${s[k] ? 'on' : 'off'}`)].join(', ');
 }
 
 export const splitLabels = (raw: unknown) => String(raw ?? '').split('|||').map(s => s.trim()).filter(Boolean);

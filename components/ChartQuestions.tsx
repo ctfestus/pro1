@@ -81,11 +81,11 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
           <div className="flex flex-col gap-1.5">
             {CHART_SWITCHES.map(k => {
               const off = k === 'zero' && round;
-              const on = settings[k];
+              const on = !off && settings[k];
               return (
-                <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || off} onClick={() => set({ [k]: !on })}
+                <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || off} onClick={() => set({ [k]: !settings[k] })}
                   className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left disabled:cursor-default"
-                  style={{ background: isDark ? '#17181E' : '#F2F5FA', boxShadow: ring(rules[k] !== 'any', checks[k]) }}>
+                  style={{ background: isDark ? '#17181E' : '#F2F5FA', boxShadow: ring(rules[k] !== 'any' && !off, checks[k]) }}>
                   <span className="flex flex-col gap-0.5">
                     <span className="text-[14px] font-medium" style={{ color: t.head }}>{CHART_SWITCH_LABEL[k]}</span>
                     <span className="text-[12px]" style={{ color: t.faint }}>{off ? 'Not used by pie charts' : SWITCH_HELP[k]}</span>
@@ -97,6 +97,11 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
               );
             })}
           </div>
+          {checked && rules.types.length > 0 && (
+            <p role="status" className="sr-only">
+              {pass ? 'Your chart meets every rule.' : `Still to fix: ${[!checks.type && 'chart type', ...CHART_SWITCHES.filter(k => !checks[k]).map(k => CHART_SWITCH_LABEL[k].toLowerCase())].filter(Boolean).join(', ')}.`}
+            </p>
+          )}
           {!checked && value && (
             <button type="button" onClick={() => onChange(settingsAnswer(chartSettings(start)))}
               className="self-start rounded-lg px-3 py-2 text-[13px] font-semibold" style={{ background: t.chip, color: t.head }}>
@@ -142,6 +147,7 @@ export function ChartFindQuestion({ q, isDark, accent, rightInk, wrongInk, value
         <Chart chart={chart} rows={rows} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
           onPick={pick} ringFor={ringFor} tooltips={!q.chartHideValues} />
       </div>
+      {checked && right.size > 0 && <p role="status" className="sr-only">Right answer: {[...right].join(', ')}.</p>}
       {/* The same choice for keyboards and screen readers; it shows when focused. */}
       <div role="group" aria-label="Answer" className="sr-only flex-wrap gap-1.5 px-4 pb-4 focus-within:not-sr-only focus-within:flex sm:px-7">
         {rows.map(r => (

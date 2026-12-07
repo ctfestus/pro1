@@ -83,12 +83,15 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
     if (q.compareKind === 'chart') {
       const rows: any[] = Array.isArray(q.compareChartData) ? q.compareChartData : [];
       if (rows.filter(r => String(r?.label ?? '').trim()).length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
+      const copies = (Array.isArray(q.compareCards) ? q.compareCards : []).flatMap((c: any) => (Array.isArray(c?.chart?.data) ? c.chart.data : []));
+      if ([...rows, ...copies].some(r => Number(r?.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
     }
   } else if (type === 'chart_fix' || type === 'chart_find') {
     const rows: any[] = (Array.isArray(q.chart?.data) ? q.chart.data : []).filter((r: any) => String(r?.label ?? '').trim());
     const labels = rows.map(r => String(r.label).trim());
     if (rows.length < 2) add('Needs chart data', `${name} needs at least two rows of chart data`);
     else if (new Set(labels).size < labels.length) add('Repeated label', `${name} has two rows with the same label`);
+    if (rows.some(r => Number(r.value) < 0)) add('Negative value', `${name} has a negative value, which the chart cannot draw`);
     if (type === 'chart_fix') {
       const rules = parseFixRules(q.correctAnswer);
       if (!rules.types.length) add('No chart type', `${name} has no chart type that counts as fixed`);

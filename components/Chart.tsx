@@ -35,7 +35,7 @@ interface ChartProps {
 export function Chart({ chart, rows, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true }: ChartProps) {
   const ink = useMemo(() => chartInk(dark, surface), [dark, surface]);
   const layout = useMemo(() => chartLayout(chart, rows, ink, hover), [chart, rows, ink, hover]);
-  const summary = useMemo(() => chartSummary(chart, rows, unit), [chart, rows, unit]);
+  const summary = useMemo(() => chartSummary(chart, rows, unit, !tooltips), [chart, rows, unit, tooltips]);
   const dim = (region?: string) => (hover && region && region !== hover ? 0.3 : 1);
   const tip = hover && tooltips ? layout.tips[hover] : undefined;
   const regionProps = (region?: string) => (region
