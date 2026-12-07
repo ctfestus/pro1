@@ -1,7 +1,7 @@
 'use client';
 
 // The cards of a compare question, as learners see them: 2-4 cards side by side, each with its
-// tool's colour on the title bar (MySQL blue, Excel green, Claude ivory with its logo). Picking a
+// tool's colour on the title bar (Excel green, Claude ivory with its logo; code cards are neutral). Picking a
 // card outlines it in the accent; once checked, the right card gets a green outline and a wrong
 // pick a red one. The outline is the only signal: no text says right or wrong.
 //

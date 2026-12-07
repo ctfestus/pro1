@@ -35,7 +35,7 @@ const HELP: Record<CompareKind, string> = {
 };
 
 /** Each tool's colour on its button icon; image and text have none of their own. */
-const TOOL_INK: Partial<Record<CompareKind, string>> = { code: '#00758F', excel: '#217346', claude: CLAUDE_CLAY };
+const TOOL_INK: Partial<Record<CompareKind, string>> = { excel: '#217346', claude: CLAUDE_CLAY };
 
 const LANGUAGES = [{ value: 'sql', label: 'SQL' }, { value: 'python', label: 'Python' }] as const;
 
