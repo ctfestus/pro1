@@ -1397,6 +1397,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       }
       handleUpdateQuestion(q.id, {
         type: v,
+        // A compare key is a card id, which means nothing to any other type.
+        ...(qType === 'compare' ? { correctAnswer: '' } : {}),
         ...(isReview || isSql || isPython ? { options: [], correctAnswer: '' } : {}),
         ...(isSql ? { sqlTables: q.sqlTables ?? [], sqlStarterCode: q.sqlStarterCode ?? 'SELECT * FROM table_name LIMIT 10;', sqlSolution: q.sqlSolution ?? '', sqlHints: q.sqlHints ?? [], sqlResultOrdered: q.sqlResultOrdered ?? false, sqlNumericTolerance: q.sqlNumericTolerance ?? 0, sqlRequiredPatterns: q.sqlRequiredPatterns ?? [] } : {}),
         ...(isPython ? { pythonDatasets: q.pythonDatasets ?? [], pythonStarterCode: q.pythonStarterCode ?? '# Write your solution here\n', pythonSolution: q.pythonSolution ?? '', pythonExpectedOutput: q.pythonExpectedOutput ?? '', pythonSetupCode: q.pythonSetupCode ?? '', pythonHints: q.pythonHints ?? [] } : {}),
