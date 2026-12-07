@@ -3480,7 +3480,14 @@ export function CourseTaker({
                   )}
 
                   {/* -- Multiple choice (also renders for code type) -- */}
-                  {(questionType === 'multiple_choice' || questionType === 'code') && (
+                  {/* Image questions put the picture on the left half and the options on the right. */}
+                  {(questionType === 'multiple_choice' || questionType === 'code' || questionType === 'image_choice') && (
+                    <div className={questionType === 'image_choice' && currentQuestion.imageUrl ? 'grid items-start gap-4 md:grid-cols-2' : ''}>
+                    {questionType === 'image_choice' && currentQuestion.imageUrl && (
+                      <div className="overflow-hidden rounded-2xl p-2" style={{ background: isDark ? 'rgba(255,255,255,0.035)' : '#ffffff', boxShadow: `0 0 0 1px ${isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}` }}>
+                        <img src={currentQuestion.imageUrl} alt="" className="block w-full h-auto rounded-xl" />
+                      </div>
+                    )}
                     <div className="space-y-2">
                       {currentQuestion.options.map((option: string, idx: number) => {
                         const isSelected = selectedOption === option;
@@ -3515,6 +3522,7 @@ export function CourseTaker({
                           </button>
                         );
                       })}
+                    </div>
                     </div>
                   )}
 

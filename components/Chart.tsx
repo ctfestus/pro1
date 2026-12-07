@@ -71,7 +71,8 @@ export function Chart({ chart, rows, unit, dark, surface, hover, onHover, onPick
         const rp = regionProps(t.region);
         return (
           <span key={`t${i}`} aria-hidden="true" {...rp} className="absolute whitespace-nowrap leading-none tabular-nums transition-opacity"
-            style={{ ...rp.style, left: px(t.x), top: py(t.y), transform: TRANSLATE[t.anchor], color: t.color, fontSize: `clamp(8px, ${(t.size / CHART_W * 100).toFixed(2)}cqw, ${t.size * 1.2}px)`, fontWeight: t.bold ? 600 : 400, opacity: dim(t.region) }}>
+            style={{ ...rp.style, left: px(t.x), top: py(t.y), transform: TRANSLATE[t.anchor], color: t.color, fontSize: `clamp(8px, ${(t.size / CHART_W * 100).toFixed(2)}cqw, ${t.size * 1.2}px)`, fontWeight: t.bold ? 600 : 400, opacity: dim(t.region),
+              ...(t.w ? { maxWidth: px(t.w), overflow: 'hidden', textOverflow: 'ellipsis' } : {}) }}>
             {t.s}
           </span>
         );
