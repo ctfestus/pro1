@@ -2,7 +2,7 @@
 // (code, Excel sheets, Claude chats, images or writing). Pure rules shared by the course editor,
 // the course player and the publish checks. The cards' view is components/CompareQuestion.tsx.
 
-import type { CompareCard, CompareKind, CourseQuestion } from '@/lib/course-schema';
+import type { CompareCard, CompareKind, CourseQuestion, PlaygroundData } from '@/lib/course-schema';
 import { blankSheet } from '@/lib/excel-sheet';
 
 export const MAX_COMPARE_CARDS = 4;
@@ -59,6 +59,18 @@ export function compareCardFilled(kind: CompareKind, card: CompareCard): boolean
 export function compareAnswerName(q: { compareKind?: CompareKind; compareCards?: CompareCard[]; codeLanguage?: string }, cardId: string): string {
   const i = (q.compareCards ?? []).findIndex(c => c.id === cardId);
   return i >= 0 ? compareCardName(q.compareKind ?? 'code', i, q.codeLanguage) : cardId;
+}
+
+/** The tables a compare question's SQL cards run on: its own, plus a certification's shared tables
+ *  and setup SQL unless the author turned them off (the same merge as the certification playground). */
+export function compareTables(q: CourseQuestion, shared?: PlaygroundData): NonNullable<CourseQuestion['sqlTables']> {
+  const own = q.sqlTables ?? [];
+  if (!shared || q.compareSharedData === false) return own;
+  return [
+    ...(shared.sqlTables ?? []),
+    ...own,
+    ...(shared.setupSql?.trim() ? [{ tableName: 'setup', seedSql: shared.setupSql }] : []),
+  ];
 }
 
 /** A new compare question: two SQL query cards, the first marked right until the author picks. */

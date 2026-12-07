@@ -81,9 +81,11 @@ interface CompareEditorProps {
   onUpdate: (updates: Partial<CourseQuestion>) => void;
   /** The SQL tables field shared with SQL exercises, shown for SQL code cards. */
   tablesField: React.ReactNode;
+  /** The tables SQL cards run on, when not just the question's own (certification shared data). */
+  tables?: CourseQuestion['sqlTables'];
 }
 
-export function CompareEditor({ q, onUpdate, tablesField }: CompareEditorProps) {
+export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEditorProps) {
   const C = useC();
   const { theme } = useTheme();
   const dark = theme === 'dark';
@@ -91,7 +93,7 @@ export function CompareEditor({ q, onUpdate, tablesField }: CompareEditorProps) 
   const kind: CompareKind = q.compareKind ?? 'code';
   const cards = q.compareCards ?? [];
   const isSql = kind === 'code' && (q.codeLanguage || 'sql') === 'sql';
-  const sql = useCompareSql(q.sqlTables, cards.map(c => c.code ?? ''), isSql, 600);
+  const sql = useCompareSql(tables ?? q.sqlTables, cards.map(c => c.code ?? ''), isSql, 600);
   const inputStyle = { background: C.input, border: `1px solid ${C.inputBorder}`, color: C.text };
   const labelStyle = { color: C.faint };
 

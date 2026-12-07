@@ -5,6 +5,7 @@ import { adminClient } from '@/lib/admin-client';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { courseResultEmail } from '@/lib/email-templates';
 import { applyEmailTemplate } from '@/lib/email-template-service';
+import { compareAnswerName } from '@/lib/compare';
 import { gradeQuestion, normalizePythonOutput, signProof, verifyProof, sanitizeExamQuestions, assembleExamFormIds, withShuffledOptions, seededRng } from '@/lib/grade-question';
 import { ensureCertificate, awardContentBadge, sendCertificateEmailOnce } from '@/lib/issue-certificate';
 import { retakeReadyAt } from '@/lib/cert-cooldown';
@@ -854,7 +855,8 @@ export async function POST(req: NextRequest) {
         const ok = gradeQuestion(q, { storedAnswers: answers, persistedAnswers: answers, verifyProof: () => true });
         if (ok) { correct++; correctIds.add(q.id); }
         // Practice-only questions -- safe to reveal the key + explanation.
-        const correctAnswer = plain(String(q.correctAnswer ?? '').split('|||').join(' | '));
+        const correctAnswer = q.type === 'compare' ? compareAnswerName(q, String(q.correctAnswer ?? ''))
+          : plain(String(q.correctAnswer ?? '').split('|||').join(' | '));
         const qtext = plain(q.question);
         return { id: q.id, question: qtext.length > 140 ? `${qtext.slice(0, 140)}...` : qtext,
           correct: ok, correctAnswer, explanation: plain(q.explanation) };
