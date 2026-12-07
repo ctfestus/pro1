@@ -1657,6 +1657,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const inputStyle = { background: FE.input, border: `1px solid ${FE.inputBorder}`, color: FE.text };
   const labelStyle = { color: FE.faint };
   // The SQL tables a question queries: SQL exercises and SQL compare cards share this field.
+  // Each table sits in a grey panel, so its fields and buttons take the card colour, not grey.
+  const panelInputStyle = { ...inputStyle, background: FE.card };
   const renderSqlTables = (q: CourseQuestion) => (
                               <div className="space-y-2">
                                 <div className="flex items-center justify-between gap-2">
@@ -1672,7 +1674,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                         const tables = [...(q.sqlTables ?? [])];
                                         tables[tableIdx] = { ...table, tableName: e.target.value };
                                         handleUpdateQuestion(q.id, { sqlTables: tables });
-                                      }} className={`${inputCls} flex-1 py-2`} style={inputStyle} placeholder="orders" />
+                                      }} className={`${inputCls} flex-1 py-2`} style={panelInputStyle} placeholder="orders" />
                                       <button type="button" onClick={() => { deleteUploadedFile(q.sqlTables?.[tableIdx]?.fileUrl); handleUpdateQuestion(q.id, { sqlTables: (q.sqlTables ?? []).filter((_, i) => i !== tableIdx) }); }} className="px-2 rounded-lg hover:text-red-400" style={{ color: FE.faint }}>
                                         <X className="w-4 h-4" />
                                       </button>
@@ -1693,14 +1695,14 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                                 handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
                                               }}
                                               className="px-3 py-2 text-xs font-semibold"
-                                              style={{ background: active ? accentColor : FE.pill, color: active ? 'white' : FE.muted }}
+                                              style={{ background: active ? accentColor : FE.card, color: active ? 'white' : FE.muted }}
                                             >
                                               {mode === 'upload' ? 'Upload' : 'Seed SQL'}
                                             </button>
                                           );
                                         })}
                                       </div>
-                                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ background: FE.pill, color: FE.muted }}>
+                                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ background: FE.card, color: FE.muted }}>
                                         <Upload className="w-3 h-3" /> Upload CSV/XLSX
                                         <input type="file" className="hidden" accept=".csv,.tsv,.xlsx" onChange={e => handleSqlDatasetUpload(q.id, table.id ?? String(tableIdx), e)} />
                                       </label>
@@ -1717,7 +1719,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                             handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
                                           }}
                                           className={`${inputCls} min-h-[120px] resize-y font-mono text-xs`}
-                                          style={inputStyle}
+                                          style={panelInputStyle}
                                           placeholder={`CREATE TABLE ${table.tableName || 'orders'} (...);\nINSERT INTO ${table.tableName || 'orders'} VALUES (...);`}
                                         />
                                       </div>
