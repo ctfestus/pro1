@@ -298,11 +298,18 @@ export async function initSQLRuntime(tables: SQLTableConfig[]): Promise<SQLRunti
   // Use a dedicated setup connection for loading data + metadata queries so that
   // any abandoned Promise.race timeouts in safeMetadataQuery never contaminate
   // the student query connection.
-  const setupConn = await db.connect();
-  const loadedTables = await loadSQLTables(setupConn, tables);
-  await setupConn.close().catch(() => {});
-
-  const conn = await db.connect();
+  // A failed load (bad seed SQL, a dataset that will not fetch) must not leave the worker running.
+  let loadedTables: Awaited<ReturnType<typeof loadSQLTables>>;
+  let conn: Awaited<ReturnType<typeof db.connect>>;
+  try {
+    const setupConn = await db.connect();
+    loadedTables = await loadSQLTables(setupConn, tables);
+    await setupConn.close().catch(() => {});
+    conn = await db.connect();
+  } catch (e) {
+    await db.terminate().catch(() => {});
+    throw e;
+  }
 
   return {
     db,

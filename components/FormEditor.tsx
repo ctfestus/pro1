@@ -39,6 +39,8 @@ import { LessonEditor } from '@/components/lesson/LessonEditorLazy';
 import { LessonAudioPlayer } from '@/components/lesson/LessonAudioPlayer';
 import { loadLessonHtmlToDoc } from '@/components/lesson/loadLessonHtmlToDoc';
 import { QuestionTypePicker, TYPE_LABELS } from '@/components/create/QuestionTypePicker';
+import { CompareEditor } from '@/components/create/CompareEditor';
+import { newCompareQuestion } from '@/lib/compare';
 import type { QuestionTypeOrDownloads } from '@/components/create/QuestionTypePicker';
 import { getFontById } from '@/lib/fonts';
 import { FontPickerModal } from '@/components/FontPickerModal';
@@ -1278,6 +1280,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       written_response:    { options: [], correctAnswer: '', rubric: ['Answers the question directly', 'Reasoning is explained, not just asserted', 'Supported with a specific example or evidence', 'Clear and well organised'], context: '', expectedAnswer: '', writtenMaxWords: 200, minScore: 70 },
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
+      compare:             newCompareQuestion(),
     };
     updateConfig({
       questions: [...(formConfig.questions || []), {
@@ -1354,6 +1357,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       written_response:    { options: [], correctAnswer: '', rubric: ['Answers the question directly', 'Reasoning is explained, not just asserted', 'Supported with a specific example or evidence', 'Clear and well organised'], context: '', expectedAnswer: '', writtenMaxWords: 200, minScore: 70 },
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
+      compare:             newCompareQuestion(),
     };
     const qs = [...(formConfig.questions || [])];
     qs.splice(afterIndex + 1, 0, {
@@ -1387,8 +1391,14 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       const isReview = ['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response'].includes(v);
       const isSql = v === 'sql_exercise';
       const isPython = v === 'python_exercise';
+      if (v === 'compare') {
+        if (qType !== 'compare') handleUpdateQuestion(q.id, { type: v, ...newCompareQuestion(), sqlTables: q.sqlTables ?? [] });
+        return;
+      }
       handleUpdateQuestion(q.id, {
         type: v,
+        // A compare key is a card id, which means nothing to any other type.
+        ...(qType === 'compare' ? { correctAnswer: '' } : {}),
         ...(isReview || isSql || isPython ? { options: [], correctAnswer: '' } : {}),
         ...(isSql ? { sqlTables: q.sqlTables ?? [], sqlStarterCode: q.sqlStarterCode ?? 'SELECT * FROM table_name LIMIT 10;', sqlSolution: q.sqlSolution ?? '', sqlHints: q.sqlHints ?? [], sqlResultOrdered: q.sqlResultOrdered ?? false, sqlNumericTolerance: q.sqlNumericTolerance ?? 0, sqlRequiredPatterns: q.sqlRequiredPatterns ?? [] } : {}),
         ...(isPython ? { pythonDatasets: q.pythonDatasets ?? [], pythonStarterCode: q.pythonStarterCode ?? '# Write your solution here\n', pythonSolution: q.pythonSolution ?? '', pythonExpectedOutput: q.pythonExpectedOutput ?? '', pythonSetupCode: q.pythonSetupCode ?? '', pythonHints: q.pythonHints ?? [] } : {}),
@@ -1646,6 +1656,76 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const DC = FE === FE_DARK ? DASH_DARK : DASH_LIGHT_BLUE;
   const inputStyle = { background: FE.input, border: `1px solid ${FE.inputBorder}`, color: FE.text };
   const labelStyle = { color: FE.faint };
+  // The SQL tables a question queries: SQL exercises and SQL compare cards share this field.
+  const renderSqlTables = (q: CourseQuestion) => (
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2">
+                                  <label className={labelCls} style={labelStyle}>Tables</label>
+                                  <button type="button" onClick={() => handleUpdateQuestion(q.id, { sqlTables: [...(q.sqlTables ?? []), { id: Math.random().toString(36).slice(2, 9), tableName: 'table_name', fileName: '', fileUrl: '', csvUrl: '' }] })} className="text-xs font-semibold px-3 py-1 rounded-lg" style={{ background: FE.pill, color: FE.muted }}>
+                                    <Plus className="w-3 h-3 inline mr-1" /> Add table
+                                  </button>
+                                </div>
+                                {(q.sqlTables ?? []).map((table, tableIdx) => (
+                                  <div key={table.id ?? tableIdx} className="grid gap-2 rounded-xl p-3" style={{ background: FE.groupBg }}>
+                                    <div className="flex gap-2">
+                                      <input value={table.tableName} onChange={e => {
+                                        const tables = [...(q.sqlTables ?? [])];
+                                        tables[tableIdx] = { ...table, tableName: e.target.value };
+                                        handleUpdateQuestion(q.id, { sqlTables: tables });
+                                      }} className={`${inputCls} flex-1 py-2`} style={inputStyle} placeholder="orders" />
+                                      <button type="button" onClick={() => { deleteUploadedFile(q.sqlTables?.[tableIdx]?.fileUrl); handleUpdateQuestion(q.id, { sqlTables: (q.sqlTables ?? []).filter((_, i) => i !== tableIdx) }); }} className="px-2 rounded-lg hover:text-red-400" style={{ color: FE.faint }}>
+                                        <X className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <div className="inline-flex rounded-lg overflow-hidden" style={{ border: `1px solid ${FE.inputBorder}` }}>
+                                        {(['upload', 'seed'] as const).map(mode => {
+                                          const active = (table.seedSql?.trim() ? 'seed' : 'upload') === mode;
+                                          return (
+                                            <button
+                                              key={mode}
+                                              type="button"
+                                              onClick={() => {
+                                                const tables = [...(q.sqlTables ?? [])];
+                                                tables[tableIdx] = mode === 'seed'
+                                                  ? { ...table, seedSql: table.seedSql ?? '', fileName: '', fileUrl: '', csvUrl: '' }
+                                                  : { ...table, seedSql: '' };
+                                                handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
+                                              }}
+                                              className="px-3 py-2 text-xs font-semibold"
+                                              style={{ background: active ? accentColor : FE.pill, color: active ? 'white' : FE.muted }}
+                                            >
+                                              {mode === 'upload' ? 'Upload' : 'Seed SQL'}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ background: FE.pill, color: FE.muted }}>
+                                        <Upload className="w-3 h-3" /> Upload CSV/XLSX
+                                        <input type="file" className="hidden" accept=".csv,.tsv,.xlsx" onChange={e => handleSqlDatasetUpload(q.id, table.id ?? String(tableIdx), e)} />
+                                      </label>
+                                      <span className="text-xs truncate" style={{ color: FE.faint }}>{table.fileName || table.fileUrl || 'No file uploaded'}</span>
+                                    </div>
+                                    {table.seedSql?.trim() || (!table.fileUrl && !table.csvUrl && !table.fileName) ? (
+                                      <div>
+                                        <label className={labelCls} style={labelStyle}>Table data as SQL <span style={{ color: FE.faint }}>(CREATE TABLE and INSERT statements)</span></label>
+                                        <AiTextarea
+                                          value={table.seedSql ?? ''}
+                                          onValueChange={value => {
+                                            const tables = [...(q.sqlTables ?? [])];
+                                            tables[tableIdx] = { ...table, seedSql: value, fileName: '', fileUrl: '', csvUrl: '' };
+                                            handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
+                                          }}
+                                          className={`${inputCls} min-h-[120px] resize-y font-mono text-xs`}
+                                          style={inputStyle}
+                                          placeholder={`CREATE TABLE ${table.tableName || 'orders'} (...);\nINSERT INTO ${table.tableName || 'orders'} VALUES (...);`}
+                                        />
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                ))}
+                              </div>
+  );
   // Every section is a flat block of one white card, with a divider line above it (the card clips
   // the first one).
   const studioPanelClass = 'p-5 space-y-5';
@@ -3058,7 +3138,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                               <Sparkles className="w-3.5 h-3.5" style={{ color: FE.muted }} />
                               {busyQuestionId === q.id && aiLoadingLabel === 'Generating lesson...' ? 'Generating...' : (q.lessonOnly ? 'Write lesson with AI' : 'Lesson')}
                             </button>
-                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise'] as const).includes(qType as any) && (<>
+                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'compare'] as const).includes(qType as any) && (<>
                             <button
                               type="button"
                               onClick={() => generateQuestionAsset(q, 'generate_hint')}
@@ -3122,6 +3202,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                 placeholder="Paste your code snippet here..."
                               />
                             </div>
+                          )}
+
+                          {qType === 'compare' && (
+                            <CompareEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} tablesField={renderSqlTables(q)} />
                           )}
 
                           {qType === 'image' && (
@@ -3503,73 +3587,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                 <label className={labelCls} style={labelStyle}>Student task</label>
                                 <AiTextarea value={q.question} onValueChange={value => handleUpdateQuestion(q.id, { question: value })} className={`${inputCls} min-h-[72px] resize-y`} style={inputStyle} placeholder="Ask the student to write a query..." />
                               </div>
-                              <div className="space-y-2">
-                                <div className="flex items-center justify-between gap-2">
-                                  <label className={labelCls} style={labelStyle}>Tables</label>
-                                  <button type="button" onClick={() => handleUpdateQuestion(q.id, { sqlTables: [...(q.sqlTables ?? []), { id: Math.random().toString(36).slice(2, 9), tableName: 'table_name', fileName: '', fileUrl: '', csvUrl: '' }] })} className="text-xs font-semibold px-3 py-1 rounded-lg" style={{ background: FE.pill, color: FE.muted }}>
-                                    <Plus className="w-3 h-3 inline mr-1" /> Add table
-                                  </button>
-                                </div>
-                                {(q.sqlTables ?? []).map((table, tableIdx) => (
-                                  <div key={table.id ?? tableIdx} className="grid gap-2 rounded-xl p-3" style={{ background: FE.groupBg }}>
-                                    <div className="flex gap-2">
-                                      <input value={table.tableName} onChange={e => {
-                                        const tables = [...(q.sqlTables ?? [])];
-                                        tables[tableIdx] = { ...table, tableName: e.target.value };
-                                        handleUpdateQuestion(q.id, { sqlTables: tables });
-                                      }} className={`${inputCls} flex-1 py-2`} style={inputStyle} placeholder="orders" />
-                                      <button type="button" onClick={() => { deleteUploadedFile(q.sqlTables?.[tableIdx]?.fileUrl); handleUpdateQuestion(q.id, { sqlTables: (q.sqlTables ?? []).filter((_, i) => i !== tableIdx) }); }} className="px-2 rounded-lg hover:text-red-400" style={{ color: FE.faint }}>
-                                        <X className="w-4 h-4" />
-                                      </button>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2">
-                                      <div className="inline-flex rounded-lg overflow-hidden" style={{ border: `1px solid ${FE.inputBorder}` }}>
-                                        {(['upload', 'seed'] as const).map(mode => {
-                                          const active = (table.seedSql?.trim() ? 'seed' : 'upload') === mode;
-                                          return (
-                                            <button
-                                              key={mode}
-                                              type="button"
-                                              onClick={() => {
-                                                const tables = [...(q.sqlTables ?? [])];
-                                                tables[tableIdx] = mode === 'seed'
-                                                  ? { ...table, seedSql: table.seedSql ?? '', fileName: '', fileUrl: '', csvUrl: '' }
-                                                  : { ...table, seedSql: '' };
-                                                handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
-                                              }}
-                                              className="px-3 py-2 text-xs font-semibold"
-                                              style={{ background: active ? accentColor : FE.pill, color: active ? 'white' : FE.muted }}
-                                            >
-                                              {mode === 'upload' ? 'Upload' : 'Seed SQL'}
-                                            </button>
-                                          );
-                                        })}
-                                      </div>
-                                      <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer" style={{ background: FE.pill, color: FE.muted }}>
-                                        <Upload className="w-3 h-3" /> Upload CSV/XLSX
-                                        <input type="file" className="hidden" accept=".csv,.tsv,.xlsx" onChange={e => handleSqlDatasetUpload(q.id, table.id ?? String(tableIdx), e)} />
-                                      </label>
-                                      <span className="text-xs truncate" style={{ color: FE.faint }}>{table.fileName || table.fileUrl || 'No file uploaded'}</span>
-                                    </div>
-                                    {table.seedSql?.trim() || (!table.fileUrl && !table.csvUrl && !table.fileName) ? (
-                                      <div>
-                                        <label className={labelCls} style={labelStyle}>Table data as SQL <span style={{ color: FE.faint }}>(CREATE TABLE and INSERT statements)</span></label>
-                                        <AiTextarea
-                                          value={table.seedSql ?? ''}
-                                          onValueChange={value => {
-                                            const tables = [...(q.sqlTables ?? [])];
-                                            tables[tableIdx] = { ...table, seedSql: value, fileName: '', fileUrl: '', csvUrl: '' };
-                                            handleUpdateQuestion(q.id, { sqlTables: tables, sqlExpectedResult: undefined });
-                                          }}
-                                          className={`${inputCls} min-h-[120px] resize-y font-mono text-xs`}
-                                          style={inputStyle}
-                                          placeholder={`CREATE TABLE ${table.tableName || 'orders'} (...);\nINSERT INTO ${table.tableName || 'orders'} VALUES (...);`}
-                                        />
-                                      </div>
-                                    ) : null}
-                                  </div>
-                                ))}
-                              </div>
+                              {renderSqlTables(q)}
                               <div>
                                 <label className={labelCls} style={labelStyle}>Starter SQL</label>
                                 <AiTextarea value={q.sqlStarterCode ?? ''} onValueChange={value => handleUpdateQuestion(q.id, { sqlStarterCode: value })} className={`${inputCls} min-h-[84px] resize-y font-mono text-xs`} style={inputStyle} />

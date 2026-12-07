@@ -27,6 +27,8 @@ import { preflightLinkedInPostUrl } from '@/lib/linkedin-post-url';
 import { saveMyLinkedInProfileUrl, shareClaimErrorMessage } from '@/lib/linkedin-profile';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
+import { CompareQuestion } from '@/components/CompareQuestion';
+import { compareAnswerName } from '@/lib/compare';
 import { lessonPlainText } from '@/lib/lesson-doc';
 import { LessonMedia } from '@/components/course/LessonMedia';
 import { LessonTutorPanel, TutorSignalMark } from '@/components/lesson/LessonTutorPanel';
@@ -1147,6 +1149,7 @@ export function CourseTaker({
       const idx = q.options.indexOf(answer);
       return idx >= 0 ? `Option ${String.fromCharCode(65 + idx)}` : answer;
     }
+    if (qType === 'compare') return compareAnswerName(q, answer);
     return answer;
   };
 
@@ -1446,7 +1449,9 @@ export function CourseTaker({
                     ? q.correctAnswer.split('|').map((s: string) => s.trim()).join(' / ')
                     : qType === 'image'
                       ? (() => { const i = q.options.indexOf(q.correctAnswer); return i >= 0 ? `Option ${String.fromCharCode(65 + i)}` : q.correctAnswer; })()
-                      : q.correctAnswer;
+                      : qType === 'compare'
+                        ? compareAnswerName(q, q.correctAnswer)
+                        : q.correctAnswer;
                 return (
                   <div
                     key={q.id}
@@ -1870,8 +1875,9 @@ export function CourseTaker({
     // Ignore if vertical scroll is dominant or swipe too short
     if (Math.abs(deltaX) < 55 || Math.abs(deltaX) < Math.abs(deltaY) * 1.4) return;
 
-    // Never swipe on arrange (drag-and-drop) questions
-    if ((currentQuestion?.type ?? 'multiple_choice') === 'arrange') return;
+    // Never swipe on arrange (drag-and-drop) or compare questions (their cards scroll sideways)
+    const swipeType = currentQuestion?.type ?? 'multiple_choice';
+    if (swipeType === 'arrange' || swipeType === 'compare') return;
 
     if (deltaX < 0) {
       // Swipe left -> next
@@ -3262,6 +3268,13 @@ export function CourseTaker({
                     </div>
                   )}
 
+                  {/* -- Compare: pick the better of 2-4 cards -- */}
+                  {questionType === 'compare' && (
+                    <CompareQuestion key={currentQuestion.id} q={currentQuestion} isDark={isDark} accent={accent}
+                      rightInk={rightInk} wrongInk={wrongInk} selected={selectedOption} checked={isChecking}
+                      onSelect={id => { if (!isChecking) setSelectedOption(id); }} />
+                  )}
+
                   {/* -- Image options -- */}
                   {questionType === 'image' && (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -3543,7 +3556,8 @@ export function CourseTaker({
                       // Nothing to say until there is an answer: choice questions check on click, so only
                       // fill-in and ordering questions need a Check button before then.
                       if (!isChecking) {
-                        if (questionType !== 'fill_blank' && questionType !== 'arrange') return null;
+                        // Compare waits for Check answer too: each card takes reading, and there is one attempt.
+                        if (questionType !== 'fill_blank' && questionType !== 'arrange' && questionType !== 'compare') return null;
                         return (
                           <div className={`px-4 sm:px-8 py-3 sm:py-4 flex justify-end ${PIN_ON_PHONES}`} style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
                             <button onClick={() => handleCheck()} disabled={!isAnswered()}
@@ -3559,7 +3573,8 @@ export function CourseTaker({
                       return (
                         <div className={`px-4 sm:px-8 py-3 sm:py-4 flex flex-col gap-3 sm:grid sm:grid-cols-[1fr_auto] sm:items-center sm:gap-x-4 ${PIN_ON_PHONES}`}
                           style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
-                          <p className="order-1 sm:order-2 flex items-center gap-2 font-bold text-[14px]" style={{ color: isCorrect ? rightInk : wrongInk }}>
+                          {/* Compare shows the result only as the cards' green and red outlines; the words stay for screen readers. */}
+                          <p role="status" className={`order-1 sm:order-2 flex items-center gap-2 font-bold text-[14px] ${questionType === 'compare' ? 'sr-only' : ''}`} style={{ color: isCorrect ? rightInk : wrongInk }}>
                             {isCorrect ? <CheckCircle weight="fill" className="w-4 h-4" /> : <XCircle weight="fill" className="w-4 h-4" />}
                             {isCorrect ? 'Correct' : 'Not quite'}
                           </p>
