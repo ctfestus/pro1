@@ -138,6 +138,7 @@ export interface CourseQuestion {
   compareKind?: CompareKind;
   compareCards?: CompareCard[];
   compareIntro?: string;      // one line under the question, e.g. "Compare the results, then pick one."
+  compareSharedData?: boolean; // certifications: SQL cards also load the shared certification tables (default on)
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;

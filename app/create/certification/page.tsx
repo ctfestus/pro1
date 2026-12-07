@@ -30,9 +30,11 @@ import { QuestionTypePicker, TYPE_LABELS, type QuestionTypeOrDownloads } from '@
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { ImageLibrary } from '@/components/ImageLibrary';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
+import { CompareEditor } from '@/components/create/CompareEditor';
+import { compareTables, newCompareQuestion } from '@/lib/compare';
 import type { CourseQuestion, QuestionType, SkillArea, CertificationPrepItem, CertificationType, PlaygroundData, CertificationScenario } from '@/lib/course-schema';
 
-const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise'];
+const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare'];
 
 type EditorTab = 'overview' | 'settings' | 'blueprint' | 'resources' | 'questions' | 'practice' | 'publish';
 
@@ -63,6 +65,8 @@ function blankQuestion(type: QuestionType): CourseQuestion {
       return { ...base, options: ['', ''], optionImages: ['', ''], correctAnswer: '0' };
     case 'arrange':
       return { ...base, options: ['', '', ''], correctAnswer: '' };
+    case 'compare':
+      return { ...base, ...newCompareQuestion() };
     case 'python_exercise':
       return { ...base, pythonStarterCode: '', pythonSolution: '', pythonExpectedOutput: '', pythonHasExpectedOutput: true };
     case 'fill_blank':
@@ -523,7 +527,7 @@ function CertificationEditor() {
                 <div className="space-y-2">
                   {state.questions.map((q, i) => (
                     <QuestionCard key={q.id} q={q} index={i} C={C} skillAreas={state.skillAreas} scenarios={state.scenarios}
-                      hasSharedData={hasPlaygroundData(state.playgroundData)}
+                      sharedData={state.playgroundData}
                       expanded={expanded === q.id}
                       onToggle={() => setExpanded(expanded === q.id ? null : q.id)}
                       onUpdate={patch => updateQuestion(q.id, patch)}
@@ -547,7 +551,7 @@ function CertificationEditor() {
                 <div className="space-y-2">
                   {state.practiceQuestions.map((q, i) => (
                     <QuestionCard key={q.id} q={q} index={i} C={C} skillAreas={state.skillAreas} scenarios={state.scenarios}
-                      hasSharedData={hasPlaygroundData(state.playgroundData)}
+                      sharedData={state.playgroundData}
                       expanded={expandedPractice === q.id}
                       onToggle={() => setExpandedPractice(expandedPractice === q.id ? null : q.id)}
                       onUpdate={patch => updatePracticeQuestion(q.id, patch)}
@@ -885,9 +889,10 @@ function PosterField({ C, url, published, onChange, onPublish }: {
 }
 
 // ---- One sortable question card with per-type fields ----
-function QuestionCard({ q, index, C, skillAreas, scenarios, hasSharedData, expanded, onToggle, onUpdate, onRemove }: {
-  q: CourseQuestion; index: number; C: any; skillAreas: SkillArea[]; scenarios: CertificationScenario[]; hasSharedData: boolean; expanded: boolean; onToggle: () => void; onUpdate: (patch: Partial<CourseQuestion>) => void; onRemove: () => void;
+function QuestionCard({ q, index, C, skillAreas, scenarios, sharedData, expanded, onToggle, onUpdate, onRemove }: {
+  q: CourseQuestion; index: number; C: any; skillAreas: SkillArea[]; scenarios: CertificationScenario[]; sharedData: PlaygroundData; expanded: boolean; onToggle: () => void; onUpdate: (patch: Partial<CourseQuestion>) => void; onRemove: () => void;
 }) {
+  const hasSharedData = hasPlaygroundData(sharedData);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 };
   const type = (q.type ?? 'multiple_choice') as QuestionType;
@@ -938,7 +943,7 @@ function QuestionCard({ q, index, C, skillAreas, scenarios, hasSharedData, expan
               </div>
             )}
           </div>
-          <TypeFields q={q} type={type} C={C} inputStyle={inputStyle} onUpdate={onUpdate} />
+          <TypeFields q={q} type={type} C={C} inputStyle={inputStyle} onUpdate={onUpdate} sharedData={hasSharedData ? sharedData : undefined} />
           <PlaygroundEditor q={q} C={C} inputStyle={inputStyle} hasSharedData={hasSharedData} onUpdate={onUpdate} />
         </div>
       )}
@@ -1134,9 +1139,28 @@ function PlaygroundEditor({ q, C, inputStyle, hasSharedData, onUpdate }: { q: Co
   );
 }
 
-function TypeFields({ q, type, C, inputStyle, onUpdate }: { q: CourseQuestion; type: QuestionType; C: any; inputStyle: any; onUpdate: (patch: Partial<CourseQuestion>) => void }) {
+function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: CourseQuestion; type: QuestionType; C: any; inputStyle: any; onUpdate: (patch: Partial<CourseQuestion>) => void; sharedData?: PlaygroundData }) {
   const mono = { ...inputStyle, fontFamily: 'ui-monospace, monospace', fontSize: 14 };
   const [imgUploading, setImgUploading] = useState(false);
+
+  if (type === 'compare') {
+    const useShared = q.compareSharedData !== false;
+    return <CompareEditor q={q} onUpdate={onUpdate} tables={compareTables(q, sharedData)}
+      tablesField={(
+        <div className="space-y-3">
+          {sharedData && (
+            <div className="flex items-center justify-between gap-3 px-3 py-3 rounded-lg" style={{ background: C.input }}>
+              <div>
+                <span className="text-xs font-medium" style={{ color: C.text }}>Use shared certification data</span>
+                <p className="text-[11px] mt-0.5" style={{ color: C.faint }}>The queries also run on the certification&apos;s shared tables, alongside any added below.</p>
+              </div>
+              <Switch on={useShared} onChange={() => onUpdate({ compareSharedData: !useShared })} label="Use shared certification data" C={C} />
+            </div>
+          )}
+          <SqlTablesEditor C={C} inputStyle={inputStyle} tables={q.sqlTables ?? []} onChange={t => onUpdate({ sqlTables: t })} />
+        </div>
+      )} />;
+  }
 
   // Multiple choice / code / image_choice: text options with a "correct" radio (correctAnswer = option
   // text). `code` shows a code snippet above the options; `image_choice` shows one prompt image.

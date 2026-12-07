@@ -15,6 +15,8 @@ import { useSqlRuntime } from '@/lib/use-sql-runtime';
 import SQLExercisePlayer from '@/components/sql-course/SQLExercisePlayer';
 import PythonExercisePlayer from '@/components/sql-course/PythonExercisePlayer';
 import { CertificationPlayground } from '@/components/CertificationPlayground';
+import { CompareQuestion } from '@/components/CompareQuestion';
+import { compareTables } from '@/lib/compare';
 import { ScoreGauge } from '@/components/ScoreGauge';
 import { HoverPreviewCard } from '@/components/student/shared';
 import { useHoverPreview } from '@/lib/use-hover-preview';
@@ -1243,7 +1245,12 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   // The answer body for this question type (no title -- the title renders once on top).
   let body: React.ReactNode;
 
-  if (qType === 'image') {
+  if (qType === 'compare') {
+    // Exams never reveal the key, so the cards only ever show the pick. The exam chrome is dark in
+    // both themes, so the cards are too.
+    body = <CompareQuestion q={q} isDark accent={accentColor} rightInk={accentColor} wrongInk={accentColor}
+      selected={value} onSelect={onChange} checked={false} tables={compareTables(q, sharedPlayground)} />;
+  } else if (qType === 'image') {
     const images: string[] = Array.isArray(q.optionImages) ? q.optionImages : [];
     body = (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16 }}>

@@ -137,14 +137,16 @@ interface CompareQuestionProps {
   onSelect: (id: string) => void;
   /** True once the answer is checked: the outlines turn green and red, and picking stops. */
   checked: boolean;
+  /** The tables SQL cards run on, when not just the question's own (certification shared data). */
+  tables?: CourseQuestion['sqlTables'];
 }
 
-export function CompareQuestion({ q, isDark, accent, rightInk, wrongInk, selected, onSelect, checked }: CompareQuestionProps) {
+export function CompareQuestion({ q, isDark, accent, rightInk, wrongInk, selected, onSelect, checked, tables }: CompareQuestionProps) {
   const kind: CompareKind = q.compareKind ?? 'code';
   const cards = useMemo(() => q.compareCards ?? [], [q.compareCards]);
   const isSql = kind === 'code' && (q.codeLanguage || 'sql') === 'sql';
   const codes = useMemo(() => cards.map(c => c.code ?? ''), [cards]);
-  const sql = useCompareSql(q.sqlTables, codes, isSql);
+  const sql = useCompareSql(tables ?? q.sqlTables, codes, isSql);
 
   // Once checked, tint the rows of each wrong card that the right card's result does not have.
   const flags = useMemo(() => {

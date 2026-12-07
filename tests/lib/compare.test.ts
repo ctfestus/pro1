@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { itemIssues } from '@/lib/course-validation';
 import { isAnswerRight } from '@/lib/answer-rules';
-import { compareAnswerName, compareCardFilled, newCompareCard, newCompareQuestion } from '@/lib/compare';
+import { compareAnswerName, compareCardFilled, compareTables, newCompareCard, newCompareQuestion } from '@/lib/compare';
 import type { ExcelSheetData } from '@/lib/excel-sheet';
-import type { CompareKind } from '@/lib/course-schema';
+import type { CompareKind, CourseQuestion } from '@/lib/course-schema';
 
 const question = (over: Record<string, unknown> = {}) => ({
   compareKind: 'code' as CompareKind,
@@ -50,5 +50,13 @@ describe('compare questions', () => {
     const q = newCompareQuestion();
     expect(q.compareCards).toHaveLength(2);
     expect(q.correctAnswer).toBe(q.compareCards?.[0].id);
+  });
+
+  it('adds a certification\'s shared tables and setup unless turned off', () => {
+    const q = { id: 'q', type: 'compare', question: '', options: [], correctAnswer: '', sqlTables: [{ tableName: 'own', seedSql: 'CREATE TABLE own(x INT);' }] } as CourseQuestion;
+    const shared = { sqlTables: [{ tableName: 'sales', csvUrl: 'https://example.com/sales.csv' }], setupSql: 'CREATE VIEW v AS SELECT 1;' };
+    expect(compareTables(q, shared).map(t => t.tableName)).toEqual(['sales', 'own', 'setup']);
+    expect(compareTables({ ...q, compareSharedData: false }, shared).map(t => t.tableName)).toEqual(['own']);
+    expect(compareTables(q).map(t => t.tableName)).toEqual(['own']);
   });
 });
