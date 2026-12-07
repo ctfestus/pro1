@@ -54,7 +54,7 @@ export function chartScale(values: number[], zero: boolean): { lo: number; hi: n
 /** A shape on the grid. w and h are grid units, or a CSS length for hairlines. */
 export interface ChartMark { x: number; y: number; w: number | string; h: number | string; bg: string; radius?: string; ring?: string; region?: string; hit?: boolean }
 /** A label on the grid; `anchor` is where (x, y) sits on the text. */
-export interface ChartText { x: number; y: number; s: string; anchor: 'center' | 'left' | 'right'; color: string; size: number; bold?: boolean; region?: string }
+export interface ChartText { x: number; y: number; s: string; anchor: 'center' | 'left' | 'right'; color: string; size: number; bold?: boolean; region?: string; /** Widest it may be, in grid units; longer text is cut. */ w?: number }
 
 export interface ChartLayout {
   marks: ChartMark[];
@@ -135,7 +135,7 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
   }
   const step = (x1 - x0) / d.length;
   const cx = (i: number) => x0 + step * (i + 0.5);
-  d.forEach((r, i) => texts.push({ x: cx(i), y: 202, s: r.label, anchor: 'center', color: ink.text, size: d.length > 6 ? 9.5 : 10.5, region: r.label }));
+  d.forEach((r, i) => texts.push({ x: cx(i), y: 202, s: r.label, anchor: 'center', color: ink.text, size: d.length > 6 ? 9.5 : 10.5, region: r.label, w: step - 3 }));
 
   if (chart.type === 'column') {
     const bw = step * 0.58;

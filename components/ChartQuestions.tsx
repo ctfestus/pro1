@@ -4,7 +4,8 @@
 // Fix the chart: learners change a misleading chart's type and switches until it is fair; their
 // answer is the chart as they leave it. Find on the chart: learners click the bar or point that
 // answers the question. As with compare cards, outlines are the only right and wrong signal: once
-// checked, the chart and each ruled control turn green or red. Rules: lib/chart-questions.ts.
+// checked, the chart and each ruled control turn green or red. Both sit in two halves from md up:
+// the chart, and beside it the controls (fix) or the answer list (find). Rules: lib/chart-questions.ts.
 
 import { useMemo, useState } from 'react';
 import type { ChartSpec, CourseQuestion } from '@/lib/course-schema';
@@ -53,9 +54,8 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
   const round = chart.type === 'pie' || chart.type === 'donut';
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-[1_1_520px] overflow-hidden rounded-2xl transition-shadow"
+    <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="min-w-0 overflow-hidden rounded-2xl transition-shadow"
           style={{ background: t.card, boxShadow: checked ? `0 0 0 3px ${pass ? rightInk : wrongInk}` : t.idle }}>
           <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Your chart'} />
           <div className="px-4 pb-3 pt-6 sm:px-6">
@@ -63,7 +63,7 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
           </div>
         </div>
 
-        <div className="flex min-w-[240px] flex-[0_1_320px] flex-col gap-4 rounded-2xl p-4" style={{ background: t.card }}>
+        <div className="flex min-w-0 flex-col gap-4 rounded-2xl p-4" style={{ background: t.card }}>
           <div>
             <span className="mb-2 block text-[13px] font-semibold" style={{ color: t.muted }}>Chart type</span>
             <div role="group" aria-label="Chart type" className="flex flex-wrap gap-1.5 rounded-xl p-0.5" style={{ boxShadow: ring(rules.types.length > 0, checks.type) }}>
@@ -109,7 +109,6 @@ export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value,
             </button>
           )}
         </div>
-      </div>
     </div>
   );
 }
@@ -136,26 +135,44 @@ export function ChartFindQuestion({ q, isDark, accent, rightInk, wrongInk, value
     return undefined;
   };
 
+  const chipRing = (label: string) => {
+    if (checked && right.has(label)) return `0 0 0 3px ${rightInk}`;
+    if (checked && picked.includes(label)) return `0 0 0 3px ${wrongInk}`;
+    return 'none';
+  };
+
   return (
-    <div className="overflow-hidden rounded-2xl" style={{ background: t.card, boxShadow: t.idle }}>
-      <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Chart'}>
-        <span className="text-[13px] font-medium" style={{ color: t.muted }}>
-          {picked.length ? `Your answer: ${picked.join(', ')}` : many ? 'Click every bar that answers' : 'Click a bar to answer'}
-        </span>
-      </CompareBar>
-      <div className="mx-auto max-w-[900px] px-4 pb-4 pt-7 sm:px-7">
-        <Chart chart={chart} rows={rows} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
-          onPick={pick} ringFor={ringFor} tooltips={!q.chartHideValues} />
+    <div className="grid items-start gap-4 md:grid-cols-2">
+      <div className="min-w-0 overflow-hidden rounded-2xl" style={{ background: t.card, boxShadow: t.idle }}>
+        <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Chart'} />
+        <div className="px-4 pb-3 pt-6 sm:px-6">
+          <Chart chart={chart} rows={rows} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
+            onPick={pick} ringFor={ringFor} tooltips={!q.chartHideValues} />
+        </div>
       </div>
-      {checked && right.size > 0 && <p role="status" className="sr-only">Right answer: {[...right].join(', ')}.</p>}
-      {/* The same choice for keyboards and screen readers; it shows when focused. */}
-      <div role="group" aria-label="Answer" className="sr-only flex-wrap gap-1.5 px-4 pb-4 focus-within:not-sr-only focus-within:flex sm:px-7">
-        {rows.map(r => (
-          <button key={r.label} type="button" disabled={checked} onClick={() => pick(r.label.trim())} aria-pressed={picked.includes(r.label.trim())}
-            className="h-8 rounded-lg px-2.5 text-[12px] font-semibold" style={{ background: picked.includes(r.label.trim()) ? accent : t.chip, color: picked.includes(r.label.trim()) ? '#ffffff' : t.head }}>
-            {r.label}
-          </button>
-        ))}
+
+      <div className="flex min-w-0 flex-col gap-3 rounded-2xl p-4" style={{ background: t.card }}>
+        <div>
+          <span className="block text-[13px] font-semibold" style={{ color: t.muted }}>Your answer</span>
+          <span className="mt-0.5 block text-[12px]" style={{ color: t.faint }}>
+            {many ? 'Pick every one that answers, on the chart or here.' : 'Click it on the chart, or pick it here.'}
+          </span>
+        </div>
+        <div role="group" aria-label="Answer" className="flex flex-wrap gap-1.5">
+          {rows.map(r => {
+            const label = r.label.trim();
+            const on = picked.includes(label);
+            return (
+              <button key={r.label} type="button" disabled={checked} onClick={() => pick(label)} aria-pressed={on}
+                onMouseEnter={() => setHover(label)} onMouseLeave={() => setHover(null)}
+                className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default"
+                style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head, boxShadow: chipRing(label) }}>
+                {r.label}
+              </button>
+            );
+          })}
+        </div>
+        {checked && right.size > 0 && <p role="status" className="sr-only">Right answer: {[...right].join(', ')}.</p>}
       </div>
     </div>
   );
