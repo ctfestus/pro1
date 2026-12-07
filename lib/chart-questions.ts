@@ -68,11 +68,28 @@ export function fixPasses(rules: ChartFixRules, s: ChartSettings): boolean {
   return c.type && c.zero && c.sorted && c.labels;
 }
 
-/** The right answer written out, for answer reviews: "Bar or Column, axis starts at zero". */
+const RULE_TEXT: Record<ChartSwitch, { on: string; off: string }> = {
+  zero: { on: 'axis starts at zero', off: 'axis does not start at zero' },
+  sorted: { on: 'largest first', off: 'not sorted' },
+  labels: { on: 'value labels on', off: 'no value labels' },
+};
+
+/** The right answer written out, for learners and answer reviews: "Bar or Column, axis starts at zero". */
 export function fixRulesText(rules: ChartFixRules): string {
   const types = rules.types.map(t => CHART_TYPES.find(c => c.value === t)?.label ?? t).join(' or ');
-  const parts = CHART_SWITCHES.filter(k => rules[k] !== 'any').map(k => `${CHART_SWITCH_LABEL[k].toLowerCase()} ${rules[k]}`);
+  const round = rules.types.length > 0 && rules.types.every(isRound);
+  const parts = CHART_SWITCHES.filter(k => rules[k] !== 'any' && !(k === 'zero' && round)).map(k => RULE_TEXT[k][rules[k] as 'on' | 'off']);
   return [types || 'Any chart', ...parts].join(', ');
+}
+
+/** A chart that meets the rules, kept as close to the learner's as it can be: their type when it
+ *  counts, and their setting for any switch the rules leave open. */
+export function fixedSettings(rules: ChartFixRules, from: ChartSettings): ChartSettings {
+  const pick = (rule: ChartRule, mine: boolean) => (rule === 'any' ? mine : rule === 'on');
+  return {
+    type: rules.types.includes(from.type) || !rules.types.length ? from.type : rules.types[0],
+    zero: pick(rules.zero, from.zero), sorted: pick(rules.sorted, from.sorted), labels: pick(rules.labels, from.labels),
+  };
 }
 
 /** A learner's chart written out, for answer reviews: "Column, axis starts at zero off". */
