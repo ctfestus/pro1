@@ -16,9 +16,9 @@ export const COMPARE_KIND_LABEL: Record<CompareKind, string> = {
 /** Claude's brand clay, used for the Claude logo. */
 export const CLAUDE_CLAY = '#D97757';
 
-/** Each card's title bar takes its tool's colour, so learners know the tool at a glance. */
+/** Excel and Claude cards take their tool's colour on the title bar; code, image and text cards
+ *  share a neutral bar. */
 export function compareBar(kind: CompareKind, dark: boolean): { bg: string; ink: string; dot: string; line: boolean } {
-  if (kind === 'code') return { bg: '#00758F', ink: '#ffffff', dot: 'rgba(255,255,255,0.55)', line: false };   // MySQL blue
   if (kind === 'excel') return { bg: '#217346', ink: '#ffffff', dot: 'rgba(255,255,255,0.55)', line: false };  // Excel green
   if (kind === 'claude') {
     return dark
