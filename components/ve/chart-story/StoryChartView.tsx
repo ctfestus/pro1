@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import type React from 'react';
 import { Chart } from '@/components/Chart';
 import { CHART_H, CHART_W } from '@/lib/chart';
-import { REVIEW_TOPICS, STORY_CHART_TYPES, storyLayout, type ReviewTopic, type StoryChart, type StoryInk, type StoryPoint, type Spots } from '@/lib/chart-story';
+import { REVIEW_TOPICS, STORY_ASPECT, STORY_CHART_TYPES, storyLayout, type ReviewTopic, type StoryChart, type StoryInk, type StoryPoint, type Spots } from '@/lib/chart-story';
 import type { ChartRow, ChartSpec } from '@/lib/course-schema';
 import { PICK, type StoryTheme } from './shared';
 
@@ -100,9 +100,9 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
             ) : <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text }}>{chart.title}</p>}
           </div>
         )}
-        <div data-keep-open style={{ position: 'relative' }}>
+        <div style={{ position: 'relative' }}>
           <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={null} onHover={() => {}}
-            onPick={onPick} tooltips={false} layout={layout} label={label}
+            onPick={onPick} tooltips={false} layout={layout} label={label} aspect={STORY_ASPECT}
             overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />
           <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             {cursors.length > 0 && <style>{CURSOR_CSS}</style>}

@@ -52,6 +52,9 @@ export const REVIEW_TOPICS: { value: ReviewTopic; label: string; color: string; 
   { value: 'story', label: 'Story', color: '#C2417F', hint: 'Does the title say the point, and does colour lead the eye to it?' },
 ];
 
+/** The story chart is drawn wider than the grid, as dashboard charts are: 2 wide to 1 high. */
+export const STORY_ASPECT = 2;
+
 export const isRoundStory = (t: StoryChartType) => t === 'pie' || t === 'donut';
 /** Charts that show values by length from a baseline: their axis must start at zero. */
 export const isLengthChart = (t: StoryChartType) => t === 'column' || t === 'bar' || t === 'area';
@@ -168,7 +171,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
     const hole = chart.background ? ink.plotBg : ink.surface;
     const sliceInk = (e: Datum, i: number) => (chart.colors[e.label] ? ink.pal[chart.colors[e.label]!] : ink.cat[i % ink.cat.length]);
     let a0 = 0; const stops: string[] = [];
-    const KX = 1;  // the card keeps the grid's 320 x 220 shape, so the circle stays round
+    const KX = (W / H) / STORY_ASPECT;  // the grid is stretched wider on screen, so pull x in to keep the circle round
     const P = (f: number, deg: number): [number, number] => { const r = deg * Math.PI / 180; return [cx + f * R * Math.sin(r) * KX, cy - f * R * Math.cos(r)]; };
     d.forEach((e, i) => {
       const a1 = a0 + Math.max(0, e.v) / total * 360, mid = (a0 + a1) / 2;
