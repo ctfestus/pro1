@@ -1,5 +1,6 @@
 'use client';
 
+import { useRef } from 'react';
 import { ArrowBendUpLeft, ChartBar, CheckCircle, Circle, CircleNotch, Code, FileText, FileXls, LinkSimple, MicrosoftExcelLogo, PaperPlaneRight, Paperclip, Warning } from '@phosphor-icons/react';
 import { ReviewInMailContext } from '@/components/AiStructuredReviewReport';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
@@ -30,6 +31,8 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     efRounds, setEfRounds, efPending, setEfPending, aiReviewing, setAiReviewing, aiFeedback,
     setAiFeedback,
   } = ctx;
+  // The delayed "under review" step, cleared when the review answers so it cannot start after it.
+  const reviewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const done           = !!progress[req.id]?.completed;
   const selectedAnswer = progress[req.id]?.selectedAnswer;
   // Unused option slots are saved empty; they are not options.
@@ -466,17 +469,21 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     const typeLabel = req.type === 'dashboard_critique' ? 'dashboard' : req.type === 'code_review' ? 'code' : req.type === 'excel_review' ? 'Excel file' : 'document';
     const markDone = (notes: string, completed: boolean) => setProgress(prev => { const next = { ...prev, [req.id]: { completed, notes } }; saveProgress(next, currentModId, currentLesId); return next; });
     const startReview = () => {
+      clearTimeout(reviewTimer.current);
       setEfTyping(prev => ({ ...prev, [req.id]: true }));
       anchorZone(req.id);
       const delay = 2000 + Math.floor(Math.random() * 2001);
-      setTimeout(() => {
+      reviewTimer.current = setTimeout(() => {
         setEfTyping(prev => { const n = { ...prev }; delete n[req.id]; return n; });
         setEfReviewing(prev => ({ ...prev, [req.id]: true }));
         anchorZone(req.id);
       }, delay);
     };
-    const finishReview = () => {};
-    const onReviewError = () => {
+    // A failed review stays saved, so the compose area reopens on its report after a reload.
+    // A passed review folds into the reviewed thread; a failed one or an error returns to the
+    // compose area, where the player still holds its report or its message.
+    const finishReview = () => {
+      clearTimeout(reviewTimer.current);
       setEfTyping(prev => { const n = { ...prev }; delete n[req.id]; return n; });
       setEfReviewing(prev => { const n = { ...prev }; delete n[req.id]; return n; });
     };
@@ -538,31 +545,32 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     }
     return efCard(
       <>
-        {/* Compose: hidden once typing/reviewing starts */}
-        {!done && !efTyping[req.id] && !efReviewing[req.id] && (
-          <div style={{ padding: '16px 22px 20px' }}>
+        {/* Compose: hidden, not unmounted, while typing/reviewing, so the player keeps its result */}
+        {!done && (
+          <div style={{ padding: '16px 22px 20px', display: efTyping[req.id] || efReviewing[req.id] ? 'none' : undefined }}>
             <ReplyHeading isDark={isDark} to={manager.name} />
             {req.type === 'dashboard_critique' && (
               <DashboardCritiquePlayer reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
                 savedResult={undefined} savedImageUrl={undefined} rubric={req.rubric}
-                onReviewStart={startReview} onReviewError={onReviewError}
+                onReviewStart={startReview} onReviewError={finishReview}
                 onComplete={(result) => { finishReview(); markDone(buildReviewNotes('dashboard_critique', result, saved?.notes), true); }} />
             )}
             {req.type === 'code_review' && (
               <CodeReviewPlayer reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
-                savedResult={undefined} rubric={req.rubric} schema={req.schema} reviewLanguage={req.reviewLanguage} minScore={req.minScore}
-                onReviewStart={startReview} onReviewError={onReviewError}
+                savedResult={isFullReport('code_review', savedReport) ? savedReport as any : undefined} rubric={req.rubric} schema={req.schema} reviewLanguage={req.reviewLanguage} minScore={req.minScore}
+                onReviewStart={startReview} onReviewError={finishReview}
                 onComplete={(result, passed) => { finishReview(); markDone(buildReviewNotes('code_review', result, saved?.notes), passed); }} />
             )}
             {req.type === 'excel_review' && (
               <ExcelReviewPlayer hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
-                savedResult={undefined} context={req.context} reviewSheetNames={req.reviewSheetNames}
+                savedResult={isFullReport('excel_review', savedReport) ? savedReport as any : undefined} context={req.context} reviewSheetNames={req.reviewSheetNames}
                 reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} rubric={req.rubric} minScore={req.minScore}
-                onReviewStart={startReview} onReviewError={onReviewError}
+                onReviewStart={startReview} onReviewError={finishReview}
                 onComplete={(result, passed) => { finishReview(); markDone(buildReviewNotes('excel_review', result, saved?.notes), passed); }} />
             )}
             {req.type === 'document_review' && (
               <DocumentReviewPlayer reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
+                savedResult={isFullReport('document_review', savedReport) ? savedReport as any : undefined}
                 context={req.context} rubric={req.rubric} minScore={req.minScore} documentReviewMode={req.documentReviewMode}
                 onComplete={(result, passed) => markDone(buildReviewNotes('document_review', result, saved?.notes), passed)} />
             )}
