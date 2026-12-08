@@ -157,7 +157,7 @@ export async function POST(req: NextRequest) {
       const list = wrong.map(w => `${w.label}${series.length > 1 ? ` (${w.series})` : ''} ${w.entered === null ? 'is missing' : `shows ${w.entered}`} but the correct value is ${w.correct}`).join('; ');
       points.unshift({
         topic: wrongTopic, ok: false, at: byLower.get(wrong[0].label.toLowerCase()) ?? 'plot',
-        text: plainAscii(`Check your numbers: ${list}. ${source === 'task' ? 'The chart should show your result from the earlier task.' : 'The chart should show the data you were given.'}`, 600),
+        text: plainAscii(`Check your numbers: ${list}. ${source === 'task' ? 'Fix these in the sheet and send it again.' : 'The chart should show the data you were given.'}`, 600),
       });
     }
 

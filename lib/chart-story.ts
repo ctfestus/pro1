@@ -447,12 +447,15 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
   const wrongValues: StoryFacts['wrongValues'] = [];
   if (correct?.length) {
     const key = (l: string) => l.trim().toLowerCase();
+    // A value counts as right when it rounds to the correct one at the correct one's decimals (513.62 for
+    // 513.6, not 513.65); just under half a step, so the halfway value, which rounds up, is wrong.
+    const slack = (v: number) => 0.5 * 10 ** -((String(v).split('.')[1] ?? '').length) - 1e-9;
     const entered = new Map(rows.filter(r => r.label.trim()).map(r => [key(r.label), rowValues(r, n)]));
     for (const r of correct) {
       if (!r.label.trim()) continue;
       const got = entered.get(key(r.label));
       rowValues(r, n).forEach((want, k) => {
-        if (!got || Math.abs(got[k] - want) > 1e-6) wrongValues.push({ label: r.label.trim(), series: series[k] ?? '', entered: got ? got[k] : null, correct: want });
+        if (!got || Math.abs(got[k] - want) > slack(want)) wrongValues.push({ label: r.label.trim(), series: series[k] ?? '', entered: got ? got[k] : null, correct: want });
       });
     }
   }

@@ -79,23 +79,17 @@ describe('validateVirtualExperienceForPublish', () => {
       .some(m => m.includes('Row labels must be different'))).toBe(true);
   });
 
-  it('checks a chart that uses an earlier task result', () => {
-    const withChart = (patch: Record<string, unknown>, before = true) => {
+  it('checks the optional answer key of a chart learners bring their own data to', () => {
+    const withChart = (patch: Record<string, unknown>) => {
       const config: any = validConfig();
-      const chartStep = { id: 'c', type: 'chart_story', label: 'Chart it', description: '', chartSeries: ['Sales'], chartSource: 'task', chartSourceTaskId: 'r1', chartRows: [], ...patch };
-      const earlier = config.modules[0].lessons[0].requirements[0];
-      config.modules[0].lessons[0].requirements = before ? [earlier, chartStep] : [chartStep, earlier];
+      config.modules[0].lessons[0].requirements.push({ id: 'c', type: 'chart_story', label: 'Chart it', description: '', chartSeries: ['Sales'], chartSource: 'task', chartRows: [], ...patch });
       return validateVirtualExperienceForPublish(config).map(issue => issue.message);
     };
-    // The correct result may not be entered yet; rows without a label are ignored.
+    // No key, or rows without a label: the review checks the chart only.
     expect(withChart({})).toEqual([]);
     expect(withChart({ chartRows: [{ label: '', value: 0 }] })).toEqual([]);
     expect(withChart({ chartRows: [{ label: 'North', value: 4 }, { label: 'South', value: 0 }] })).toEqual([]);
-    expect(withChart({ chartRows: [{ label: 'North', value: 0 }, { label: 'South', value: 0 }] }).some(m => m.includes('Enter the correct result for each row'))).toBe(true);
-    const pick = 'Pick an earlier task for the chart data';
-    expect(withChart({ chartSourceTaskId: undefined }).some(m => m.includes(pick))).toBe(true);
-    expect(withChart({ chartSourceTaskId: 'gone' }).some(m => m.includes(pick))).toBe(true);
-    expect(withChart({}, false).some(m => m.includes(pick))).toBe(true);
+    expect(withChart({ chartRows: [{ label: 'North', value: 0 }, { label: 'South', value: 0 }] }).some(m => m.includes('Enter the correct numbers'))).toBe(true);
   });
 
   it('only accepts web links for the dataset and solution links learners open', () => {

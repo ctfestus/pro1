@@ -182,7 +182,7 @@ describe('POST /api/chart-review', () => {
     expect(String(mockGenerateJSON.mock.calls[0][0])).not.toContain('"clutter" (Clutter)');
   });
 
-  it('flags values that differ from the earlier task, even when the model does not', async () => {
+  it('flags values that differ from the correct result, even when the model does not', async () => {
     signIn(savedItem());
     mockGenerateJSON.mockResolvedValue({
       read: { said: 'Northern jumped.', landed: true },
@@ -193,7 +193,7 @@ describe('POST /api/chart-review', () => {
     expect(String(mockGenerateJSON.mock.calls[0][0])).toContain('WRONG VALUES');
     const honesty = json.points.find((p: any) => p.topic === 'honesty');
     expect(honesty).toMatchObject({ ok: false, at: 'Northern' });
-    expect(honesty.text).toContain('earlier task');
+    expect(honesty.text).toContain('Fix these in the sheet');
     expect(json.read.landed).toBe(false);
   });
 

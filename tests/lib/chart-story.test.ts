@@ -79,6 +79,12 @@ describe('storyFacts', () => {
     expect(storyFacts(chart(), entered, SERIES, ROWS).wrongValues).toEqual([{ label: 'Northern', series: 'After March', entered: 4.5, correct: 4 }]);
   });
 
+  it('allows for rounding to the correct result\'s decimals', () => {
+    const key = [{ label: 'Deposits', value: 513.6 }];
+    expect(storyFacts(chart(), [{ label: 'Deposits', value: 513.62 }], ['Value'], key).wrongValues).toEqual([]);
+    expect(storyFacts(chart(), [{ label: 'Deposits', value: 513.65 }], ['Value'], key).wrongValues).toHaveLength(1);
+  });
+
   it('lists labels in the correct result that the chart leaves out', () => {
     const entered = ROWS.filter(r => r.label !== 'Central');
     expect(storyFacts(chart(), entered, SERIES, ROWS).wrongValues).toEqual([

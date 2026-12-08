@@ -1,8 +1,8 @@
 'use client';
 
 // The settings of an "AI review: chart" task (chart_story): where the chart's data comes from, the
-// table itself (the data, or the correct result of an earlier task), what the manager should take
-// away, which topics the review checks, and the pass mark.
+// table itself (the data, or an optional answer key when learners bring their own), what the
+// manager should take away, which topics the review checks, and the pass mark.
 
 import React, { useState } from 'react';
 import { ChartBar, FileText, Plus, X } from '@phosphor-icons/react';
@@ -11,16 +11,12 @@ import { MAX_CHART_ROWS, parseChartTable, reshapeSeries, rowValues, withRowValue
 import { READ_WEIGHT, REVIEW_TOPICS, type ReviewTopic } from '@/lib/chart-story';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
-import { MenuSelect } from '@/components/MenuSelect';
 import { ValueInput } from '@/components/create/ChartKit';
 import { PassMarkField } from '@/components/create/ve/parts';
 import type { Requirement } from '@/components/create/ve/model';
 
-/** A task that comes before this one in the experience, for the "Use the result of" picker. */
-export interface EarlierTask { id: string; label: string; typeName: string }
-
 const SOURCES: { value: NonNullable<Requirement['chartSource']>; label: string }[] = [
-  { value: 'task', label: 'Their result from an earlier task' },
+  { value: 'task', label: "Learner's own data" },
   { value: 'file', label: 'A file you attach' },
 ];
 
@@ -33,12 +29,11 @@ const csvToTabs = (text: string) => text.split(/\r?\n/)
 const NEGATIVE = 'Use values of zero or more.';
 const hasNegative = (list: ChartRow[]) => list.some(r => (r.values ?? [r.value]).some(v => v < 0));
 
-export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], managerName }: {
+export function ChartStoryFields({ req, C, inp, update, managerName }: {
   req: Requirement;
   C: ThemeColors;
   inp: React.CSSProperties;
   update: (updates: Partial<Requirement>) => void;
-  earlierTasks?: EarlierTask[];
   managerName?: string;
 }) {
   const P = palette(C);
@@ -53,7 +48,6 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
   const manager = managerName?.trim().split(/\s+/)[0] || '';
   const who = manager || 'the manager';
   const Who = manager || 'The manager';
-  const rowNoun = req.chartLabel?.trim() && req.chartLabel.trim() !== 'Label' ? req.chartLabel.trim().toLowerCase() : 'row';
 
   const label = 'block mb-2 text-xs font-semibold';
   const hint = 'mt-1.5 text-[12px] leading-relaxed';
@@ -116,13 +110,8 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
 
         {fromTask ? (
           <>
-            <span className="mb-1.5 block text-xs" style={{ color: C.muted }}>Use the result of</span>
-            <MenuSelect field label="Use the result of" C={C} value={req.chartSourceTaskId ?? ''}
-              placeholder={earlierTasks.length ? 'Select a task' : 'No earlier tasks in this experience yet'}
-              options={earlierTasks.map(t => ({ value: t.id, label: t.label, tag: t.typeName }))}
-              onChange={chartSourceTaskId => update({ chartSourceTaskId })} />
             <p className={hint} style={{ color: C.faint }}>
-              The chart tool opens with the {rowNoun} names and empty number cells. Each learner types or pastes the numbers they worked out in that task. The table below is the correct result, so the review can tell a chart problem from a number that was wrong in the earlier task.
+              Each learner types, pastes or uploads (CSV or Excel) the values they have. To check their numbers, enter the correct result below; the review then flags any number that does not match. Leave the labels empty to review the chart only.
             </p>
           </>
         ) : (
@@ -148,6 +137,7 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
         )}
         {importError && <p role="alert" className={hint} style={{ color: P.bad }}>{importError}</p>}
 
+        {fromTask && <span className={`${label} mt-4`} style={{ color: C.muted }}>Correct result (optional)</span>}
         <div className="mt-2 overflow-hidden rounded-[10px]" style={{ boxShadow: `inset 0 0 0 1px ${C.divider}` }}>
           <div className="grid items-start gap-2 px-3 py-2" style={{ gridTemplateColumns: cols, borderBottom: `1px solid ${C.divider}` }}>
             <input aria-label="Label column name" value={req.chartLabel ?? ''} onPaste={paste} placeholder="Label"
@@ -167,7 +157,6 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
                     </button>
                   )}
                 </div>
-                {fromTask && <span className="mt-1 block px-1 text-[11px]" style={{ color: C.faint }}>Correct result</span>}
               </div>
             ))}
             <span />
@@ -209,8 +198,8 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
           </div>
         </div>
         {hasNegative(rows) && <p role="alert" className={hint} style={{ color: P.bad }}>{NEGATIVE}</p>}
-        {fromTask && rows.length > 0 && rows.every(r => rowValues(r, n).every(v => v === 0)) && (
-          <p className={hint} style={{ color: C.muted }}>Enter the correct result so the review can spot a wrong number.</p>
+        {fromTask && rows.some(r => r.label.trim()) && rows.filter(r => r.label.trim()).every(r => rowValues(r, n).every(v => v === 0)) && (
+          <p className={hint} style={{ color: C.muted }}>Enter the correct numbers, or clear the labels to review the chart only.</p>
         )}
         <p className={hint} style={{ color: C.faint }}>
           Up to twelve rows. Paste a block copied from Excel into any cell to fill the table.
