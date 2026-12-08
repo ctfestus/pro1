@@ -121,7 +121,7 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
   const pop: React.CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', zIndex: 30, padding: 6, borderRadius: 12, background: t.surface, boxShadow: '0 10px 28px rgba(0,0,0,.18)' };
 
   return (
-    <div ref={ref} style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 10, padding: '10px 0 6px', borderRadius: 14, background: t.subtle }}>
+    <div ref={ref} data-keep-sel style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 10, padding: '10px 0 6px', borderRadius: 14, background: t.subtle }}>
       <style>{`.ve-rb:hover{background:${t.isDark ? '#333333' : '#e9eef5'}!important}.ve-mi:hover{background:${t.subtle}!important}`}</style>
       {group('Charts', (
         <div role="group" aria-label="Chart type" style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }}>

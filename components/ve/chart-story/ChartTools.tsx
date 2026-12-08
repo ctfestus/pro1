@@ -56,7 +56,7 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
   );
 
   return (
-    <div ref={ref} style={{ position: 'absolute', top: 10, right: 10, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 6 }}>
+    <div ref={ref} data-keep-sel style={{ position: 'absolute', top: 10, right: 10, zIndex: 7, display: 'flex', flexDirection: 'column', gap: 6 }}>
       <style>{`.ve-tool:hover{filter:brightness(${t.isDark ? 1.25 : 0.95})}`}</style>
       <button type="button" className="ve-tool" aria-label="Chart elements" aria-expanded={open === 'elements'} onClick={() => setOpen(o => (o === 'elements' ? null : 'elements'))} style={iconBtn(open === 'elements')}>
         <Plus size={16} weight="bold" aria-hidden />
@@ -79,9 +79,9 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
               style={{ ...field, width: 76, height: 32 }} />
           </label>
           <label htmlFor={`ve-story-note-at-${idSuffix}`} style={{ marginTop: 6, fontSize: 13.5, color: t.text }}>{canNote ? `Annotation on ${noteLabel}` : 'Annotation'}</label>
-          <input id={`ve-story-note-at-${idSuffix}`} value={canNote && chart.note?.label === noteLabel ? chart.note.text : ''} disabled={!canNote} maxLength={200}
+          <input id={`ve-story-note-at-${idSuffix}`} value={canNote && chart.note?.label === sel ? chart.note.text : ''} disabled={!canNote} maxLength={200}
             placeholder={canNote ? `A short note on this ${one}` : `Click a ${one} twice to pick it`}
-            onChange={e => { if (canNote) setChart({ note: e.target.value ? { label: noteLabel!, text: e.target.value } : null }); }}
+            onChange={e => { if (canNote) setChart({ note: e.target.value ? { label: sel!, text: e.target.value } : null }); }}
             style={{ ...field, marginTop: 5, height: 32 }} />
         </div>
       )}

@@ -170,4 +170,30 @@ describe('selecting marks, as in Excel', () => {
     expect(firsts.filter(m => m.bg === ink.pal.grey)).toHaveLength(ROWS.length - 1);
     expect(firsts.filter(m => m.ring)).toHaveLength(1);
   });
+
+  it('gives every mark a tooltip, titled with its label', () => {
+    for (const { value: type } of STORY_CHART_TYPES) {
+      const { layout } = storyLayout(chart({ type }), ROWS, SERIES, ink);
+      const regions = new Set([...layout.marks, ...layout.paths].map(m => m.region).filter(Boolean) as string[]);
+      expect(regions.size, type).toBeGreaterThan(0);
+      for (const r of regions) expect(layout.tips[r]?.title, `${type} ${r}`).toBe(r.startsWith(FIRST_SERIES + ':') ? r.slice(FIRST_SERIES.length + 1) : r);
+    }
+  });
+
+  it('makes each pie slice its own region, outlining the picked one', () => {
+    const { layout } = storyLayout(chart({ type: 'pie' }), ROWS, SERIES, ink, 'Ashanti');
+    expect(layout.paths.filter(p => p.fill).map(p => p.region)).toEqual(ROWS.map(r => r.label));
+    expect(layout.paths.filter(p => p.stroke === '#3E93FF').map(p => p.region)).toEqual(['Ashanti']);
+    const all = storyLayout(chart({ type: 'pie' }), ROWS, SERIES, ink, LAST_SERIES).layout;
+    expect(all.paths.filter(p => p.stroke === '#3E93FF')).toHaveLength(ROWS.length);
+  });
+
+  it('colours the note like the mark it was written on', () => {
+    const last = storyLayout(chart({ type: 'column', note: { label: 'Ashanti', text: 'Up' } }), ROWS, SERIES, ink);
+    expect(last.note?.color).toBe(ink.pal.blue);
+    const first = storyLayout(chart({ type: 'column', note: { label: firstItem('Ashanti'), text: 'Up' } }), ROWS, SERIES, ink);
+    expect(first.note?.color).toBe(ink.pal.orange);
+    expect(first.note!.x).toBeLessThan(last.note!.x);
+    expect(storyFacts(chart({ note: { label: firstItem('Northern'), text: 'Up' } }), ROWS, SERIES).note?.label).toBe('Northern');
+  });
 });

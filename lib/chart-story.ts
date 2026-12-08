@@ -7,7 +7,7 @@
 // review comment may be pinned to. Pure, so it is unit tested.
 
 import type { ChartRow } from '@/lib/course-schema';
-import { CHART_H, CHART_W, chartInk, rowValues, type ChartInk, type ChartLayout, type ChartMark, type ChartPath, type ChartText } from '@/lib/chart';
+import { CHART_H, CHART_W, chartInk, rowValues, type ChartInk, type ChartLayout, type ChartMark, type ChartPath, type ChartText, type ChartTip } from '@/lib/chart';
 
 export type StoryChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter';
 export const STORY_CHART_TYPES: { value: StoryChartType; label: string }[] = [
@@ -139,7 +139,7 @@ export interface StoryLayout {
   layout: ChartLayout;
   spots: Spots;
   /** The learner's annotation, placed next to its label. */
-  note: { x: number; y: number; anchor: 'left' | 'right' | 'center'; text: string; maxW: number } | null;
+  note: { x: number; y: number; anchor: 'left' | 'right' | 'center'; text: string; maxW: number; color: string } | null;
 }
 
 const fmtN = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(1));
@@ -168,6 +168,17 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   const ringFirstOf = (label: string) => (sel === FIRST_SERIES || sel === firstItem(label) ? ringSel : undefined);
   const text = (x: number, y: number, s: string, o: Partial<ChartText> = {}) => texts.push({ x, y, s, anchor: 'center', color: ink.faint, size: 10, ...o });
   const ann = chart.note && chart.note.text.trim() ? chart.note : null;
+  // The note is kept on the mark it was written on: a label, or firstItem(label) for the first series.
+  const annFirst = !!ann && isFirstItem(ann.label);
+  const annAt = ann ? (annFirst ? ann.label.slice(FIRST_SERIES.length + 1) : ann.label) : null;
+  const annInk = (label: string) => (annFirst ? inkFirstOf(label) : inkOf(label));
+  // Tooltips: the label, then each shown series with its value (and the total when stacked).
+  const tips: Record<string, ChartTip> = {};
+  const tip = (region: string, e: Datum, x: number, y: number) => {
+    tips[region] = two
+      ? { x, y, title: e.label, rows: [{ name: series[s0] ?? '', color: inkFirstOf(e.label), value: first(e) }, { name: series[s1] ?? '', color: inkOf(e.label), value: second(e) }], ...(stacked ? { total: first(e) + second(e) } : {}) }
+      : { x, y, title: e.label, rows: [{ value: e.v }] };
+  };
   let note: StoryLayout['note'] = null;
   let noteAt: [number, number] | null = null;
 
@@ -187,16 +198,24 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
     const P = (f: number, deg: number): [number, number] => { const r = deg * Math.PI / 180; return [cx + f * R * Math.sin(r) * KX, cy - f * R * Math.cos(r)]; };
     const pt = ([x, y]: [number, number]) => `${x.toFixed(2)} ${y.toFixed(2)}`;
     const arc = `A ${(R * KX).toFixed(2)} ${R} 0`;
+    const outlines: ChartPath[] = [];
     d.forEach((e, i) => {
       const a1 = a0 + Math.max(0, e.v) / total * 360, mid = (a0 + a1) / 2;
-      if (a1 - a0 >= 359.99) paths.push({ d: `M ${pt(P(1, 0))} ${arc} 1 1 ${pt(P(1, 180))} ${arc} 1 1 ${pt(P(1, 360))} Z`, fill: sliceInk(e, i) });
-      else if (a1 > a0) paths.push({ d: `M ${cx} ${cy} L ${pt(P(1, a0))} ${arc} ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(P(1, a1))} Z`, fill: sliceInk(e, i), stroke: hole });
+      const wedge = a1 - a0 >= 359.99 ? `M ${pt(P(1, 0))} ${arc} 1 1 ${pt(P(1, 180))} ${arc} 1 1 ${pt(P(1, 360))} Z`
+        : a1 > a0 ? `M ${cx} ${cy} L ${pt(P(1, a0))} ${arc} ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(P(1, a1))} Z` : '';
+      if (wedge) {
+        paths.push({ d: wedge, fill: sliceInk(e, i), stroke: a1 - a0 >= 359.99 ? undefined : hole, region: e.label });
+        // The picked slice (or every slice, when the whole series is picked) gets a blue outline, drawn last so it sits on top.
+        if (ringOf(e.label)) outlines.push({ d: wedge, stroke: '#3E93FF', region: e.label });
+      }
       const right = Math.sin(mid * Math.PI / 180) >= 0, lp = P(1.16, mid);
       centers[e.label] = P(chart.type === 'donut' ? 0.79 : 0.6, mid);
+      tips[e.label] = { x: centers[e.label][0], y: centers[e.label][1], title: e.label, rows: [{ value: e.v }] };
       text(lp[0], lp[1], e.label + (chart.labels ? '  ' + e.v.toFixed(1) : ''), { anchor: right ? 'left' : 'right', color: ink.text, size: 10.5, bold: e.label === sel || sel === LAST_SERIES, region: e.label });
-      if (ann && ann.label === e.label) { note = { x: lp[0], y: lp[1] + 8, anchor: right ? 'left' : 'right', text: ann.text, maxW: 96 }; noteAt = [lp[0], lp[1] + 12]; }
+      if (ann && annAt === e.label) { note = { x: lp[0], y: lp[1] + 8, anchor: right ? 'left' : 'right', text: ann.text, maxW: 96, color: sliceInk(e, i) }; noteAt = [lp[0], lp[1] + 12]; }
       a0 = a1;
     });
+    paths.push(...outlines);
     if (chart.type === 'donut') marks.push({ x: cx - R * 0.58 * KX, y: cy - R * 0.58, w: R * 1.16 * KX, h: R * 1.16, bg: hole, radius: '50%' });
   } else if (chart.type === 'scatter') {
     // First shown column across, second up, on the same scale, with a dashed no-change line.
@@ -219,10 +238,11 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       marks.push({ x, y, w: '11px', h: '11px', bg: inkOf(e.label), radius: '50%', center: true, ring: ringOf(e.label) ?? `0 0 0 2px ${ink.surface}`, region: e.label });
       text(x + (left ? -9 : 9), y, e.label + (chart.labels ? ' ' + ys(e).toFixed(1) : ''), { anchor: left ? 'right' : 'left', color: ink.text, region: e.label });
       centers[e.label] = [x, y];
+      tips[e.label] = { x, y: y - 6, title: e.label, rows: [{ name: series[s0] ?? '', value: xs(e) }, { name: series[s1 ?? s0] ?? '', value: ys(e) }] };
     });
-    const a = ann && centers[ann.label];
+    const a = annAt && centers[annAt];
     // Centred over the point, kept inside the chart.
-    if (a) { note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 16, anchor: 'center', text: ann!.text, maxW: 110 }; noteAt = [a[0], a[1] - 12]; }
+    if (a) { note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 16, anchor: 'center', text: ann!.text, maxW: 110, color: inkOf(annAt!) }; noteAt = [a[0], a[1] - 12]; }
   } else if (chart.type === 'bar') {
     const x0 = 84, span = ann ? 140 : 200, y0 = 6, row = 196 / d.length, X = (v: number) => x0 + (v - b) / (top - b) * span;
     ticks.forEach((v, i) => { if (chart.grid && i) marks.push({ x: X(v), y: y0, w: '1px', h: row * d.length, bg: ink.grid }); text(X(v), y0 + row * d.length + 9, fmtN(v)); });
@@ -238,15 +258,18 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       segs.forEach(([a, z, sy, sh, col, rg, region], si) => {
         const gap = stacked && si ? 0.6 : 0, last = !stacked || si === segs.length - 1;
         marks.push({ x: a + gap, y: sy, w: Math.max(0, z - a - gap), h: sh, bg: col, radius: last ? '0 4px 4px 0' : '0', ring: rg, region });
+        tip(region, e, z, sy);
         if (chart.labels && (!stacked || si)) text(z + 5, sy + sh / 2, (isFirstItem(region) ? first(e) : two ? second(e) : e.v).toFixed(1), { anchor: 'left', color: ink.head, size: two ? 9.5 : 10.5, bold: true });
       });
       const end = segs[segs.length - 1];
       centers[e.label] = [(end[0] + end[1]) / 2, end[2] + end[3] / 2];
       text(x0 - 8, y + h / 2, e.label, { anchor: 'right', color: ink.text, size: 11, region: e.label });
-      if (ann && ann.label === e.label) {
-        const nx = end[1] + (chart.labels ? 26 : 4), ny = end[2] + end[3] / 2;
-        marks.push({ x: nx, y: ny, w: 10, h: '1px', bg: ink.head });
-        note = { x: nx + 13, y: ny, anchor: 'left', text: ann.text, maxW: W - nx - 15 };
+      if (ann && annAt === e.label) {
+        // Beside the picked bar; on a stack, after the whole stack.
+        const at = annFirst && !stacked && segs.length > 1 ? segs[0] : end, col = annInk(e.label);
+        const nx = at[1] + (chart.labels ? 26 : 4), ny = at[2] + at[3] / 2;
+        marks.push({ x: nx, y: ny, w: 10, h: '1px', bg: col });
+        note = { x: nx + 13, y: ny, anchor: 'left', text: ann.text, maxW: W - nx - 15, color: col };
         noteAt = [nx + 22, ny - 22];
       }
     });
@@ -258,6 +281,8 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
     const step = (x1 - x0) / d.length, cx = (j: number) => x0 + step * (j + 0.5);
     d.forEach((e, j) => text(cx(j), 204, e.label, { color: ink.text, size: d.length > 6 ? 9.5 : 10.5, region: e.label, w: step - 3 }));
     const anchors: Spots = {};
+    // Where a note on a first-series mark goes, when that mark stands on its own (clustered columns, lines).
+    const firstTops: Spots = {};
     const dot = (x: number, y: number, bg: string, rg: string | undefined, region: string) =>
       marks.push({ x, y, w: '9px', h: '9px', bg, radius: '50%', center: true, ring: rg ?? `0 0 0 2px ${ink.surface}`, region });
     if (chart.type === 'line' || chart.type === 'area') {
@@ -267,8 +292,12 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       if (two) paths.push({ d: pathOf(first), stroke: inkFirst });
       paths.push({ d: main, stroke: ink.pal.blue });
       d.forEach((e, j) => {
-        if (two) dot(cx(j), Y(first(e)), inkFirstOf(e.label), ringFirstOf(e.label), firstItem(e.label));
+        if (two) {
+          dot(cx(j), Y(first(e)), inkFirstOf(e.label), ringFirstOf(e.label), firstItem(e.label));
+          tip(firstItem(e.label), e, cx(j), Y(first(e)) - 6); firstTops[e.label] = [cx(j), Y(first(e)) - 8];
+        }
         dot(cx(j), Y(second(e)), inkOf(e.label), ringOf(e.label), e.label);
+        tip(e.label, e, cx(j), Y(second(e)) - 6);
         marks.push({ x: cx(j) - step / 2, y: y1, w: step, h: y0 - y1, bg: 'transparent', region: e.label, hit: true });
         anchors[e.label] = [cx(j), Y(second(e)) - 8]; centers[e.label] = [cx(j), Y(second(e))];
       });
@@ -280,16 +309,20 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
         if (!two) {
           marks.push({ x: l, y: Y(e.v), w: bw, h: y0 - Y(e.v), bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           anchors[e.label] = [cx(j), Y(e.v) - 4]; centers[e.label] = [cx(j), (Y(e.v) + y0) / 2];
+          tip(e.label, e, cx(j), Y(e.v));
         } else if (stacked) {
           marks.push({ x: l, y: Y(first(e)), w: bw, h: y0 - Y(first(e)), bg: inkFirstOf(e.label), ring: ringFirstOf(e.label), region: firstItem(e.label) });
           marks.push({ x: l, y: Y(first(e) + second(e)), w: bw, h: Y(first(e)) - Y(first(e) + second(e)) - 0.8, bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           anchors[e.label] = [cx(j), Y(first(e) + second(e)) - 4]; centers[e.label] = [cx(j), (Y(first(e) + second(e)) + Y(first(e))) / 2];
+          tip(firstItem(e.label), e, cx(j), Y(first(e))); tip(e.label, e, cx(j), Y(first(e) + second(e)));
         } else {
           const hw = bw / 2 - 0.6;
           marks.push({ x: l, y: Y(first(e)), w: hw, h: y0 - Y(first(e)), bg: inkFirstOf(e.label), radius: '4px 4px 0 0', ring: ringFirstOf(e.label), region: firstItem(e.label) });
           marks.push({ x: l + hw + 1.2, y: Y(second(e)), w: hw, h: y0 - Y(second(e)), bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           if (chart.labels) text(l + hw / 2, Y(first(e)) - 6, first(e).toFixed(1), { color: ink.head, size: 9, bold: true });
           anchors[e.label] = [l + hw * 1.5 + 1.2, Y(second(e)) - 4]; centers[e.label] = [l + hw * 1.5 + 1.2, (Y(second(e)) + y0) / 2];
+          firstTops[e.label] = [l + hw / 2, Y(first(e)) - 4 - (chart.labels ? 12 : 0)];
+          tip(firstItem(e.label), e, l + hw / 2, Y(first(e))); tip(e.label, e, l + hw * 1.5 + 1.2, Y(second(e)));
         }
       });
     }
@@ -298,11 +331,13 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       text(anchors[e.label][0], anchors[e.label][1] - 6, (two ? (stacked ? first(e) + second(e) : second(e)) : e.v).toFixed(1), { color: ink.head, size: two ? 9 : 10.5, bold: true });
       anchors[e.label][1] -= 12;
     });
-    const a = ann && anchors[ann.label];
+    // On a stack, a note on either part sits over the whole stack.
+    const a = annAt && ((annFirst && firstTops[annAt]) || anchors[annAt]);
     if (a) {
-      marks.push({ x: a[0], y: a[1] - 12, w: '1px', h: 12, bg: ink.head });
+      const col = annInk(annAt!);
+      marks.push({ x: a[0], y: a[1] - 12, w: '1px', h: 12, bg: col });
       // Centred over the tick above the mark, kept inside the chart.
-      note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 14, anchor: 'center', text: ann!.text, maxW: 110 };
+      note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 14, anchor: 'center', text: ann!.text, maxW: 110, color: col };
       noteAt = [a[0], a[1] - 6];
     }
   }
@@ -318,7 +353,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   };
   spots.first = centers[d[0].label]; spots.last = centers[d[d.length - 1].label];
   spots.note = noteAt ?? spots.plot;
-  return { layout: { marks, texts, paths, tips: {}, legend }, spots, note };
+  return { layout: { marks, texts, paths, tips, legend }, spots, note };
 }
 
 /** A round top for the value axis: the next whole step above the largest value. */
@@ -437,7 +472,7 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
     }) : [],
     gridlines: chart.grid && !isRoundStory(chart.type), valueLabels: chart.labels,
     title: chart.showTitle && chart.title.trim() ? chart.title.trim() : null,
-    note: chart.note, wrongValues,
+    note: chart.note && { label: isFirstItem(chart.note.label) ? chart.note.label.slice(FIRST_SERIES.length + 1) : chart.note.label, text: chart.note.text }, wrongValues,
   };
 }
 

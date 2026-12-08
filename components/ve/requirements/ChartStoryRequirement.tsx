@@ -85,6 +85,14 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   // The learner fills the sheet first when the numbers come from an earlier task; otherwise there is only the chart.
   const [tab, setTab] = useState<'chart' | 'data'>(fromTask ? 'data' : 'chart');
   const [sel, setSel] = useState<string | null>(null);
+  // As in Excel, a click on anything but a mark drops the selection; the ribbon and the chart's
+  // own panels (data-keep-sel) act on it, so clicks there keep it.
+  useEffect(() => {
+    if (!sel) return;
+    const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.('[data-region], [data-keep-sel]')) setSel(null); };
+    document.addEventListener('pointerdown', down);
+    return () => document.removeEventListener('pointerdown', down);
+  }, [sel]);
   const [pin, setPin] = useState(0);
   const [error, setError] = useState('');
   const [upgradeUrl, setUpgradeUrl] = useState('');
