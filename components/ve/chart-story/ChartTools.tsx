@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type React from 'react';
 import { Funnel, Plus } from '@phosphor-icons/react';
-import { FIRST_SERIES, isRoundStory, type StoryChart } from '@/lib/chart-story';
+import { FIRST_SERIES, LAST_SERIES, isFirstItem, isRoundStory, type StoryChart } from '@/lib/chart-story';
 import { PICK, inputStyle, markNoun, useCloseOutside, type StoryTheme } from './shared';
 
 // The buttons at the chart's top right, after Excel's: + opens the chart elements, the funnel picks
@@ -29,7 +29,9 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
   const [axisText, setAxisText] = useState(String(chart.axisMin));
   const field = inputStyle(t);
   const one = markNoun(chart.type).slice(0, -1);
-  const canNote = !!sel && sel !== FIRST_SERIES;
+  // A note sits by one label, so it needs one mark picked (of either series).
+  const noteLabel = !sel || sel === FIRST_SERIES || sel === LAST_SERIES ? null : isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel;
+  const canNote = !!noteLabel;
   const n = series.length;
   const [s0, s1] = chart.show;
   // Pies show one series and scatters plot two against each other, so only the others take ticks.
@@ -76,10 +78,10 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
               onChange={e => { setAxisText(e.target.value); const v = Number(e.target.value); setChart({ axisMin: Number.isFinite(v) && v > 0 ? v : 0 }); }}
               style={{ ...field, width: 76, height: 32 }} />
           </label>
-          <label htmlFor={`ve-story-note-at-${idSuffix}`} style={{ marginTop: 6, fontSize: 13.5, color: t.text }}>{canNote ? `Annotation on ${sel}` : 'Annotation'}</label>
-          <input id={`ve-story-note-at-${idSuffix}`} value={canNote && chart.note?.label === sel ? chart.note.text : ''} disabled={!canNote} maxLength={200}
-            placeholder={sel ? `A short note on this ${one}` : `Click a ${one} first`}
-            onChange={e => { if (canNote) setChart({ note: e.target.value ? { label: sel!, text: e.target.value } : null }); }}
+          <label htmlFor={`ve-story-note-at-${idSuffix}`} style={{ marginTop: 6, fontSize: 13.5, color: t.text }}>{canNote ? `Annotation on ${noteLabel}` : 'Annotation'}</label>
+          <input id={`ve-story-note-at-${idSuffix}`} value={canNote && chart.note?.label === noteLabel ? chart.note.text : ''} disabled={!canNote} maxLength={200}
+            placeholder={canNote ? `A short note on this ${one}` : `Click a ${one} twice to pick it`}
+            onChange={e => { if (canNote) setChart({ note: e.target.value ? { label: noteLabel!, text: e.target.value } : null }); }}
             style={{ ...field, marginTop: 5, height: 32 }} />
         </div>
       )}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FIRST_SERIES, STORY_CHART_TYPES, defaultStoryChart, finishReview, normalizeStoryChart, storyAnchors, storyFacts, storyInk, storyLayout,
+  FIRST_SERIES, LAST_SERIES, STORY_CHART_TYPES, firstItem, nextSelection, defaultStoryChart, finishReview, normalizeStoryChart, storyAnchors, storyFacts, storyInk, storyLayout,
   type StoryChart,
 } from '@/lib/chart-story';
 import type { ChartRow } from '@/lib/course-schema';
@@ -23,7 +23,7 @@ describe('storyLayout', () => {
 
   it('clusters two series side by side, one mark each per label', () => {
     const { layout } = storyLayout(chart({ type: 'column' }), ROWS, SERIES, ink);
-    expect(layout.marks.filter(m => m.region === FIRST_SERIES)).toHaveLength(6);
+    expect(layout.marks.filter(m => m.region?.startsWith(FIRST_SERIES + ':'))).toHaveLength(6);
     expect(layout.marks.filter(m => m.region === 'Northern')).toHaveLength(1);
     expect(layout.legend?.map(l => l.name)).toEqual(SERIES);
   });
@@ -144,5 +144,30 @@ describe('storyAnchors and finishReview', () => {
     ], 70);
     expect(r.score).toBe(60);
     expect(r.passed).toBe(false);
+  });
+});
+
+describe('selecting marks, as in Excel', () => {
+  it('selects the whole series first, then the one mark, then nothing', () => {
+    expect(nextSelection(null, 'Northern')).toBe(LAST_SERIES);
+    expect(nextSelection(LAST_SERIES, 'Northern')).toBe('Northern');
+    expect(nextSelection('Northern', 'Ashanti')).toBe('Ashanti');
+    expect(nextSelection('Ashanti', 'Ashanti')).toBeNull();
+    expect(nextSelection(null, firstItem('Northern'))).toBe(FIRST_SERIES);
+    expect(nextSelection(FIRST_SERIES, firstItem('Northern'))).toBe(firstItem('Northern'));
+  });
+
+  it('moves to the other series as a whole when a mark there is clicked', () => {
+    expect(nextSelection('Northern', firstItem('Ashanti'))).toBe(FIRST_SERIES);
+    expect(nextSelection(firstItem('Ashanti'), 'Northern')).toBe(LAST_SERIES);
+  });
+
+  it('colours one mark of the first series over the series colour, and outlines only it', () => {
+    const { layout } = storyLayout(chart({ colors: { [FIRST_SERIES]: 'grey', [firstItem('Northern')]: 'red' } }), ROWS, SERIES, ink, firstItem('Northern'));
+    const firsts = layout.marks.filter(m => m.region?.startsWith(FIRST_SERIES + ':'));
+    expect(firsts).toHaveLength(ROWS.length);
+    expect(firsts.find(m => m.region === firstItem('Northern'))?.bg).toBe(ink.pal.red);
+    expect(firsts.filter(m => m.bg === ink.pal.grey)).toHaveLength(ROWS.length - 1);
+    expect(firsts.filter(m => m.ring)).toHaveLength(1);
   });
 });
