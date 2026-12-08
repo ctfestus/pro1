@@ -479,6 +479,7 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
         anchorZone(req.id);
       }, delay);
     };
+    // A failed review stays saved, so the compose area reopens on its report after a reload.
     // A passed review folds into the reviewed thread; a failed one or an error returns to the
     // compose area, where the player still holds its report or its message.
     const finishReview = () => {
@@ -556,19 +557,20 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
             )}
             {req.type === 'code_review' && (
               <CodeReviewPlayer reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
-                savedResult={undefined} rubric={req.rubric} schema={req.schema} reviewLanguage={req.reviewLanguage} minScore={req.minScore}
+                savedResult={isFullReport('code_review', savedReport) ? savedReport as any : undefined} rubric={req.rubric} schema={req.schema} reviewLanguage={req.reviewLanguage} minScore={req.minScore}
                 onReviewStart={startReview} onReviewError={finishReview}
                 onComplete={(result, passed) => { finishReview(); markDone(buildReviewNotes('code_review', result, saved?.notes), passed); }} />
             )}
             {req.type === 'excel_review' && (
               <ExcelReviewPlayer hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
-                savedResult={undefined} context={req.context} reviewSheetNames={req.reviewSheetNames}
+                savedResult={isFullReport('excel_review', savedReport) ? savedReport as any : undefined} context={req.context} reviewSheetNames={req.reviewSheetNames}
                 reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} rubric={req.rubric} minScore={req.minScore}
                 onReviewStart={startReview} onReviewError={finishReview}
                 onComplete={(result, passed) => { finishReview(); markDone(buildReviewNotes('excel_review', result, saved?.notes), passed); }} />
             )}
             {req.type === 'document_review' && (
               <DocumentReviewPlayer reviewTarget={{ source: 'virtual_experience', contentId: formId, itemId: req.id }} hideWorkspaceHeader reqId={req.id} isDark={isDark ?? false} accentColor={accentColor} completed={false}
+                savedResult={isFullReport('document_review', savedReport) ? savedReport as any : undefined}
                 context={req.context} rubric={req.rubric} minScore={req.minScore} documentReviewMode={req.documentReviewMode}
                 onComplete={(result, passed) => markDone(buildReviewNotes('document_review', result, saved?.notes), passed)} />
             )}
