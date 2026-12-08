@@ -201,6 +201,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setTab('data'); };
 
   const passed = !!review?.passed;
+  // The pass mark the server scores against: the step's own, or 70 when it has none.
+  const passMark = req.minScore === undefined || req.minScore === null || String(req.minScore).trim() === '' || !Number.isFinite(Number(req.minScore)) ? 70 : Number(req.minScore);
   const savedScore = saved?.review?.score;
   const doneText = progress[req.id]?.completed ? (typeof savedScore === 'number' ? `Reviewed ${Math.round(savedScore)} / 100` : 'Reviewed') : null;
   const reqLine = fromTask
@@ -311,9 +313,16 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
                   </button>
                 );
               })}
+            </div>
+            {/* The score against the pass mark, so a learner who has not passed knows what it takes. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <p style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: t.text }}>
+                {passed ? <CheckCircle weight="fill" size={16} color={t.ok} aria-hidden /> : <WarningCircle weight="fill" size={16} color={t.bad} aria-hidden />}
+                <span><span style={{ fontWeight: 700 }}>Score {Math.round(review.score)} / 100.</span> {passed ? 'Passed.' : `You need ${passMark} to finish this task.`}</span>
+              </p>
               {!passed && !reviewMode && (
                 <button type="button" onClick={revise}
-                  style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
                   <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Revise and resend
                 </button>
               )}
