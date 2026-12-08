@@ -694,7 +694,19 @@ function VirtualExperienceCreatePageInner() {
     const req = l.requirements.find(r => r.id === reqId);
     const hasWork = !!req && [req.label, req.description, req.emailBody, req.expectedAnswer, req.schema, req.context, req.sharePrompt].some(v => !!(v || '').replace(/<[^>]*>/g, '').trim());
     if (hasWork && !window.confirm(`Delete the task "${(req!.label || 'Untitled').slice(0, 60)}"? This cannot be undone.`)) return;
-    updateLesson(moduleId, lessonId, { requirements: l.requirements.filter(r => r.id !== reqId) });
+    // A chart task that used this task's result no longer has a source to point at.
+    setConfig(c => c ? {
+      ...c,
+      modules: c.modules.map(m => ({
+        ...m,
+        lessons: m.lessons.map(les => ({
+          ...les,
+          requirements: les.requirements
+            .filter(r => !(m.id === moduleId && les.id === lessonId && r.id === reqId))
+            .map(r => (r.chartSourceTaskId === reqId ? { ...r, chartSourceTaskId: undefined } : r)),
+        })),
+      })),
+    } : c);
   };
 
   // Moves a task/deliverable to a different mission (appended at the end), since
@@ -1472,6 +1484,10 @@ function VirtualExperienceCreatePageInner() {
           const managerInitials = managerName.split(' ').map((w: string) => w[0]).join('').slice(0, 2).toUpperCase();
           const dataset = config.dataset;
           const experienceAccent = accentColorFor(config.customAccent, config.theme) ?? DEFAULT_VE_ACCENT;
+          // Every task in the experience's order, for a chart task's "Use the result of" picker.
+          const taskOrder = (config.modules || []).flatMap(m => (m.lessons || []).flatMap((l, li) => (l.requirements || []).map(r => ({
+            id: r.id, label: `Mission ${li + 1}: ${r.label.trim() || 'Untitled task'}`, typeName: REQ_TYPE_NAMES[r.type] || 'Task',
+          }))));
 
           return (
           <div className="mt-4">
@@ -1992,6 +2008,8 @@ function VirtualExperienceCreatePageInner() {
                                               {openReqs.has(req.id) && (
                                                 <TaskEditor req={req} C={C} inp={inp} sessionToken={sessionToken} accent={experienceAccent}
                                                   requestRichTextImage={requestRichTextImage}
+                                                  earlierTasks={req.type === 'chart_story' ? taskOrder.slice(0, taskOrder.findIndex(t => t.id === req.id)) : undefined}
+                                                  managerName={config.guideSnapshot?.fullName || config.managerName}
                                                   update={updates => updateReq(mod.id, les.id, req.id, updates)} />
                                               )}
                                             </div>

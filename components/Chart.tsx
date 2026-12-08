@@ -8,9 +8,9 @@
 // regions clickable and `ringFor` outlines a region's marks (find-on-the-chart questions).
 // Label sizes follow the chart's width (cqw), so narrow cards keep the same spacing as wide ones.
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { ChartSpec, ChartRow } from '@/lib/course-schema';
-import { CHART_H, CHART_W, chartInk, chartLayout, chartSummary, rowValues, seriesCount } from '@/lib/chart';
+import { CHART_H, CHART_W, chartInk, chartLayout, chartSummary, rowValues, seriesCount, type ChartLayout } from '@/lib/chart';
 
 const px = (x: number) => `${(x / CHART_W * 100).toFixed(3)}%`;
 const py = (y: number) => `${(y / CHART_H * 100).toFixed(3)}%`;
@@ -33,12 +33,19 @@ interface ChartProps {
   onPick?: (region: string) => void;
   /** An outline for a region's marks, e.g. the picked bar. */
   ringFor?: (region: string) => string | undefined;
+  /** A layout worked out elsewhere (the VE story chart), drawn instead of the chart's own, with
+   *  `label` as its description for screen readers. */
+  layout?: ChartLayout;
+  label?: string;
+  /** Drawn on top of the chart, in its box: notes and review pins. */
+  overlay?: ReactNode;
 }
 
-export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true }: ChartProps) {
+export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true, layout: given, label, overlay }: ChartProps) {
   const ink = useMemo(() => chartInk(dark, surface), [dark, surface]);
-  const layout = useMemo(() => chartLayout(chart, rows, ink, hover, series), [chart, rows, ink, hover, series]);
-  const summary = useMemo(() => chartSummary(chart, rows, unit, !tooltips, series), [chart, rows, unit, tooltips, series]);
+  const own = useMemo(() => (given ? null : chartLayout(chart, rows, ink, hover, series)), [given, chart, rows, ink, hover, series]);
+  const layout = given ?? own!;
+  const summary = useMemo(() => label ?? chartSummary(chart, rows, unit, !tooltips, series), [label, chart, rows, unit, tooltips, series]);
   const dim = (region?: string) => (hover && region && region !== hover ? 0.3 : 1);
   const tip = hover && tooltips ? layout.tips[hover] : undefined;
   const regionProps = (region?: string) => (region
@@ -70,7 +77,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
         {layout.paths.length > 0 && (
           <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
             {layout.paths.map((p, i) => (
-              <path key={i} d={p.d} fill={p.fill ?? 'none'} stroke={p.stroke} strokeWidth={p.stroke ? 2 : undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              <path key={i} d={p.d} fill={p.fill ?? 'none'} stroke={p.stroke} strokeWidth={p.stroke ? (p.dash ? 1.2 : 2) : undefined} strokeDasharray={p.dash ? '4 4' : undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
         )}
@@ -79,7 +86,8 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
           return (
             <div key={`m${i}`} aria-hidden="true" {...rp} className="absolute transition-opacity"
               style={{ ...rp.style, left: px(m.x), top: py(m.y), width: typeof m.w === 'number' ? px(m.w) : m.w, height: typeof m.h === 'number' ? py(m.h) : m.h,
-                background: m.bg, borderRadius: m.radius, boxShadow: (m.region && !m.hit && !m.part && ringFor?.(m.region)) || m.ring, opacity: dim(m.region) }} />
+                background: m.bg, borderRadius: m.radius, boxShadow: (m.region && !m.hit && !m.part && ringFor?.(m.region)) || m.ring, opacity: dim(m.region),
+                ...(m.center ? { transform: 'translate(-50%,-50%)' } : {}) }} />
           );
         })}
         {layout.texts.map((t, i) => {
@@ -114,6 +122,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
             )}
           </div>
         )}
+        {overlay}
       </div>
     </div>
   );

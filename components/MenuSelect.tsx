@@ -13,7 +13,8 @@ import { LIGHT_C } from '@/lib/theme';
 // The selected option's tick and icon: the ocean blue the student menu uses.
 const PICKED = '#3E93FF';
 
-export type MenuOption<V extends string> = { value: V; label: string; icon?: ElementType };
+// `tag` is a short chip before the label, such as the type of the thing chosen.
+export type MenuOption<V extends string> = { value: V; label: string; icon?: ElementType; tag?: string };
 
 export function MenuSelect<V extends string>({ label, value, options, onChange, C, field = false, placeholder, disabled = false, autoFocus = false, className = '', searchable = false, fixed = false }: {
   /** What the control chooses, for screen readers ("Content type"). */
@@ -115,6 +116,7 @@ export function MenuSelect<V extends string>({ label, value, options, onChange, 
         }}
       >
         {CurrentIcon && <CurrentIcon className="h-4 w-4 flex-shrink-0" style={{ color: C.muted }} />}
+        {current?.tag && <span className="flex-shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold" style={{ background: field ? C.card : C.input, color: C.muted }}>{current.tag}</span>}
         <span className={field || fixed ? 'min-w-0 flex-1 truncate' : 'whitespace-nowrap'} title={fixed ? current?.label : undefined}>{current?.label ?? placeholder}</span>
         <ChevronDown className={`${field ? '' : 'ml-3'} h-4 w-4 flex-shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} style={{ color: open && field ? C.cta : C.faint }} />
       </button>
@@ -178,6 +180,7 @@ export function MenuSelect<V extends string>({ label, value, options, onChange, 
                       <Icon className="h-4 w-4" />
                     </span>
                   )}
+                  {o.tag && <span className="flex-shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold" style={{ background: C.page, color: C.muted }}>{o.tag}</span>}
                   <span className={`min-w-0 flex-1 ${fixed ? 'break-words' : 'truncate'}`}>{o.label}</span>
                   {selected && <Check className="h-4 w-4 flex-shrink-0" strokeWidth={2.5} style={{ color: PICKED }} />}
                 </button>

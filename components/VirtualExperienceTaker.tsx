@@ -789,7 +789,7 @@ export default function VirtualExperienceTaker({
   const reqCtx: VeRequirementContext = {
     isDark, accentColor, fieldBg, fieldBorder, fieldShadow,
     config, manager, meEmail, studentName, teamChannel, formId, authHeader,
-    flatIdx, currentLes, currentModId, currentLesId, reviewMode, entitlement,
+    flatIdx, currentLes, currentModId, currentLesId, reviewMode, previewMode, entitlement,
     progress, setProgress, saveProgress, noteValues, setNoteValues, setNote, toggleReq, downloadDataset,
     handleFileUpload, setUploadLink, uploadingReq, uploadErrors,
     typingAcks, setTypingAcks, typingDecisions, setTypingDecisions, openReplies, setOpenReplies,

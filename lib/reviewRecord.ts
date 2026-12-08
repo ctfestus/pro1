@@ -27,6 +27,7 @@ export interface ReviewRecord {
 // data stores `type` explicitly.
 export function inferReviewType(report: any): string | null {
   if (!report || typeof report !== 'object') return null;
+  if (Array.isArray(report.review?.points)) return 'chart_story';
   if (report.audit || Array.isArray(report.elements)) return 'dashboard_critique';
   if (Array.isArray(report.sections)) return 'document_review';
   if (Array.isArray(report.issues)) return (report.issues[0] && typeof report.issues[0].cell === 'string') ? 'excel_review' : 'code_review';
@@ -40,6 +41,8 @@ export function isFullReport(type: string | null | undefined, report: any): bool
   if (type === 'code_review' || type === 'excel_review') return Array.isArray(report.issues) && Array.isArray(report.categories);
   if (type === 'document_review' || type === 'written_response') return Array.isArray(report.sections) && Array.isArray(report.categories);
   if (type === 'dashboard_critique') return Array.isArray(report.elements) || !!report.audit;
+  // chart_story: a StoryAttempt (lib/chart-story), the chart and rows it was drawn from plus the review.
+  if (type === 'chart_story') return !!report.chart && typeof report.chart === 'object' && Array.isArray(report.rows) && Array.isArray(report.review?.points);
   return false;
 }
 

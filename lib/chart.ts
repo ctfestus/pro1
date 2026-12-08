@@ -83,12 +83,12 @@ export function chartScale(values: number[], zero: boolean): { lo: number; hi: n
 /** A shape on the grid. w and h are grid units, or a CSS length for hairlines. `hit` marks are
  *  invisible hover targets; `part` marks are one series of a category, outlined by the category's
  *  `box` instead of on their own. */
-export interface ChartMark { x: number; y: number; w: number | string; h: number | string; bg: string; radius?: string; ring?: string; region?: string; hit?: boolean; part?: boolean; box?: boolean }
+export interface ChartMark { x: number; y: number; w: number | string; h: number | string; bg: string; radius?: string; ring?: string; region?: string; hit?: boolean; part?: boolean; box?: boolean; /** (x, y) is the mark's centre, for fixed-size dots. */ center?: boolean }
 /** A label on the grid; `anchor` is where (x, y) sits on the text. */
 export interface ChartText { x: number; y: number; s: string; anchor: 'center' | 'left' | 'right'; color: string; size: number; bold?: boolean; region?: string; /** Widest it may be, in grid units; longer text is cut. */ w?: number }
 
 /** A line or filled area in grid units, drawn as SVG: `stroke` for a line, `fill` for an area. */
-export interface ChartPath { d: string; stroke?: string; fill?: string }
+export interface ChartPath { d: string; stroke?: string; fill?: string; /** A dashed reference line. */ dash?: boolean }
 
 /** A region's tooltip: where it points, and one row per series (with a name and colour when
  *  there are several), plus the total when the series are stacked. */

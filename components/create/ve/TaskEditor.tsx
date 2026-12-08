@@ -18,8 +18,9 @@ import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscripti
 import { MenuSelect } from '@/components/MenuSelect';
 import { TASK_TYPE_OPTIONS, type Requirement } from '@/components/create/ve/model';
 import { PassMarkField, RubricBuilder } from '@/components/create/ve/parts';
+import { ChartStoryFields, type EarlierTask } from '@/components/create/ve/ChartStoryFields';
 
-export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update }: {
+export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update, earlierTasks, managerName }: {
   req: Requirement;
   C: ThemeColors;
   inp: React.CSSProperties;
@@ -27,6 +28,9 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
   accent: string;
   requestRichTextImage: () => Promise<string | null>;
   update: (updates: Partial<Requirement> | ((requirement: Requirement) => Partial<Requirement>)) => void;
+  // chart_story: the tasks before this one, whose result the chart can use, and the manager's name.
+  earlierTasks?: EarlierTask[];
+  managerName?: string;
 }) {
   const P = palette(C);
   const opts = req.options?.length ? req.options : ['', '', '', ''];
@@ -81,6 +85,14 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
               ...(type !== req.type ? {
                 rubric: undefined, context: undefined, schema: undefined, minScore: undefined,
                 reviewSheetNames: undefined, documentReviewMode: undefined, reviewLanguage: undefined,
+                // A new chart task starts from an earlier task's result with an empty two-row
+                // table; any other type drops the chart fields.
+                ...(type === 'chart_story' ? {
+                  chartSource: 'task' as const, chartLabel: 'Label', chartSeries: ['Value'],
+                  chartRows: [{ label: '', value: 0 }, { label: '', value: 0 }],
+                } : { chartSource: undefined, chartLabel: undefined, chartSeries: undefined, chartRows: undefined }),
+                chartUnit: undefined, chartSourceTaskId: undefined, chartFileName: undefined,
+                chartMessage: undefined, chartChecks: undefined,
               } : {}),
             });
           }} />
@@ -578,6 +590,11 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
             {passMark("70", "Out of 100.")}
           </div>
           <RubricBuilder {...rubricProps} />
+        </div>
+      )}
+      {req.type === 'chart_story' && (
+        <div className="space-y-5">
+          <ChartStoryFields req={req} C={C} inp={inp} update={update} earlierTasks={earlierTasks} managerName={managerName} />
         </div>
       )}
     </>
