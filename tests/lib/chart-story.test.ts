@@ -96,6 +96,12 @@ describe('storyFacts', () => {
     expect(storyFacts(chart({ type: 'pie', colors: grey }), ROWS, SERIES).highlight).toEqual({ label: 'Greater Accra', color: 'blue', restGrey: true });
   });
 
+  it('gives the change between the two series for each label', () => {
+    const f = storyFacts(chart(), ROWS, SERIES);
+    expect(f.changeBetweenSeries.find(c => c.label === 'Northern')).toEqual({ label: 'Northern', from: 2.3, to: 4, change: 1.7, percent: 73.9 });
+    expect(storyFacts(chart({ show: [1] }), ROWS, SERIES).changeBetweenSeries).toEqual([]);
+  });
+
   it('names the software defaults and the non-data ink', () => {
     const f = storyFacts(chart(), ROWS, SERIES);
     expect(f.defaultColours).toBe(true);

@@ -221,11 +221,12 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
           points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []} />
         {!sent && (
           <div className="flex-[1_1_100%] sm:flex-[0_0_300px]" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 14, background: t.subtle }}>
-            <Seg t={t} label="Panel" value={tab} onPick={setTab} options={[{ value: 'data', label: 'Data' }, { value: 'design', label: 'Design' }]} />
-            {tab === 'data'
+            {/* The instructor gave the data, so there is nothing to enter: only the design panel shows. */}
+            {fromTask && <Seg t={t} label="Panel" value={tab} onPick={setTab} options={[{ value: 'data', label: 'Data' }, { value: 'design', label: 'Design' }]} />}
+            {fromTask && tab === 'data'
               ? <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} chart={chart} setChart={setChart}
                   sel={sel} setSel={setSel} source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} />
-              : <DesignTab idSuffix={req.id} t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} />}
+              : <DesignTab idSuffix={req.id} t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} pickSeries={!fromTask} />}
           </div>
         )}
       </div>
