@@ -39,9 +39,11 @@ interface ChartProps {
   label?: string;
   /** Drawn on top of the chart, in its box: notes and review pins. */
   overlay?: ReactNode;
+  /** Width over height of the plot. The layout's grid is stretched to fit; the default keeps it as drawn. */
+  aspect?: number;
 }
 
-export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true, layout: given, label, overlay }: ChartProps) {
+export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true, layout: given, label, overlay, aspect = CHART_W / CHART_H }: ChartProps) {
   const ink = useMemo(() => chartInk(dark, surface), [dark, surface]);
   const own = useMemo(() => (given ? null : chartLayout(chart, rows, ink, hover, series)), [given, chart, rows, ink, hover, series]);
   const layout = given ?? own!;
@@ -54,7 +56,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
 
   if (!layout.marks.length) {
     return (
-      <div className="flex items-center justify-center text-[13px]" style={{ aspectRatio: `${CHART_W} / ${CHART_H}`, color: ink.faint }}>
+      <div className="flex items-center justify-center text-[13px]" style={{ aspectRatio: String(aspect), color: ink.faint }}>
         Add data to draw the chart
       </div>
     );
@@ -72,7 +74,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
           ))}
         </div>
       )}
-      <div className="relative w-full" style={{ aspectRatio: `${CHART_W} / ${CHART_H}`, containerType: 'inline-size' }}
+      <div className="relative w-full" style={{ aspectRatio: String(aspect), containerType: 'inline-size' }}
         onMouseLeave={() => onHover(null)}>
         {layout.paths.length > 0 && (
           <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
