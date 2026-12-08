@@ -88,11 +88,11 @@ export interface ChartMark { x: number; y: number; w: number | string; h: number
 export interface ChartText { x: number; y: number; s: string; anchor: 'center' | 'left' | 'right'; color: string; size: number; bold?: boolean; region?: string; /** Widest it may be, in grid units; longer text is cut. */ w?: number }
 
 /** A line or filled area in grid units, drawn as SVG: `stroke` for a line, `fill` for an area. */
-export interface ChartPath { d: string; stroke?: string; fill?: string; /** A dashed reference line. */ dash?: boolean }
+export interface ChartPath { d: string; stroke?: string; fill?: string; /** A dashed reference line. */ dash?: boolean; /** Hover and click target, like a mark's (pie slices). */ region?: string }
 
 /** A region's tooltip: where it points, and one row per series (with a name and colour when
  *  there are several), plus the total when the series are stacked. */
-export interface ChartTip { x: number; y: number; rows: { name?: string; color?: string; value: number }[]; total?: number }
+export interface ChartTip { x: number; y: number; /** Heading; the region when left out. */ title?: string; rows: { name?: string; color?: string; value: number }[]; total?: number }
 
 export interface ChartLayout {
   marks: ChartMark[];

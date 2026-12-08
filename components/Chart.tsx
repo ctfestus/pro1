@@ -39,19 +39,21 @@ interface ChartProps {
   label?: string;
   /** Drawn on top of the chart, in its box: notes and review pins. */
   overlay?: ReactNode;
+  /** False keeps the other regions at full strength while one is hovered. */
+  fade?: boolean;
   /** Width over height of the plot. The layout's grid is stretched to fit; the default keeps it as drawn. */
   aspect?: number;
 }
 
-export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true, layout: given, label, overlay, aspect = CHART_W / CHART_H }: ChartProps) {
+export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover, onPick, ringFor, tooltips = true, layout: given, label, overlay, fade = true, aspect = CHART_W / CHART_H }: ChartProps) {
   const ink = useMemo(() => chartInk(dark, surface), [dark, surface]);
   const own = useMemo(() => (given ? null : chartLayout(chart, rows, ink, hover, series)), [given, chart, rows, ink, hover, series]);
   const layout = given ?? own!;
   const summary = useMemo(() => label ?? chartSummary(chart, rows, unit, !tooltips, series), [label, chart, rows, unit, tooltips, series]);
-  const dim = (region?: string) => (hover && region && region !== hover ? 0.3 : 1);
+  const dim = (region?: string) => (fade && hover && region && region !== hover ? 0.3 : 1);
   const tip = hover && tooltips ? layout.tips[hover] : undefined;
   const regionProps = (region?: string) => (region
-    ? { onMouseEnter: () => onHover(region), onClick: () => { onHover(region); onPick?.(region); }, style: { cursor: 'pointer' as const } }
+    ? { 'data-region': region, onMouseEnter: () => onHover(region), onClick: () => { onHover(region); onPick?.(region); }, style: { cursor: 'pointer' as const } }
     : {});
 
   if (!layout.marks.length && !layout.paths.length) {
@@ -79,7 +81,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
         {layout.paths.length > 0 && (
           <svg viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 h-full w-full overflow-visible">
             {layout.paths.map((p, i) => (
-              <path key={i} d={p.d} fill={p.fill ?? 'none'} stroke={p.stroke} strokeWidth={p.stroke ? (p.dash ? 1.2 : 2) : undefined} strokeDasharray={p.dash ? '4 4' : undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+              <path key={i} {...regionProps(p.region)} style={{ ...regionProps(p.region).style, opacity: dim(p.region) }} d={p.d} fill={p.fill ?? 'none'} stroke={p.stroke} strokeWidth={p.stroke ? (p.dash ? 1.2 : 2) : undefined} strokeDasharray={p.dash ? '4 4' : undefined} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
         )}
@@ -105,7 +107,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
         {tip && (
           <div aria-hidden="true" className="pointer-events-none absolute z-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[12px] leading-snug"
             style={{ left: px(tip.x), top: py(tip.y), transform: 'translate(-50%, calc(-100% - 8px))', background: dark ? '#f8fafc' : '#111111', color: dark ? '#111111' : '#ffffff', boxShadow: '0 4px 14px rgba(0,0,0,0.18)' }}>
-            <div className="font-bold">{hover}</div>
+            <div className="font-bold">{tip.title ?? hover}</div>
             {tip.rows.map((r, i) => (r.name
               ? (
                 <div key={i} className="flex items-center gap-1.5">

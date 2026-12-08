@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type React from 'react';
 import { Chart } from '@/components/Chart';
 import { CHART_H, CHART_W } from '@/lib/chart';
@@ -75,12 +75,14 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   const curIdx = cur ? points.indexOf(cur) : -1;
   const go = (i: number) => setPin(i >= points.length ? -1 : Math.max(0, i));
 
+  // The hovered mark, for its tooltip (Excel shows the value without fading the rest).
+  const [hover, setHover] = useState<string | null>(null);
   const note = hasData ? story.note : null;
   const noteStyle: React.CSSProperties | null = note && {
     position: 'absolute', left: px(note.x), top: py(note.y), width: 'max-content', maxWidth: px(note.maxW),
     // Bars: beside the bar. Pies: under the slice label. Others: above the mark.
     transform: `translate(${note.anchor === 'right' ? '-100%' : note.anchor === 'center' ? '-50%' : '0'}, ${chart.type === 'bar' ? '-50%' : chart.type === 'pie' || chart.type === 'donut' ? '0' : '-100%'})`,
-    fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: t.text, textAlign: note.anchor === 'center' ? 'center' : note.anchor === 'right' ? 'right' : 'left',
+    fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: note.color, textAlign: note.anchor === 'center' ? 'center' : note.anchor === 'right' ? 'right' : 'left',
   };
 
   return (
@@ -101,8 +103,8 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
           </div>
         )}
         <div style={{ position: 'relative' }}>
-          <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={null} onHover={() => {}}
-            onPick={onPick} tooltips={false} layout={layout} label={label} aspect={STORY_ASPECT}
+          <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={hover} onHover={setHover}
+            onPick={onPick} fade={false} layout={layout} label={label} aspect={STORY_ASPECT}
             overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />
           <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
             {cursors.length > 0 && <style>{CURSOR_CSS}</style>}
