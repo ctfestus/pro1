@@ -47,6 +47,22 @@ describe('storyFacts', () => {
     expect(f.lieFactor).toBe(11);
   });
 
+  it('counts every bar drawn: stack totals when stacked, each series when clustered', () => {
+    const two = (a: number[], b: number[]): ChartRow[] => [{ label: 'A', value: a[0], values: a }, { label: 'B', value: b[0], values: b }];
+    // Stack totals 70 and 100, axis at 50: 70 / 20 = 3.5
+    expect(storyFacts(chart({ stacked: true, axisMin: 50 }), two([60, 10], [80, 20]), SERIES).lieFactor).toBe(3.5);
+    // Smallest of all four bars is 60, axis at 50: 60 / 10 = 6
+    expect(storyFacts(chart({ axisMin: 50 }), two([60, 100], [80, 120]), SERIES).lieFactor).toBe(6);
+  });
+
+  it('names the bars an axis start cuts to nothing', () => {
+    const rows: ChartRow[] = [{ label: 'Small', value: 3 }, { label: 'Big', value: 10 }];
+    const f = storyFacts({ ...defaultStoryChart(1, 'x'), axisMin: 5 }, rows, ['Sales']);
+    expect(f.hiddenBars).toEqual(['Small']);
+    expect(f.lieFactor).toBe(2);
+    expect(storyFacts(defaultStoryChart(1, 'x'), rows, ['Sales']).hiddenBars).toEqual([]);
+  });
+
   it('has no lie factor for a line, which shows values by position', () => {
     expect(storyFacts(chart({ type: 'line', axisMin: 2 }), ROWS, SERIES).lieFactor).toBeNull();
   });
@@ -61,6 +77,23 @@ describe('storyFacts', () => {
   it('lists values that differ from the correct result', () => {
     const entered = ROWS.map(r => (r.label === 'Northern' ? { ...r, values: [2.3, 4.5] } : r));
     expect(storyFacts(chart(), entered, SERIES, ROWS).wrongValues).toEqual([{ label: 'Northern', series: 'After March', entered: 4.5, correct: 4 }]);
+  });
+
+  it('lists labels in the correct result that the chart leaves out', () => {
+    const entered = ROWS.filter(r => r.label !== 'Central');
+    expect(storyFacts(chart(), entered, SERIES, ROWS).wrongValues).toEqual([
+      { label: 'Central', series: 'Before March', entered: null, correct: 2.2 },
+      { label: 'Central', series: 'After March', entered: null, correct: 2.2 },
+    ]);
+  });
+
+  it('reads pie colours as the layout draws them: uncoloured slices take the categorical colours', () => {
+    const pie = storyFacts(chart({ type: 'pie' }), ROWS, SERIES);
+    expect(pie.coloursUsed).toBe(6);
+    expect(pie.highlight).toBeNull();
+    const grey = Object.fromEntries(ROWS.slice(1).map(r => [r.label, 'grey' as const]));
+    // Greater Accra is the first slice, so uncoloured it is drawn blue against the grey.
+    expect(storyFacts(chart({ type: 'pie', colors: grey }), ROWS, SERIES).highlight).toEqual({ label: 'Greater Accra', color: 'blue', restGrey: true });
   });
 
   it('names the software defaults and the non-data ink', () => {

@@ -325,11 +325,14 @@ export interface StoryFacts {
   seriesShown: string[];
   stacked: boolean;
   sort: StoryChart['sort'];
-  /** Length charts only: where the axis starts, and Tufte's lie factor for the smallest mark. */
+  /** Length charts only: where the axis starts, and Tufte's lie factor for the smallest mark still drawn. */
   axisMin: number;
   lieFactor: number | null;
-  /** The one label coloured differently from every other, if there is exactly one. */
-  highlight: { label: string; color: StoryColor; restGrey: boolean } | null;
+  /** Length charts only: labels whose bar the axis start cuts to nothing. */
+  hiddenBars: string[];
+  /** The one label coloured differently from every other, if there is exactly one. A StoryColor, or
+   *  on a pie or donut the categorical colour an uncoloured slice takes (see SLICE_COLOURS). */
+  highlight: { label: string; color: string; restGrey: boolean } | null;
   coloursUsed: number;
   defaultColours: boolean;
   nonDataInk: string[];
@@ -338,40 +341,67 @@ export interface StoryFacts {
   valueLabels: boolean;
   title: string | null;
   note: { label: string; text: string } | null;
-  /** Values that differ from the correct result, when the task has one. */
-  wrongValues: { label: string; series: string; entered: number; correct: number }[];
+  /** Values that differ from the correct result, when the task has one. `entered` is null when the
+   *  label is in the correct result but missing from the learner's rows. */
+  wrongValues: { label: string; series: string; entered: number | null; correct: number }[];
 }
+
+/** Names for the categorical colours (lib/chart ink.cat) a pie gives uncoloured slices, in order.
+ *  The first three are the blue, orange and green the learner can pick. */
+const SLICE_COLOURS = ['blue', 'orange', 'green', 'amber', 'pink', 'bright green'];
 
 export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[], correct?: ChartRow[]): StoryFacts {
   const n = Math.max(1, series.length);
   const d = storyData(chart, rows, n);
   const labels = d.map(e => e.label);
-  const cols = labels.map(l => chart.colors[l] ?? 'blue');
+  // The colour rule storyLayout draws with: a picked colour, else blue, else on a pie or donut the
+  // categorical colour for the slice's place.
+  const cols: string[] = labels.map((l, i) => chart.colors[l] ?? (isRoundStory(chart.type) ? SLICE_COLOURS[i % SLICE_COLOURS.length] : 'blue'));
   const lone = labels.filter((_, i) => cols.filter(c => c === cols[i]).length === 1);
-  const rest = labels.filter(l => !lone.includes(l)).map(l => chart.colors[l] ?? 'blue');
+  const rest = cols.filter((_, i) => !lone.includes(labels[i]));
   const highlight = lone.length === 1 && new Set(rest).size === 1
-    ? { label: lone[0], color: chart.colors[lone[0]] ?? 'blue', restGrey: rest[0] === 'grey' } : null;
+    ? { label: lone[0], color: cols[labels.indexOf(lone[0])], restGrey: rest[0] === 'grey' } : null;
+  const two = showsTwo(chart), stacked = isStacked(chart);
+  const firstColour = chart.colors[FIRST_SERIES] ?? 'orange';
   let lieFactor: number | null = null;
-  if (isLengthChart(chart.type) && chart.axisMin > 0 && d.length) {
-    // Tufte: size of effect shown / size of effect in data. Both effects share the gap (hi - lo),
-    // so it comes down to lo / (lo - b) for the smallest mark.
-    const lo = Math.min(...d.map(e => e.v));
-    lieFactor = lo > chart.axisMin ? +(lo / (lo - chart.axisMin)).toFixed(2) : null;
+  const hiddenBars: string[] = [];
+  if (isLengthChart(chart.type) && d.length) {
+    // Every length drawn from the baseline: the stack totals, or each shown series of clustered
+    // bars. An area fills only its last series; a first series over it is a line.
+    const [s0, s1] = chart.show;
+    const drawn = d.map(e => ({
+      label: e.label,
+      vals: stacked ? [(e.vals[s0] ?? 0) + (e.vals[s1] ?? 0)] : two && chart.type !== 'area' ? [e.vals[s0] ?? 0, e.vals[s1] ?? 0] : [e.v],
+    }));
+    // The same clamped baseline storyLayout uses (its top counts both series even on an area).
+    const vmax = Math.max(...d.map(e => (stacked ? (e.vals[s0] ?? 0) + (e.vals[s1] ?? 0) : two ? Math.max(e.vals[s0] ?? 0, e.vals[s1] ?? 0) : e.v)));
+    const b = Math.max(0, Math.min(chart.axisMin, vmax));
+    if (b > 0) {
+      for (const e of drawn) if (e.vals.some(v => v <= b)) hiddenBars.push(e.label);
+      // Tufte: size of effect shown / size of effect in data. Both effects share the gap (hi - lo),
+      // so it comes down to lo / (lo - b) for the smallest bar still drawn.
+      const shown = drawn.flatMap(e => e.vals).filter(v => v > b);
+      if (shown.length) { const lo = Math.min(...shown); lieFactor = +(lo / (lo - b)).toFixed(2); }
+    }
   }
   const wrongValues: StoryFacts['wrongValues'] = [];
   if (correct?.length) {
-    const byLabel = new Map(correct.map(r => [r.label.trim().toLowerCase(), rowValues(r, n)]));
-    for (const r of rows) {
-      const want = byLabel.get(r.label.trim().toLowerCase());
-      if (!want) continue;
-      rowValues(r, n).forEach((v, k) => { if (Math.abs(v - want[k]) > 1e-6) wrongValues.push({ label: r.label.trim(), series: series[k] ?? '', entered: v, correct: want[k] }); });
+    const key = (l: string) => l.trim().toLowerCase();
+    const entered = new Map(rows.filter(r => r.label.trim()).map(r => [key(r.label), rowValues(r, n)]));
+    for (const r of correct) {
+      if (!r.label.trim()) continue;
+      const got = entered.get(key(r.label));
+      rowValues(r, n).forEach((want, k) => {
+        if (!got || Math.abs(got[k] - want) > 1e-6) wrongValues.push({ label: r.label.trim(), series: series[k] ?? '', entered: got ? got[k] : null, correct: want });
+      });
     }
   }
   return {
     type: chart.type, seriesShown: (chart.type === 'scatter' || isRoundStory(chart.type) ? chart.show.slice(0, chart.type === 'scatter' ? 2 : 1) : chart.show).map(i => series[i] ?? ''),
     stacked: isStacked(chart), sort: chart.sort,
-    axisMin: isLengthChart(chart.type) || chart.type === 'line' || chart.type === 'scatter' ? chart.axisMin : 0, lieFactor,
-    highlight, coloursUsed: new Set(cols).size, defaultColours: Object.keys(chart.colors).length === 0,
+    axisMin: isLengthChart(chart.type) || chart.type === 'line' || chart.type === 'scatter' ? chart.axisMin : 0, lieFactor, hiddenBars,
+    highlight, coloursUsed: new Set(two ? [...cols, firstColour] : cols).size,
+    defaultColours: !labels.some(l => chart.colors[l]) && !(two && chart.colors[FIRST_SERIES]),
     nonDataInk: [chart.frame && 'a border', chart.background && 'a shaded background'].filter(Boolean) as string[],
     legendForOneSeries: chart.legend && !showsTwo(chart) && !isRoundStory(chart.type),
     gridlines: chart.grid && !isRoundStory(chart.type), valueLabels: chart.labels,

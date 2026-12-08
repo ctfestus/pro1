@@ -7,7 +7,7 @@ import { repairVeSubmissionUrl } from '@/lib/ve-upload';
 import { PersonAvatar, firstNameOf, type Person } from '@/components/ve/workplace';
 import type { Module, Progress, Requirement } from '@/components/ve/requirements/types';
 
-const REVIEW_TYPES: Requirement['type'][] = ['dashboard_critique', 'code_review', 'excel_review', 'document_review'];
+const REVIEW_TYPES: Requirement['type'][] = ['dashboard_critique', 'code_review', 'excel_review', 'document_review', 'chart_story'];
 
 export interface WorkItem {
   key: string;
@@ -25,7 +25,7 @@ function reviewScore(req: Requirement, notes?: string): number | undefined {
   // A manual document review is marked by a person; its saved report carries a placeholder 0.
   if (req.type === 'document_review' && req.documentReviewMode === 'manual') return undefined;
   const report = parseReviewNotes(notes)?.report;
-  const score = report?.overallScore ?? report?.audit?.overallScore;
+  const score = report?.overallScore ?? report?.audit?.overallScore ?? report?.review?.score;
   return typeof score === 'number' && Number.isFinite(score) ? Math.round(score) : undefined;
 }
 

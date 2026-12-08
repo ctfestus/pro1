@@ -1957,7 +1957,7 @@ function VirtualExperienceReportTab({ form, onCount }: { form: any; onCount?: (n
       {/* Review modal */}
       {reviewing && (() => {
         const reviewableReqs: { moduleTitle: string; lessonTitle: string; label: string; type: string; reqId: string; rubric?: string[] }[] = [];
-        const aiReviewReqs: { moduleTitle: string; lessonTitle: string; label: string; type: string; reqId: string }[] = [];
+        const aiReviewReqs: { moduleTitle: string; lessonTitle: string; label: string; type: string; reqId: string; series?: string[] }[] = [];
         modules.forEach((m: any) => {
           (m.lessons || []).forEach((l: any) => {
             (l.requirements || []).forEach((r: any) => {
@@ -1965,7 +1965,7 @@ function VirtualExperienceReportTab({ form, onCount }: { form: any; onCount?: (n
               if (r.type === 'text' || r.type === 'upload' || r.type === 'deliverable' || r.type === 'linkedin_share') {
                 reviewableReqs.push({ moduleTitle: m.title, lessonTitle: l.title, label: r.label || r.description || `Untitled task (${({ text: 'Short answer', upload: 'File upload', deliverable: 'Deliverable', linkedin_share: 'LinkedIn share' } as Record<string, string>)[r.type] || 'task'})`, type: r.type, reqId: r.id, rubric: Array.isArray(r.rubric) ? r.rubric : undefined });
               } else if (REVIEW_TYPES.includes(r.type)) {
-                aiReviewReqs.push({ moduleTitle: m.title, lessonTitle: l.title, label: r.label || r.description || REVIEW_LABELS[r.type] || 'AI Review', type: r.type, reqId: r.id });
+                aiReviewReqs.push({ moduleTitle: m.title, lessonTitle: l.title, label: r.label || r.description || REVIEW_LABELS[r.type] || 'AI Review', type: r.type, reqId: r.id, series: Array.isArray(r.chartSeries) ? r.chartSeries : undefined });
               }
             });
           });
@@ -2081,7 +2081,7 @@ function VirtualExperienceReportTab({ form, onCount }: { form: any; onCount?: (n
                           <p className={`text-[12px] ${textMut}`}>{req.moduleTitle}, {req.lessonTitle}</p>
                           <p className={`text-sm font-medium ${textPrim}`}>{req.label}</p>
                           {rec
-                            ? <ReviewReportView rec={{ ...rec, type: rec.type ?? req.type }} isDark={isDark} />
+                            ? <ReviewReportView rec={{ ...rec, type: rec.type ?? req.type, series: req.series }} isDark={isDark} />
                             : <p className={`text-xs italic ${textMut}`}>No AI review submitted</p>}
                         </div>
                       );

@@ -13,7 +13,7 @@ import { toPlainText } from '@/lib/plain-text';
 import { lessonPlainText } from '@/lib/lesson-doc';
 
 export type ReviewTarget = ExcelReviewTarget;
-export type ReviewType = 'code_review' | 'excel_review' | 'document_review' | 'dashboard_critique' | 'written_response';
+export type ReviewType = 'code_review' | 'excel_review' | 'document_review' | 'dashboard_critique' | 'written_response' | 'chart_story';
 
 export const parseReviewTarget = parseExcelReviewTarget;
 
@@ -49,7 +49,7 @@ export function findReviewItem(target: ReviewTarget, stored: any, type: ReviewTy
 async function loadVirtualExperience(auth: AuthedUser, target: Extract<ReviewTarget, { source: 'virtual_experience' }>): Promise<any | null> {
   const direct = await auth.getActorDb()
     .from('virtual_experiences')
-    .select('modules')
+    .select('modules, manager_name, guide_snapshot')
     .eq('id', target.contentId)
     .maybeSingle();
   if (direct.data) return direct.data;
@@ -57,7 +57,7 @@ async function loadVirtualExperience(auth: AuthedUser, target: Extract<ReviewTar
 
   const svc = auth.serviceDb;
   const [{ data: ve }, { data: assignment }, { data: caller }, { data: memberships }] = await Promise.all([
-    svc.from('virtual_experiences').select('id, user_id, modules').eq('id', target.contentId).maybeSingle(),
+    svc.from('virtual_experiences').select('id, user_id, modules, manager_name, guide_snapshot').eq('id', target.contentId).maybeSingle(),
     svc.from('assignments').select('id, created_by, status, config, cohort_ids, group_ids').eq('id', target.assignmentId).maybeSingle(),
     svc.from('students').select('role, cohort_id').eq('id', auth.user.id).maybeSingle(),
     svc.from('group_members').select('group_id').eq('student_id', auth.user.id),
@@ -87,7 +87,12 @@ export async function loadReviewItem(auth: AuthedUser, target: ReviewTarget, typ
   } else {
     stored = await loadVirtualExperience(auth, target);
   }
-  return stored ? findReviewItem(target, stored, type) : null;
+  const item = stored ? findReviewItem(target, stored, type) : null;
+  // A chart review is read back in the experience manager's voice, so it needs their name: the
+  // guide's, when one is attached, as the learner player shows (VirtualExperienceTaker).
+  const managerName = stored?.guide_snapshot?.fullName || stored?.manager_name;
+  if (item && type === 'chart_story' && typeof managerName === 'string') return { ...item, managerName };
+  return item;
 }
 
 /**

@@ -30,6 +30,9 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
     return issues;
   }
 
+  // Requirement ids in experience order, so far: a chart can only use the result of an earlier task.
+  const earlierTasks = new Set<string>();
+
   modules.forEach((module: any, moduleIndex: number) => {
     const moduleLabel = `Module ${moduleIndex + 1}`;
     if (!nonEmpty(module?.title)) issues.push({ section: 'curriculum', message: `${moduleLabel} needs a title.` });
@@ -69,13 +72,42 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
           }
         }
 
-        if (['dashboard_critique', 'code_review', 'excel_review', 'document_review'].includes(req?.type)) {
+        if (['dashboard_critique', 'code_review', 'excel_review', 'document_review', 'chart_story'].includes(req?.type)) {
           const minScore = req?.minScore;
           // Every AI review scores 0-100 (lib/review-target reviewMinScore), so the pass mark does too.
           if (minScore !== undefined && minScore !== null && minScore !== '' && (!Number.isFinite(Number(minScore)) || Number(minScore) < 0 || Number(minScore) > 100)) {
             issues.push({ section: 'curriculum', message: `${taskLabel} has an invalid minimum score.` });
           }
         }
+
+        if (req?.type === 'chart_story') {
+          const series = Array.isArray(req.chartSeries) ? req.chartSeries : [];
+          if (series.length < 1 || series.length > 2) issues.push({ section: 'curriculum', message: `${taskLabel} needs one or two value columns.` });
+          else if (!series.every(nonEmpty)) issues.push({ section: 'curriculum', message: `${taskLabel}: Name every value column.` });
+          const rows = Array.isArray(req.chartRows) ? req.chartRows : [];
+          if (rows.length > 12) issues.push({ section: 'curriculum', message: `${taskLabel} can have at most 12 rows of data.` });
+          const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+          const values = (r: any) => [r?.value, ...(Array.isArray(r?.values) ? r.values : [])];
+          if (rows.some((r: any) => !values(r).every(finite))) {
+            issues.push({ section: 'curriculum', message: `${taskLabel} has a data value that is not a number.` });
+          } else if (rows.some((r: any) => values(r).some((v: number) => v < 0))) {
+            issues.push({ section: 'curriculum', message: `${taskLabel}: Chart values must be zero or more.` });
+          }
+          const labelled = rows.filter((r: any) => nonEmpty(r?.label));
+          const labels = labelled.map((r: any) => r.label.trim().toLowerCase());
+          if (new Set(labels).size !== labels.length) issues.push({ section: 'curriculum', message: `${taskLabel}: Row labels must be different.` });
+          if (req.chartSource === 'task') {
+            if (!earlierTasks.has(req.chartSourceTaskId)) issues.push({ section: 'curriculum', message: `${taskLabel}: Pick an earlier task for the chart data.` });
+            // The correct result every learner is checked against: all zeros means it was never filled in.
+            if (labelled.length && labelled.every((r: any) => values(r).every((v: unknown) => !Number(v)))) {
+              issues.push({ section: 'curriculum', message: `${taskLabel}: Enter the correct result for each row.` });
+            }
+          } else if (!labelled.length) {
+            issues.push({ section: 'curriculum', message: `${taskLabel} needs data to chart.` });
+          }
+        }
+
+        if (nonEmpty(req?.id)) earlierTasks.add(req.id);
       });
     });
   });

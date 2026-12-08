@@ -144,6 +144,8 @@ export interface VeRequirementContext {
   currentModId: string;
   currentLesId: string;
   reviewMode: boolean;
+  /** Staff previewing the experience: a review may run on a step that is not saved yet. */
+  previewMode: boolean;
   entitlement: ReturnType<typeof useAiReviewEntitlement>;
 
   progress: Progress;

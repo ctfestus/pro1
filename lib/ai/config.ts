@@ -15,6 +15,7 @@ export const CLAUDE_FEATURES: Record<string, { effort: 'low' | 'medium'; maxOutp
   'written-review': { effort: 'medium', maxOutputTokens: 8192 },
   'dashboard-critique': { effort: 'medium', maxOutputTokens: 8192 },
   've-answer-review': { effort: 'medium', maxOutputTokens: 4096 },
+  'chart-review': { effort: 'medium', maxOutputTokens: 8192 },
   've-instructor-review-draft': { effort: 'medium', maxOutputTokens: 8192 },
   'extract-rubric': { effort: 'medium', maxOutputTokens: 12288 },
   'ai-assist': { effort: 'low', maxOutputTokens: 8192 },

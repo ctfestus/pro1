@@ -56,6 +56,48 @@ describe('validateVirtualExperienceForPublish', () => {
     }
   });
 
+  it('checks a chart review pass mark and its data lightly', () => {
+    const chartTask = (patch: Record<string, unknown>) => {
+      const config: any = validConfig();
+      config.modules[0].lessons[0].requirements = [{
+        id: 'c', type: 'chart_story', label: 'Chart it', description: '', chartSeries: ['Before', 'After'],
+        chartRows: [{ label: 'North', value: 2, values: [2, 4] }], ...patch,
+      }];
+      return validateVirtualExperienceForPublish(config).map(issue => issue.message);
+    };
+    expect(chartTask({})).toEqual([]);
+    expect(chartTask({ minScore: 70 })).toEqual([]);
+    expect(chartTask({ minScore: 101 }).some(m => m.includes('invalid minimum score'))).toBe(true);
+    expect(chartTask({ chartSeries: [] }).some(m => m.includes('one or two value columns'))).toBe(true);
+    expect(chartTask({ chartSeries: ['A', 'B', 'C'] }).some(m => m.includes('one or two value columns'))).toBe(true);
+    expect(chartTask({ chartRows: Array.from({ length: 13 }, (_, i) => ({ label: `R${i}`, value: i })) }).some(m => m.includes('at most 12 rows'))).toBe(true);
+    expect(chartTask({ chartRows: [{ label: 'North', value: 2, values: [2, 'x'] }] }).some(m => m.includes('not a number'))).toBe(true);
+    expect(chartTask({ chartRows: [] }).some(m => m.includes('needs data to chart'))).toBe(true);
+    expect(chartTask({ chartSeries: ['Before', ' '] }).some(m => m.includes('Name every value column'))).toBe(true);
+    expect(chartTask({ chartRows: [{ label: 'North', value: -1, values: [-1, 4] }] }).some(m => m.includes('Chart values must be zero or more'))).toBe(true);
+    expect(chartTask({ chartRows: [{ label: 'North', value: 2, values: [2, 4] }, { label: 'north ', value: 3, values: [3, 5] }] })
+      .some(m => m.includes('Row labels must be different'))).toBe(true);
+  });
+
+  it('checks a chart that uses an earlier task result', () => {
+    const withChart = (patch: Record<string, unknown>, before = true) => {
+      const config: any = validConfig();
+      const chartStep = { id: 'c', type: 'chart_story', label: 'Chart it', description: '', chartSeries: ['Sales'], chartSource: 'task', chartSourceTaskId: 'r1', chartRows: [], ...patch };
+      const earlier = config.modules[0].lessons[0].requirements[0];
+      config.modules[0].lessons[0].requirements = before ? [earlier, chartStep] : [chartStep, earlier];
+      return validateVirtualExperienceForPublish(config).map(issue => issue.message);
+    };
+    // The correct result may not be entered yet; rows without a label are ignored.
+    expect(withChart({})).toEqual([]);
+    expect(withChart({ chartRows: [{ label: '', value: 0 }] })).toEqual([]);
+    expect(withChart({ chartRows: [{ label: 'North', value: 4 }, { label: 'South', value: 0 }] })).toEqual([]);
+    expect(withChart({ chartRows: [{ label: 'North', value: 0 }, { label: 'South', value: 0 }] }).some(m => m.includes('Enter the correct result for each row'))).toBe(true);
+    const pick = 'Pick an earlier task for the chart data';
+    expect(withChart({ chartSourceTaskId: undefined }).some(m => m.includes(pick))).toBe(true);
+    expect(withChart({ chartSourceTaskId: 'gone' }).some(m => m.includes(pick))).toBe(true);
+    expect(withChart({}, false).some(m => m.includes(pick))).toBe(true);
+  });
+
   it('only accepts web links for the dataset and solution links learners open', () => {
     const config: any = validConfig();
     config.dataset = { filename: 'data.csv', description: '', url: 'javascript:alert(1)' };

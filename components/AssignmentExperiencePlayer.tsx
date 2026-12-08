@@ -23,6 +23,8 @@ import DashboardCritiquePlayer from '@/components/DashboardCritiquePlayer';
 import CodeReviewPlayer from '@/components/CodeReviewPlayer';
 import ExcelReviewPlayer from '@/components/ExcelReviewPlayer';
 import DocumentReviewPlayer from '@/components/DocumentReviewPlayer';
+import { ChartStoryRequirement } from '@/components/ve/requirements/ChartStoryRequirement';
+import type { Requirement as VeRequirement } from '@/components/ve/requirements/types';
 import { buildReviewNotes, parseReviewNotes, isFullReport } from '@/lib/reviewRecord';
 import { repairVeSubmissionUrl, safeVeUploadName, validateVeSubmissionFile, VE_SUBMISSION_ACCEPT } from '@/lib/ve-upload';
 import {
@@ -49,7 +51,7 @@ interface Requirement {
   description: string;
   descriptionFormat?: 'rich';
   descriptionDoc?: LessonDoc;
-  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share';
+  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share' | 'chart_story';
   sharePrompt?: string;   // linkedin_share: suggested post text the student can copy
   // linkedin_share: only an explicit `true` gates the lesson. Absent/false = optional, never blocks.
   shareRequired?: boolean;
@@ -795,6 +797,21 @@ export default function AssignmentExperiencePlayer({
                         // replying. Review shows the whole conversation at once; preview
                         // sequences like a student and offers a skip instead.
                         if (!readOnly && qi > 0 && !currentLes.requirements.slice(0, qi).every(reqSettled)) return null;
+
+                        // AI review: chart. It draws its own mail card, so it comes before the mail and chat branches.
+                        if (req.type === 'chart_story') {
+                          return (
+                            <div key={req.id}>
+                              <ChartStoryRequirement req={req as VeRequirement} qi={qi} rowStyle={{}} ctx={{
+                                isDark, accentColor: accent, config, manager, studentName, meEmail, formId,
+                                authHeader: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
+                                flatIdx: currentIdx, reviewMode: readOnly || reviewMode, previewMode, entitlement,
+                                progress, setProgress, saveProgress: prog => { void saveProgress(prog); },
+                                currentModId: activeModule, currentLesId: activeLesson, assignmentId,
+                              }} />
+                            </div>
+                          );
+                        }
 
                         // Scenario update - team chat surface
                         if (req.type === 'scenario_update') {
