@@ -1,11 +1,10 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
 import { CaretDown, LinkSimple } from '@phosphor-icons/react';
-import { isRoundStory, type StoryChart } from '@/lib/chart-story';
 import { MAX_CHART_ROWS, parseChartTable } from '@/lib/chart';
-import { PICK, markNoun, type StoryTheme } from './shared';
+import { PICK, type StoryTheme } from './shared';
 
 /** The sheet as typed: one row per label, the label then one text cell per series. Cells stay
  *  text so a number not entered yet reads as empty, not 0. */
@@ -24,15 +23,13 @@ export function cellsFromTable(text: string, n: number): Cells | null {
   });
 }
 
-export function DataTab({ t, cells, setCells, series, labelName, chart, setChart, sel, setSel, source, uploaded, setUploaded, onUpload, uploadError }: {
+export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded, setUploaded, onUpload, uploadError }: {
   t: StoryTheme;
   cells: Cells;
   setCells: (c: Cells) => void;
   series: string[];
   labelName: string;
-  chart: StoryChart;
-  setChart: (patch: Partial<StoryChart>) => void;
-  sel: string | null;
+  /** The row picked in the sheet is the mark picked on the chart. */
   setSel: (s: string | null) => void;
   /** The menu's first item: the data the task starts from. */
   source: { label: string; menuLabel: string; sub: string; reset: () => void };
@@ -43,45 +40,117 @@ export function DataTab({ t, cells, setCells, series, labelName, chart, setChart
   uploadError: string;
 }) {
   const n = series.length;
-  const [cell, setCell] = useState<[number, number]>([Math.max(0, cells.length - 1), n]);
+  // A sheet as in Excel: a click selects (drag or Shift for a range), typing replaces the active
+  // cell, a double-click or F2 edits it. `anchor` is where a range starts, `cell` the active one.
+  const [cell, setCell] = useState<[number, number]>([0, 0]);
+  const [anchor, setAnchor] = useState<[number, number]>([0, 0]);
+  const [edit, setEdit] = useState<{ i: number; j: number; v: string } | null>(null);
+  const [drag, setDrag] = useState(false);
   const [srcOpen, setSrcOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [negative, setNegative] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const grid = `28px 1fr ${Array.from({ length: n }, () => '66px').join(' ')}`;
+  const gridRef = useRef<HTMLDivElement>(null);
+  const idBase = useId();
+  const grid = `44px minmax(0, 1.4fr) ${Array.from({ length: n }, () => 'minmax(0, 1fr)').join(' ')}`;
   const [ci, cj] = cell;
+  const r0 = Math.min(anchor[0], ci), r1 = Math.max(anchor[0], ci), c0 = Math.min(anchor[1], cj), c1 = Math.max(anchor[1], cj);
+  const inRange = (i: number, j: number) => i >= r0 && i <= r1 && j >= c0 && j <= c1;
+  const last = cells.length - 1;
+
+  // A drag ends wherever the pointer is let go.
+  useEffect(() => {
+    if (!drag) return;
+    const up = () => setDrag(false);
+    window.addEventListener('pointerup', up);
+    return () => window.removeEventListener('pointerup', up);
+  }, [drag]);
 
   // Chart values are zero or more: a negative number is not taken into the sheet.
   const isNeg = (v: string) => v.trim().startsWith('-');
-  const put = (i: number, j: number, v: string) => {
-    const neg = j > 0 && isNeg(v);
-    setNegative(neg);
-    if (!neg) setCells(cells.map((r, k) => (k === i ? r.map((x, m) => (m === j ? v : x)) : r)));
+  const clean = (j: number, v: string) => (j === 0 ? v.trim() : v.replace(/[^0-9.]/g, ''));
+  const write = (base: Cells, i: number, j: number, v: string): boolean => {
+    if (j > 0 && isNeg(v)) return false;
+    if (base[i]) base[i][j] = clean(j, v);
+    return true;
   };
-  const focus = (i: number, j: number) => { setCell([i, j]); setSel(cells[i]?.[0]?.trim() || null); };
+  /** `src` is the sheet as it will be, when a label was just changed. */
+  const select = (i: number, j: number, extend = false, src: Cells = cells) => {
+    const at: [number, number] = [Math.max(0, Math.min(last, i)), Math.max(0, Math.min(n, j))];
+    setCell(at);
+    if (!extend) setAnchor(at);
+    setSel(src[at[0]]?.[0]?.trim() || null);
+  };
+  // One step back (Ctrl or Cmd and Z) for the sheet's own changes: a cleared range, a paste, an edit.
+  const undo = useRef<Cells | null>(null);
+  const change = (next: Cells) => { undo.current = cells; setCells(next); };
+  // The last pointer was a finger: tapping the active cell again opens it, as there is no keyboard to type on.
+  const touch = useRef(false);
+  // Set before the sheet takes focus back, so the closing cell's blur does not save it twice.
+  const closing = useRef(false);
+  const focusGrid = () => { closing.current = true; gridRef.current?.focus(); closing.current = false; };
+  /** Saves the open cell. Enter, Tab and Escape bring focus back to the sheet; a blur (the learner
+   *  clicked elsewhere on the page) must not, or it would take focus from where they clicked. */
+  const commit = (move: [number, number] | null, refocus = true) => {
+    if (!edit || closing.current) return;
+    const next = cells.map(r => [...r]);
+    const ok = write(next, edit.i, edit.j, edit.v);
+    setNegative(!ok);
+    if (ok && next[edit.i]?.[edit.j] !== cells[edit.i]?.[edit.j]) change(next);
+    setEdit(null);
+    if (move) select(edit.i + move[0], edit.j + move[1], false, ok ? next : cells);
+    if (refocus) focusGrid();
+  };
+
+  const onKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (edit) return;
+    const k = e.key;
+    if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') {
+      e.preventDefault();
+      if (undo.current) { setCells(undo.current); undo.current = null; }
+      return;
+    }
+    let mv = ({ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, 1] } as Record<string, [number, number]>)[k];
+    if (mv && e.shiftKey && (k === 'Enter' || k === 'Tab')) mv = [-mv[0], -mv[1]];
+    // Tab past the first or last column leaves the sheet, so keyboard users can reach the reply and Send.
+    if (k === 'Tab' && (cj + mv[1] < 0 || cj + mv[1] > n)) return;
+    if (mv) { e.preventDefault(); select(ci + mv[0], cj + mv[1], e.shiftKey && k.startsWith('Arrow')); return; }
+    if (k === 'F2') { e.preventDefault(); setAnchor(cell); setEdit({ i: ci, j: cj, v: cells[ci]?.[cj] ?? '' }); return; }
+    if (k === 'Delete' || k === 'Backspace') {
+      e.preventDefault();
+      change(cells.map((r, i) => (i >= r0 && i <= r1 ? r.map((x, j) => (j >= c0 && j <= c1 ? '' : x)) : r)));
+      return;
+    }
+    if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setAnchor(cell); setEdit({ i: ci, j: cj, v: k }); }
+  };
 
   // A block copied from Excel: a whole table (from column A) replaces the sheet; numbers pasted
-  // into a value cell fill down and across from it, as Excel does.
-  const onPaste = (i: number, j: number) => (e: React.ClipboardEvent<HTMLInputElement>) => {
-    const text = e.clipboardData.getData('text/plain');
-    if (!/[\t\n]/.test(text.trim())) return;
+  // into a value cell fill down and across from the selection's corner, as Excel does.
+  const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (edit) return;
     e.preventDefault();
+    pasteAt(e.clipboardData.getData('text/plain'), r0, c0);
+  };
+  const pasteAt = (text: string, r0: number, c0: number) => {
     const lines = text.replace(/\r/g, '').split('\n').filter(l => l.trim()).map(l => l.split('\t'));
-    if (j === 0 && lines.some(l => l.length > 1)) {
+    if (!lines.length) return;
+    if (c0 === 0 && lines.some(l => l.length > 1)) {
       const next = cellsFromTable(lines.map(l => l.join('\t')).join('\n'), n);
-      if (next) { setCells(next); return; }
+      if (next) { change(next); setNegative(false); setAnchor([0, 0]); setCell([next.length - 1, n]); return; }
     }
     const next = cells.map(r => [...r]);
     let neg = false;
-    lines.forEach((l, di) => l.forEach((v, dj) => {
-      const r = next[i + di], c = j + dj;
-      if (!r || c > n) return;
-      if (c > 0 && isNeg(v)) { neg = true; return; }
-      r[c] = c === 0 ? v.trim() : v.replace(/[^0-9.]/g, '');
-    }));
+    lines.forEach((l, di) => l.forEach((v, dj) => { if (r0 + di <= last && c0 + dj <= n && !write(next, r0 + di, c0 + dj, v)) neg = true; }));
     setNegative(neg);
-    setCells(next);
+    change(next);
+    setAnchor([r0, c0]);
+    setCell([Math.min(last, r0 + lines.length - 1), Math.min(n, c0 + Math.max(...lines.map(l => l.length)) - 1)]);
+  };
+  const onCopy = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (edit) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', cells.slice(r0, r1 + 1).map(r => r.slice(c0, c1 + 1).join('\t')).join('\n'));
   };
 
   const pickFile = async (f: File | undefined) => {
@@ -89,29 +158,21 @@ export function DataTab({ t, cells, setCells, series, labelName, chart, setChart
     if (await onUpload(f)) { setUploaded(true); setUploading(false); }
   };
 
-  const shown = chart.show;
-  const flip = (k: number) => {
-    const on = shown.includes(k);
-    setChart({ show: on ? (shown.length > 1 ? shown.filter(x => x !== k) : shown) : [...shown, k].sort((a, b) => a - b) });
-  };
-  const lastCol = COLS[(shown[shown.length - 1] ?? 0) + 1];
-  const fixedText = chart.type === 'scatter'
-    ? (n > 1 ? `${COLS[shown[0] + 1]} across, ${COLS[(shown[1] ?? shown[0]) + 1]} up` : 'B across and up')
-    : `${lastCol}, ${series[shown[shown.length - 1] ?? 0] ?? ''}. A ${chart.type} shows one series.`;
-  const seriesPick = n > 1 && !isRoundStory(chart.type) && chart.type !== 'scatter';
-
-  const cellStyle: React.CSSProperties = { minWidth: 0, height: 30, padding: '0 8px', border: 0, background: 'transparent', color: t.text, fontSize: 13 };
+  const line = `1px solid ${t.line}`;
+  const tint = 'rgba(62,147,255,0.10)';
+  const headBg = (on: boolean) => (on ? 'rgba(62,147,255,0.18)' : t.subtle);
   const srcItems = [
     { key: 'start' as const, label: source.menuLabel, sub: source.sub, pick: () => { if (uploaded) source.reset(); setUploaded(false); setUploading(false); } },
     { key: 'upload' as const, label: 'Upload a file', sub: 'CSV or Excel', pick: () => setUploading(true) },
   ];
   const current = uploading || uploaded ? 'upload' : 'start';
+  const shownValue = edit && edit.i === ci && edit.j === cj ? edit.v : cells[ci]?.[cj] ?? '';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-      <div style={{ position: 'relative' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
+      <div style={{ position: 'relative', maxWidth: 320 }}>
         <button type="button" onClick={() => setSrcOpen(o => !o)} aria-expanded={srcOpen} aria-haspopup="menu"
-          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, padding: '0 10px', borderRadius: 8, border: 0, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>
+          style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>
           <LinkSimple weight="bold" size={14} color={PICK} aria-hidden style={{ flex: 'none' }} />
           <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{uploaded ? 'Your own file' : source.label}</span>
           <CaretDown weight="bold" size={12} color={t.muted} aria-hidden style={{ flex: 'none' }} />
@@ -128,41 +189,82 @@ export function DataTab({ t, cells, setCells, series, labelName, chart, setChart
         )}
       </div>
 
-      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, boxShadow: `inset 0 0 0 1px ${t.line}` }}>
-        <div style={{ display: 'flex', alignItems: 'center', height: 30, borderBottom: `1px solid ${t.line}`, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}>
-          <span style={{ width: 44, flex: 'none', textAlign: 'center', color: t.muted, borderRight: `1px solid ${t.line}`, lineHeight: '30px' }}>{COLS[cj]}{ci + 2}</span>
-          <span style={{ flex: 1, minWidth: 0, padding: '0 10px', color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cells[ci]?.[cj] ?? ''}</span>
+      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, boxShadow: `inset 0 0 0 1px ${t.fieldLine}` }}>
+        <div style={{ display: 'flex', alignItems: 'center', height: 30, borderBottom: line, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}>
+          <span style={{ width: 44, flex: 'none', textAlign: 'center', color: t.muted, borderRight: line, lineHeight: '30px' }}>{COLS[cj]}{ci + 2}</span>
+          <span style={{ flex: 1, minWidth: 0, padding: '0 10px', color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownValue}</span>
         </div>
-        <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: grid, fontSize: 11, color: t.muted, background: t.subtle, textAlign: 'center', lineHeight: '22px' }}>
-          <span style={{ borderRight: `1px solid ${t.line}` }} />
-          {Array.from({ length: n + 1 }, (_, j) => <span key={j} style={j < n ? { borderRight: `1px solid ${t.line}` } : undefined}>{COLS[j]}</span>)}
+        <div aria-hidden="true" style={{ display: 'grid', gridTemplateColumns: grid, fontSize: 11, color: t.muted, textAlign: 'center', lineHeight: '22px' }}>
+          <span style={{ background: t.subtle, borderRight: line }} />
+          {Array.from({ length: n + 1 }, (_, j) => <span key={j} style={{ background: headBg(j >= c0 && j <= c1), ...(j < n ? { borderRight: line } : {}) }}>{COLS[j]}</span>)}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: grid, minHeight: 38, borderTop: `1px solid ${t.line}`, fontSize: 11.5, fontWeight: 700, lineHeight: 1.25, color: t.text }}>
-          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.subtle, borderRight: `1px solid ${t.line}`, color: t.muted, fontSize: 11, fontWeight: 400 }}>1</span>
-          <span style={{ display: 'flex', alignItems: 'center', padding: '0 8px', borderRight: `1px solid ${t.line}` }}>{labelName}</span>
+        <div style={{ display: 'grid', gridTemplateColumns: grid, minHeight: 34, borderTop: line, fontSize: 12, fontWeight: 700, lineHeight: 1.25, color: t.text }}>
+          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.subtle, borderRight: line, color: t.muted, fontSize: 11, fontWeight: 400 }}>1</span>
+          <span style={{ display: 'flex', alignItems: 'center', padding: '0 8px', borderRight: line }}>{labelName}</span>
           {series.map((s, k) => (
-            <span key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '4px 8px', textAlign: 'right', ...(k < n - 1 ? { borderRight: `1px solid ${t.line}` } : {}) }}>{s}</span>
+            <span key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '4px 8px', textAlign: 'right', ...(k < n - 1 ? { borderRight: line } : {}) }}>{s}</span>
           ))}
         </div>
-        {cells.map((r, i) => {
-          const label = r[0]?.trim() || '';
-          const on = !!label && sel === label;
-          return (
-            <div key={i} style={{ display: 'grid', gridTemplateColumns: grid, height: 30, borderTop: `1px solid ${t.line}`, background: on ? 'rgba(62,147,255,0.10)' : 'transparent' }}>
-              <button type="button" onClick={() => { setSel(on ? null : label || null); setCell([i, 1]); }} aria-label={`Select row ${i + 2}, ${label}`}
-                style={{ padding: 0, border: 0, borderRight: `1px solid ${t.line}`, background: on ? PICK : t.subtle, color: on ? '#ffffff' : t.muted, fontSize: 11, cursor: 'pointer' }}>
-                {i + 2}
-              </button>
-              <input className="ve-story-cell" aria-label={`A${i + 2}, ${labelName}`} value={r[0] ?? ''} onFocus={() => focus(i, 0)} onPaste={onPaste(i, 0)}
-                onChange={e => put(i, 0, e.target.value)} style={{ ...cellStyle, borderRight: `1px solid ${t.line}` }} />
-              {series.map((s, k) => (
-                <input key={k} className="ve-story-cell" aria-label={`${COLS[k + 1]}${i + 2}, ${s}, ${label}`} type="number" min="0" step="0.1" inputMode="decimal"
-                  value={r[k + 1] ?? ''} onFocus={() => focus(i, k + 1)} onPaste={onPaste(i, k + 1)} onChange={e => put(i, k + 1, e.target.value)}
-                  style={{ ...cellStyle, textAlign: 'right', fontVariantNumeric: 'tabular-nums', ...(k < n - 1 ? { borderRight: `1px solid ${t.line}` } : {}) }} />
-              ))}
+        <div ref={gridRef} tabIndex={0} role="grid" aria-label="Data sheet" aria-activedescendant={edit ? undefined : `${idBase}-${ci}-${cj}`} onKeyDown={onKey} onPaste={onPaste} onCopy={onCopy}
+          style={{ outline: 'none', userSelect: 'none' }}>
+          {cells.map((r, i) => (
+            <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: grid, height: 30, borderTop: line }}>
+              <span aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: line, background: headBg(i >= r0 && i <= r1), color: t.muted, fontSize: 11 }}>{i + 2}</span>
+              {Array.from({ length: n + 1 }, (_, j) => {
+                const name = `${COLS[j]}${i + 2}, ${j ? series[j - 1] : labelName}${j && r[0] ? `, ${r[0]}` : ''}`;
+                const said = `${name}, ${r[j]?.trim() || 'empty'}`;
+                const border = j < n ? { borderRight: line } : {};
+                const active = i === ci && j === cj;
+                const align = j ? 'right' as const : 'left' as const;
+                if (edit && edit.i === i && edit.j === j) {
+                  return (
+                    <input key={j} className="ve-story-cell" autoFocus aria-label={name} value={edit.v} inputMode={j ? 'decimal' : undefined}
+                      onFocus={e => { const k = e.target.value.length; e.target.setSelectionRange(k, k); }}
+                      onChange={e => setEdit({ i, j, v: e.target.value })}
+                      onKeyDown={e => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') { e.preventDefault(); commit([e.shiftKey ? -1 : 1, 0]); }
+                        else if (e.key === 'Tab') {
+                          const to = j + (e.shiftKey ? -1 : 1);
+                          // At the sheet's edge Tab saves and moves on to the page's next control.
+                          if (to < 0 || to > n) commit(null, false); else { e.preventDefault(); commit([0, to - j]); }
+                        }
+                        else if (e.key === 'Escape') { e.preventDefault(); setEdit(null); focusGrid(); }
+                      }}
+                      onPaste={e => {
+                        // A block copied from Excel fills the sheet from this cell, not this one cell.
+                        const text = e.clipboardData.getData('text/plain');
+                        if (!/[\t\n]/.test(text.trim())) return;
+                        e.preventDefault(); e.stopPropagation();
+                        setEdit(null); pasteAt(text, i, j); focusGrid();
+                      }}
+                      onBlur={() => commit(null, false)}
+                      style={{ minWidth: 0, height: 30, boxSizing: 'border-box', padding: '0 8px', border: 0, borderRadius: 0,  background: t.surface, color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }} />
+                  );
+                }
+                return (
+                  <button key={j} id={`${idBase}-${i}-${j}`} type="button" tabIndex={-1} role="gridcell" aria-label={said} aria-selected={inRange(i, j)}
+                    onPointerDown={e => { touch.current = e.pointerType === 'touch'; }}
+                    onMouseDown={e => {
+                      e.preventDefault();
+                      if (edit) commit(null);
+                      if (touch.current && active && !e.shiftKey) { setAnchor([i, j]); setEdit({ i, j, v: r[j] ?? '' }); return; }
+                      select(i, j, e.shiftKey);
+                      setDrag(true);
+                      focusGrid();
+                    }}
+                    onMouseEnter={() => { if (drag) select(i, j, true); }}
+                    onDoubleClick={() => { setAnchor([i, j]); setCell([i, j]); setEdit({ i, j, v: r[j] ?? '' }); }}
+                    style={{ minWidth: 0, height: 30, padding: '0 8px', border: 0, borderRadius: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', cursor: 'cell',
+                      background: active ? t.surface : inRange(i, j) ? tint : t.surface, boxShadow: active ? `inset 0 0 0 2px ${PICK}` : 'none',
+                      color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }}>
+                    {r[j] ?? ''}
+                  </button>
+                );
+              })}
             </div>
-          );
-        })}
+          ))}
+        </div>
         {uploading && (
           <button type="button" onClick={() => fileRef.current?.click()}
             onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
@@ -181,18 +283,8 @@ export function DataTab({ t, cells, setCells, series, labelName, chart, setChart
       </div>
 
       {negative && <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: t.bad }}>Use values of zero or more.</p>}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px 12px' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: t.muted }}>On the chart</span>
-        {seriesPick ? series.map((s, k) => (
-          <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 26, fontSize: 13, color: t.text, cursor: 'pointer' }}>
-            <input type="checkbox" checked={shown.includes(k)} onChange={() => flip(k)} style={{ width: 15, height: 15, accentColor: PICK }} />
-            <span style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 11, color: t.muted }}>{COLS[k + 1]}</span>{s}
-          </label>
-        )) : <span style={{ fontSize: 12.5, color: t.text }}>{fixedText}</span>}
-      </div>
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: t.muted }}>
-        Click a row number to find its {markNoun(chart.type)}. You can also paste straight from Excel.
+        Click a cell or drag across a range. Type to replace, double-click to edit (on a phone, tap the cell again), and paste from Excel or Google Sheets.
       </p>
     </div>
   );

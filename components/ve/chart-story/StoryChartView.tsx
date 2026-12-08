@@ -29,7 +29,7 @@ const CURSOR_CSS = `
 @media (prefers-reduced-motion: reduce){.ve-story-cursor{animation:none!important}}
 `;
 
-export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors }: {
+export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors, tools, onTitle }: {
   t: StoryTheme;
   ink: StoryInk;
   chart: StoryChart;
@@ -48,6 +48,10 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   setPin: (i: number) => void;
   /** Reviewing: the people whose cursors move over the chart. */
   cursors: { name: string; avatar: string }[];
+  /** While building: the chart's own buttons (elements and series) at its top right. */
+  tools?: React.ReactNode;
+  /** While building: the title is typed on the chart, as in Excel. */
+  onTitle?: (title: string) => void;
 }) {
   const story = useMemo(() => storyLayout(chart, rows, series, ink, sent ? null : sel), [chart, rows, series, ink, sent, sel]);
   const layout = useMemo(() => (hasData ? { ...story.layout, legend: undefined } : { marks: [], texts: [], paths: [], tips: {} }), [story, hasData]);
@@ -82,13 +86,21 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   return (
     <div style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, padding: 4, borderRadius: 14, background: t.surface,
       boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : `inset 0 0 0 1px ${t.line}` }}>
-      <div style={{ padding: `16px 18px ${done ? 44 : 12}px`, borderRadius: 8, background: chart.background ? ink.plotBg : 'transparent', boxShadow: chart.frame ? `0 0 0 1.5px ${ink.frameInk}` : 'none' }}>
+      {tools}
+      <div style={{ padding: `16px ${tools ? 56 : 18}px ${done ? 44 : 12}px 18px`, borderRadius: 8, background: chart.background ? ink.plotBg : 'transparent', boxShadow: chart.frame ? `0 0 0 1.5px ${ink.frameInk}` : 'none' }}>
         {chart.showTitle && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 24, marginBottom: 10 }}>
-            <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text }}>{chart.title}</p>
+            {onTitle ? (
+              <>
+                {/* A dashed box says the title can be typed in; solid blue while typing. */}
+                <style>{`.ve-story-title{outline:1px dashed ${t.isDark ? '#6b6b6b' : '#aab3c0'};outline-offset:-1px}.ve-story-title:hover{outline-color:${t.muted}}.ve-story-title:focus,.ve-story-title:focus-visible{outline:2px solid ${PICK}!important;outline-offset:-2px}`}</style>
+                <input className="ve-story-title" aria-label="Chart title" value={chart.title} maxLength={160} onChange={e => onTitle(e.target.value)}
+                  style={{ width: 'calc(100% + 12px)', minWidth: 0, boxSizing: 'border-box', margin: '0 -6px', padding: '3px 6px', border: 0, borderRadius: 6, background: 'transparent', fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text, cursor: 'text' }} />
+              </>
+            ) : <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text }}>{chart.title}</p>}
           </div>
         )}
-        <div style={{ position: 'relative' }}>
+        <div data-keep-open style={{ position: 'relative' }}>
           <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={null} onHover={() => {}}
             onPick={onPick} tooltips={false} layout={layout} label={label}
             overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />

@@ -7,9 +7,10 @@ import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/Ai
 import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
 import { DataTab, cellsFromTable, type Cells } from '@/components/ve/chart-story/DataTab';
-import { DesignTab } from '@/components/ve/chart-story/DesignTab';
+import { ChartRibbon } from '@/components/ve/chart-story/ChartRibbon';
+import { ChartTools } from '@/components/ve/chart-story/ChartTools';
 import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
-import { PICK, Seg, initialsOf, isStoryRow, storyTheme } from '@/components/ve/chart-story/shared';
+import { PICK, initialsOf, isStoryRow, storyTheme } from '@/components/ve/chart-story/shared';
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
 import { REVIEW_TOPICS, defaultStoryChart, normalizeStoryChart, storyInk, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
 import type { ChartRow } from '@/lib/course-schema';
@@ -81,7 +82,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const [sentAt, setSentAt] = useState<number | null>(saved ? 0 : null);
   const [now, setNow] = useState(0);
   const [round, setRound] = useState(1);
-  const [tab, setTab] = useState<'data' | 'design'>('data');
+  // The learner fills the sheet first when the numbers come from an earlier task; otherwise there is only the chart.
+  const [tab, setTab] = useState<'chart' | 'data'>(fromTask ? 'data' : 'chart');
   const [sel, setSel] = useState<string | null>(null);
   const [pin, setPin] = useState(0);
   const [error, setError] = useState('');
@@ -198,7 +200,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     }
   }
 
-  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setTab('data'); };
+  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setTab('chart'); };
 
   const passed = !!review?.passed;
   // The pass mark the server scores against: the step's own, or 70 when it has none.
@@ -217,23 +219,31 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
 
   const tool = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Chart and panel side by side from small screens up: the chart shrinks to fit when the
-          sidebar is open and grows when it is closed. */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-start" style={{ gap: 14 }}>
-        <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
-          onPick={sent ? undefined : r => setSel(s => (s === r ? null : r))} sent={sent} done={done} passed={passed}
-          points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []} />
-        {!sent && (
-          <div className="w-full sm:w-[280px] sm:flex-none" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 14, background: t.subtle }}>
-            {/* The instructor gave the data, so there is nothing to enter: only the design panel shows. */}
-            {fromTask && <Seg t={t} label="Panel" value={tab} onPick={setTab} options={[{ value: 'data', label: 'Data' }, { value: 'design', label: 'Design' }]} />}
-            {fromTask && tab === 'data'
-              ? <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} chart={chart} setChart={setChart}
-                  sel={sel} setSel={setSel} source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} />
-              : <DesignTab idSuffix={req.id} t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} pickSeries={!fromTask} />}
-          </div>
-        )}
-      </div>
+      {/* Excel-like: a Chart tab (and a Data tab when the learner enters the numbers) over a ribbon;
+          the Data tab shows only the sheet. */}
+      {!sent && fromTask && (
+        <div role="tablist" aria-label="Chart task" style={{ display: 'flex', gap: 22, padding: '0 6px', marginBottom: -8 }}>
+          {(['chart', 'data'] as const).map(k => (
+            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              style={{ height: 34, padding: 0, border: 0, borderBottom: `3px solid ${tab === k ? PICK : 'transparent'}`, background: 'none', color: tab === k ? t.text : t.muted, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+              {k === 'chart' ? 'Chart' : 'Data'}
+            </button>
+          ))}
+        </div>
+      )}
+      {!sent && fromTask && tab === 'data' ? (
+        <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
+          source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} />
+      ) : (
+        <>
+          {!sent && <ChartRibbon t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} />}
+          <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
+            onPick={sent ? undefined : r => setSel(s => (s === r ? null : r))} sent={sent} done={done} passed={passed}
+            points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []}
+            tools={sent ? undefined : <ChartTools idSuffix={req.id} t={t} chart={chart} setChart={setChart} sel={sel} series={series} />}
+            onTitle={sent ? undefined : title => setChart({ title })} />
+        </>
+      )}
       <div>
         <label htmlFor={`ve-story-note-${req.id}`} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 600, color: t.muted }}>
           <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Reply to {first}
@@ -261,7 +271,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
 
   return (
     <div style={rowStyle} className="px-4 sm:px-8 py-5">
-      <style>{'.ve-story-cell:focus{outline:2px solid #3E93FF;outline-offset:-2px}@keyframes ve-story-in{from{opacity:0;transform:translateY(6px)}}'}</style>
+      <style>{'.ve-story-cell:focus,.ve-story-cell:focus-visible{outline:2px solid #3E93FF!important;outline-offset:-2px}@keyframes ve-story-in{from{opacity:0;transform:translateY(6px)}}'}</style>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {req.emailFrame && mailBody && (
           <MailCard isDark={isDark} accent={accentColor} reqId={req.id} subject={req.label || 'Chart'} sender={manager} toName={studentName} toEmail={meEmail}
@@ -274,8 +284,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
           <AiNote t={taskTheme(isDark, accentColor)} />
         </div>
 
-        {/* Once sent, the strips, chart and note share one centred column so their edges line up. */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: sent ? 760 : undefined, margin: '0 auto' }}>
+        {/* The strips, ribbon, chart and note share one centred column so their edges line up. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: 760, margin: '0 auto' }}>
         {reviewing && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, background: t.subtle }} role="status">
             <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: 600, color: t.text }}>{first} and three reviewers are looking at your chart</span>
