@@ -13,14 +13,18 @@ export type Cells = string[][];
 const COLS = 'ABCDE';
 const numText = (v: number) => (Number.isFinite(v) ? String(v) : '');
 
+/** The sheet with empty rows added up to the most a chart takes, so there is always room to type. */
+export const padCells = (cells: Cells, n: number): Cells =>
+  [...cells, ...Array.from({ length: Math.max(0, MAX_CHART_ROWS - cells.length) }, () => Array.from({ length: n + 1 }, () => ''))];
+
 /** A table (pasted or read from a file) as sheet rows with `n` value columns. */
 export function cellsFromTable(text: string, n: number): Cells | null {
   const { rows } = parseChartTable(text);
   if (!rows.length) return null;
-  return rows.slice(0, MAX_CHART_ROWS).map(r => {
+  return padCells(rows.slice(0, MAX_CHART_ROWS).map(r => {
     const vals = r.values ?? [r.value];
     return [r.label, ...Array.from({ length: n }, (_, k) => (vals[k] === undefined ? '' : numText(vals[k])))];
-  });
+  }), n);
 }
 
 export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded, setUploaded, onUpload, uploadError }: {
@@ -137,7 +141,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
     if (!lines.length) return;
     if (c0 === 0 && lines.some(l => l.length > 1)) {
       const next = cellsFromTable(lines.map(l => l.join('\t')).join('\n'), n);
-      if (next) { change(next); setNegative(false); setAnchor([0, 0]); setCell([next.length - 1, n]); return; }
+      if (next) { change(next); setNegative(false); setAnchor([0, 0]); setCell([Math.max(0, next.filter(r => r[0]).length - 1), n]); return; }
     }
     const next = cells.map(r => [...r]);
     let neg = false;
@@ -170,6 +174,9 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
+      <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: t.text }}>
+        Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}. Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.
+      </p>
       <div style={{ position: 'relative', maxWidth: 320 }}>
         <button type="button" onClick={() => setSrcOpen(o => !o)} aria-expanded={srcOpen} aria-haspopup="menu"
           style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>
@@ -284,7 +291,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
 
       {negative && <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: t.bad }}>Use values of zero or more.</p>}
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: t.muted }}>
-        Click a cell or drag across a range. Type to replace, double-click to edit (on a phone, tap the cell again), and paste from Excel or Google Sheets.
+        Click a cell or drag across a range. Type to replace, or double-click to edit (on a phone, tap the cell again).
       </p>
     </div>
   );

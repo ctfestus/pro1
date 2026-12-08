@@ -81,7 +81,7 @@ export function chartReviewPrompt(i: ChartReviewInput): string {
   const topics = REVIEW_TOPICS.filter(t => i.topics.includes(t.value));
   const wrong = i.facts.wrongValues.length
     ? `\nWRONG VALUES: facts.wrongValues lists values that differ from the correct result ("entered": null means the label is missing from the chart). You MUST write one Honesty point (or a Story point if Honesty is not enabled), ok false, pinned to the first wrong label, that names every wrong or missing label and the correct value. ${i.source === 'task'
-      ? 'These values were meant to come from the learner\'s result in the earlier task, so say the chart does not match that result.'
+      ? 'The learner entered their own data and these values differ from the correct result for the task, so say which numbers are wrong.'
       : 'These values were meant to come from the data file the learner was given, so say the chart does not match the data.'} A chart with wrong numbers cannot land, so "landed" must be false.\n`
     : '';
   const hidden = i.facts.hiddenBars.length

@@ -34,11 +34,12 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
   const canNote = !!noteLabel;
   const n = series.length;
   const [s0, s1] = chart.show;
-  // Pies show one series and scatters plot two against each other, so only the others take ticks.
-  const pickable = !isRoundStory(chart.type) && chart.type !== 'scatter';
-  const fixed = chart.type === 'scatter'
-    ? `${series[s0] ?? ''} across, ${series[s1 ?? s0] ?? ''} up.`
-    : `A ${chart.type} shows one series: ${series[chart.show[chart.show.length - 1] ?? 0] ?? ''}.`;
+  // A pie shows one series (the last shown), so ticking one swaps it in; the other charts show up to two.
+  const round = isRoundStory(chart.type);
+  const shown = round ? [chart.show[chart.show.length - 1] ?? 0] : chart.show;
+  const pickHint = round ? `A ${chart.type} shows one series.`
+    : chart.type === 'scatter' ? `${series[s0] ?? ''} across, ${series[s1 ?? s0] ?? ''} up.`
+    : n > 2 ? 'Up to two at a time.' : '';
 
   const iconBtn = (on: boolean): React.CSSProperties => ({
     width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, borderRadius: 8,
@@ -49,9 +50,9 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
     background: t.surface, boxShadow: '0 10px 28px rgba(0,0,0,.18)', display: 'flex', flexDirection: 'column', gap: 2,
   };
   const head = (s: string) => <p style={{ margin: '0 0 6px', fontSize: 11.5, fontWeight: 700, letterSpacing: '.05em', textTransform: 'uppercase', color: t.muted }}>{s}</p>;
-  const tick = (key: string, label: string, on: boolean, flip: () => void) => (
-    <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 9, height: 30, fontSize: 13.5, color: t.text, cursor: 'pointer' }}>
-      <input type="checkbox" checked={on} onChange={flip} style={{ width: 16, height: 16, margin: 0, accentColor: PICK }} />{label}
+  const tick = (key: string, label: string, on: boolean, flip: () => void, disabled = false) => (
+    <label key={key} style={{ display: 'flex', alignItems: 'center', gap: 9, height: 30, fontSize: 13.5, color: t.text, cursor: disabled ? 'default' : 'pointer', opacity: disabled ? 0.45 : 1 }}>
+      <input type="checkbox" checked={on} disabled={disabled} onChange={flip} style={{ width: 16, height: 16, margin: 0, accentColor: PICK }} />{label}
     </label>
   );
 
@@ -89,12 +90,13 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
       {open === 'series' && (
         <div role="dialog" aria-label="Series on the chart" style={{ ...panel, top: 40, width: 230 }}>
           {head('On the chart')}
-          {pickable
-            ? series.map((s, k) => {
-              const on = chart.show.includes(k);
-              return tick(String(k), s, on, () => setChart({ show: on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b) }));
-            })
-            : <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5, color: t.text }}>{fixed}</p>}
+          {series.map((s, k) => {
+            const on = shown.includes(k);
+            return tick(String(k), s, on,
+              () => setChart({ show: round ? [k] : on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b) }),
+              !on && !round && chart.show.length >= 2);
+          })}
+          {pickHint && <p style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.45, color: t.muted }}>{pickHint}</p>}
         </div>
       )}
     </div>

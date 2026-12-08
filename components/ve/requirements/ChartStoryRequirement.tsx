@@ -6,7 +6,8 @@ import AiReviewLockOverlay from '@/components/AiReviewLockOverlay';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
-import { DataTab, cellsFromTable, type Cells } from '@/components/ve/chart-story/DataTab';
+import { MAX_CHART_SERIES } from '@/lib/chart';
+import { DataTab, cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { ChartRibbon } from '@/components/ve/chart-story/ChartRibbon';
 import { ChartTools } from '@/components/ve/chart-story/ChartTools';
 import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
@@ -38,8 +39,8 @@ function rowsOf(cells: Cells, n: number): ChartRow[] {
 }
 
 /** Chart rows back to the sheet, for a saved attempt. */
-function cellsOf(rows: ChartRow[], n: number, blank = false): Cells {
-  return rows.map(r => [r.label, ...Array.from({ length: n }, (_, k) => (blank ? '' : cellText(n > 1 ? r.values?.[k] ?? (k ? undefined : r.value) : r.value)))]);
+function cellsOf(rows: ChartRow[], n: number): Cells {
+  return rows.map(r => [r.label, ...Array.from({ length: n }, (_, k) => cellText(n > 1 ? r.values?.[k] ?? (k ? undefined : r.value) : r.value))]);
 }
 
 /** A saved attempt, if the notes hold one this task can show. */
@@ -56,7 +57,7 @@ function savedAttempt(notes: string | undefined, n: number): StoryAttempt | null
 export type ChartStoryContext = Pick<VeRequirementContext,
   'isDark' | 'accentColor' | 'manager' | 'studentName' | 'meEmail' | 'formId' | 'authHeader' | 'flatIdx' | 'reviewMode' | 'previewMode'
   | 'entitlement' | 'progress' | 'setProgress' | 'saveProgress' | 'currentModId' | 'currentLesId'>
-  & { config: { modules: VeRequirementContext['config']['modules']; company?: string }; assignmentId?: string };
+  & { config: { company?: string }; assignmentId?: string };
 
 /** AI review: chart. The learner builds one chart from a small table and sends it to the manager
  *  with a note; reviewers pin numbered comments on it. Built to the approved VeStory mockup. */
@@ -65,24 +66,25 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     isDark, accentColor, config, manager, studentName, meEmail, formId, authHeader, flatIdx, reviewMode,
     entitlement, progress, setProgress, saveProgress, currentModId, currentLesId, assignmentId, previewMode,
   } = ctx;
-  const series = useMemo(() => (req.chartSeries?.length ? req.chartSeries.slice(0, 2) : ['Value']), [req.chartSeries]);
+  const series = useMemo(() => (req.chartSeries?.length ? req.chartSeries.slice(0, MAX_CHART_SERIES) : ['Value']), [req.chartSeries]);
   const n = series.length;
   const fromTask = req.chartSource === 'task';
   const first = firstNameOf(manager.name) || manager.name;
   const t = storyTheme(isDark, accentColor);
   const ink = useMemo(() => storyInk(isDark, t.surface), [isDark, t.surface]);
 
-  const startCells = (): Cells => cellsOf(req.chartRows ?? [], n, fromTask);
+  // Learners who bring their own data start from an empty sheet; the task's rows are then only the answer key.
+  const startCells = (): Cells => (fromTask ? padCells([], n) : cellsOf(req.chartRows ?? [], n));
   const saved = useMemo(() => savedAttempt(progress[req.id]?.notes, n), [progress, req.id, n]);
 
-  const [chart, setChartState] = useState<StoryChart>(() => saved?.chart ?? defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.join(' and ')));
-  const [cells, setCells] = useState<Cells>(() => (saved ? cellsOf(saved.rows, n) : startCells()));
+  const [chart, setChartState] = useState<StoryChart>(() => saved?.chart ?? defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.slice(0, 2).join(' and ')));
+  const [cells, setCells] = useState<Cells>(() => (saved ? (fromTask ? padCells(cellsOf(saved.rows, n), n) : cellsOf(saved.rows, n)) : startCells()));
   const [note, setNote] = useState(saved?.note ?? '');
   const [review, setReview] = useState<StoryReview | null>(saved?.review ?? null);
   const [sentAt, setSentAt] = useState<number | null>(saved ? 0 : null);
   const [now, setNow] = useState(0);
   const [round, setRound] = useState(1);
-  // The learner fills the sheet first when the numbers come from an earlier task; otherwise there is only the chart.
+  // The learner fills the sheet first when they bring their own data; otherwise there is only the chart.
   const [tab, setTab] = useState<'chart' | 'data'>(fromTask ? 'data' : 'chart');
   const [sel, setSel] = useState<string | null>(null);
   // As in Excel, a click on anything but a mark drops the selection; the ribbon and the chart's
@@ -131,14 +133,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
 
   const setChart = (patch: Partial<StoryChart>) => { if (!sent) setChartState(c => ({ ...c, ...patch })); };
 
-  const taskTitle = useMemo(() => {
-    if (!req.chartSourceTaskId) return '';
-    for (const m of config.modules || []) for (const l of m.lessons || []) for (const r of l.requirements || []) if (r.id === req.chartSourceTaskId) return r.label || '';
-    return '';
-  }, [config.modules, req.chartSourceTaskId]);
-  const mine = taskTitle ? `My result, ${taskTitle}` : 'My result';
   const source = fromTask
-    ? { label: mine, menuLabel: mine, sub: 'The numbers you worked out', reset: () => setCells(startCells()) }
+    ? { label: 'Your own data', menuLabel: 'Type or paste', sub: 'Into the sheet', reset: () => setCells(startCells()) }
     : { label: `${first}'s file${req.chartFileName ? `, ${req.chartFileName}` : ''}`, menuLabel: `${first}'s file`, sub: req.chartFileName || 'The data you were sent', reset: () => setCells(startCells()) };
 
   async function importFile(f: File): Promise<boolean> {

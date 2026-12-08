@@ -32,12 +32,11 @@ export interface Requirement {
   emailBody?: string;
   attachments?: ReqAttachment[];
   // chart_story: the learner builds one chart from a small table and sends it with a note.
-  chartRows?: ChartRow[];        // the data (file source) or the correct result (task source); values[] when two series
-  chartSeries?: string[];        // the value columns' names, one or two
+  chartRows?: ChartRow[];        // the data (file source) or an optional answer key (task source); values[] when two series
+  chartSeries?: string[];        // the value columns' names, one to four (the chart shows up to two)
   chartLabel?: string;           // the label column's name, e.g. Region
   chartUnit?: string;            // e.g. GHS thousands
-  chartSource?: 'file' | 'task'; // file: the learner starts from this data; task: they enter their own result
-  chartSourceTaskId?: string;    // task: the earlier task whose result they chart
+  chartSource?: 'file' | 'task'; // file: the learner charts this data; task (name kept for saved experiences): they enter their own
   chartFileName?: string;        // file: the name the data is shown under
   chartMessage?: string;         // what the manager should take away in 5 seconds
   chartChecks?: ReviewTopic[];   // what the review checks; unset means all four

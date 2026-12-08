@@ -30,9 +30,6 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
     return issues;
   }
 
-  // Requirement ids in experience order, so far: a chart can only use the result of an earlier task.
-  const earlierTasks = new Set<string>();
-
   modules.forEach((module: any, moduleIndex: number) => {
     const moduleLabel = `Module ${moduleIndex + 1}`;
     if (!nonEmpty(module?.title)) issues.push({ section: 'curriculum', message: `${moduleLabel} needs a title.` });
@@ -82,7 +79,7 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
 
         if (req?.type === 'chart_story') {
           const series = Array.isArray(req.chartSeries) ? req.chartSeries : [];
-          if (series.length < 1 || series.length > 2) issues.push({ section: 'curriculum', message: `${taskLabel} needs one or two value columns.` });
+          if (series.length < 1 || series.length > 4) issues.push({ section: 'curriculum', message: `${taskLabel} needs one to four value columns.` });
           else if (!series.every(nonEmpty)) issues.push({ section: 'curriculum', message: `${taskLabel}: Name every value column.` });
           const rows = Array.isArray(req.chartRows) ? req.chartRows : [];
           if (rows.length > 12) issues.push({ section: 'curriculum', message: `${taskLabel} can have at most 12 rows of data.` });
@@ -97,17 +94,15 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
           const labels = labelled.map((r: any) => r.label.trim().toLowerCase());
           if (new Set(labels).size !== labels.length) issues.push({ section: 'curriculum', message: `${taskLabel}: Row labels must be different.` });
           if (req.chartSource === 'task') {
-            if (!earlierTasks.has(req.chartSourceTaskId)) issues.push({ section: 'curriculum', message: `${taskLabel}: Pick an earlier task for the chart data.` });
-            // The correct result every learner is checked against: all zeros means it was never filled in.
+            // The optional answer key: labels with all-zero numbers mean it was started but never filled in.
             if (labelled.length && labelled.every((r: any) => values(r).every((v: unknown) => !Number(v)))) {
-              issues.push({ section: 'curriculum', message: `${taskLabel}: Enter the correct result for each row.` });
+              issues.push({ section: 'curriculum', message: `${taskLabel}: Enter the correct numbers, or clear the labels to review the chart only.` });
             }
           } else if (!labelled.length) {
             issues.push({ section: 'curriculum', message: `${taskLabel} needs data to chart.` });
           }
         }
 
-        if (nonEmpty(req?.id)) earlierTasks.add(req.id);
       });
     });
   });

@@ -18,9 +18,9 @@ import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscripti
 import { MenuSelect } from '@/components/MenuSelect';
 import { TASK_TYPE_OPTIONS, type Requirement } from '@/components/create/ve/model';
 import { PassMarkField, RubricBuilder } from '@/components/create/ve/parts';
-import { ChartStoryFields, type EarlierTask } from '@/components/create/ve/ChartStoryFields';
+import { ChartStoryFields } from '@/components/create/ve/ChartStoryFields';
 
-export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update, earlierTasks, managerName }: {
+export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update, managerName }: {
   req: Requirement;
   C: ThemeColors;
   inp: React.CSSProperties;
@@ -29,7 +29,6 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
   requestRichTextImage: () => Promise<string | null>;
   update: (updates: Partial<Requirement> | ((requirement: Requirement) => Partial<Requirement>)) => void;
   // chart_story: the tasks before this one, whose result the chart can use, and the manager's name.
-  earlierTasks?: EarlierTask[];
   managerName?: string;
 }) {
   const P = palette(C);
@@ -91,7 +90,7 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
                   chartSource: 'task' as const, chartLabel: 'Label', chartSeries: ['Value'],
                   chartRows: [{ label: '', value: 0 }, { label: '', value: 0 }],
                 } : { chartSource: undefined, chartLabel: undefined, chartSeries: undefined, chartRows: undefined }),
-                chartUnit: undefined, chartSourceTaskId: undefined, chartFileName: undefined,
+                chartUnit: undefined, chartFileName: undefined,
                 chartMessage: undefined, chartChecks: undefined,
               } : {}),
             });
@@ -594,7 +593,7 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
       )}
       {req.type === 'chart_story' && (
         <div className="space-y-5">
-          <ChartStoryFields req={req} C={C} inp={inp} update={update} earlierTasks={earlierTasks} managerName={managerName} />
+          <ChartStoryFields req={req} C={C} inp={inp} update={update} managerName={managerName} />
         </div>
       )}
     </>

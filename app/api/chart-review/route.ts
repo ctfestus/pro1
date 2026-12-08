@@ -8,6 +8,7 @@ import { chargeAiFeature, refundAiFeature } from '@/lib/ai-feature-gate';
 import { REVIEW_TOPICS, finishReview, normalizeStoryChart, storyAnchors, storyFacts, type ReviewTopic, type StoryPoint } from '@/lib/chart-story';
 import { chartReviewPrompt, chartReviewSchema, plainAscii } from '@/lib/chart-review-prompt';
 import type { ChartRow } from '@/lib/course-schema';
+import { MAX_CHART_SERIES } from '@/lib/chart';
 
 // The VE "AI review: chart" task: the learner's chart, data and note in; the manager's 5-second
 // read and review comments pinned to the chart out (lib/chart-story StoryReview).
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     const item = resolved.item;
 
     const series = (Array.isArray(item?.chartSeries) ? item.chartSeries : [])
-      .filter((s: unknown): s is string => typeof s === 'string' && !!s.trim()).map((s: string) => s.trim().slice(0, MAX_LABEL)).slice(0, 2);
+      .filter((s: unknown): s is string => typeof s === 'string' && !!s.trim()).map((s: string) => s.trim().slice(0, MAX_LABEL)).slice(0, MAX_CHART_SERIES);
     if (!series.length) series.push('Value');
 
     const parsedRows = parseRows(body.rows, series.length);
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
       const list = wrong.map(w => `${w.label}${series.length > 1 ? ` (${w.series})` : ''} ${w.entered === null ? 'is missing' : `shows ${w.entered}`} but the correct value is ${w.correct}`).join('; ');
       points.unshift({
         topic: wrongTopic, ok: false, at: byLower.get(wrong[0].label.toLowerCase()) ?? 'plot',
-        text: plainAscii(`Check your numbers: ${list}. ${source === 'task' ? 'The chart should show your result from the earlier task.' : 'The chart should show the data you were given.'}`, 600),
+        text: plainAscii(`Check your numbers: ${list}. ${source === 'task' ? 'Fix these in the sheet and send it again.' : 'The chart should show the data you were given.'}`, 600),
       });
     }
 
