@@ -31,8 +31,8 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     efRounds, setEfRounds, efPending, setEfPending, aiReviewing, setAiReviewing, aiFeedback,
     setAiFeedback,
   } = ctx;
-  // Set once an AI review has answered, so the delayed "under review" step cannot start after it.
-  const reviewSettled = useRef(false);
+  // The delayed "under review" step, cleared when the review answers so it cannot start after it.
+  const reviewTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const done           = !!progress[req.id]?.completed;
   const selectedAnswer = progress[req.id]?.selectedAnswer;
   // Unused option slots are saved empty; they are not options.
@@ -469,12 +469,11 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     const typeLabel = req.type === 'dashboard_critique' ? 'dashboard' : req.type === 'code_review' ? 'code' : req.type === 'excel_review' ? 'Excel file' : 'document';
     const markDone = (notes: string, completed: boolean) => setProgress(prev => { const next = { ...prev, [req.id]: { completed, notes } }; saveProgress(next, currentModId, currentLesId); return next; });
     const startReview = () => {
-      reviewSettled.current = false;
+      clearTimeout(reviewTimer.current);
       setEfTyping(prev => ({ ...prev, [req.id]: true }));
       anchorZone(req.id);
       const delay = 2000 + Math.floor(Math.random() * 2001);
-      setTimeout(() => {
-        if (reviewSettled.current) return;
+      reviewTimer.current = setTimeout(() => {
         setEfTyping(prev => { const n = { ...prev }; delete n[req.id]; return n; });
         setEfReviewing(prev => ({ ...prev, [req.id]: true }));
         anchorZone(req.id);
@@ -483,7 +482,7 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
     // A passed review folds into the reviewed thread; a failed one or an error returns to the
     // compose area, where the player still holds its report or its message.
     const finishReview = () => {
-      reviewSettled.current = true;
+      clearTimeout(reviewTimer.current);
       setEfTyping(prev => { const n = { ...prev }; delete n[req.id]; return n; });
       setEfReviewing(prev => { const n = { ...prev }; delete n[req.id]; return n; });
     };
