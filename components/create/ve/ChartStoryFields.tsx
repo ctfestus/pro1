@@ -8,7 +8,7 @@ import React, { useState } from 'react';
 import { ChartBar, FileText, Plus, X } from '@phosphor-icons/react';
 import type { ChartRow } from '@/lib/course-schema';
 import { MAX_CHART_ROWS, parseChartTable, reshapeSeries, rowValues, withRowValue } from '@/lib/chart';
-import { REVIEW_TOPICS, type ReviewTopic } from '@/lib/chart-story';
+import { READ_WEIGHT, REVIEW_TOPICS, type ReviewTopic } from '@/lib/chart-story';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
 import { MenuSelect } from '@/components/MenuSelect';
@@ -257,7 +257,7 @@ export function ChartStoryFields({ req, C, inp, update, earlierTasks = [], manag
       </div>
 
       <PassMarkField C={C} value={req.minScore} placeholder="70"
-        hint="Share of review points marked Good. Learners can revise and resend until they pass."
+        hint={`${Who} reading the message right counts for ${READ_WEIGHT} points; the review comments marked Good share the other ${100 - READ_WEIGHT}. Learners can revise and resend until they pass.`}
         onChange={minScore => update({ minScore })} />
     </>
   );

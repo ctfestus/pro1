@@ -66,9 +66,10 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
     const k = points.slice(0, i).filter(x => x.at === points[i].at).length;
     return { l: k ? `calc(${px(p[0])} + ${k * 30}px)` : px(p[0]), t: py(p[1]), low: p[1] / CHART_H > 0.45 };
   };
-  const cur = done && points.length ? points[Math.min(pin, points.length - 1)] : null;
+  // A pin of -1 means the learner closed the comments with Done; any pin or topic opens them again.
+  const cur = done && points.length && pin >= 0 ? points[Math.min(pin, points.length - 1)] : null;
   const curIdx = cur ? points.indexOf(cur) : -1;
-  const go = (i: number) => setPin((i + points.length) % points.length);
+  const go = (i: number) => setPin(i >= points.length ? -1 : Math.max(0, i));
 
   const note = hasData ? story.note : null;
   const noteStyle: React.CSSProperties | null = note && {
@@ -79,7 +80,7 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   };
 
   return (
-    <div style={{ flex: '1 1 440px', minWidth: 0, maxWidth: sent ? 760 : 'none', margin: '0 auto', position: 'sticky', top: 16, padding: 4, borderRadius: 14, background: t.surface,
+    <div style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, padding: 4, borderRadius: 14, background: t.surface,
       boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : `inset 0 0 0 1px ${t.line}` }}>
       <div style={{ padding: `16px 18px ${done ? 44 : 12}px`, borderRadius: 8, background: chart.background ? ink.plotBg : 'transparent', boxShadow: chart.frame ? `0 0 0 1.5px ${ink.frameInk}` : 'none' }}>
         {chart.showTitle && (
@@ -102,8 +103,8 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
                 <span style={{ position: 'absolute', left: 26, top: 26, padding: '5px 10px', borderRadius: '99px 99px 99px 4px', background: c.avatar, color: '#ffffff', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }}>{c.name}</span>
               </div>
             ))}
-            {cur && points.map((p, i) => {
-              const { l, t: top } = at(i), on = i === curIdx, same = p.topic === cur.topic;
+            {done && points.map((p, i) => {
+              const { l, t: top } = at(i), on = i === curIdx, same = !cur || p.topic === cur.topic;
               return (
                 <button key={i} type="button" onClick={() => go(i)} aria-label={`Point ${i + 1}, ${TOPIC[p.topic]?.label ?? ''}`} aria-pressed={on}
                   style={{ position: 'absolute', left: l, top, transform: `translate(-50%,-50%) scale(${on ? 1.18 : 1})`, width: 26, height: 26, padding: 0, borderRadius: '50%', border: 0,
@@ -130,8 +131,8 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
                   <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <span style={{ fontSize: 12, color: t.muted }}>{curIdx + 1} of {points.length}</span>
                     <span style={{ display: 'flex', gap: 6 }}>
-                      <button type="button" onClick={() => go(curIdx - 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: t.subtle, color: t.text, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Back</button>
-                      <button type="button" onClick={() => go(curIdx + 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: PICK, color: '#ffffff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Next</button>
+                      {curIdx > 0 && <button type="button" onClick={() => go(curIdx - 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: t.subtle, color: t.text, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Back</button>}
+                      <button type="button" onClick={() => go(curIdx + 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: PICK, color: '#ffffff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>{curIdx === points.length - 1 ? 'Done' : 'Next'}</button>
                     </span>
                   </span>
                 </div>

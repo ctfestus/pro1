@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowBendUpLeft, ChartBar } from '@phosphor-icons/react';
+import { ArrowBendUpLeft, ChartBar, CheckCircle, WarningCircle } from '@phosphor-icons/react';
 import AiReviewLockOverlay from '@/components/AiReviewLockOverlay';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
@@ -201,6 +201,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setTab('data'); };
 
   const passed = !!review?.passed;
+  // The pass mark the server scores against: the step's own, or 70 when it has none.
+  const passMark = req.minScore === undefined || req.minScore === null || String(req.minScore).trim() === '' || !Number.isFinite(Number(req.minScore)) ? 70 : Number(req.minScore);
   const savedScore = saved?.review?.score;
   const doneText = progress[req.id]?.completed ? (typeof savedScore === 'number' ? `Reviewed ${Math.round(savedScore)} / 100` : 'Reviewed') : null;
   const reqLine = fromTask
@@ -215,12 +217,14 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
 
   const tool = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'flex-start' }}>
+      {/* Chart and panel side by side from small screens up: the chart shrinks to fit when the
+          sidebar is open and grows when it is closed. */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-start" style={{ gap: 14 }}>
         <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
           onPick={sent ? undefined : r => setSel(s => (s === r ? null : r))} sent={sent} done={done} passed={passed}
           points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []} />
         {!sent && (
-          <div className="flex-[1_1_100%] sm:flex-[0_0_300px]" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 14, background: t.subtle }}>
+          <div className="w-full sm:w-[280px] sm:flex-none" style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14, padding: 14, borderRadius: 14, background: t.subtle }}>
             {/* The instructor gave the data, so there is nothing to enter: only the design panel shows. */}
             {fromTask && <Seg t={t} label="Panel" value={tab} onPick={setTab} options={[{ value: 'data', label: 'Data' }, { value: 'design', label: 'Design' }]} />}
             {fromTask && tab === 'data'
@@ -270,15 +274,12 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
           <AiNote t={taskTheme(isDark, accentColor)} />
         </div>
 
+        {/* Once sent, the strips, chart and note share one centred column so their edges line up. */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: sent ? 760 : undefined, margin: '0 auto' }}>
         {reviewing && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 14, background: t.subtle }} role="status">
-            <span style={{ display: 'flex' }}>
-              {people.map(p => (
-                <span key={p.name} aria-hidden="true" style={{ width: 30, height: 30, marginRight: -6, borderRadius: '50%', background: p.avatar, color: '#ffffff', fontSize: 10.5, fontWeight: 800, lineHeight: '30px', textAlign: 'center', boxShadow: `0 0 0 2px ${t.subtle}` }}>{p.initials}</span>
-              ))}
-            </span>
-            <span style={{ flex: 1, minWidth: 200, fontSize: 14, fontWeight: 700, color: t.text }}>{first} and three reviewers are looking at your chart</span>
-            <span style={{ flex: '0 0 160px', height: 6, borderRadius: 99, background: t.surface, overflow: 'hidden' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, background: t.subtle }} role="status">
+            <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: 600, color: t.text }}>{first} and three reviewers are looking at your chart</span>
+            <span style={{ flex: '0 0 120px', height: 6, borderRadius: 99, background: t.surface, overflow: 'hidden' }}>
               <span style={{ display: 'block', width: `${Math.min(100, elapsed / REVIEW_MS * 100).toFixed(1)}%`, height: '100%', background: t.accent }} />
             </span>
           </div>
@@ -286,15 +287,17 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
 
         {done && review && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 16px', borderRadius: 14, background: t.subtle, animation: 've-story-in .4s both' }}>
-            <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
-              <span aria-hidden="true" style={{ width: 34, height: 34, flex: 'none', borderRadius: '50%', background: PICK, color: '#ffffff', fontSize: 11.5, fontWeight: 800, lineHeight: '34px', textAlign: 'center' }}>{initialsOf(manager.name)}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ margin: 0, fontSize: 12.5, color: t.muted }}><b style={{ color: t.text }}>{manager.name}</b> gave it 5 seconds</p>
-                <p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 600, lineHeight: 1.5, color: t.text }}>{'"'}{review.read.said}{'"'}</p>
+            <div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <p style={{ margin: 0, fontSize: 13, color: t.muted }}><span style={{ fontWeight: 700, color: t.text }}>{manager.name}</span>, after 5 seconds</p>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 99, background: t.surface, color: review.read.landed ? t.ok : t.bad, fontSize: 12, fontWeight: 700 }}>
+                    {review.read.landed ? <CheckCircle weight="fill" size={14} aria-hidden /> : <WarningCircle weight="fill" size={14} aria-hidden />}
+                    {review.read.landed ? 'Message landed' : 'Message missed'}
+                  </span>
+                </div>
+                <p style={{ margin: 0, padding: '10px 14px', borderRadius: 12, background: t.surface, fontSize: 14, lineHeight: 1.55, color: t.body }}>{review.read.said}</p>
               </div>
-              <span style={{ flex: 'none', padding: '4px 10px', borderRadius: 99, background: t.surface, color: review.read.landed ? t.ok : t.bad, fontSize: 12, fontWeight: 700 }}>
-                {review.read.landed ? 'Message landed' : 'Message missed'}
-              </span>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
               {REVIEW_TOPICS.map(g => {
@@ -310,9 +313,16 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
                   </button>
                 );
               })}
+            </div>
+            {/* The score against the pass mark, so a learner who has not passed knows what it takes. */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+              <p style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: t.text }}>
+                {passed ? <CheckCircle weight="fill" size={16} color={t.ok} aria-hidden /> : <WarningCircle weight="fill" size={16} color={t.bad} aria-hidden />}
+                <span><span style={{ fontWeight: 700 }}>Score {Math.round(review.score)} / 100.</span> {passed ? 'Passed.' : `You need ${passMark} to finish this task.`}</span>
+              </p>
               {!passed && !reviewMode && (
                 <button type="button" onClick={revise}
-                  style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
                   <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Revise and resend
                 </button>
               )}
@@ -326,6 +336,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
             {tool}
           </AiReviewLockOverlay>
         ) : tool}
+        </div>
       </div>
     </div>
   );

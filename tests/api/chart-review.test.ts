@@ -134,8 +134,8 @@ describe('POST /api/chart-review', () => {
     expect(prompt).toContain('Northern jumped after the training while the others stayed flat.');
     expect(prompt).not.toContain('Tampered message');
     expect(prompt).toContain('You are Kofi');
-    // Three of four comments are Good: 75 clears the saved 60.
-    expect(json.score).toBe(75);
+    // The read landed (40) and three of four comments are Good (45): 85 clears the saved 60.
+    expect(json.score).toBe(85);
     expect(json.passed).toBe(true);
     expect(json.points.map((p: any) => p.topic)).toEqual(['choice', 'honesty', 'clutter', 'story']);
   });
@@ -176,8 +176,9 @@ describe('POST /api/chart-review', () => {
     });
     const { json } = await send(goodBody());
     expect(json.points.map((p: any) => p.topic)).toEqual(['choice', 'story']);
-    expect(json.score).toBe(50);
-    expect(json.passed).toBe(false);
+    // Only the two checked comments count: 40 for the read plus half of 60. With all four it would be 55.
+    expect(json.score).toBe(70);
+    expect(json.passed).toBe(true);
     expect(String(mockGenerateJSON.mock.calls[0][0])).not.toContain('"clutter" (Clutter)');
   });
 
