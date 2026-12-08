@@ -23,7 +23,7 @@ export interface StoryTheme {
 export function storyTheme(isDark: boolean, accent: string): StoryTheme {
   return isDark
     ? { isDark, accent, surface: '#1a1a1a', subtle: '#262626', line: 'rgba(255,255,255,0.08)', text: '#f0f0f0', body: '#d4d4d4', muted: '#9a9a9a', fieldLine: 'rgba(255,255,255,0.16)', ok: '#22c55e', bad: '#f87171' }
-    : { isDark, accent, surface: '#ffffff', subtle: '#f2f3f0', line: 'rgba(0,0,0,0.08)', text: '#111111', body: '#333333', muted: '#666666', fieldLine: '#cbd5e1', ok: '#16a34a', bad: '#dc2626' };
+    : { isDark, accent, surface: '#ffffff', subtle: '#F4F6F9', line: 'rgba(0,0,0,0.08)', text: '#111111', body: '#333333', muted: '#666666', fieldLine: '#cbd5e1', ok: '#16a34a', bad: '#dc2626' };
 }
 
 /** Selections and primary controls. */
