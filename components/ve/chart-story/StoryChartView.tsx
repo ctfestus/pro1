@@ -23,9 +23,9 @@ export const REVIEWERS = [
 const CURSOR_TIMES = [5.2, 6.4, 5.8, 7];
 const CURSOR_CSS = `
 @keyframes ve-story-w1{0%{left:22%;top:30%}25%{left:68%;top:18%}50%{left:58%;top:72%}75%{left:16%;top:62%}100%{left:22%;top:30%}}
-@keyframes ve-story-w2{0%{left:80%;top:70%}30%{left:35%;top:45%}60%{left:85%;top:25%}100%{left:80%;top:70%}}
+@keyframes ve-story-w2{0%{left:70%;top:70%}30%{left:35%;top:45%}60%{left:72%;top:25%}100%{left:70%;top:70%}}
 @keyframes ve-story-w3{0%{left:40%;top:-8%}35%{left:12%;top:40%}70%{left:62%;top:52%}100%{left:40%;top:-8%}}
-@keyframes ve-story-w4{0%{left:60%;top:88%}40%{left:88%;top:48%}70%{left:30%;top:80%}100%{left:60%;top:88%}}
+@keyframes ve-story-w4{0%{left:60%;top:88%}40%{left:72%;top:48%}70%{left:30%;top:80%}100%{left:60%;top:88%}}
 @media (prefers-reduced-motion: reduce){.ve-story-cursor{animation:none!important}}
 `;
 
