@@ -27,18 +27,14 @@ export function storyTheme(isDark: boolean, accent: string): StoryTheme {
     : { isDark, accent, surface: '#ffffff', subtle: '#F4F6F9', line: 'rgba(0,0,0,0.08)', text: '#111111', body: '#333333', muted: '#666666', fieldLine: '#cbd5e1', ok: '#16a34a', bad: '#dc2626' };
 }
 
-/** Closes a menu or panel on a press outside `ref`, or on Escape, while `open`. A press on the
- *  chart itself (marked `data-keep-open`) leaves it open: the panels ask the learner to click a bar. */
+/** Closes a menu or panel on a press anywhere outside `ref`, or on Escape, while `open`. */
 export function useCloseOutside<E extends HTMLElement>(open: boolean, close: () => void) {
   const ref = useRef<E>(null);
   const closeRef = useRef(close);
   useEffect(() => { closeRef.current = close; });
   useEffect(() => {
     if (!open) return;
-    const down = (e: PointerEvent) => {
-      const target = e.target as Element;
-      if (ref.current && !ref.current.contains(target) && !target.closest?.('[data-keep-open]')) closeRef.current();
-    };
+    const down = (e: PointerEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) closeRef.current(); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
     document.addEventListener('pointerdown', down);
     document.addEventListener('keydown', key);

@@ -100,7 +100,7 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
             ) : <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text }}>{chart.title}</p>}
           </div>
         )}
-        <div data-keep-open style={{ position: 'relative' }}>
+        <div style={{ position: 'relative' }}>
           <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={null} onHover={() => {}}
             onPick={onPick} tooltips={false} layout={layout} label={label} aspect={STORY_ASPECT}
             overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />
