@@ -139,9 +139,7 @@ export interface StoryLayout {
   layout: ChartLayout;
   spots: Spots;
   /** The learner's annotation, placed next to its label. */
-  note: { x: number; y: number; anchor: 'left' | 'right'; text: string; maxW: number } | null;
-  /** Pie and donut: a conic gradient and, for a donut, the hole. */
-  ring: { bg: string; hole: string | null } | null;
+  note: { x: number; y: number; anchor: 'left' | 'right' | 'center'; text: string; maxW: number } | null;
 }
 
 const fmtN = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(1));
@@ -154,7 +152,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   const centers: Spots = {};
   const n = Math.max(1, series.length);
   const d = storyData(chart, rows, n);
-  const empty: StoryLayout = { layout: { marks, texts, paths, tips: {} }, spots: { plot: [W / 2, H / 2] }, note: null, ring: null };
+  const empty: StoryLayout = { layout: { marks, texts, paths, tips: {} }, spots: { plot: [W / 2, H / 2] }, note: null };
   if (!d.length) return empty;
 
   const two = showsTwo(chart), stacked = isStacked(chart);
@@ -172,7 +170,6 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   const ann = chart.note && chart.note.text.trim() ? chart.note : null;
   let note: StoryLayout['note'] = null;
   let noteAt: [number, number] | null = null;
-  let ring: StoryLayout['ring'] = null;
 
   const vmax = Math.max(...d.map(e => (stacked ? first(e) + second(e) : two || chart.type === 'scatter' ? Math.max(e.vals[s0] ?? 0, e.vals[s1 ?? s0] ?? 0) : e.v)));
   const b = isRoundStory(chart.type) ? 0 : Math.max(0, Math.min(chart.axisMin, vmax));
@@ -180,26 +177,27 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   const ticks = [0, 1, 2, 3, 4, 5].map(i => b + (top - b) * i / 5);
 
   if (isRoundStory(chart.type)) {
-    // One conic gradient, clockwise from 12 o'clock, a thin gap of the card colour between slices.
-    // Slices follow the categorical order unless the learner coloured them.
-    const total = d.reduce((a, e) => a + Math.max(0, e.v), 0) || 1, R = 80, cx = W / 2, cy = 108, gap = 0.8;
+    // One SVG wedge per slice, clockwise from 12 o'clock, outlined in the card colour so every
+    // divider is a straight line of the same width. Slices follow the categorical order unless the learner coloured them.
+    const total = d.reduce((a, e) => a + Math.max(0, e.v), 0) || 1, R = 80, cx = W / 2, cy = 108;
     const hole = chart.background ? ink.plotBg : ink.surface;
     const sliceInk = (e: Datum, i: number) => (chart.colors[e.label] ? ink.pal[chart.colors[e.label]!] : ink.cat[i % ink.cat.length]);
-    let a0 = 0; const stops: string[] = [];
+    let a0 = 0;
     const KX = (W / H) / STORY_ASPECT;  // the grid is stretched wider on screen, so pull x in to keep the circle round
     const P = (f: number, deg: number): [number, number] => { const r = deg * Math.PI / 180; return [cx + f * R * Math.sin(r) * KX, cy - f * R * Math.cos(r)]; };
+    const pt = ([x, y]: [number, number]) => `${x.toFixed(2)} ${y.toFixed(2)}`;
+    const arc = `A ${(R * KX).toFixed(2)} ${R} 0`;
     d.forEach((e, i) => {
       const a1 = a0 + Math.max(0, e.v) / total * 360, mid = (a0 + a1) / 2;
-      stops.push(`${hole} ${a0.toFixed(2)}deg ${(a0 + gap).toFixed(2)}deg`, `${sliceInk(e, i)} ${(a0 + gap).toFixed(2)}deg ${a1.toFixed(2)}deg`);
+      if (a1 - a0 >= 359.99) paths.push({ d: `M ${pt(P(1, 0))} ${arc} 1 1 ${pt(P(1, 180))} ${arc} 1 1 ${pt(P(1, 360))} Z`, fill: sliceInk(e, i) });
+      else if (a1 > a0) paths.push({ d: `M ${cx} ${cy} L ${pt(P(1, a0))} ${arc} ${a1 - a0 > 180 ? 1 : 0} 1 ${pt(P(1, a1))} Z`, fill: sliceInk(e, i), stroke: hole });
       const right = Math.sin(mid * Math.PI / 180) >= 0, lp = P(1.16, mid);
       centers[e.label] = P(chart.type === 'donut' ? 0.79 : 0.6, mid);
       text(lp[0], lp[1], e.label + (chart.labels ? '  ' + e.v.toFixed(1) : ''), { anchor: right ? 'left' : 'right', color: ink.text, size: 10.5, bold: e.label === sel || sel === LAST_SERIES, region: e.label });
       if (ann && ann.label === e.label) { note = { x: lp[0], y: lp[1] + 8, anchor: right ? 'left' : 'right', text: ann.text, maxW: 96 }; noteAt = [lp[0], lp[1] + 12]; }
       a0 = a1;
     });
-    ring = { bg: `conic-gradient(${stops.join(', ')})`, hole: chart.type === 'donut' ? hole : null };
-    marks.push({ x: cx - R * KX, y: cy - R, w: R * 2 * KX, h: R * 2, bg: ring.bg, radius: '50%' });
-    if (ring.hole) marks.push({ x: cx - R * 0.58 * KX, y: cy - R * 0.58, w: R * 1.16 * KX, h: R * 1.16, bg: ring.hole, radius: '50%' });
+    if (chart.type === 'donut') marks.push({ x: cx - R * 0.58 * KX, y: cy - R * 0.58, w: R * 1.16 * KX, h: R * 1.16, bg: hole, radius: '50%' });
   } else if (chart.type === 'scatter') {
     // First shown column across, second up, on the same scale, with a dashed no-change line.
     const x0 = 34, x1 = 300, y0 = 186, y1 = 22;
@@ -223,12 +221,14 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       centers[e.label] = [x, y];
     });
     const a = ann && centers[ann.label];
-    if (a) { note = { x: a[0], y: a[1] - 16, anchor: a[0] > 170 ? 'right' : 'left', text: ann!.text, maxW: 110 }; noteAt = [a[0], a[1] - 12]; }
+    // Centred over the point, kept inside the chart.
+    if (a) { note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 16, anchor: 'center', text: ann!.text, maxW: 110 }; noteAt = [a[0], a[1] - 12]; }
   } else if (chart.type === 'bar') {
     const x0 = 84, span = ann ? 140 : 200, y0 = 6, row = 196 / d.length, X = (v: number) => x0 + (v - b) / (top - b) * span;
     ticks.forEach((v, i) => { if (chart.grid && i) marks.push({ x: X(v), y: y0, w: '1px', h: row * d.length, bg: ink.grid }); text(X(v), y0 + row * d.length + 9, fmtN(v)); });
     d.forEach((e, j) => {
-      const y = y0 + j * row + row * 0.14, h = row * 0.72;
+      // Excel's default gap width (219%): a bar fills about a third of its row, a pair about half, with a cap.
+      const h = Math.min(two && !stacked ? 34 : 20, row * (two && !stacked ? 0.48 : 0.31)), y = y0 + j * row + (row - h) / 2;
       // Each segment: from, to, top, height, ink, ring, region.
       const segs: [number, number, number, number, string, string | undefined, string][] = !two
         ? [[x0, X(e.v), y, h, inkOf(e.label), ringOf(e.label), e.label]]
@@ -273,7 +273,8 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
         anchors[e.label] = [cx(j), Y(second(e)) - 8]; centers[e.label] = [cx(j), Y(second(e))];
       });
     } else {
-      const bw = step * (two && !stacked ? 0.76 : 0.6);
+      // Excel's default gap width (219%): a column fills about a third of its slot, a pair about half, with a cap.
+      const bw = Math.min(two && !stacked ? 44 : 26, step * (two && !stacked ? 0.48 : 0.31));
       d.forEach((e, j) => {
         const l = cx(j) - bw / 2;
         if (!two) {
@@ -299,9 +300,9 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
     });
     const a = ann && anchors[ann.label];
     if (a) {
-      const right = a[0] > 170;
       marks.push({ x: a[0], y: a[1] - 12, w: '1px', h: 12, bg: ink.head });
-      note = { x: right ? a[0] + 4 : a[0] - 4, y: a[1] - 14, anchor: right ? 'right' : 'left', text: ann!.text, maxW: 110 };
+      // Centred over the tick above the mark, kept inside the chart.
+      note = { x: Math.min(W - 55, Math.max(55, a[0])), y: a[1] - 14, anchor: 'center', text: ann!.text, maxW: 110 };
       noteAt = [a[0], a[1] - 6];
     }
   }
@@ -317,7 +318,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   };
   spots.first = centers[d[0].label]; spots.last = centers[d[d.length - 1].label];
   spots.note = noteAt ?? spots.plot;
-  return { layout: { marks, texts, paths, tips: {}, legend }, spots, note, ring };
+  return { layout: { marks, texts, paths, tips: {}, legend }, spots, note };
 }
 
 /** A round top for the value axis: the next whole step above the largest value. */

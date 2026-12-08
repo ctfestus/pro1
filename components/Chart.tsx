@@ -54,7 +54,7 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
     ? { onMouseEnter: () => onHover(region), onClick: () => { onHover(region); onPick?.(region); }, style: { cursor: 'pointer' as const } }
     : {});
 
-  if (!layout.marks.length) {
+  if (!layout.marks.length && !layout.paths.length) {
     return (
       <div className="flex items-center justify-center text-[13px]" style={{ aspectRatio: String(aspect), color: ink.faint }}>
         Add data to draw the chart
