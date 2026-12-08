@@ -16,8 +16,8 @@ import { PassMarkField } from '@/components/create/ve/parts';
 import type { Requirement } from '@/components/create/ve/model';
 
 const SOURCES: { value: NonNullable<Requirement['chartSource']>; label: string }[] = [
-  { value: 'task', label: "Learner's own data" },
-  { value: 'file', label: 'A file you attach' },
+  { value: 'task', label: 'Students enter their own data' },
+  { value: 'file', label: 'You provide the data' },
 ];
 
 // A CSV file, as the tab-separated text parseChartTable reads (it splits commas only for two columns).
@@ -111,7 +111,7 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
         {fromTask ? (
           <>
             <p className={hint} style={{ color: C.faint }}>
-              Each learner types, pastes or uploads (CSV or Excel) the values they have. To check their numbers, enter the correct result below; the review then flags any number that does not match. Leave the labels empty to review the chart only.
+              Each student types or pastes their own values into the chart tool, or uploads their own CSV or Excel file. To check their numbers, enter the correct result below; the review then flags any number that does not match. Leave the labels empty to review the chart only.
             </p>
           </>
         ) : (
@@ -134,6 +134,11 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
               }} />
             </label>
           </div>
+        )}
+        {!fromTask && (
+          <p className={hint} style={{ color: C.faint }}>
+            You attach the file here. Every student charts this same data and cannot change it.
+          </p>
         )}
         {importError && <p role="alert" className={hint} style={{ color: P.bad }}>{importError}</p>}
 
