@@ -12,7 +12,7 @@ import { ChartTools } from '@/components/ve/chart-story/ChartTools';
 import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
 import { PICK, initialsOf, isStoryRow, storyTheme } from '@/components/ve/chart-story/shared';
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
-import { REVIEW_TOPICS, defaultStoryChart, normalizeStoryChart, storyInk, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
+import { REVIEW_TOPICS, defaultStoryChart, nextSelection, normalizeStoryChart, storyInk, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
 import type { ChartRow } from '@/lib/course-schema';
 import { applyNameTags } from '@/lib/merge-tags';
 import { buildReviewNotes, isFullReport, parseReviewNotes } from '@/lib/reviewRecord';
@@ -238,7 +238,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
         <>
           {!sent && <ChartRibbon t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} />}
           <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
-            onPick={sent ? undefined : r => setSel(s => (s === r ? null : r))} sent={sent} done={done} passed={passed}
+            onPick={sent ? undefined : r => setSel(s => nextSelection(s, r))} sent={sent} done={done} passed={passed}
             points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []}
             tools={sent ? undefined : <ChartTools idSuffix={req.id} t={t} chart={chart} setChart={setChart} sel={sel} series={series} />}
             onTitle={sent ? undefined : title => setChart({ title })} />

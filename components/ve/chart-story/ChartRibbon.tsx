@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type React from 'react';
 import { CaretDown, Check, ListNumbers, PaintBucket, SortAscending, SortDescending } from '@phosphor-icons/react';
-import { FIRST_SERIES, STORY_COLORS, type StoryChart, type StoryChartType, type StoryColor, type StoryInk } from '@/lib/chart-story';
+import { FIRST_SERIES, LAST_SERIES, STORY_COLORS, isFirstItem, showsTwo, type StoryChart, type StoryChartType, type StoryColor, type StoryInk } from '@/lib/chart-story';
 import { PICK, markNoun, useCloseOutside, type StoryTheme } from './shared';
 
 // The chart task's ribbon, after Excel's Insert tab: the chart types in a small grid (the ones with
@@ -103,10 +103,21 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
   );
   const divider = <div aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', margin: '2px 0 6px', background: t.line }} />;
 
-  const selColour: StoryColor | null = !sel ? null : sel === FIRST_SERIES ? chart.colors[FIRST_SERIES] ?? 'orange' : chart.colors[sel] ?? 'blue';
+  // What Fill colours: one mark, a whole series (FIRST_SERIES or LAST_SERIES), or with nothing
+  // selected every mark of the last series.
+  const firstName = series[chart.show[0]] ?? '', lastName = series[chart.show[chart.show.length - 1]] ?? '';
+  const twoShown = showsTwo(chart);
+  const item = sel && sel !== FIRST_SERIES && sel !== LAST_SERIES ? (isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel) : null;
+  const selColour: StoryColor | null = !sel ? null
+    : sel === FIRST_SERIES ? chart.colors[FIRST_SERIES] ?? 'orange'
+    : isFirstItem(sel) ? chart.colors[sel] ?? chart.colors[FIRST_SERIES] ?? 'orange'
+    : sel === LAST_SERIES ? (labels.every(l => chart.colors[l] === chart.colors[labels[0]]) ? chart.colors[labels[0]] ?? 'blue' : null)
+    : chart.colors[sel] ?? 'blue';
   const fillNow = ink.pal[selColour ?? 'blue'];
   const noun = markNoun(chart.type);
-  const colourLabel = sel === FIRST_SERIES ? `Colour of ${series[chart.show[0]] ?? ''}` : sel ? `Colour of ${sel}` : `Colour of all ${noun}`;
+  const colourLabel = sel === FIRST_SERIES ? `Colour of ${firstName}`
+    : item ? `Colour of ${item}${twoShown ? ` in ${isFirstItem(sel) ? firstName : lastName}` : ''}`
+    : twoShown ? `Colour of ${lastName}` : `Colour of all ${noun}`;
   const pop: React.CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', zIndex: 30, padding: 6, borderRadius: 12, background: t.surface, boxShadow: '0 10px 28px rgba(0,0,0,.18)' };
 
   return (
@@ -174,13 +185,18 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
                   <button key={c.value} type="button" aria-label={c.label} aria-pressed={selColour === c.value}
                     onClick={() => {
                       const colors = { ...chart.colors };
-                      if (sel) colors[sel] = c.value; else labels.forEach(l => { colors[l] = c.value; });
+                      if (sel === FIRST_SERIES) {
+                        // A colour for the whole series replaces the colours of its single marks.
+                        Object.keys(colors).forEach(k => { if (isFirstItem(k)) delete colors[k]; });
+                        colors[FIRST_SERIES] = c.value;
+                      } else if (item) colors[sel!] = c.value;
+                      else labels.forEach(l => { colors[l] = c.value; });
                       setChart({ colors });
                     }}
                     style={{ width: 30, height: 30, borderRadius: 8, border: 0, background: ink.pal[c.value], boxShadow: selColour === c.value ? `0 0 0 2px ${t.surface}, 0 0 0 4px ${PICK}` : 'none', cursor: 'pointer' }} />
                 ))}
               </div>
-              <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.45, color: t.muted }}>Click a {noun.slice(0, -1)} first to colour just that one.</p>
+              <p style={{ margin: '10px 0 0', fontSize: 12, lineHeight: 1.45, color: t.muted }}>Click a {noun.slice(0, -1)} once to pick its series, twice to pick just that one.</p>
             </div>
           )}
         </div>

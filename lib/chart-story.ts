@@ -22,6 +22,19 @@ export const STORY_COLORS: { value: StoryColor; label: string }[] = [
 
 /** The key in `colors` for the first series when two are shown: one colour for all its marks. */
 export const FIRST_SERIES = '_first';
+/** One mark of the first series, as a selection and as a key in `colors` (it overrides FIRST_SERIES). */
+export const firstItem = (label: string) => `${FIRST_SERIES}:${label}`;
+export const isFirstItem = (key: string | null) => !!key && key.startsWith(`${FIRST_SERIES}:`);
+/** The selection of every mark of the last (or only) series. */
+export const LAST_SERIES = '_last';
+/** Excel's two clicks: the first selects the clicked mark's whole series, a second on the same
+ *  series selects that one mark, and a click on the selected mark clears the selection. */
+export function nextSelection(current: string | null, clicked: string): string | null {
+  if (current === clicked) return null;
+  const first = isFirstItem(clicked);
+  const inSeries = first ? current === FIRST_SERIES || isFirstItem(current) : current === LAST_SERIES || (!!current && current !== FIRST_SERIES && !isFirstItem(current));
+  return inSeries ? clicked : first ? FIRST_SERIES : LAST_SERIES;
+}
 
 export interface StoryChart {
   type: StoryChartType;
@@ -32,7 +45,8 @@ export interface StoryChart {
   sort: 'data' | 'desc' | 'asc';
   /** Where the value axis starts. Bars must start at zero; the review checks it. */
   axisMin: number;
-  /** A colour per label (the last shown series), and FIRST_SERIES for the first of two. */
+  /** A colour per label (the last shown series), FIRST_SERIES for the first of two, and
+   *  firstItem(label) for one mark of the first series. */
   colors: Partial<Record<string, StoryColor>>;
   title: string;
   showTitle: boolean;
@@ -132,8 +146,8 @@ export interface StoryLayout {
 
 const fmtN = (v: number) => (Math.abs(v - Math.round(v)) < 1e-9 ? String(Math.round(v)) : v.toFixed(1));
 
-/** Lays the learner's chart out on the 320 x 220 grid. `sel` outlines a label's marks (or every
- *  mark of the first series when it is FIRST_SERIES). Ported from the approved mockup. */
+/** Lays the learner's chart out on the 320 x 220 grid. `sel` outlines the selection: one mark (a
+ *  label, or firstItem(label)) or a whole series (FIRST_SERIES, LAST_SERIES). Ported from the approved mockup. */
 export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[], ink: StoryInk, sel: string | null = null): StoryLayout {
   const W = CHART_W, H = CHART_H;
   const marks: ChartMark[] = [], texts: ChartText[] = [], paths: ChartPath[] = [];
@@ -151,8 +165,9 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
   const colorOf = (label: string): StoryColor => chart.colors[label] ?? 'blue';
   const inkOf = (label: string) => ink.pal[colorOf(label)];
   const inkFirst = ink.pal[chart.colors[FIRST_SERIES] ?? 'orange'];
-  const ringOf = (label: string) => (label === sel ? ringSel : undefined);
-  const ringFirst = sel === FIRST_SERIES ? ringSel : undefined;
+  const inkFirstOf = (label: string) => ink.pal[chart.colors[firstItem(label)] ?? chart.colors[FIRST_SERIES] ?? 'orange'];
+  const ringOf = (label: string) => (label === sel || sel === LAST_SERIES ? ringSel : undefined);
+  const ringFirstOf = (label: string) => (sel === FIRST_SERIES || sel === firstItem(label) ? ringSel : undefined);
   const text = (x: number, y: number, s: string, o: Partial<ChartText> = {}) => texts.push({ x, y, s, anchor: 'center', color: ink.faint, size: 10, ...o });
   const ann = chart.note && chart.note.text.trim() ? chart.note : null;
   let note: StoryLayout['note'] = null;
@@ -178,7 +193,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       stops.push(`${hole} ${a0.toFixed(2)}deg ${(a0 + gap).toFixed(2)}deg`, `${sliceInk(e, i)} ${(a0 + gap).toFixed(2)}deg ${a1.toFixed(2)}deg`);
       const right = Math.sin(mid * Math.PI / 180) >= 0, lp = P(1.16, mid);
       centers[e.label] = P(chart.type === 'donut' ? 0.79 : 0.6, mid);
-      text(lp[0], lp[1], e.label + (chart.labels ? '  ' + e.v.toFixed(1) : ''), { anchor: right ? 'left' : 'right', color: ink.text, size: 10.5, bold: e.label === sel, region: e.label });
+      text(lp[0], lp[1], e.label + (chart.labels ? '  ' + e.v.toFixed(1) : ''), { anchor: right ? 'left' : 'right', color: ink.text, size: 10.5, bold: e.label === sel || sel === LAST_SERIES, region: e.label });
       if (ann && ann.label === e.label) { note = { x: lp[0], y: lp[1] + 8, anchor: right ? 'left' : 'right', text: ann.text, maxW: 96 }; noteAt = [lp[0], lp[1] + 12]; }
       a0 = a1;
     });
@@ -218,12 +233,12 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       const segs: [number, number, number, number, string, string | undefined, string][] = !two
         ? [[x0, X(e.v), y, h, inkOf(e.label), ringOf(e.label), e.label]]
         : stacked
-          ? [[x0, X(first(e)), y, h, inkFirst, ringFirst, FIRST_SERIES], [X(first(e)), X(first(e) + second(e)), y, h, inkOf(e.label), ringOf(e.label), e.label]]
-          : [[x0, X(first(e)), y, h / 2 - 0.6, inkFirst, ringFirst, FIRST_SERIES], [x0, X(second(e)), y + h / 2 + 0.6, h / 2 - 0.6, inkOf(e.label), ringOf(e.label), e.label]];
+          ? [[x0, X(first(e)), y, h, inkFirstOf(e.label), ringFirstOf(e.label), firstItem(e.label)], [X(first(e)), X(first(e) + second(e)), y, h, inkOf(e.label), ringOf(e.label), e.label]]
+          : [[x0, X(first(e)), y, h / 2 - 0.6, inkFirstOf(e.label), ringFirstOf(e.label), firstItem(e.label)], [x0, X(second(e)), y + h / 2 + 0.6, h / 2 - 0.6, inkOf(e.label), ringOf(e.label), e.label]];
       segs.forEach(([a, z, sy, sh, col, rg, region], si) => {
         const gap = stacked && si ? 0.6 : 0, last = !stacked || si === segs.length - 1;
         marks.push({ x: a + gap, y: sy, w: Math.max(0, z - a - gap), h: sh, bg: col, radius: last ? '0 4px 4px 0' : '0', ring: rg, region });
-        if (chart.labels && (!stacked || si)) text(z + 5, sy + sh / 2, (region === FIRST_SERIES ? first(e) : two ? second(e) : e.v).toFixed(1), { anchor: 'left', color: ink.head, size: two ? 9.5 : 10.5, bold: true });
+        if (chart.labels && (!stacked || si)) text(z + 5, sy + sh / 2, (isFirstItem(region) ? first(e) : two ? second(e) : e.v).toFixed(1), { anchor: 'left', color: ink.head, size: two ? 9.5 : 10.5, bold: true });
       });
       const end = segs[segs.length - 1];
       centers[e.label] = [(end[0] + end[1]) / 2, end[2] + end[3] / 2];
@@ -252,7 +267,7 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
       if (two) paths.push({ d: pathOf(first), stroke: inkFirst });
       paths.push({ d: main, stroke: ink.pal.blue });
       d.forEach((e, j) => {
-        if (two) dot(cx(j), Y(first(e)), inkFirst, ringFirst, FIRST_SERIES);
+        if (two) dot(cx(j), Y(first(e)), inkFirstOf(e.label), ringFirstOf(e.label), firstItem(e.label));
         dot(cx(j), Y(second(e)), inkOf(e.label), ringOf(e.label), e.label);
         marks.push({ x: cx(j) - step / 2, y: y1, w: step, h: y0 - y1, bg: 'transparent', region: e.label, hit: true });
         anchors[e.label] = [cx(j), Y(second(e)) - 8]; centers[e.label] = [cx(j), Y(second(e))];
@@ -265,12 +280,12 @@ export function storyLayout(chart: StoryChart, rows: ChartRow[], series: string[
           marks.push({ x: l, y: Y(e.v), w: bw, h: y0 - Y(e.v), bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           anchors[e.label] = [cx(j), Y(e.v) - 4]; centers[e.label] = [cx(j), (Y(e.v) + y0) / 2];
         } else if (stacked) {
-          marks.push({ x: l, y: Y(first(e)), w: bw, h: y0 - Y(first(e)), bg: inkFirst, ring: ringFirst, region: FIRST_SERIES });
+          marks.push({ x: l, y: Y(first(e)), w: bw, h: y0 - Y(first(e)), bg: inkFirstOf(e.label), ring: ringFirstOf(e.label), region: firstItem(e.label) });
           marks.push({ x: l, y: Y(first(e) + second(e)), w: bw, h: Y(first(e)) - Y(first(e) + second(e)) - 0.8, bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           anchors[e.label] = [cx(j), Y(first(e) + second(e)) - 4]; centers[e.label] = [cx(j), (Y(first(e) + second(e)) + Y(first(e))) / 2];
         } else {
           const hw = bw / 2 - 0.6;
-          marks.push({ x: l, y: Y(first(e)), w: hw, h: y0 - Y(first(e)), bg: inkFirst, radius: '4px 4px 0 0', ring: ringFirst, region: FIRST_SERIES });
+          marks.push({ x: l, y: Y(first(e)), w: hw, h: y0 - Y(first(e)), bg: inkFirstOf(e.label), radius: '4px 4px 0 0', ring: ringFirstOf(e.label), region: firstItem(e.label) });
           marks.push({ x: l + hw + 1.2, y: Y(second(e)), w: hw, h: y0 - Y(second(e)), bg: inkOf(e.label), radius: '4px 4px 0 0', ring: ringOf(e.label), region: e.label });
           if (chart.labels) text(l + hw / 2, Y(first(e)) - 6, first(e).toFixed(1), { color: ink.head, size: 9, bold: true });
           anchors[e.label] = [l + hw * 1.5 + 1.2, Y(second(e)) - 4]; centers[e.label] = [l + hw * 1.5 + 1.2, (Y(second(e)) + y0) / 2];
@@ -371,6 +386,7 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
     ? { label: lone[0], color: cols[labels.indexOf(lone[0])], restGrey: rest[0] === 'grey' } : null;
   const two = showsTwo(chart), stacked = isStacked(chart);
   const firstColour = chart.colors[FIRST_SERIES] ?? 'orange';
+  const firstCols = labels.map(l => chart.colors[firstItem(l)] ?? firstColour);
   let lieFactor: number | null = null;
   const hiddenBars: string[] = [];
   if (isLengthChart(chart.type) && d.length) {
@@ -408,8 +424,8 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
     type: chart.type, seriesShown: (chart.type === 'scatter' || isRoundStory(chart.type) ? chart.show.slice(0, chart.type === 'scatter' ? 2 : 1) : chart.show).map(i => series[i] ?? ''),
     stacked: isStacked(chart), sort: chart.sort,
     axisMin: isLengthChart(chart.type) || chart.type === 'line' || chart.type === 'scatter' ? chart.axisMin : 0, lieFactor, hiddenBars,
-    highlight, coloursUsed: new Set(two ? [...cols, firstColour] : cols).size,
-    defaultColours: !labels.some(l => chart.colors[l]) && !(two && chart.colors[FIRST_SERIES]),
+    highlight, coloursUsed: new Set(two ? [...cols, ...firstCols] : cols).size,
+    defaultColours: !labels.some(l => chart.colors[l]) && !(two && (chart.colors[FIRST_SERIES] || labels.some(l => chart.colors[firstItem(l)]))),
     nonDataInk: [chart.frame && 'a border', chart.background && 'a shaded background'].filter(Boolean) as string[],
     legendForOneSeries: chart.legend && !showsTwo(chart) && !isRoundStory(chart.type),
     legendShown: chart.legend,
