@@ -1,4 +1,6 @@
 import type { RubricGrade } from '@/lib/review-gate';
+import type { ChartRow } from '@/lib/course-schema';
+import type { ReviewTopic } from '@/lib/chart-story';
 import type { ShortAnswerFeedback } from '@/components/ShortAnswerReviewResult';
 import type React from 'react';
 import type { LessonDoc } from '@/lib/lesson-doc';
@@ -14,7 +16,7 @@ export interface Requirement {
   description: string;
   descriptionFormat?: 'rich';
   descriptionDoc?: LessonDoc;
-  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share';
+  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share' | 'chart_story';
   sharePrompt?: string;   // linkedin_share: suggested post text the student can copy
   // linkedin_share: only an explicit `true` gates the lesson. Absent/false = optional, never blocks.
   shareRequired?: boolean;
@@ -39,6 +41,16 @@ export interface Requirement {
   emailFrame?: boolean;
   emailBody?: string;
   attachments?: Array<{ name: string; url: string; mimeType?: string }>;
+  // chart_story: the learner builds one chart from a small table and sends it with a note.
+  chartRows?: ChartRow[];        // the data (file source) or the correct result (task source); values[] when two series
+  chartSeries?: string[];        // the value columns' names, one or two
+  chartLabel?: string;           // the label column's name, e.g. Region
+  chartUnit?: string;            // e.g. GHS thousands
+  chartSource?: 'file' | 'task'; // file: the learner starts from this data; task: they enter their own result
+  chartSourceTaskId?: string;    // task: the earlier task whose result they chart
+  chartFileName?: string;        // file: the name the data is shown under
+  chartMessage?: string;         // what the manager should take away in 5 seconds
+  chartChecks?: ReviewTopic[];   // what the review checks; unset means all four
   accentColor?: string;   // task/deliverable: own color; unset uses the player's accent
 }
 export interface Lesson {

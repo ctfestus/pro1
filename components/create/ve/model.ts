@@ -2,6 +2,8 @@
 // step and task components.
 
 import { type ThemeColor } from '@/lib/theme-types';
+import type { ChartRow } from '@/lib/course-schema';
+import type { ReviewTopic } from '@/lib/chart-story';
 import type { LessonDoc } from '@/lib/lesson-doc';
 import type { CoverVideo } from '@/lib/course-schema';
 
@@ -13,7 +15,7 @@ export interface Requirement {
   description: string;
   descriptionFormat?: 'rich';
   descriptionDoc?: LessonDoc;
-  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share';
+  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share' | 'chart_story';
   options?: string[];
   optionFeedback?: string[];
   correctAnswer?: string;
@@ -29,6 +31,16 @@ export interface Requirement {
   emailFrame?: boolean;
   emailBody?: string;
   attachments?: ReqAttachment[];
+  // chart_story: the learner builds one chart from a small table and sends it with a note.
+  chartRows?: ChartRow[];        // the data (file source) or the correct result (task source); values[] when two series
+  chartSeries?: string[];        // the value columns' names, one or two
+  chartLabel?: string;           // the label column's name, e.g. Region
+  chartUnit?: string;            // e.g. GHS thousands
+  chartSource?: 'file' | 'task'; // file: the learner starts from this data; task: they enter their own result
+  chartSourceTaskId?: string;    // task: the earlier task whose result they chart
+  chartFileName?: string;        // file: the name the data is shown under
+  chartMessage?: string;         // what the manager should take away in 5 seconds
+  chartChecks?: ReviewTopic[];   // what the review checks; unset means all four
   accentColor?: string;   // task/deliverable: own color; unset follows the experience accent
   sharePrompt?: string;   // linkedin_share: suggested post text the student can copy
   // linkedin_share: only an explicit `true` gates the lesson. Absent/false = optional, never blocks.
@@ -134,6 +146,7 @@ export const TASK_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'scenario_update', label: 'Team chat update' }, { value: 'decision', label: 'Team chat decision' },
   { value: 'dashboard_critique', label: 'AI review: dashboard' }, { value: 'code_review', label: 'AI review: code' },
   { value: 'excel_review', label: 'AI review: Excel' }, { value: 'document_review', label: 'AI review: document' },
+  { value: 'chart_story', label: 'AI review: chart' },
 ];
 
 // What each task type is called in the editor, matching the type list.
@@ -142,7 +155,7 @@ export const REQ_TYPE_NAMES: Record<string, string> = {
   task: 'Deliverable', deliverable: 'Deliverable', linkedin_share: 'LinkedIn share',
   briefing: 'Manager email', debrief: 'Email reply to manager', scenario_update: 'Team chat update',
   decision: 'Team chat decision', dashboard_critique: 'AI review: dashboard', code_review: 'AI review: code',
-  excel_review: 'AI review: Excel', document_review: 'AI review: document',
+  excel_review: 'AI review: Excel', document_review: 'AI review: document', chart_story: 'AI review: chart',
 };
 
 // Quick picks under "Skills you will use", mirroring COURSE_CATEGORIES in the course editor.
