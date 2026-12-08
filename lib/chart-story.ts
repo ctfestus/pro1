@@ -337,6 +337,11 @@ export interface StoryFacts {
   defaultColours: boolean;
   nonDataInk: string[];
   legendForOneSeries: boolean;
+  /** A legend is drawn. It always lists the series in the order and colours of the marks. */
+  legendShown: boolean;
+  /** Two series shown: the change from the first to the second for each label, with the percent
+   *  change when the first value is above zero. */
+  changeBetweenSeries: { label: string; from: number; to: number; change: number; percent: number | null }[];
   gridlines: boolean;
   valueLabels: boolean;
   title: string | null;
@@ -404,6 +409,12 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
     defaultColours: !labels.some(l => chart.colors[l]) && !(two && chart.colors[FIRST_SERIES]),
     nonDataInk: [chart.frame && 'a border', chart.background && 'a shaded background'].filter(Boolean) as string[],
     legendForOneSeries: chart.legend && !showsTwo(chart) && !isRoundStory(chart.type),
+    legendShown: chart.legend,
+    changeBetweenSeries: two ? rows.map(r => {
+      const [from, to] = rowValues(r, 2);
+      const round = (v: number) => Math.round(v * 100) / 100;
+      return { label: r.label, from, to, change: round(to - from), percent: from > 0 ? Math.round(((to - from) / from) * 1000) / 10 : null };
+    }) : [],
     gridlines: chart.grid && !isRoundStory(chart.type), valueLabels: chart.labels,
     title: chart.showTitle && chart.title.trim() ? chart.title.trim() : null,
     note: chart.note, wrongValues,

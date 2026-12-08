@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type React from 'react';
-import { FIRST_SERIES, STORY_CHART_TYPES, STORY_COLORS, showsTwo, type StoryChart, type StoryChartType, type StoryColor, type StoryInk } from '@/lib/chart-story';
+import { FIRST_SERIES, STORY_CHART_TYPES, STORY_COLORS, isRoundStory, showsTwo, type StoryChart, type StoryChartType, type StoryColor, type StoryInk } from '@/lib/chart-story';
 import { PICK, Seg, inputStyle, labelStyle, markNoun, type StoryTheme } from './shared';
 
 // The chart-type glyphs from the approved mockup: small drawings of each chart, not UI icons.
@@ -21,7 +21,7 @@ const SHOWS: { key: 'showTitle' | 'legend' | 'grid' | 'frame' | 'background' | '
   { key: 'frame', label: 'Border' }, { key: 'background', label: 'Background' }, { key: 'labels', label: 'Data labels' },
 ];
 
-export function DesignTab({ idSuffix, t, ink, chart, setChart, sel, labels, series }: {
+export function DesignTab({ idSuffix, t, ink, chart, setChart, sel, labels, series, pickSeries }: {
   /** Keeps the field ids unique when a lesson holds more than one chart task. */
   idSuffix: string;
   t: StoryTheme;
@@ -32,6 +32,8 @@ export function DesignTab({ idSuffix, t, ink, chart, setChart, sel, labels, seri
   /** The labels on the chart, for "colour all". */
   labels: string[];
   series: string[];
+  /** No Data tab (the instructor gave the data), so the series ticks live here. */
+  pickSeries?: boolean;
 }) {
   // Kept as typed, so "0." on the way to "0.5" is not rewritten to "0".
   const [axisText, setAxisText] = useState(String(chart.axisMin));
@@ -60,6 +62,22 @@ export function DesignTab({ idSuffix, t, ink, chart, setChart, sel, labels, seri
           })}
         </div>
       </div>
+      {pickSeries && series.length > 1 && !isRoundStory(chart.type) && chart.type !== 'scatter' && (
+        <div>
+          <span style={lbl}>On the chart</span>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px' }}>
+            {series.map((s, k) => {
+              const on = chart.show.includes(k);
+              const flip = () => setChart({ show: on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b) });
+              return (
+                <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 6, height: 26, fontSize: 13, color: t.text, cursor: 'pointer' }}>
+                  <input type="checkbox" checked={on} onChange={flip} style={{ width: 15, height: 15, accentColor: PICK }} />{s}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {twoBars && (
         <div>
           <span style={lbl}>Two series</span>
