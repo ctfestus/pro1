@@ -427,16 +427,21 @@ export interface StoryReview {
   /** The manager's 5-second read: what they took away, and whether it matches the message. */
   read: { said: string; landed: boolean };
   points: StoryPoint[];
-  /** The share of points marked Good, 0-100. */
+  /** 0-100: READ_WEIGHT when the manager's read landed, plus the rest scaled by the share of points marked Good. */
   score: number;
   passed: boolean;
 }
 
 /** Orders points by topic (the order learners step through them) and scores them. */
+/** How much of the score the manager's 5-second read carries. The review comments share the rest,
+ *  so with the default pass mark of 70 a chart whose message missed cannot pass. */
+export const READ_WEIGHT = 40;
+
 export function finishReview(read: StoryReview['read'], points: StoryPoint[], minScore: number): StoryReview {
   const order: ReviewTopic[] = ['choice', 'honesty', 'clutter', 'story'];
   const sorted = [...points].sort((a, b) => order.indexOf(a.topic) - order.indexOf(b.topic));
-  const score = sorted.length ? Math.round(sorted.filter(p => p.ok).length / sorted.length * 100) : 0;
+  const good = sorted.length ? sorted.filter(p => p.ok).length / sorted.length : 0;
+  const score = Math.round((read.landed ? READ_WEIGHT : 0) + good * (100 - READ_WEIGHT));
   return { read, points: sorted, score, passed: score >= minScore };
 }
 

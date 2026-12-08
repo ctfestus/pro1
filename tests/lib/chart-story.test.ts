@@ -125,7 +125,7 @@ describe('storyAnchors and finishReview', () => {
     expect(storyAnchors(chart(), ROWS)).toEqual(expect.arrayContaining(['title', 'axis', 'reply', 'Northern']));
   });
 
-  it('orders points by topic and scores the share marked Good', () => {
+  it('orders points by topic and adds the read weight to the share marked Good', () => {
     const r = finishReview({ said: 'x', landed: true }, [
       { topic: 'story', ok: true, text: 's', at: 'title' },
       { topic: 'choice', ok: false, text: 'c', at: 'plot' },
@@ -133,7 +133,16 @@ describe('storyAnchors and finishReview', () => {
       { topic: 'clutter', ok: true, text: 'k', at: 'frame' },
     ], 70);
     expect(r.points.map(p => p.topic)).toEqual(['choice', 'honesty', 'clutter', 'story']);
-    expect(r.score).toBe(75);
+    expect(r.score).toBe(85);
     expect(r.passed).toBe(true);
+  });
+
+  it('a missed read cannot pass the default mark, even with every point Good', () => {
+    const r = finishReview({ said: 'x', landed: false }, [
+      { topic: 'story', ok: true, text: 's', at: 'title' },
+      { topic: 'choice', ok: true, text: 'c', at: 'plot' },
+    ], 70);
+    expect(r.score).toBe(60);
+    expect(r.passed).toBe(false);
   });
 });
