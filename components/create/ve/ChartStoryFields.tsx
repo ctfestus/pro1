@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { ChartBar, FileText, Plus, X } from '@phosphor-icons/react';
 import type { ChartRow } from '@/lib/course-schema';
-import { MAX_CHART_ROWS, parseChartTable, reshapeSeries, rowValues, withRowValue } from '@/lib/chart';
+import { MAX_CHART_ROWS, MAX_CHART_SERIES, parseChartTable, reshapeSeries, rowValues, withRowValue } from '@/lib/chart';
 import { READ_WEIGHT, REVIEW_TOPICS, type ReviewTopic } from '@/lib/chart-story';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
@@ -24,6 +24,9 @@ const SOURCES: { value: NonNullable<Requirement['chartSource']>; label: string }
 const csvToTabs = (text: string) => text.split(/\r?\n/)
   .map(line => line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.trim().replace(/^"(.*)"$/, '$1')).join('\t'))
   .join('\n');
+
+// Column names as a list: "Q1, Q2 and Q3".
+const listed = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
 
 // Chart values are zero or more, as the learner's sheet allows.
 const NEGATIVE = 'Use values of zero or more.';
@@ -42,7 +45,7 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
   const source = req.chartSource ?? 'task';
   const fromTask = source === 'task';
   const series = req.chartSeries?.length ? req.chartSeries : ['Value'];
-  const n = series.length >= 2 ? 2 : 1;
+  const n = Math.min(MAX_CHART_SERIES, series.length);
   const rows = req.chartRows ?? [];
   const checks = req.chartChecks ?? REVIEW_TOPICS.map(t => t.value);
   const manager = managerName?.trim().split(/\s+/)[0] || '';
@@ -53,20 +56,20 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
   const hint = 'mt-1.5 text-[12px] leading-relaxed';
   const cell = 'h-[34px] w-full min-w-0 rounded-[10px] px-2.5 text-[13.5px] outline-none';
   const cellStyle = { background: C.input, color: C.text, border: 0 };
-  const cols = n > 1 ? 'minmax(0, 1fr) 160px 160px 44px' : 'minmax(0, 1fr) 160px 44px';
+  const cols = `minmax(0, 1fr) ${Array.from({ length: n }, () => (n > 2 ? '110px' : '160px')).join(' ')} 44px`;
 
   const setRows = (chartRows: ChartRow[]) => update({ chartRows });
-  // A table from Excel or a CSV fills the table: up to two value columns, named by its header.
+  // A table from Excel or a CSV fills the table: up to four value columns, named by its header.
   // One with a negative number is refused.
   const fill = (text: string): 'filled' | 'negative' | null => {
     const parsed = parseChartTable(text);
     if (!parsed.rows.length) return null;
     if (hasNegative(parsed.rows)) { setImportError(NEGATIVE); return 'negative'; }
     setImportError('');
-    const k = parsed.series ? 2 : 1;
+    const k = parsed.series?.length ?? 1;
     update({
-      chartRows: parsed.rows.map(r => (k > 1 ? { label: r.label, value: rowValues(r, 2)[0], values: rowValues(r, 2) } : { label: r.label, value: r.value })),
-      chartSeries: k > 1 ? parsed.series!.slice(0, 2) : [series[0]],
+      chartRows: parsed.rows.map(r => (k > 1 ? { label: r.label, value: rowValues(r, k)[0], values: rowValues(r, k) } : { label: r.label, value: r.value })),
+      chartSeries: k > 1 ? parsed.series! : [series[0]],
     });
     return 'filled';
   };
@@ -121,8 +124,8 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
               <span className="block truncate text-[13.5px] font-semibold" style={{ color: C.text }}>{req.chartFileName || 'No file yet'}</span>
               <span className="block truncate text-xs" style={{ color: C.muted }}>
                 {req.chartFileName
-                  ? `${series.filter(s => s.trim()).join(' and ') || 'Values'} by ${req.chartLabel?.trim() || 'label'}${req.chartUnit?.trim() ? `, ${req.chartUnit.trim()}` : ''}`
-                  : 'A CSV with a label column and one or two number columns'}
+                  ? `${listed(series.filter(s => s.trim())) || 'Values'} by ${req.chartLabel?.trim() || 'label'}${req.chartUnit?.trim() ? `, ${req.chartUnit.trim()}` : ''}`
+                  : 'A CSV with a label column and one to four number columns'}
               </span>
             </span>
             <label className={`${btnSmClass} cursor-pointer`} style={btnStyle('sec', C)}>
@@ -156,7 +159,7 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
                     className={`${cell} font-semibold`} style={{ ...cellStyle, fontSize: 12, color: C.muted }} />
                   {n > 1 && (
                     <button type="button" aria-label={`Remove column ${name || k + 1}`} title="Remove this column"
-                      onClick={() => update({ chartSeries: series.filter((_, i) => i !== k), chartRows: reshapeSeries(rows, 2, k) })}
+                      onClick={() => update({ chartSeries: series.slice(0, n).filter((_, i) => i !== k), chartRows: reshapeSeries(rows, n, k) })}
                       className="grid h-7 w-7 flex-shrink-0 place-items-center rounded-lg" style={{ color: C.faint }}>
                       <X className="h-3.5 w-3.5" weight="bold" />
                     </button>
@@ -185,13 +188,13 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
           ))}
           <div className="flex flex-wrap items-center gap-2 px-3 py-2">
             <button type="button" disabled={rows.length >= MAX_CHART_ROWS} className={btnSmClass} style={btnStyle('sec', C)}
-              onClick={() => setRows([...rows, n > 1 ? { label: '', value: 0, values: [0, 0] } : { label: '', value: 0 }])}>
+              onClick={() => setRows([...rows, n > 1 ? { label: '', value: 0, values: Array.from({ length: n }, () => 0) } : { label: '', value: 0 }])}>
               <Plus className="h-3.5 w-3.5" weight="bold" /> Add row
             </button>
-            {n < 2 && (
+            {n < MAX_CHART_SERIES && (
               <button type="button" className={btnSmClass} style={btnStyle('sec', C)}
-                onClick={() => update({ chartSeries: [series[0], 'Series 2'], chartRows: reshapeSeries(rows, 1, 1) })}>
-                <Plus className="h-3.5 w-3.5" weight="bold" /> Add a second column
+                onClick={() => update({ chartSeries: [...series.slice(0, n), `Series ${n + 1}`], chartRows: reshapeSeries(rows, n, n) })}>
+                <Plus className="h-3.5 w-3.5" weight="bold" /> Add a column
               </button>
             )}
             <span className="flex-1" />
@@ -207,7 +210,7 @@ export function ChartStoryFields({ req, C, inp, update, managerName }: {
           <p className={hint} style={{ color: C.muted }}>Enter the correct numbers, or clear the labels to review the chart only.</p>
         )}
         <p className={hint} style={{ color: C.faint }}>
-          Up to twelve rows. Paste a block copied from Excel into any cell to fill the table.
+          Up to twelve rows and four number columns. Paste a block copied from Excel into any cell to fill the table.{n > 2 ? ' Students chart one or two of the columns at a time.' : ''}
         </p>
       </div>
 

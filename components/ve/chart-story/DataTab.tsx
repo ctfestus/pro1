@@ -175,7 +175,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: t.text }}>
-        Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series[0]} and ${series[1]} in columns B and C` : `${series[0]} in column B`}. Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.
+        Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}. Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.
       </p>
       <div style={{ position: 'relative', maxWidth: 320 }}>
         <button type="button" onClick={() => setSrcOpen(o => !o)} aria-expanded={srcOpen} aria-haspopup="menu"

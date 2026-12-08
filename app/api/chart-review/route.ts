@@ -8,6 +8,7 @@ import { chargeAiFeature, refundAiFeature } from '@/lib/ai-feature-gate';
 import { REVIEW_TOPICS, finishReview, normalizeStoryChart, storyAnchors, storyFacts, type ReviewTopic, type StoryPoint } from '@/lib/chart-story';
 import { chartReviewPrompt, chartReviewSchema, plainAscii } from '@/lib/chart-review-prompt';
 import type { ChartRow } from '@/lib/course-schema';
+import { MAX_CHART_SERIES } from '@/lib/chart';
 
 // The VE "AI review: chart" task: the learner's chart, data and note in; the manager's 5-second
 // read and review comments pinned to the chart out (lib/chart-story StoryReview).
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     const item = resolved.item;
 
     const series = (Array.isArray(item?.chartSeries) ? item.chartSeries : [])
-      .filter((s: unknown): s is string => typeof s === 'string' && !!s.trim()).map((s: string) => s.trim().slice(0, MAX_LABEL)).slice(0, 2);
+      .filter((s: unknown): s is string => typeof s === 'string' && !!s.trim()).map((s: string) => s.trim().slice(0, MAX_LABEL)).slice(0, MAX_CHART_SERIES);
     if (!series.length) series.push('Value');
 
     const parsedRows = parseRows(body.rows, series.length);

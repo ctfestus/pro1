@@ -1,5 +1,5 @@
 // The VE "AI review: chart" task: the learner builds one chart from a small table (one label column,
-// one or two value columns) and sends it with a note; an AI review pins comments on it.
+// one to four value columns, charting one or two) and sends it with a note; an AI review pins comments on it.
 //
 // This file is the shared contract: the chart the learner builds (StoryChart), its layout on the
 // same 320 x 220 grid lib/chart uses (so components/Chart draws it), the facts the review is told

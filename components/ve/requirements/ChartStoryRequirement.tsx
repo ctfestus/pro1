@@ -6,6 +6,7 @@ import AiReviewLockOverlay from '@/components/AiReviewLockOverlay';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
+import { MAX_CHART_SERIES } from '@/lib/chart';
 import { DataTab, cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { ChartRibbon } from '@/components/ve/chart-story/ChartRibbon';
 import { ChartTools } from '@/components/ve/chart-story/ChartTools';
@@ -65,7 +66,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     isDark, accentColor, config, manager, studentName, meEmail, formId, authHeader, flatIdx, reviewMode,
     entitlement, progress, setProgress, saveProgress, currentModId, currentLesId, assignmentId, previewMode,
   } = ctx;
-  const series = useMemo(() => (req.chartSeries?.length ? req.chartSeries.slice(0, 2) : ['Value']), [req.chartSeries]);
+  const series = useMemo(() => (req.chartSeries?.length ? req.chartSeries.slice(0, MAX_CHART_SERIES) : ['Value']), [req.chartSeries]);
   const n = series.length;
   const fromTask = req.chartSource === 'task';
   const first = firstNameOf(manager.name) || manager.name;
@@ -76,7 +77,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const startCells = (): Cells => (fromTask ? padCells([], n) : cellsOf(req.chartRows ?? [], n));
   const saved = useMemo(() => savedAttempt(progress[req.id]?.notes, n), [progress, req.id, n]);
 
-  const [chart, setChartState] = useState<StoryChart>(() => saved?.chart ?? defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.join(' and ')));
+  const [chart, setChartState] = useState<StoryChart>(() => saved?.chart ?? defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.slice(0, 2).join(' and ')));
   const [cells, setCells] = useState<Cells>(() => (saved ? (fromTask ? padCells(cellsOf(saved.rows, n), n) : cellsOf(saved.rows, n)) : startCells()));
   const [note, setNote] = useState(saved?.note ?? '');
   const [review, setReview] = useState<StoryReview | null>(saved?.review ?? null);

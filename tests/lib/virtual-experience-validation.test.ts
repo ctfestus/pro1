@@ -68,8 +68,8 @@ describe('validateVirtualExperienceForPublish', () => {
     expect(chartTask({})).toEqual([]);
     expect(chartTask({ minScore: 70 })).toEqual([]);
     expect(chartTask({ minScore: 101 }).some(m => m.includes('invalid minimum score'))).toBe(true);
-    expect(chartTask({ chartSeries: [] }).some(m => m.includes('one or two value columns'))).toBe(true);
-    expect(chartTask({ chartSeries: ['A', 'B', 'C'] }).some(m => m.includes('one or two value columns'))).toBe(true);
+    expect(chartTask({ chartSeries: [] }).some(m => m.includes('one to four value columns'))).toBe(true);
+    expect(chartTask({ chartSeries: ['A', 'B', 'C', 'D', 'E'] }).some(m => m.includes('one to four value columns'))).toBe(true);
     expect(chartTask({ chartRows: Array.from({ length: 13 }, (_, i) => ({ label: `R${i}`, value: i })) }).some(m => m.includes('at most 12 rows'))).toBe(true);
     expect(chartTask({ chartRows: [{ label: 'North', value: 2, values: [2, 'x'] }] }).some(m => m.includes('not a number'))).toBe(true);
     expect(chartTask({ chartRows: [] }).some(m => m.includes('needs data to chart'))).toBe(true);
@@ -90,6 +90,8 @@ describe('validateVirtualExperienceForPublish', () => {
     expect(withChart({ chartRows: [{ label: '', value: 0 }] })).toEqual([]);
     expect(withChart({ chartRows: [{ label: 'North', value: 4 }, { label: 'South', value: 0 }] })).toEqual([]);
     expect(withChart({ chartRows: [{ label: 'North', value: 0 }, { label: 'South', value: 0 }] }).some(m => m.includes('Enter the correct numbers'))).toBe(true);
+    expect(withChart({ chartSeries: ['Q1', 'Q2', 'Q3', 'Q4'] })).toEqual([]);
+    expect(withChart({ chartSeries: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5'] }).some(m => m.includes('one to four value columns'))).toBe(true);
   });
 
   it('only accepts web links for the dataset and solution links learners open', () => {

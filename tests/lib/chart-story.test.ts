@@ -202,4 +202,15 @@ describe('selecting marks, as in Excel', () => {
     expect(first.note!.x).toBeLessThan(last.note!.x);
     expect(storyFacts(chart({ note: { label: firstItem('Northern'), text: 'Up' } }), ROWS, SERIES).note?.label).toBe('Northern');
   });
+
+  it('charts the two picked columns of four', () => {
+    const Q = ['Q1', 'Q2', 'Q3', 'Q4'];
+    const rows = [{ label: 'North', value: 1, values: [1, 2, 3, 4] }, { label: 'South', value: 5, values: [5, 6, 7, 8] }];
+    const { layout } = storyLayout(chart({ type: 'column', show: [2, 3] }), rows, Q, ink);
+    expect(layout.tips.North.rows.map(r => [r.name, r.value])).toEqual([['Q3', 3], ['Q4', 4]]);
+    expect(layout.legend?.map(l => l.name)).toEqual(['Q3', 'Q4']);
+    expect(storyFacts(chart({ show: [2, 3] }), [{ ...rows[0], values: [1, 2, 9, 4] }, rows[1]], Q, rows).wrongValues)
+      .toEqual([{ label: 'North', series: 'Q3', entered: 9, correct: 3 }]);
+  });
 });
+

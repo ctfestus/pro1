@@ -33,7 +33,7 @@ export interface Requirement {
   attachments?: ReqAttachment[];
   // chart_story: the learner builds one chart from a small table and sends it with a note.
   chartRows?: ChartRow[];        // the data (file source) or an optional answer key (task source); values[] when two series
-  chartSeries?: string[];        // the value columns' names, one or two
+  chartSeries?: string[];        // the value columns' names, one to four (the chart shows up to two)
   chartLabel?: string;           // the label column's name, e.g. Region
   chartUnit?: string;            // e.g. GHS thousands
   chartSource?: 'file' | 'task'; // file: the learner charts this data; task (name kept for saved experiences): they enter their own
