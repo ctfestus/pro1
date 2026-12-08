@@ -79,8 +79,8 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   const noteStyle: React.CSSProperties | null = note && {
     position: 'absolute', left: px(note.x), top: py(note.y), width: 'max-content', maxWidth: px(note.maxW),
     // Bars: beside the bar. Pies: under the slice label. Others: above the mark.
-    transform: `translate(${note.anchor === 'right' ? '-100%' : '0'}, ${chart.type === 'bar' ? '-50%' : chart.type === 'pie' || chart.type === 'donut' ? '0' : '-100%'})`,
-    fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: t.text, textAlign: note.anchor === 'right' ? 'right' : 'left',
+    transform: `translate(${note.anchor === 'right' ? '-100%' : note.anchor === 'center' ? '-50%' : '0'}, ${chart.type === 'bar' ? '-50%' : chart.type === 'pie' || chart.type === 'donut' ? '0' : '-100%'})`,
+    fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: t.text, textAlign: note.anchor === 'center' ? 'center' : note.anchor === 'right' ? 'right' : 'left',
   };
 
   return (

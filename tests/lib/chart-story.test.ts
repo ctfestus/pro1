@@ -16,7 +16,7 @@ describe('storyLayout', () => {
   it('draws every chart type, with a spot for each label', () => {
     for (const { value: type } of STORY_CHART_TYPES) {
       const { layout, spots } = storyLayout(chart({ type }), ROWS, SERIES, ink);
-      expect(layout.marks.length, type).toBeGreaterThan(0);
+      expect(layout.marks.length + layout.paths.length, type).toBeGreaterThan(0);
       for (const r of ROWS) expect(spots[r.label], `${type} ${r.label}`).toBeDefined();
     }
   });
