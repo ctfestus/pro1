@@ -108,3 +108,20 @@ describe('chart cards', () => {
     expect(itemIssues({ ...q, compareChartData: [{ label: 'Accra', value: 1 }] }, 1).map(i => i.flag)).toContain('Needs chart data');
   });
 });
+
+describe('pie and donut slices', () => {
+  const ink = chartInk(false, '#ffffff');
+  const rows = [{ label: 'A', value: 50 }, { label: 'B', value: 30 }, { label: 'C', value: 20 }];
+
+  it('draws one wedge per slice, outlined in the card colour so dividers are even', () => {
+    const l = chartLayout({ type: 'pie' }, rows, ink, null);
+    expect(l.paths.map(p => p.region)).toEqual(['A', 'B', 'C']);
+    expect(l.paths.every(p => p.stroke === ink.card && p.fill)).toBe(true);
+    expect(l.marks.some(m => String(m.bg).includes('gradient'))).toBe(false);
+  });
+
+  it('draws a single slice as a whole circle with no divider', () => {
+    const [p] = chartLayout({ type: 'donut' }, [{ label: 'A', value: 10 }], ink, null).paths;
+    expect(p.stroke).toBeUndefined();
+  });
+});
