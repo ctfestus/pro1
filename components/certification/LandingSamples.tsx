@@ -222,8 +222,8 @@ const PLUSES: { left: string; top: string; color: string; turn: number }[] = [
 ];
 // The share circle's platforms, each sitting across its edge.
 const AROUND: { id: 'whatsapp' | 'linkedin' | 'twitter' | 'facebook'; left: number; top: number }[] = [
-  { id: 'whatsapp', left: 23, top: -17 }, { id: 'linkedin', left: 88, top: 13 },
-  { id: 'twitter', left: 69, top: 83 }, { id: 'facebook', left: -17, top: 51 },
+  { id: 'whatsapp', left: 11, top: -12 }, { id: 'linkedin', left: 48, top: 5 },
+  { id: 'twitter', left: 37, top: 45 }, { id: 'facebook', left: -12, top: 27 },
 ];
 
 /** The credential shared on LinkedIn: a sample post with the share card, a share circle and Add to Profile. */
@@ -266,16 +266,16 @@ export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
             Kofi Asante and others
           </div>
         </div>
-      </div>
-      <div aria-hidden className="cert-share-circle" style={{ position: 'absolute', right: 44, top: 34, width: 112, height: 112 }}>
-        <span style={{ position: 'absolute', left: -14, top: 14, width: 112, height: 112, borderRadius: '50%', background: '#13203a' }} />
-        <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#3E93FF', color: '#fff' }}><ShareNetwork weight="bold" style={{ width: 52, height: 52 }} /></span>
-        {AROUND.map(a => (
-          // The brand marks carry their own colours; X draws in currentColor, so black.
-          <span key={a.id} style={{ position: 'absolute', left: a.left, top: a.top, width: 38, height: 38, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#ffffff', color: '#000000', boxShadow: '0 4px 12px rgba(15,23,42,0.18)' }}>
-            {SHARE_PLATFORMS.find(p => p.id === a.id)?.icon}
-          </span>
-        ))}
+        {/* Half over the post's right edge. */}
+        <div aria-hidden className="cert-share-circle" style={{ position: 'absolute', right: -32, top: 68, width: 64, height: 64 }}>
+          <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#3E93FF', color: '#fff', boxShadow: '0 8px 20px rgba(62,147,255,0.30)' }}><ShareNetwork weight="bold" style={{ width: 28, height: 28 }} /></span>
+          {AROUND.map(a => (
+            // The brand marks carry their own colours; X draws in currentColor, so black.
+            <span key={a.id} className="cert-share-icon" style={{ position: 'absolute', left: a.left, top: a.top, width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#ffffff', color: '#000000', boxShadow: '0 2px 8px rgba(15,23,42,0.14)' }}>
+              {SHARE_PLATFORMS.find(p => p.id === a.id)?.icon}
+            </span>
+          ))}
+        </div>
       </div>
       <span aria-hidden className="cert-share-add" style={{ position: 'absolute', right: 22, bottom: 74, display: 'inline-flex', alignItems: 'center', gap: 12, height: 64, padding: '0 26px', boxSizing: 'border-box', border: '3px solid #13203a', borderRadius: 14, background: LINKEDIN_BLUE, color: '#fff', fontSize: 22, fontWeight: 700 }}>
         Add to <svg width="34" height="34" viewBox="0 0 24 24" style={{ flexShrink: 0 }}><path fill="#ffffff" d={LINKEDIN_PATH} /></svg> Profile
@@ -292,6 +292,7 @@ export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
 
 /** The click animation on Add to Profile, and the scene on narrow screens. */
 export const SHARE_SCENE_CSS = `
+.cert-share-icon svg{width:13px;height:13px}
 .cert-share-cursor{animation:certCursor 4.5s cubic-bezier(.4,0,.2,1) infinite;transform-origin:2px 2px}
 @keyframes certCursor{0%{transform:translate(70px,60px);opacity:0}12%{opacity:1}38%{transform:translate(0,0) scale(1)}46%{transform:translate(0,0) scale(.82)}54%{transform:translate(0,0) scale(1)}82%{transform:translate(0,0);opacity:1}100%{transform:translate(70px,60px);opacity:0}}
 .cert-share-ring{opacity:0;animation:certRing 4.5s ease-out infinite}
