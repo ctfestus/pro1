@@ -19,7 +19,9 @@ export type LandingTheme = {
 
 const LINKEDIN_BLUE = '#0A66C2';
 const LINKEDIN_PATH = 'M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 0 1-2.063-2.065 2.064 2.064 0 1 1 2.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z';
-const SAMPLE_LEARNER = 'Frank Opoku Mensah';
+const SAMPLE_LEARNER = 'Kareen Cudjoe';
+const SAMPLE_HEADLINE = 'Business Intelligence Analyst';
+const SAMPLE_PHOTO = '/samples/certification-learner.jpg';
 
 /** A switch row in the chart sample. */
 function Toggle({ t, accent, on, onChange, label, hint }: { t: LandingTheme; accent: string; on: boolean; onChange: () => void; label: string; hint: string }) {
@@ -191,7 +193,7 @@ function LandscapeShareCard({ title }: { title: string }) {
           {appName && <p style={{ margin: '8px 0 0', fontSize: 15, fontWeight: 900, fontFamily: display, opacity: 0.85 }}>on {appName}</p>}
         </div>
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, boxSizing: 'border-box', background: '#FFFFFF', color: INK, padding: '0 26px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', background: accent, color: onColour(accent), display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 12 }}>{initials(SAMPLE_LEARNER)}</span>
+          <img src={SAMPLE_PHOTO} alt="" style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', objectFit: 'cover' }} />
           <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 900 }}>{SAMPLE_LEARNER}</div>
           <div style={{ textAlign: 'right', fontSize: 9.5, lineHeight: 1.45, color: '#4A5468', flexShrink: 0 }}>
             {site && <div>Verify at {site}</div>}
@@ -244,10 +246,10 @@ export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
       <div style={{ position: 'relative', maxWidth: 440 }}>
         <div style={{ borderRadius: 10, overflow: 'hidden', background: t.card, color: t.title, boxShadow: '0 1px 3px rgba(15,23,42,0.12)' }}>
           <div style={{ display: 'flex', gap: 10, padding: '12px 14px 8px' }}>
-            <span style={{ width: 42, height: 42, flex: 'none', borderRadius: 6, display: 'grid', placeItems: 'center', background: '#f59e0b', color: '#fff', fontSize: 15, fontWeight: 700 }}>{initials(SAMPLE_LEARNER)}</span>
+            <img src={SAMPLE_PHOTO} alt="" style={{ width: 42, height: 42, flex: 'none', borderRadius: '50%', objectFit: 'cover' }} />
             <div style={{ flex: 1, minWidth: 0, lineHeight: 1.3 }}>
               <div style={{ fontSize: 13.5, fontWeight: 700 }}>{SAMPLE_LEARNER}</div>
-              <div style={{ fontSize: 11.5, color: t.muted }}>Data Analyst</div>
+              <div style={{ fontSize: 11.5, color: t.muted }}>{SAMPLE_HEADLINE}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11.5, color: t.muted }}>Now <GlobeHemisphereWest weight="fill" style={{ width: 11, height: 11 }} /></div>
             </div>
             <DotsThree weight="bold" style={{ width: 20, height: 20, color: t.muted }} />
