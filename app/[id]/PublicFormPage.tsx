@@ -1278,9 +1278,11 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
   const configuredAccent = config.customAccent ?? ({
     forest: '#00bf63', lime: '#ADEE66', emerald: '#10b981', rose: '#f43f5e', amber: '#f59e0b', ocean: '#3E93FF',
   }[config.theme as string] ?? '#00bf63');
-  // Blue-on-charcoal is visually harsh for the credential experience. Keep the
-  // configured accent in light mode and use the platform green in dark mode.
-  const accentColor = config.isCertification && dark ? '#00bf63' : configuredAccent;
+  // Certifications: the instructor's accent in light mode, else the light theme's blue. Dark mode
+  // keeps the platform green, since blue on charcoal is harsh for the credential experience.
+  const accentColor = config.isCertification
+    ? (dark ? '#00bf63' : accentColorFor(config.customAccent, config.theme) ?? '#3E93FF')
+    : configuredAccent;
   const fontOption = getFontById(config.font ?? 'google-sans-text');
   const fontFace = fontOption.cssFamily;
   const googleFontImport = fontOption.googleFamily
