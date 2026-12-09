@@ -121,19 +121,22 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
   const labels = !!chart.labels;
 
   if (isRound(chart.type)) {
-    const total = d.reduce((a, r) => a + Math.max(0, r.value), 0) || 1;
+    // One SVG wedge per slice, clockwise from 12 o'clock, outlined in the card colour so every
+    // divider is a straight line of the same width (a gap cut by angle tapers to the centre).
+    const total = d.reduce((a, r) => a + Math.max(0, r.value), 0) || 1, R = 84, cx = 102, cy = 110;
+    const P = (deg: number) => { const t = deg * Math.PI / 180; return `${(cx + R * Math.sin(t)).toFixed(2)} ${(cy - R * Math.cos(t)).toFixed(2)}`; };
+    const arc = `A ${R} ${R} 0`;
     let a = 0;
-    const stops: string[] = [];
     d.forEach((r, i) => {
       const b = a + Math.max(0, r.value) / total * 360;
-      const end = Math.max(a, b - 1.2);  // a thin card-coloured gap between slices
-      const c = sliceInk(ink, i) + (hover && hover !== r.label ? '4d' : '');
-      stops.push(`${c} ${a.toFixed(2)}deg ${end.toFixed(2)}deg`, `${ink.card} ${end.toFixed(2)}deg ${b.toFixed(2)}deg`);
+      const whole = b - a >= 359.99;
+      const wedge = whole ? `M ${P(0)} ${arc} 1 1 ${P(180)} ${arc} 1 1 ${P(360)} Z`
+        : b > a ? `M ${cx} ${cy} L ${P(a)} ${arc} ${b - a > 180 ? 1 : 0} 1 ${P(b)} Z` : '';
+      if (wedge) paths.push({ d: wedge, fill: sliceInk(ink, i), stroke: whole ? undefined : ink.card, region: r.label });
       const mid = (a + b) / 2 * Math.PI / 180;
-      tips[r.label] = { x: 102 + Math.sin(mid) * 60, y: 110 - Math.cos(mid) * 60, rows: [{ value: r.value }] };
+      tips[r.label] = { x: cx + Math.sin(mid) * 60, y: cy - Math.cos(mid) * 60, rows: [{ value: r.value }] };
       a = b;
     });
-    marks.push({ x: 18, y: 26, w: 168, h: 168, bg: `conic-gradient(${stops.join(', ')})`, radius: '50%' });
     if (chart.type === 'donut') {
       marks.push({ x: 60, y: 68, w: 84, h: 84, bg: ink.card, radius: '50%' });
       texts.push({ x: 102, y: 106, s: fmt(d.reduce((s, r) => s + r.value, 0)), anchor: 'center', color: ink.head, size: 12, bold: true });
