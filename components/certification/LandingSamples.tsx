@@ -57,7 +57,7 @@ export function ChartFixSample({ t, accent }: { t: LandingTheme; accent: string 
         <div style={{ flex: '999 1 300px', minWidth: 0, borderRadius: 12, padding: '16px 16px 12px', background: t.card, border: `1px solid ${t.optLine}` }}>
           <div style={{ fontSize: 12, fontWeight: 700, color: t.muted, marginBottom: 32 }}>Monthly sales</div>
           <div style={{ display: 'grid', gridTemplateColumns: '28px minmax(0, 1fr)', gap: 8 }}>
-            <div style={{ height: 180, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', fontSize: 10.5, color: t.muted, textAlign: 'right', margin: '-6px 0' }}>
+            <div style={{ height: 180, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', fontSize: 11, color: t.muted, textAlign: 'right', margin: '-6px 0' }}>
               {(zero ? ['100', '75', '50', '25', '0'] : ['100', '80', '60', '40', '20']).map(k => <span key={k}>{k}</span>)}
             </div>
             <div style={{ position: 'relative', height: 180, background: grid ? `repeating-linear-gradient(to bottom, ${t.optLine} 0 1px, transparent 1px 45px)` : 'transparent', borderBottom: `1px solid ${t.muted}` }}>
@@ -65,7 +65,7 @@ export function ChartFixSample({ t, accent }: { t: LandingTheme; accent: string 
                 {SALES.map(([label, v]) => (
                   <div key={label} style={{ flex: 1, height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end' }}>
                     {label === 'Apr' && (
-                      <span style={{ marginBottom: 6, fontSize: 10.5, lineHeight: 1.3, whiteSpace: 'nowrap', textAlign: 'center', color: '#2680E0' }}>
+                      <span style={{ marginBottom: 6, fontSize: 11, lineHeight: 1.3, whiteSpace: 'nowrap', textAlign: 'center', color: '#2680E0' }}>
                         <strong style={{ display: 'block' }}>Easter promo</strong>lifted April to 92
                       </span>
                     )}
@@ -96,11 +96,12 @@ const SAMPLE_SKILLS = { strengths: [['Analysis', 92], ['Application', 83]], gaps
 
 /** A passed result: the score gauge on the left, the skill bars against the pass mark on the right. */
 export function ResultSample({ t, passmark }: { t: LandingTheme; passmark: number }) {
-  const bar = ([name, pct]: readonly [string, number]) => (
+  // Strengths in green; areas to improve in amber, so a bar under the pass mark does not read as a pass.
+  const bar = ([name, pct]: readonly [string, number], color: string) => (
     <div key={name} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
       <span style={{ flex: '0 0 96px', fontSize: 13 }}>{name}</span>
       <span style={{ flex: 1, position: 'relative', height: 10, borderRadius: 999, background: t.track }}>
-        <span style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `${pct}%`, borderRadius: 999, background: '#16a34a' }} />
+        <span style={{ position: 'absolute', left: 0, top: 0, height: '100%', width: `${pct}%`, borderRadius: 999, background: color }} />
         <span title={`Pass mark ${passmark}%`} style={{ position: 'absolute', left: `${passmark}%`, top: -3, bottom: -3, width: 2, marginLeft: -1, borderRadius: 2, background: t.title }} />
       </span>
       <span style={{ flex: '0 0 34px', fontSize: 12.5, color: t.muted }}>{pct}%</span>
@@ -117,8 +118,8 @@ export function ResultSample({ t, passmark }: { t: LandingTheme; passmark: numbe
         <div style={{ marginTop: 6, fontSize: 12.5, color: t.muted }}>Scored <strong style={{ color: t.title }}>17 of 20</strong> correct.<br />Pass mark {passmark}%.</div>
       </div>
       <div style={{ flex: '1 1 240px', minWidth: 0, display: 'grid', gap: 20 }}>
-        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}><div style={{ fontSize: 13, fontWeight: 800 }}>Strengths</div>{SAMPLE_SKILLS.strengths.map(bar)}</div>
-        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}><div style={{ fontSize: 13, fontWeight: 800 }}>Areas to improve</div>{SAMPLE_SKILLS.gaps.map(bar)}</div>
+        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}><div style={{ fontSize: 13, fontWeight: 800 }}>Strengths</div>{SAMPLE_SKILLS.strengths.map(skill => bar(skill, '#16a34a'))}</div>
+        <div style={{ display: 'grid', gap: 12, alignContent: 'start' }}><div style={{ fontSize: 13, fontWeight: 800 }}>Areas to improve</div>{SAMPLE_SKILLS.gaps.map(skill => bar(skill, '#f59e0b'))}</div>
       </div>
     </div>
   );

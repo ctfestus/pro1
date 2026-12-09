@@ -1280,7 +1280,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
               : { card: '#ffffff', text: '#111111', muted: '#666666', line: 'rgba(15,23,42,0.08)', accent: accentColor, shadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.06)', dark: false }} />
         ) : undefined}
         more={<MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes}
-          palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false }} />}
+          palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true, accent: accentColor } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false, accent: accentColor }} />}
       />
       {/* Only while the overview is all there is: a signed-in candidate with access may be mid-exam. */}
       {(certNoAccess || certSignedOut) && <DiscountScrollPopup promotion={promotionForItem(promotions, certNoAccess, form.unlock)} />}

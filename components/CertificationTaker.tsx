@@ -10,7 +10,7 @@ import { CoverVideoHero } from '@/components/CoverVideoPlayer';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Clock, CircleNotch, CheckCircle, XCircle, ShieldWarning, Medal, Warning, Circle, Check, ListChecks, Sparkle, CaretRight, FileText, ArrowSquareOut, ChartBar, ImageSquare, Exam, Play, SignOut, Briefcase, Cpu, SealCheck, ArrowRight, ArrowsClockwise, Timer, ShieldCheck, PlayCircle, MonitorPlay, Target, Path } from '@phosphor-icons/react';
+import { X, Clock, CircleNotch, CheckCircle, XCircle, ShieldWarning, Medal, Warning, Circle, Check, ListChecks, Sparkle, CaretRight, FileText, ArrowSquareOut, ChartBar, ImageSquare, Exam, Play, SignOut, Briefcase, Cpu, SealCheck, ArrowRight, ArrowsClockwise, Timer, ShieldCheck, PlayCircle, MonitorPlay, Target, Path, Eye } from '@phosphor-icons/react';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
 import SQLExercisePlayer from '@/components/sql-course/SQLExercisePlayer';
 import PythonExercisePlayer from '@/components/sql-course/PythonExercisePlayer';
@@ -80,13 +80,12 @@ function exercisePassed(raw?: string): boolean {
   try { const p = JSON.parse(raw); return !!p?.passed && !p?.skipped && !p?.solutionViewed; } catch { return false; }
 }
 
-export function CertificationResultSummary({ result, passmark, isPreview = false, theme, accentColor, compact = false }: {
+export function CertificationResultSummary({ result, passmark, isPreview = false, theme, accentColor }: {
   result: { score: number; passed: boolean; passmark?: number; correctQuestions?: number; totalQuestions?: number; skills?: { id: string; name: string; correct: number; total: number; pct: number }[]; practice?: boolean };
   passmark: number;
   isPreview?: boolean;
   theme: { card: string; border: string; text: string; muted: string; track: string };
   accentColor: string;
-  compact?: boolean;
 }) {
   const skills = result.skills ?? [];
   const strengths = skills.filter(s => s.pct >= passmark);
@@ -106,16 +105,16 @@ export function CertificationResultSummary({ result, passmark, isPreview = false
   return (
     <>
       {result.passed || isPreview
-        ? <CheckCircle weight="fill" className={`${compact ? 'w-9 h-9' : 'w-14 h-14'} mx-auto mb-4`} style={{ color: accentColor }} />
-        : <XCircle weight="fill" className={`${compact ? 'w-9 h-9' : 'w-14 h-14'} mx-auto mb-4`} style={{ color: '#f43f5e' }} />}
-      <h1 style={{ fontSize: compact ? 19 : 24, fontWeight: 800, marginBottom: 6 }}>{isPreview ? 'Preview complete' : result.practice ? 'Practice complete' : result.passed ? 'Certification passed' : 'Not passed yet'}</h1>
+        ? <CheckCircle weight="fill" className="w-14 h-14 mx-auto mb-4" style={{ color: accentColor }} />
+        : <XCircle weight="fill" className="w-14 h-14 mx-auto mb-4" style={{ color: '#f43f5e' }} />}
+      <h1 style={{ fontSize: 24, fontWeight: 800, marginBottom: 6 }}>{isPreview ? 'Preview complete' : result.practice ? 'Practice complete' : result.passed ? 'Certification passed' : 'Not passed yet'}</h1>
       {result.practice && <p style={{ fontSize: 13, color: theme.muted, marginBottom: 10 }}>Practice run. Not graded, no certificate issued.</p>}
       {isPreview ? (
         <p style={{ fontSize: 15, color: theme.muted, marginBottom: 24 }}>This was a preview. Attempts taken here are not scored or recorded.</p>
       ) : (
         <>
           <div style={{ display: 'flex', justifyContent: 'center', marginTop: 6 }}>
-            <ScoreGauge score={result.score} passmark={passmark} passed={result.passed} track={theme.track} scoreColor={theme.text} mutedColor={theme.muted} tickColor={theme.text} width={compact ? 150 : 200} />
+            <ScoreGauge score={result.score} passmark={passmark} passed={result.passed} track={theme.track} scoreColor={theme.text} mutedColor={theme.muted} tickColor={theme.text} width={200} />
           </div>
           <p style={{ fontSize: 14, color: theme.muted, marginTop: 4, marginBottom: hasBreakdown ? 20 : 24 }}>
             {result.correctQuestions != null && result.totalQuestions != null
@@ -125,7 +124,7 @@ export function CertificationResultSummary({ result, passmark, isPreview = false
         </>
       )}
       {hasBreakdown && (
-        <div style={{ textAlign: 'left', marginBottom: compact ? 8 : 24, display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${compact ? 190 : 240}px, 1fr))`, gap: compact ? 14 : 24 }}>
+        <div style={{ textAlign: 'left', marginBottom: 24, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 24 }}>
           {strengths.length > 0 && <div><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 12 }}>Strengths</div>{strengths.map(SkillBar)}</div>}
           {gaps.length > 0 && <div><div style={{ fontSize: 13, fontWeight: 800, marginBottom: 12 }}>Areas to improve</div>{gaps.map(SkillBar)}</div>}
         </div>
@@ -140,9 +139,8 @@ export default function CertificationTaker({
 }: Props) {
   // Kept current, so a session left open does not send an expired token.
   const sessionToken = useSessionToken(initialSessionToken);
-  // Platform branding colours, used for the OVERVIEW only (the exam keeps the content `accentColor`):
-  // - tenantBrand = Brand Colour (`brand_color`) -> the hero band. The OVERVIEW uses the BRAND color
-  // (NOT primary/ocean -- that convention is only for the instructor editor, which mirrors courses).
+  // Platform branding colours: the primary colours the cover-video banner and the exam's
+  // confirmation borders (falling back to the brand colour, then the content accent).
   const { brandColor: tenantBrand, primaryColor: tenantPrimary } = useTenant();
   // This is a chromeless full-screen surface -- hide global chrome (e.g. the PWA
   // install prompt) for as long as the taker is mounted.
@@ -197,6 +195,19 @@ export default function CertificationTaker({
   const [switchPrompt, setSwitchPrompt] = useState<{ title: string } | null>(null);
   const [showNoAttempts, setShowNoAttempts] = useState(false);
   const [warning, setWarning] = useState('');
+  // How many required-preparation items are published, so "See what to prepare" only shows
+  // when there is something to scroll to.
+  const [prepShown, setPrepShown] = useState(0);
+  // On phones the How it works examples start folded, so the page is not mostly samples.
+  const [openSamples, setOpenSamples] = useState<string[]>([]);
+
+  // Escape closes the switch-certification dialog, as Cancel does.
+  useEffect(() => {
+    if (!switchPrompt) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setSwitchPrompt(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [switchPrompt]);
 
   // Mobile layout switch. The component is styled inline, so responsive tweaks use this flag
   // instead of CSS breakpoints (640px matches Tailwind's sm).
@@ -667,10 +678,12 @@ export default function CertificationTaker({
     const title = config?.title || 'Certification';
     const passmark = Number(config?.passmark ?? 70);
     const ctaLabel = retakeBlocked ? 'Retake not available yet' : canResume ? 'Resume exam' : 'Start exam';
+    // The banner says the same as the side card, except a fresh start keeps the friendlier wording.
+    const heroLabel = retakeBlocked || canResume ? ctaLabel : 'Get started';
     const cover = resolveCoverUrl(config?.coverImage);
     const isCareer = config?.certType === 'career';
     const showPractice = !locked && (practiceCount > 0 || !!practiceTestUrl);
-    const showPrep = prepItems.length > 0 || showPractice;
+    const showPrep = prepShown > 0 || showPractice;
     const resources = [
       studyGuide ? { icon: FileText, title: 'Study guide', desc: 'View or download the PDF.', href: studyGuide.url } : null,
       practiceTestUrl ? { icon: ArrowSquareOut, title: 'Practice test', desc: 'Warm up before the real exam.', href: practiceTestUrl } : null,
@@ -686,6 +699,11 @@ export default function CertificationTaker({
         {!last && <span style={{ flex: 1, width: 0, borderLeft: `2px dashed ${L.dash}`, margin: '6px 0' }} />}
       </div>
     );
+    const sample = (key: string, node: React.ReactNode) => (!isMobile || openSamples.includes(key) ? node : (
+      <button type="button" onClick={() => setOpenSamples(open => [...open, key])} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, fontSize: 13.5, fontWeight: 600, color: accentColor }}>
+        <Eye weight="duotone" style={{ width: 16, height: 16 }} /> See an example
+      </button>
+    ));
     const stepText = (heading: string, text: string) => (
       <>
         <h3 style={{ margin: '8px 0 4px', fontSize: 16, fontWeight: 700 }}>{heading}</h3>
@@ -712,10 +730,11 @@ export default function CertificationTaker({
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 24 }}>
           {locked
-            ? <Link href={unlockHref} className="cert-cta" style={primaryBtn}>Get started <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></Link>
-            : <button type="button" onClick={startExam} disabled={startDisabled} className="cert-cta" style={{ ...primaryBtn, opacity: startDisabled ? 0.6 : 1, cursor: startDisabled ? 'not-allowed' : 'pointer' }}>{starting && <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />}Get started <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></button>}
+            ? <Link href={unlockHref} className="cert-cta" style={primaryBtn}>{unlockLabel} <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></Link>
+            : <button type="button" onClick={startExam} disabled={startDisabled} className="cert-cta" style={{ ...primaryBtn, opacity: startDisabled ? 0.6 : 1, cursor: startDisabled ? 'not-allowed' : 'pointer' }}>{starting && <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />}{heroLabel} <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></button>}
           <Link href="/certifications" style={{ ...primaryBtn, padding: '0 20px', background: 'rgba(255,255,255,0.14)', fontWeight: 600 }}>Explore all certifications</Link>
         </div>
+        {!locked && retakeBlocked && <p style={{ margin: '12px 0 0', fontSize: 14, color: 'rgba(255,255,255,0.85)' }}>You can retake this certification on {retakeWhen}.</p>}
       </>
     );
 
@@ -734,7 +753,7 @@ export default function CertificationTaker({
 
         <nav style={{ position: 'sticky', top: 0, zIndex: 30, height: 56, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '0 16px', background: L.nav, borderBottom: `1px solid ${L.navLine}`, backdropFilter: 'blur(14px)' }}>
           {logo ? <img src={logo} alt="" style={{ height: 28, maxWidth: '40vw', objectFit: 'contain' }} /> : <span style={{ fontWeight: 800, fontSize: 15, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</span>}
-          <button type="button" onClick={onExit} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 32, padding: '0 10px', borderRadius: 8, color: L.muted, fontSize: 13 }}><X weight="bold" style={{ width: 14, height: 14 }} /> Exit</button>
+          <button type="button" onClick={onExit} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 44, padding: '0 12px', borderRadius: 8, color: L.muted, fontSize: 13 }}><X weight="bold" style={{ width: 14, height: 14 }} /> Exit</button>
         </nav>
 
         {config?.coverVideo ? (
@@ -778,25 +797,25 @@ export default function CertificationTaker({
                 <div style={{ paddingBottom: 26 }}>
                   {stepText('Prepare with confidence', 'Use the study resources, courses, learning paths, and practice questions provided for your certification.')}
                   {showPrep && (
-                    <button type="button" onClick={() => document.getElementById('cert-prepare')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: -4, fontSize: 13.5, fontWeight: 600, color: accentColor }}>
+                    <button type="button" onClick={() => document.getElementById('cert-prepare')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: -4, fontSize: 13.5, fontWeight: 600, color: accentColor }}>
                       See what to prepare <ArrowRight weight="bold" style={{ width: 14, height: 14 }} />
                     </button>
                   )}
                 </div>
                 {stepIcon(Exam)}
                 <div style={{ paddingBottom: 26, minWidth: 0 }}>
-                  {stepText('Pass the assessment', 'Complete the practical exam and meet the required pass mark within the available attempts. Try a sample chart question:')}
-                  <ChartFixSample t={sampleTheme} accent={accentColor} />
+                  {stepText('Pass the assessment', 'Complete the practical exam and meet the required pass mark within the available attempts. Here is a sample chart question.')}
+                  {sample('chart', <ChartFixSample t={sampleTheme} accent={accentColor} />)}
                 </div>
                 {stepIcon(Target)}
                 <div style={{ paddingBottom: 26, minWidth: 0 }}>
                   {stepText('Get your result', 'See your score and how you did on each skill against the pass mark.')}
-                  <ResultSample t={sampleTheme} passmark={passmark} />
+                  {sample('result', <ResultSample t={sampleTheme} passmark={passmark} />)}
                 </div>
                 {stepIcon(Medal, true)}
                 <div style={{ minWidth: 0 }}>
                   {stepText('Earn an industry credential', 'Pass to earn a verified certificate. Add it to your LinkedIn profile and share it with your network in one click.')}
-                  <ShareScene t={sampleTheme} title={title} />
+                  {sample('share', <ShareScene t={sampleTheme} title={title} />)}
                 </div>
               </div>
             </section>
@@ -805,20 +824,20 @@ export default function CertificationTaker({
               <section style={section}>
                 <h2 style={{ ...h2, marginBottom: 4 }}>Skills you will prove</h2>
                 <p style={{ margin: '0 0 18px', fontSize: 14, color: L.muted }}>This certification assesses your ability across the following areas.</p>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fit, minmax(220px, 1fr))', gap: isMobile ? 8 : 12 }}>
                   {skillAreas.map(s => (
-                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, borderRadius: 12, background: L.subtle, fontSize: 15, fontWeight: 600 }}>
-                      <CheckCircle weight="fill" style={{ width: 20, height: 20, flexShrink: 0, color: '#00bf63' }} />{s.name}
+                    <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12, padding: isMobile ? 12 : 16, borderRadius: 12, background: L.subtle, fontSize: isMobile ? 14 : 15, fontWeight: 600, minWidth: 0, overflowWrap: 'anywhere' }}>
+                      <CheckCircle weight="fill" style={{ width: isMobile ? 18 : 20, height: isMobile ? 18 : 20, flexShrink: 0, color: '#00bf63' }} />{s.name}
                     </div>
                   ))}
                 </div>
               </section>
             )}
 
-            {prepItems.length > 0 && <CertPrepCourses prepItems={prepItems} accent={accentColor} L={L} sectionStyle={section} />}
+            {prepItems.length > 0 && <CertPrepCourses prepItems={prepItems} accent={accentColor} L={L} sectionStyle={section} onResolved={setPrepShown} />}
 
             {showPractice && (
-              <section id={prepItems.length > 0 ? undefined : 'cert-prepare'} style={{ ...section, scrollMarginTop: 72 }}>
+              <section id={prepShown > 0 ? undefined : 'cert-prepare'} style={{ ...section, scrollMarginTop: 72 }}>
                 <h2 style={{ ...h2, marginBottom: 4 }}>Practice</h2>
                 <p style={{ margin: '0 0 16px', fontSize: 14, color: L.muted }}>A practice run uses its own questions and never counts as an attempt.</p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -858,7 +877,6 @@ export default function CertificationTaker({
                 ? !priceCard && <Link href={unlockHref} className="cert-cta" style={{ ...primaryBtn, width: '100%', fontSize: 14 }}>{unlockLabel} <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></Link>
                 : <button type="button" onClick={startExam} disabled={startDisabled} className="cert-cta" style={{ ...primaryBtn, width: '100%', fontSize: 14, opacity: startDisabled ? 0.6 : 1, cursor: startDisabled ? 'not-allowed' : 'pointer' }}>{starting && <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />}{ctaLabel} <ArrowRight weight="bold" style={{ width: 15, height: 15 }} /></button>}
               {(startError || retakeBlocked) && <p style={{ margin: '-6px 0 0', fontSize: 13, lineHeight: 1.5, color: '#ef4444' }}>{startError || `You can retake this certification on ${retakeWhen}.`}</p>}
-              {!locked && practiceCount > 0 && <button type="button" onClick={startPractice} disabled={starting} style={{ ...softBtn, width: '100%' }}><PlayCircle weight="duotone" style={{ width: 17, height: 17 }} /> Practice run</button>}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: `1px solid ${L.divider}`, fontSize: 13, color: L.body }}>
                 {['Official credential', 'Shareable certificate', 'Publicly verifiable'].map(label => (
                   <span key={label} style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CheckCircle weight="fill" style={{ width: 15, height: 15, color: '#00bf63' }} />{label}</span>
@@ -879,7 +897,7 @@ export default function CertificationTaker({
                 You are enrolled in <strong style={{ color: L.title }}>{switchPrompt.title}</strong>, which you have not passed yet. You can work on only one certification at a time. Switching discards your progress there and starts <strong style={{ color: L.title }}>{title}</strong> fresh.
               </p>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => setSwitchPrompt(null)} style={softBtn}>Cancel</button>
+                <button type="button" autoFocus onClick={() => setSwitchPrompt(null)} style={softBtn}>Cancel</button>
                 <button type="button" onClick={() => { setSwitchPrompt(null); doStart(true); }} disabled={starting} style={{ ...primaryBtn, height: 44, fontSize: 14 }}>{starting && <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />}Switch and start</button>
               </div>
             </div>
@@ -1414,11 +1432,13 @@ type PrepTheme = { dark: boolean; card: string; title: string; muted: string; su
 const prepHref = (item: PrepDetail) => (item.type === 'course' ? `/${item.slug}` : '/student');
 const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-function CertPrepCourses({ prepItems, accent, L, sectionStyle }: {
+function CertPrepCourses({ prepItems, accent, L, sectionStyle, onResolved }: {
   prepItems: CertificationPrepItem[];
   accent: string;
   L: PrepTheme;
   sectionStyle: React.CSSProperties;
+  /** How many items are published and shown. */
+  onResolved: (count: number) => void;
 }) {
   const [details, setDetails] = useState<PrepDetail[]>([]);
   const { hover, open: openPreview, scheduleClose, cancelClose } = useHoverPreview<PrepDetail>();
@@ -1428,25 +1448,31 @@ function CertPrepCourses({ prepItems, accent, L, sectionStyle }: {
     const courseIds = prepItems.filter(p => p.type === 'course').map(p => p.id);
     const pathIds = prepItems.filter(p => p.type === 'path').map(p => p.id);
     (async () => {
-      const [cRes, pRes] = await Promise.all([
-        courseIds.length ? supabase.from('published_courses').select('id,title,description,cover_image,slug').in('id', courseIds) : Promise.resolve({ data: [] as any[] }),
-        pathIds.length ? supabase.from('published_learning_paths').select('id,title,description,cover_image').in('id', pathIds) : Promise.resolve({ data: [] as any[] }),
-      ]);
-      const pathItemMap: Record<string, { id: string; title: string; imageUrl: string }[]> = {};
-      if (pathIds.length) {
-        const { data: pi } = await supabase.from('published_path_items').select('path_id,id,title,cover_image,position').in('path_id', pathIds).order('position');
-        (pi ?? []).forEach((r: any) => { (pathItemMap[r.path_id] ||= []).push({ id: r.id, title: r.title, imageUrl: resolveCoverUrl(r.cover_image) }); });
+      try {
+        const [cRes, pRes] = await Promise.all([
+          courseIds.length ? supabase.from('published_courses').select('id,title,description,cover_image,slug').in('id', courseIds) : Promise.resolve({ data: [] as any[], error: null }),
+          pathIds.length ? supabase.from('published_learning_paths').select('id,title,description,cover_image').in('id', pathIds) : Promise.resolve({ data: [] as any[], error: null }),
+        ]);
+        if (cRes.error || pRes.error) console.warn('[certification] required preparation unavailable:', (cRes.error || pRes.error)?.message);
+        const pathItemMap: Record<string, { id: string; title: string; imageUrl: string }[]> = {};
+        if (pathIds.length) {
+          const { data: pi, error: piError } = await supabase.from('published_path_items').select('path_id,id,title,cover_image,position').in('path_id', pathIds).order('position');
+          if (piError) console.warn('[certification] learning path contents unavailable:', piError.message);
+          (pi ?? []).forEach((r: any) => { (pathItemMap[r.path_id] ||= []).push({ id: r.id, title: r.title, imageUrl: resolveCoverUrl(r.cover_image) }); });
+        }
+        const courseMap: Record<string, PrepDetail> = {};
+        (cRes.data ?? []).forEach((r: any) => { courseMap[r.id] = { id: r.id, type: 'course', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: r.slug }; });
+        const pathMap: Record<string, PrepDetail> = {};
+        (pRes.data ?? []).forEach((r: any) => { pathMap[r.id] = { id: r.id, type: 'path', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: '', pathCourses: pathItemMap[r.id] ?? [] }; });
+        // Keep the instructor's chosen order; drop any id that is no longer published.
+        const ordered = prepItems.map(p => (p.type === 'course' ? courseMap[p.id] : pathMap[p.id])).filter(Boolean) as PrepDetail[];
+        if (!cancelled) { setDetails(ordered); onResolved(ordered.length); }
+      } catch (err) {
+        console.warn('[certification] required preparation unavailable:', err);
       }
-      const courseMap: Record<string, PrepDetail> = {};
-      (cRes.data ?? []).forEach((r: any) => { courseMap[r.id] = { id: r.id, type: 'course', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: r.slug }; });
-      const pathMap: Record<string, PrepDetail> = {};
-      (pRes.data ?? []).forEach((r: any) => { pathMap[r.id] = { id: r.id, type: 'path', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: '', pathCourses: pathItemMap[r.id] ?? [] }; });
-      // Keep the instructor's chosen order; drop any id that is no longer published.
-      const ordered = prepItems.map(p => (p.type === 'course' ? courseMap[p.id] : pathMap[p.id])).filter(Boolean) as PrepDetail[];
-      if (!cancelled) setDetails(ordered);
     })();
     return () => { cancelled = true; };
-  }, [prepItems]);
+  }, [prepItems, onResolved]);
 
   if (details.length === 0) return null;
 
@@ -1467,7 +1493,9 @@ function CertPrepCourses({ prepItems, accent, L, sectionStyle }: {
             <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: L.track, display: 'grid', placeItems: 'center' }}>
               {item.imageUrl
                 ? <img src={item.imageUrl} alt="" loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-                : (item.type === 'path' ? <Path weight="duotone" style={{ width: 30, height: 30, color: L.muted }} /> : <MonitorPlay weight="duotone" style={{ width: 30, height: 30, color: L.muted }} />)}
+                : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: `linear-gradient(135deg, color-mix(in srgb, ${accent} 22%, transparent), color-mix(in srgb, ${accent} 6%, transparent))`, color: accent }}>
+                    {item.type === 'path' ? <Path weight="duotone" style={{ width: 44, height: 44 }} /> : <MonitorPlay weight="duotone" style={{ width: 44, height: 44 }} />}
+                  </span>}
             </div>
             <div style={{ padding: '12px 14px 14px' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: accent }}>
