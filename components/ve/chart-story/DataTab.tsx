@@ -162,7 +162,8 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
     if (await onUpload(f)) { setUploaded(true); setUploading(false); }
   };
 
-  const line = `1px solid ${t.line}`;
+  // Gridlines as strong as Excel's: the card hairline is too faint to read as cells on white.
+  const line = `1px solid ${t.isDark ? 'rgba(255,255,255,0.14)' : '#E1E4E8'}`;
   const tint = 'rgba(62,147,255,0.10)';
   const headBg = (on: boolean) => (on ? 'rgba(62,147,255,0.18)' : t.subtle);
   const srcItems = [
@@ -196,7 +197,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         )}
       </div>
 
-      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, boxShadow: `inset 0 0 0 1px ${t.fieldLine}` }}>
+      <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, border: `1px solid ${t.fieldLine}` }}>
         <div style={{ display: 'flex', alignItems: 'center', height: 30, borderBottom: line, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}>
           <span style={{ width: 44, flex: 'none', textAlign: 'center', color: t.muted, borderRight: line, lineHeight: '30px' }}>{COLS[cj]}{ci + 2}</span>
           <span style={{ flex: 1, minWidth: 0, padding: '0 10px', color: t.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownValue}</span>
@@ -215,7 +216,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         <div ref={gridRef} tabIndex={0} role="grid" aria-label="Data sheet" aria-activedescendant={edit ? undefined : `${idBase}-${ci}-${cj}`} onKeyDown={onKey} onPaste={onPaste} onCopy={onCopy}
           style={{ outline: 'none', userSelect: 'none' }}>
           {cells.map((r, i) => (
-            <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: grid, height: 30, borderTop: line }}>
+            <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: grid, height: 31, borderTop: line }}>
               <span aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: line, background: headBg(i >= r0 && i <= r1), color: t.muted, fontSize: 11 }}>{i + 2}</span>
               {Array.from({ length: n + 1 }, (_, j) => {
                 const name = `${COLS[j]}${i + 2}, ${j ? series[j - 1] : labelName}${j && r[0] ? `, ${r[0]}` : ''}`;
@@ -246,7 +247,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
                         setEdit(null); pasteAt(text, i, j); focusGrid();
                       }}
                       onBlur={() => commit(null, false)}
-                      style={{ minWidth: 0, height: 30, boxSizing: 'border-box', padding: '0 8px', border: 0, borderRadius: 0,  background: t.surface, color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }} />
+                      style={{ minWidth: 0, height: '100%', boxSizing: 'border-box', padding: '0 8px', border: 0, borderRadius: 0, background: t.surface, color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }} />
                   );
                 }
                 return (
@@ -262,7 +263,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
                     }}
                     onMouseEnter={() => { if (drag) select(i, j, true); }}
                     onDoubleClick={() => { setAnchor([i, j]); setCell([i, j]); setEdit({ i, j, v: r[j] ?? '' }); }}
-                    style={{ minWidth: 0, height: 30, padding: '0 8px', border: 0, borderRadius: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', cursor: 'cell',
+                    style={{ minWidth: 0, height: '100%', padding: '0 8px', border: 0, borderRadius: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', cursor: 'cell',
                       background: active ? t.surface : inRange(i, j) ? tint : t.surface, boxShadow: active ? `inset 0 0 0 2px ${PICK}` : 'none',
                       color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }}>
                     {r[j] ?? ''}
