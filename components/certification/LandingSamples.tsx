@@ -5,10 +5,9 @@
 // with fixed sample data, not the learner's own exam or result.
 
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle, Clock, DotsThree, GlobeHemisphereWest, HandsClapping, Heart, Lightbulb, ShareNetwork, ThumbsUp } from '@phosphor-icons/react';
+import { CheckCircle, Clock, DotsThree, GlobeHemisphereWest, HandsClapping, Heart, Lightbulb, ThumbsUp } from '@phosphor-icons/react';
 import { ScoreGauge } from '@/components/ScoreGauge';
 import { useTenant } from '@/components/TenantProvider';
-import { SHARE_PLATFORMS } from '@/components/share-platforms';
 import { INK, SEAL_CHECK, SEAL_EDGE, SEAL_RIBBONS, initials, onColour, sealMark } from '@/lib/share-card';
 
 /** The overview's colours, which these samples draw with. */
@@ -192,13 +191,9 @@ function LandscapeShareCard({ title }: { title: string }) {
           <h2 style={{ margin: '4px 0 0', fontFamily: display, fontSize: title.length > 40 ? 28 : 40, lineHeight: 0.98, fontWeight: 900, letterSpacing: '-0.035em', overflowWrap: 'anywhere' }}>{title}</h2>
           {appName && <p style={{ margin: '8px 0 0', fontSize: 15, fontWeight: 900, fontFamily: display, opacity: 0.85 }}>on {appName}</p>}
         </div>
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 56, boxSizing: 'border-box', background: '#FFFFFF', color: INK, padding: '0 26px', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <img src={SAMPLE_PHOTO} alt="" style={{ width: 34, height: 34, flexShrink: 0, borderRadius: '50%', objectFit: 'cover' }} />
-          <div style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 900 }}>{SAMPLE_LEARNER}</div>
-          <div style={{ textAlign: 'right', fontSize: 9.5, lineHeight: 1.45, color: '#4A5468', flexShrink: 0 }}>
-            {site && <div>Verify at {site}</div>}
-            <div>ID 7F3A9C2E</div>
-          </div>
+        {/* The verification line sits on the card; LinkedIn shows the poster above the post, never under the image. */}
+        <div style={{ position: 'absolute', left: 26, bottom: 18, fontSize: 10, lineHeight: 1.45, opacity: 0.75 }}>
+          {site ? `Verify at ${site}  |  ID 7F3A9C2E` : 'ID 7F3A9C2E'}
         </div>
       </div>
     </div>
@@ -223,12 +218,7 @@ const PLUSES: { left: string; top: string; color: string; turn: number }[] = [
   { left: '5.7%', top: '91.6%', color: '#00bf63', turn: 25 },
 ];
 // The share circle's platforms, each sitting across its edge.
-const AROUND: { id: 'whatsapp' | 'linkedin' | 'twitter' | 'facebook'; left: number; top: number }[] = [
-  { id: 'whatsapp', left: 11, top: -12 }, { id: 'linkedin', left: 48, top: 5 },
-  { id: 'twitter', left: 37, top: 45 }, { id: 'facebook', left: -12, top: 27 },
-];
-
-/** The credential shared on LinkedIn: a sample post with the share card, a share circle and Add to Profile. */
+/** The credential shared on LinkedIn: a sample post with the share card and Add to Profile. */
 export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
   return (
     <div className="cert-share-scene" style={{ position: 'relative', overflow: 'hidden', borderRadius: 14, background: t.scene, padding: '30px 24px 34px' }}>
@@ -262,21 +252,11 @@ export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', fontSize: 12, color: t.muted }}>
             <span style={{ display: 'flex' }}>
               {([[ThumbsUp, LINKEDIN_BLUE], [HandsClapping, '#44712e'], [Heart, '#df704d'], [Lightbulb, '#f5bb5c']] as const).map(([Icon, bg], i) => (
-                <span key={bg} style={{ width: 22, height: 22, marginLeft: i ? -4 : 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: bg, color: '#fff', boxShadow: `0 0 0 2px ${t.card}` }}><Icon weight="fill" style={{ width: 12, height: 12 }} /></span>
+                <span key={bg} style={{ width: 16, height: 16, marginLeft: i ? -3 : 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: bg, color: '#fff', boxShadow: `0 0 0 1.5px ${t.card}` }}><Icon weight="fill" style={{ width: 9, height: 9 }} /></span>
               ))}
             </span>
             Kofi Asante and others
           </div>
-        </div>
-        {/* Half over the post's right edge. */}
-        <div aria-hidden className="cert-share-circle" style={{ position: 'absolute', right: -32, top: 68, width: 64, height: 64 }}>
-          <span style={{ position: 'absolute', inset: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#3E93FF', color: '#fff', boxShadow: '0 8px 20px rgba(62,147,255,0.30)' }}><ShareNetwork weight="bold" style={{ width: 28, height: 28 }} /></span>
-          {AROUND.map(a => (
-            // The brand marks carry their own colours; X draws in currentColor, so black.
-            <span key={a.id} className="cert-share-icon" style={{ position: 'absolute', left: a.left, top: a.top, width: 26, height: 26, borderRadius: '50%', display: 'grid', placeItems: 'center', background: '#ffffff', color: '#000000', boxShadow: '0 2px 8px rgba(15,23,42,0.14)' }}>
-              {SHARE_PLATFORMS.find(p => p.id === a.id)?.icon}
-            </span>
-          ))}
         </div>
       </div>
       <span aria-hidden className="cert-share-add" style={{ position: 'absolute', right: 22, bottom: 74, display: 'inline-flex', alignItems: 'center', gap: 12, height: 64, padding: '0 26px', boxSizing: 'border-box', border: '3px solid #13203a', borderRadius: 14, background: LINKEDIN_BLUE, color: '#fff', fontSize: 22, fontWeight: 700 }}>
@@ -294,7 +274,6 @@ export function ShareScene({ t, title }: { t: LandingTheme; title: string }) {
 
 /** The click animation on Add to Profile, and the scene on narrow screens. */
 export const SHARE_SCENE_CSS = `
-.cert-share-icon svg{width:13px;height:13px}
 .cert-share-cursor{animation:certCursor 4.5s cubic-bezier(.4,0,.2,1) infinite;transform-origin:2px 2px}
 @keyframes certCursor{0%{transform:translate(70px,60px);opacity:0}12%{opacity:1}38%{transform:translate(0,0) scale(1)}46%{transform:translate(0,0) scale(.82)}54%{transform:translate(0,0) scale(1)}82%{transform:translate(0,0);opacity:1}100%{transform:translate(70px,60px);opacity:0}}
 .cert-share-ring{opacity:0;animation:certRing 4.5s ease-out infinite}
@@ -302,4 +281,4 @@ export const SHARE_SCENE_CSS = `
 .cert-share-add{animation:certPress 4.5s ease infinite}
 @keyframes certPress{0%,43%,56%,100%{transform:translateY(0);box-shadow:0 6px 0 #13203a}48%{transform:translateY(4px);box-shadow:0 2px 0 #13203a}}
 @media (prefers-reduced-motion: reduce){.cert-share-cursor,.cert-share-ring,.cert-share-add{animation:none}}
-@media (max-width: 760px){.cert-share-circle{display:none}.cert-share-scene{padding-bottom:110px!important}.cert-share-add{right:50%!important;transform:translateX(50%);bottom:24px!important;font-size:16px!important;height:50px!important;padding:0 18px!important;gap:8px!important;white-space:nowrap;animation:none}.cert-share-add svg{width:26px;height:26px}.cert-share-pointer{display:none}}`;
+@media (max-width: 760px){.cert-share-scene{padding-bottom:110px!important}.cert-share-add{right:50%!important;transform:translateX(50%);bottom:24px!important;font-size:16px!important;height:50px!important;padding:0 18px!important;gap:8px!important;white-space:nowrap;animation:none}.cert-share-add svg{width:26px;height:26px}.cert-share-pointer{display:none}}`;
