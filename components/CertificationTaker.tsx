@@ -1501,7 +1501,7 @@ function CertPrepCourses({ prepItems, accent, L, sectionStyle, onResolved }: {
     <section id="cert-prepare" style={{ ...sectionStyle, scrollMarginTop: 72 }}>
       <h2 style={{ margin: '0 0 4px', fontSize: 22, lineHeight: '28px', fontWeight: 700 }}>Required preparation</h2>
       <p style={{ margin: '0 0 18px', fontSize: 14, color: L.muted }}>Complete these before starting the assessment.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 14 }}>
         {details.map(item => (
           <a key={`${item.type}:${item.id}`} href={prepHref(item)} className="cert-lift" onMouseEnter={e => openHover(item, e.currentTarget)} onMouseLeave={scheduleClose}
             style={{ display: 'block', textDecoration: 'none', color: L.title, borderRadius: 14, overflow: 'hidden', background: L.subtle }}>
