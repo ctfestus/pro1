@@ -1,6 +1,6 @@
 'use client';
 
-// The price of a locked course, experience or path, in the side column: a ribbon with the plan,
+// The price of a locked course, experience, path or certification, in the side column: a ribbon with the plan,
 // the lowest monthly figure, every length on sale, and the one button. The figure is a plan's,
 // not the item's, and the card says so: it opens everything in the plan.
 
@@ -9,8 +9,8 @@ import { ArrowRight, Check, ShieldCheck } from '@phosphor-icons/react';
 import { DEFAULT_VE_ACCENT } from '@/lib/ve-accent';
 import { enrollLabel, pricingHrefFor, sellablePlans, unlockDurationLabel, unlockMoney, type UnlockInfo } from '@/lib/unlock-pricing';
 
-type Kind = 'course' | 'virtual_experience' | 'learning_path';
-const NOUN: Record<Kind, string> = { course: 'course', virtual_experience: 'experience', learning_path: 'path' };
+type Kind = 'course' | 'virtual_experience' | 'learning_path' | 'certification';
+const NOUN: Record<Kind, string> = { course: 'course', virtual_experience: 'experience', learning_path: 'path', certification: 'certification' };
 
 // What the plan opens, one line per kind it has, in the order a learner cares about. Plans are
 // meant to open everything of a kind, including what is added later, so the card names the kinds

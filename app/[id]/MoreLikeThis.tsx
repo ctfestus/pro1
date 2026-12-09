@@ -1,21 +1,22 @@
 'use client';
 
-// Other items of the same kind, after a course, experience or path page's own content: the same
+// Other items of the same kind, after a course, experience, path or certification page's own content: the same
 // category (or industry) first. Drawn from the landing page's own list, which holds only what is
 // offered publicly, so a signed-out visitor sees the row and a private cohort's content never
 // appears. The cards are the landing page's: cover, title, tags, level and tools.
 
 import Link from 'next/link';
-import { BookOpen, Briefcase, Stack as Layers } from '@phosphor-icons/react';
+import { BookOpen, Briefcase, Certificate, Stack as Layers } from '@phosphor-icons/react';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
 
-type Kind = 'course' | 'virtual_experience' | 'learning_path';
+type Kind = 'course' | 'virtual_experience' | 'learning_path' | 'certification';
 
 const SOURCE = {
   course: { type: 'course', Icon: BookOpen },
   virtual_experience: { type: 've', Icon: Briefcase },
   learning_path: { type: 'path', Icon: Layers },
+  certification: { type: 'certification', Icon: Certificate },
 } as const;
 
 const SHOWN = 3;
@@ -38,7 +39,7 @@ export function MoreLikeThis({ kind, currentId, category = null, programmes, pal
   return (
     <section style={{ maxWidth: 1140, margin: '0 auto', padding: '0 16px 64px' }}>
       <h2 className="mb-4 text-[22px] leading-7 font-bold" style={{ color: palette.text }}>
-        {kind === 'learning_path' ? 'More learning paths' : 'More like this'}
+        {kind === 'learning_path' ? 'More learning paths' : kind === 'certification' ? 'More certifications' : 'More like this'}
       </h2>
       <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map(card => {
