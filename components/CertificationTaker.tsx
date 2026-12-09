@@ -25,14 +25,15 @@ import { HoverPreviewCard } from '@/components/student/shared';
 import { useHoverPreview } from '@/lib/use-hover-preview';
 import Link from 'next/link';
 import { useTenant } from '@/components/TenantProvider';
-import { supabase } from '@/lib/supabase';
 import { useSessionToken } from '@/lib/use-session-token';
 import { resolveCoverUrl, heroSrcSet } from '@/lib/cloudinary-url';
 import { ChartFixSample, ResultSample, ShareScene, SHARE_SCENE_CSS } from '@/components/certification/LandingSamples';
 import { sanitizeQuestionContent, sanitizeRichText } from '@/lib/sanitize';
 import { toPlainText } from '@/lib/plain-text';
 import { setImmersive } from '@/lib/immersive';
-import type { CourseQuestion, CertificationPrepItem, PlaygroundData } from '@/lib/course-schema';
+import type { CourseQuestion, PlaygroundData } from '@/lib/course-schema';
+import type { PrepCard } from '@/lib/certification-prep-cards';
+import { CatalogueCard } from '@/components/CatalogueCard';
 
 // The code font the editor uses (JetBrains Mono, loaded in app/layout).
 // Cover chips, as on the course page.
@@ -164,7 +165,7 @@ export default function CertificationTaker({
   const studyGuide: { url: string; name: string } | null = config?.studyGuide?.url ? config.studyGuide : null;
   const posterUrl: string = config?.poster || '';
   const practiceTestUrl: string = config?.practiceTestUrl || '';
-  const prepItems: CertificationPrepItem[] = Array.isArray(config?.prepItems) ? config.prepItems : [];
+  const prepCards: PrepCard[] = Array.isArray(config?.prepCards) ? config.prepCards : [];
   // Shared runnable-playground data (tables/DataFrames) reused across question playgrounds.
   const sharedPlayground: PlaygroundData = (config?.playgroundData && typeof config.playgroundData === 'object' && !Array.isArray(config.playgroundData)) ? config.playgroundData : {};
   const sections: string[] = Array.isArray(config?.sections) ? config.sections : [];
@@ -196,9 +197,6 @@ export default function CertificationTaker({
   const [switchPrompt, setSwitchPrompt] = useState<{ title: string } | null>(null);
   const [showNoAttempts, setShowNoAttempts] = useState(false);
   const [warning, setWarning] = useState('');
-  // How many required-preparation items are published, so "See what to prepare" only shows
-  // when there is something to scroll to.
-  const [prepShown, setPrepShown] = useState(0);
   // On phones the How it works examples start folded, so the page is not mostly samples.
   const [openSamples, setOpenSamples] = useState<string[]>([]);
 
@@ -684,7 +682,7 @@ export default function CertificationTaker({
     const cover = resolveCoverUrl(config?.coverImage);
     const isCareer = config?.certType === 'career';
     const showPractice = !locked && (practiceCount > 0 || !!practiceTestUrl);
-    const showPrep = prepShown > 0 || showPractice;
+    const showPrep = prepCards.length > 0 || showPractice;
     const overview: string = typeof config?.overview === 'string' && toPlainText(config.overview).trim() ? config.overview : '';
     const resources = [
       studyGuide ? { icon: FileText, title: 'Study guide', desc: 'View or download the PDF.', href: studyGuide.url } : null,
@@ -849,10 +847,10 @@ export default function CertificationTaker({
               </section>
             )}
 
-            {prepItems.length > 0 && <CertPrepCourses prepItems={prepItems} accent={accentColor} L={L} sectionStyle={section} onResolved={setPrepShown} />}
+            {prepCards.length > 0 && <CertPrepCourses cards={prepCards} accent={accentColor} L={L} sectionStyle={section} />}
 
             {showPractice && (
-              <section id={prepShown > 0 ? undefined : 'cert-prepare'} style={{ ...section, scrollMarginTop: 72 }}>
+              <section id={prepCards.length > 0 ? undefined : 'cert-prepare'} style={{ ...section, scrollMarginTop: 72 }}>
                 <h2 style={{ ...h2, marginBottom: 4 }}>Practice</h2>
                 <p style={{ margin: '0 0 16px', fontSize: 14, color: L.muted }}>A practice run uses its own questions and never counts as an attempt.</p>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
@@ -1434,93 +1432,37 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
 
 // --- Overview "Required preparation" cards ---
 //
-// The courses / learning paths a learner should finish before the exam. Resolved fresh from the
-// public published_* views (the same source the marketing landing page reads) and shown as
-// cards with a grow-on-hover preview, in the overview's theme.
-type PrepDetail = {
-  id: string; type: 'course' | 'path'; title: string; description: string; imageUrl: string; slug: string;
-  pathCourses?: { id: string; title: string; imageUrl: string }[];
-};
+// The courses / learning paths a learner should finish before the exam, as the landing page's
+// catalogue cards (built on the server by lib/certification-prep-cards), with the same
+// grow-on-hover preview.
 type PrepTheme = { dark: boolean; card: string; title: string; muted: string; subtle: string; track: string };
-
-// Courses open at their public slug; a learning path opens in the student dashboard.
-const prepHref = (item: PrepDetail) => (item.type === 'course' ? `/${item.slug}` : '/student');
 const plainText = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
-function CertPrepCourses({ prepItems, accent, L, sectionStyle, onResolved }: {
-  prepItems: CertificationPrepItem[];
+function CertPrepCourses({ cards, accent, L, sectionStyle }: {
+  cards: PrepCard[];
   accent: string;
   L: PrepTheme;
   sectionStyle: React.CSSProperties;
-  /** How many items are published and shown. */
-  onResolved: (count: number) => void;
 }) {
-  const [details, setDetails] = useState<PrepDetail[]>([]);
-  const { hover, open: openPreview, scheduleClose, cancelClose } = useHoverPreview<PrepDetail>();
-
-  useEffect(() => {
-    let cancelled = false;
-    const courseIds = prepItems.filter(p => p.type === 'course').map(p => p.id);
-    const pathIds = prepItems.filter(p => p.type === 'path').map(p => p.id);
-    (async () => {
-      try {
-        const [cRes, pRes] = await Promise.all([
-          courseIds.length ? supabase.from('published_courses').select('id,title,description,cover_image,slug').in('id', courseIds) : Promise.resolve({ data: [] as any[], error: null }),
-          pathIds.length ? supabase.from('published_learning_paths').select('id,title,description,cover_image').in('id', pathIds) : Promise.resolve({ data: [] as any[], error: null }),
-        ]);
-        if (cRes.error || pRes.error) console.warn('[certification] required preparation unavailable:', (cRes.error || pRes.error)?.message);
-        const pathItemMap: Record<string, { id: string; title: string; imageUrl: string }[]> = {};
-        if (pathIds.length) {
-          const { data: pi, error: piError } = await supabase.from('published_path_items').select('path_id,id,title,cover_image,position').in('path_id', pathIds).order('position');
-          if (piError) console.warn('[certification] learning path contents unavailable:', piError.message);
-          (pi ?? []).forEach((r: any) => { (pathItemMap[r.path_id] ||= []).push({ id: r.id, title: r.title, imageUrl: resolveCoverUrl(r.cover_image) }); });
-        }
-        const courseMap: Record<string, PrepDetail> = {};
-        (cRes.data ?? []).forEach((r: any) => { courseMap[r.id] = { id: r.id, type: 'course', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: r.slug }; });
-        const pathMap: Record<string, PrepDetail> = {};
-        (pRes.data ?? []).forEach((r: any) => { pathMap[r.id] = { id: r.id, type: 'path', title: r.title, description: r.description ?? '', imageUrl: resolveCoverUrl(r.cover_image), slug: '', pathCourses: pathItemMap[r.id] ?? [] }; });
-        // Keep the instructor's chosen order; drop any id that is no longer published.
-        const ordered = prepItems.map(p => (p.type === 'course' ? courseMap[p.id] : pathMap[p.id])).filter(Boolean) as PrepDetail[];
-        if (!cancelled) { setDetails(ordered); onResolved(ordered.length); }
-      } catch (err) {
-        console.warn('[certification] required preparation unavailable:', err);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [prepItems, onResolved]);
-
-  if (details.length === 0) return null;
-
+  const { hover, open: openPreview, scheduleClose, cancelClose } = useHoverPreview<PrepCard>();
   // Path previews widen with the path's contents so their thumbnails lay out in rows.
-  const openHover = (item: PrepDetail, el: HTMLElement) => openPreview(item, el, {
+  const openHover = (item: PrepCard, el: HTMLElement) => openPreview(item, el, {
     width: item.type === 'path' ? Math.min(640, Math.max(360, (item.pathCourses?.length ?? 0) * 120 + 32)) : 320,
     height: 460,
   });
+  // As on the landing page: white cards in light mode, a step lighter than the section in dark.
+  const palette = { text: L.title, muted: L.muted, tile: L.track, card: L.dark ? L.subtle : '#ffffff', dark: L.dark, accent };
 
   return (
     <section id="cert-prepare" style={{ ...sectionStyle, scrollMarginTop: 72 }}>
       <h2 style={{ margin: '0 0 4px', fontSize: 22, lineHeight: '28px', fontWeight: 700 }}>Required preparation</h2>
       <p style={{ margin: '0 0 18px', fontSize: 14, color: L.muted }}>Complete these before starting the assessment.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 14 }}>
-        {details.map(item => (
-          <a key={`${item.type}:${item.id}`} href={prepHref(item)} className="cert-lift" onMouseEnter={e => openHover(item, e.currentTarget)} onMouseLeave={scheduleClose}
-            style={{ display: 'block', textDecoration: 'none', color: L.title, borderRadius: 14, overflow: 'hidden', background: L.subtle }}>
-            <div style={{ position: 'relative', width: '100%', aspectRatio: '16/9', background: L.track, display: 'grid', placeItems: 'center' }}>
-              {item.imageUrl
-                ? <img src={item.imageUrl} alt="" loading="lazy" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
-                : <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: `linear-gradient(135deg, color-mix(in srgb, ${accent} 22%, transparent), color-mix(in srgb, ${accent} 6%, transparent))`, color: accent }}>
-                    {item.type === 'path' ? <Path weight="duotone" style={{ width: 44, height: 44 }} /> : <MonitorPlay weight="duotone" style={{ width: 44, height: 44 }} />}
-                  </span>}
-            </div>
-            <div style={{ padding: '12px 14px 14px' }}>
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11, fontWeight: 700, color: accent }}>
-                {item.type === 'path' ? <Path weight="duotone" style={{ width: 14, height: 14 }} /> : <MonitorPlay weight="duotone" style={{ width: 14, height: 14 }} />}
-                {item.type === 'path' ? 'Learning path' : 'Course'}
-              </span>
-              <p style={{ margin: '6px 0 4px', fontSize: 15, fontWeight: 700, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{item.title}</p>
-              {item.description && <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: L.muted, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{plainText(item.description)}</p>}
-            </div>
-          </a>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 16 }}>
+        {cards.map(item => (
+          <CatalogueCard key={`${item.type}:${item.id}`} href={item.href} imageUrl={item.imageUrl} title={item.title}
+            category={item.category} tags={item.tags} level={item.level} tools={item.tools}
+            Icon={item.type === 'path' ? Path : MonitorPlay} palette={palette}
+            onMouseEnter={e => openHover(item, e.currentTarget)} onMouseLeave={scheduleClose} />
         ))}
       </div>
       {typeof document !== 'undefined' && createPortal(
@@ -1538,9 +1480,9 @@ function CertPrepCourses({ prepItems, accent, L, sectionStyle, onResolved }: {
 }
 
 // Hover popup content -- mirrors the landing page's course/path preview in the active theme.
-function PrepPreview({ item, accent, L }: { item: PrepDetail; accent: string; L: PrepTheme }) {
+function PrepPreview({ item, accent, L }: { item: PrepCard; accent: string; L: PrepTheme }) {
   const desc = plainText(item.description);
-  const href = prepHref(item);
+  const href = item.href;
   const clamp = (lines: number) => ({ display: '-webkit-box', WebkitLineClamp: lines, WebkitBoxOrient: 'vertical' as const, overflow: 'hidden' });
   const cta = { display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, padding: '10px 16px', borderRadius: 12, background: accent, color: 'white', textDecoration: 'none' };
   const shadow = L.dark ? '0 18px 55px rgba(0,0,0,0.38)' : '0 4px 24px rgba(0,0,0,0.10), 0 1px 4px rgba(0,0,0,0.05)';
