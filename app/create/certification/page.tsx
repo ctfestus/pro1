@@ -20,6 +20,7 @@ import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { uploadToGithub } from '@/lib/uploadToGithub';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
 import { DARK_C, useC, type ThemeColors } from '@/lib/theme';
+import { THEME_ACCENT_COLORS, accentColorFor, type ThemeColor } from '@/lib/theme-types';
 import { inputCls, labelCls } from '@/components/create/shared';
 import { MenuSelect } from '@/components/MenuSelect';
 import { ConfirmModal, Tick } from '@/components/dashboard/cohorts/CohortModals';
@@ -117,6 +118,8 @@ interface CertState {
   questionPoolSize: number;            // exam integrity: draw N questions per attempt (0 = all)
   questions: CourseQuestion[];
   practiceQuestions: CourseQuestion[]; // separate practice-only bank (reveals feedback; never the exam)
+  theme: string;                       // accent swatch key (THEME_ACCENT_COLORS); blank = the light theme's blue
+  customAccent: string;                // custom accent hex; wins over theme
 }
 
 const DEFAULTS: CertState = {
@@ -127,7 +130,7 @@ const DEFAULTS: CertState = {
   skillAreas: [], scenarios: [], studyGuideUrl: '', studyGuideName: '', studyGuidePublished: false,
   posterUrl: '', posterPublished: false, practiceTestUrl: '', prepItems: [], playgroundData: {},
   randomizeQuestions: false, shuffleOptions: false, questionPoolSize: 0,
-  questions: [], practiceQuestions: [],
+  questions: [], practiceQuestions: [], theme: '', customAccent: '',
 };
 
 function CertificationEditor() {
@@ -198,6 +201,7 @@ function CertificationEditor() {
           questionPoolSize: Number(data.question_pool_size) > 0 ? Number(data.question_pool_size) : 0,
           questions: Array.isArray(data.questions) ? data.questions : [],
           practiceQuestions: Array.isArray(data.practice_questions) ? data.practice_questions : [],
+          theme: data.theme ?? '', customAccent: data.custom_accent ?? '',
         });
       }
       setLoading(false);
@@ -316,6 +320,8 @@ function CertificationEditor() {
           shuffleOptions: state.shuffleOptions,
           questionPoolSize: state.questionPoolSize,
           practiceQuestions: state.practiceQuestions,
+          theme: state.theme || null,
+          customAccent: state.customAccent || null,
         },
       };
       const res = await fetch('/api/certifications', {
@@ -435,6 +441,9 @@ function CertificationEditor() {
             <div className="mt-5 pt-5" style={{ borderTop: `1px solid ${C.divider}` }}>
               <CoverVideoField value={state.coverVideo} onChange={coverVideo => update({ coverVideo })} noun="certification" />
             </div>
+          </Sect>
+          <Sect C={C} title="Accent color">
+            <AccentPicker C={C} theme={state.theme} customAccent={state.customAccent} onChange={update} />
           </Sect>
           <Sect C={C} title="Exam integrity">
             <SwitchRow C={C} title="Exam protection" sub="Blocks copy and paste and right-click, asks for full screen and logs tab switches." on={state.examProtection} onChange={v => update({ examProtection: v })} />
@@ -1457,5 +1466,45 @@ export default function CertificationCreatePage() {
     <Suspense fallback={null}>
       <CertificationEditor />
     </Suspense>
+  );
+}
+
+// The exam's accent: the course editor's swatches plus a custom colour. With nothing picked the
+// exam uses the light theme's blue, so Ocean shows as selected.
+const ACCENT_SWATCHES: { key: ThemeColor; label: string }[] = [
+  { key: 'ocean', label: 'Ocean' }, { key: 'forest', label: 'Forest' }, { key: 'lime', label: 'Lime' },
+  { key: 'emerald', label: 'Emerald' }, { key: 'rose', label: 'Rose' }, { key: 'amber', label: 'Amber' },
+];
+function AccentPicker({ C, theme, customAccent, onChange }: { C: ThemeColors; theme: string; customAccent: string; onChange: (p: { theme?: string; customAccent?: string }) => void }) {
+  const current = accentColorFor(customAccent, theme) ?? THEME_ACCENT_COLORS.ocean;
+  const ring = (on: boolean) => on ? `0 0 0 2.5px ${C.card}, 0 0 0 4.5px ${C.cta}` : undefined;
+  return (
+    <div>
+      <div className="flex flex-wrap gap-4 pl-1 pt-1">
+        {ACCENT_SWATCHES.map(({ key, label }) => {
+          const on = !customAccent && (theme === key || (!theme && key === 'ocean'));
+          return (
+            <button key={key} type="button" aria-pressed={on} title={label} onClick={() => onChange({ theme: key, customAccent: '' })} className="flex flex-col items-center gap-2 group">
+              <span className={`w-7 h-7 rounded-full transition-transform group-hover:scale-110 ${on ? 'scale-110' : ''}`} style={{ background: THEME_ACCENT_COLORS[key], boxShadow: ring(on) }} />
+              <span className="text-[11px]" style={{ color: C.muted }}>{label}</span>
+            </button>
+          );
+        })}
+        <div className="flex flex-col items-center gap-2 group">
+          <div title="Custom color" className={`relative grid h-7 w-7 place-items-center rounded-full transition-transform group-hover:scale-110 ${customAccent ? 'scale-110' : ''}`}
+            style={{ background: customAccent || 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)', boxShadow: ring(!!customAccent) }}>
+            {!customAccent && (
+              <span className="pointer-events-none grid h-[18px] w-[18px] place-items-center rounded-full" style={{ background: C.card, color: C.faint }}>
+                <Plus className="h-2.5 w-2.5" strokeWidth={2.4} />
+              </span>
+            )}
+            <input type="color" aria-label="Choose a custom accent color" value={current} onChange={e => onChange({ customAccent: e.target.value })}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0" />
+          </div>
+          <span className="text-[11px]" style={{ color: C.muted }}>Custom</span>
+        </div>
+      </div>
+      <p className="text-xs mt-3" style={{ color: C.muted }}>Used for buttons, selected answers and the progress bar in light mode. Dark mode always uses green.</p>
+    </div>
   );
 }
