@@ -96,15 +96,15 @@ export function CertificationPlayground({ playground, accentColor, isDark }: { p
 
       <div style={{ maxHeight: 260, overflow: 'auto', borderTop: `1px solid ${border}` }}>
         {error && (
-          <pre style={{ margin: 0, padding: 12, fontSize: 12.5, lineHeight: 1.5, color: k.err, whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, monospace' }}>{error}</pre>
+          <pre style={{ margin: 0, padding: 12, fontSize: 12.5, lineHeight: 1.5, color: k.err, whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace' }}>{error}</pre>
         )}
         {!error && result && <SqlResultTable result={result} isDark={isDark} />}
         {!error && pyResult && (
           <div style={{ padding: 12 }}>
             {pyResult.stdout.trim()
-              ? <pre style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: k.out, whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, monospace' }}>{pyResult.stdout}</pre>
+              ? <pre style={{ margin: 0, fontSize: 12.5, lineHeight: 1.5, color: k.out, whiteSpace: 'pre-wrap', fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace' }}>{pyResult.stdout}</pre>
               : pyResult.returnValue != null
-                ? <pre style={{ margin: 0, fontSize: 12.5, color: k.out, fontFamily: 'ui-monospace, monospace' }}>Out: {pyResult.returnValue}</pre>
+                ? <pre style={{ margin: 0, fontSize: 12.5, color: k.out, fontFamily: 'var(--font-mono),"JetBrains Mono","Fira Code",ui-monospace,monospace' }}>Out: {pyResult.returnValue}</pre>
                 : (pyResult.plots ?? []).length === 0 && <p style={{ margin: 0, fontSize: 12, fontStyle: 'italic', color: k.hint }}>Code ran. No output.</p>}
             {(pyResult.plots ?? []).map((src, i) => (
               <img key={i} src={src} alt={`plot ${i + 1}`} style={{ display: 'block', maxWidth: '100%', marginTop: 10, borderRadius: 8 }} />
