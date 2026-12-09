@@ -56,7 +56,9 @@ export function Sect({ title, aside, action, first, children, C }: {
   title: string; aside?: string; action?: ReactNode; first?: boolean; children: ReactNode; C: ThemeColors;
 }) {
   return (
-    <div className="p-5 grid gap-4 min-w-0" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
+    // minmax(0, 1fr): a long unbroken line (code, a URL) scrolls or wraps inside its field
+    // instead of widening the whole section past the screen.
+    <div className="p-5 grid grid-cols-[minmax(0,1fr)] gap-4 min-w-0" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-base font-semibold flex-1" style={{ color: C.text }}>{title}</h3>
         {aside && <span className="text-xs" style={{ color: C.muted }}>{aside}</span>}
