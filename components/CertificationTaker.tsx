@@ -17,6 +17,7 @@ import PythonExercisePlayer from '@/components/sql-course/PythonExercisePlayer';
 import { CertificationPlayground } from '@/components/CertificationPlayground';
 import { CompareQuestion } from '@/components/CompareQuestion';
 import { ChartFindQuestion, ChartFixQuestion } from '@/components/ChartQuestions';
+import { ChartBuildQuestion } from '@/components/ChartBuildQuestion';
 import { compareTables } from '@/lib/compare';
 import { ScoreGauge } from '@/components/ScoreGauge';
 import { HoverPreviewCard } from '@/components/student/shared';
@@ -175,7 +176,7 @@ export default function CertificationTaker({
   // True when the student jumped from the review page to answer a still-unanswered question; after
   // saving they go straight back to review (they cannot wander into already-answered questions).
   const [returnToReview, setReturnToReview] = useState(false);
-  const [result, setResult] = useState<{ score: number; passed: boolean; certId?: string; passmark?: number; correctQuestions?: number; totalQuestions?: number; skills?: { id: string; name: string; correct: number; total: number; pct: number }[]; practice?: boolean; review?: { id: string; question: string; correct: boolean; correctAnswer: string; explanation: string }[] } | null>(null);
+  const [result, setResult] = useState<{ score: number; passed: boolean; certId?: string; passmark?: number; correctQuestions?: number; totalQuestions?: number; skills?: { id: string; name: string; correct: number; total: number; pct: number }[]; practice?: boolean; review?: { id: string; question: string; correct: boolean; correctAnswer: string; explanation: string; checks?: { name: string; ok: boolean; why: string }[] }[] } | null>(null);
   const [attemptsLeft, setAttemptsLeft] = useState<number | null>(null);
   // ISO time a fresh attempt becomes allowed again (retake cooldown); null when startable now.
   const [retakeAt, setRetakeAt] = useState<string | null>(null);
@@ -610,7 +611,19 @@ export default function CertificationTaker({
                         : <XCircle weight="fill" className="w-4 h-4 flex-shrink-0" style={{ color: '#f43f5e', marginTop: 2 }} />}
                       <div style={{ minWidth: 0 }}>
                         <div style={{ fontSize: 13.5, fontWeight: 600, color: t.text }}>{i + 1}. {r.question}</div>
-                        {!r.correct && r.correctAnswer && <div style={{ fontSize: 12.5, color: t.muted, marginTop: 4 }}>Correct answer: <span style={{ color: t.text }}>{r.correctAnswer}</span></div>}
+                        {r.checks ? (
+                          // Build the chart: each fixed check, passed or not, with its reason.
+                          <ul style={{ listStyle: 'none', margin: '8px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                            {r.checks.map(c => (
+                              <li key={c.name} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12.5, lineHeight: 1.45 }}>
+                                {c.ok
+                                  ? <CheckCircle weight="bold" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#16a34a', marginTop: 2 }} />
+                                  : <XCircle weight="bold" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: '#f43f5e', marginTop: 2 }} />}
+                                <span><span style={{ fontWeight: 600, color: t.text }}>{c.name}.</span> <span style={{ color: t.muted }}>{c.why}</span></span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : !r.correct && r.correctAnswer && <div style={{ fontSize: 12.5, color: t.muted, marginTop: 4 }}>Correct answer: <span style={{ color: t.text }}>{r.correctAnswer}</span></div>}
                         {r.explanation && <div style={{ fontSize: 12.5, color: t.muted, marginTop: 4, lineHeight: 1.5 }}>{r.explanation}</div>}
                       </div>
                     </div>
@@ -1255,6 +1268,8 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     // Like compare: the key is stripped from exams, so the chart only ever shows the learner's answer.
     const ChartQ = qType === 'chart_fix' ? ChartFixQuestion : ChartFindQuestion;
     body = <ChartQ q={q} isDark accent={accentColor} rightInk={accentColor} wrongInk={accentColor} value={value || null} onChange={onChange} checked={false} />;
+  } else if (qType === 'chart_build') {
+    body = <ChartBuildQuestion q={q} isDark accent={accentColor} value={value || null} onChange={onChange} />;
   } else if (qType === 'image') {
     const images: string[] = Array.isArray(q.optionImages) ? q.optionImages : [];
     body = (

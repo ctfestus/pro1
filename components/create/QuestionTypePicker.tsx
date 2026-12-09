@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import {
   X, ListChecks, PenLine, ArrowUpDown, Image as ImageIcon, Images,
   Code2, Bot, Table2, BarChart2, ScrollText, MessageSquareText,
-  Database, Terminal, Download, BookOpen, Columns2, Wrench, MousePointerClick,
+  Database, Terminal, Download, BookOpen, Columns2, Wrench, MousePointerClick, ChartColumnIncreasing,
 } from 'lucide-react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTheme } from '@/components/ThemeProvider';
@@ -30,6 +30,7 @@ export const TYPE_LABELS: Record<QuestionTypeOrDownloads, string> = {
   compare:            'Pick a Card',
   chart_fix:          'Fix the Chart',
   chart_find:         'Find on the Chart',
+  chart_build:        'Build the Chart',
   downloads:          'Downloads',
   linkedin_share:     'LinkedIn Share',
   lesson:             'Lesson',
@@ -38,7 +39,7 @@ export const TYPE_LABELS: Record<QuestionTypeOrDownloads, string> = {
 type TypeEntry = { value: QuestionTypeOrDownloads; label: string; icon: React.ReactNode; wide?: boolean };
 
 // Types only offered when a caller explicitly allows them (e.g. certifications), hidden by default.
-const OPT_IN_TYPES = new Set<QuestionTypeOrDownloads>(['image_choice']);
+const OPT_IN_TYPES = new Set<QuestionTypeOrDownloads>(['image_choice', 'chart_build']);
 
 // Standalone slide kinds rather than question types -- they carry no answer, so an existing question
 // can never be "changed into" one. Gated together by the includeDownloads prop.
@@ -66,6 +67,7 @@ const CATEGORIES: Array<{ label: string; color: string; types: TypeEntry[] }> = 
       { value: 'compare',         label: 'Pick a Card',       icon: <Columns2    className="w-[15px] h-[15px]" /> },
       { value: 'chart_fix',       label: 'Fix the Chart',     icon: <Wrench      className="w-[15px] h-[15px]" /> },
       { value: 'chart_find',      label: 'Find on the Chart', icon: <MousePointerClick className="w-[15px] h-[15px]" /> },
+      { value: 'chart_build',     label: 'Build the Chart',   icon: <ChartColumnIncreasing className="w-[15px] h-[15px]" /> },
     ],
   },
   {
@@ -156,7 +158,7 @@ export function QuestionTypePicker({ onSelect, onClose, includeDownloads = true,
             let types = includeDownloads ? cat.types : cat.types.filter(t => !SLIDE_ONLY_TYPES.has(t.value));
             if (!includeLesson) types = types.filter(t => t.value !== 'lesson');
             if (allowedTypes) types = types.filter(t => allowedTypes.includes(t.value));
-            // image_choice is opt-in (certifications): hidden unless explicitly allowed.
+            // image_choice and chart_build are opt-in (certifications): hidden unless explicitly allowed.
             else types = types.filter(t => !OPT_IN_TYPES.has(t.value));
             if (!types.length) return null;
             return (

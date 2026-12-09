@@ -74,7 +74,7 @@ const SORTS: { value: StoryChart['sort']; label: string; icon: React.ReactNode }
   { value: 'asc', label: 'Smallest first', icon: <SortAscending size={15} weight="bold" aria-hidden /> },
 ];
 
-export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
+export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series, vertical = false }: {
   t: StoryTheme;
   ink: StoryInk;
   chart: StoryChart;
@@ -83,6 +83,8 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
   /** The labels on the chart, for "colour all". */
   labels: string[];
   series: string[];
+  /** A panel beside the chart (certification exams): the groups stack, each with its name above. */
+  vertical?: boolean;
 }) {
   const [menu, setMenu] = useState<'column' | 'bar' | 'pie' | 'fill' | null>(null);
   const ref = useCloseOutside<HTMLDivElement>(!!menu, () => setMenu(null));
@@ -95,13 +97,18 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
     display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, height: 36, padding: '0 6px', border: 0, borderRadius: 8,
     background: t.surface, color: t.text, boxShadow: on ? `inset 0 0 0 2px ${PICK}` : 'none', cursor: 'pointer',
   });
-  const group = (label: string, body: React.ReactNode) => (
+  const group = (label: string, body: React.ReactNode) => (vertical ? (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
+      <span style={{ fontSize: 12, fontWeight: 600, color: t.muted }}>{label}</span>
+      {body}
+    </div>
+  ) : (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'space-between', gap: 4, padding: '0 14px' }}>
       {body}
       <span style={{ fontSize: 11.5, color: t.muted }}>{label}</span>
     </div>
-  );
-  const divider = <div aria-hidden="true" style={{ width: 1, alignSelf: 'stretch', margin: '2px 0 6px', background: t.line }} />;
+  ));
+  const divider = <div aria-hidden="true" style={vertical ? { height: 1, background: t.line } : { width: 1, alignSelf: 'stretch', margin: '2px 0 6px', background: t.line }} />;
 
   // What Fill colours: one mark, a whole series (FIRST_SERIES or LAST_SERIES), or with nothing
   // selected every mark of the last series.
@@ -121,10 +128,12 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
   const pop: React.CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', zIndex: 30, padding: 6, borderRadius: 12, background: t.surface, boxShadow: '0 10px 28px rgba(0,0,0,.18)' };
 
   return (
-    <div ref={ref} data-keep-sel style={{ position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 10, padding: '10px 0 6px', borderRadius: 14, background: t.subtle }}>
+    <div ref={ref} data-keep-sel style={vertical
+      ? { position: 'relative', display: 'flex', flexDirection: 'column', gap: 14, padding: 16, borderRadius: 14, background: t.subtle }
+      : { position: 'relative', display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 10, padding: '10px 0 6px', borderRadius: 14, background: t.subtle }}>
       <style>{`.ve-rb:hover{background:${t.isDark ? '#333333' : '#e9eef5'}!important}.ve-mi:hover{background:${t.subtle}!important}`}</style>
       {group('Charts', (
-        <div role="group" aria-label="Chart type" style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }}>
+        <div role="group" aria-label="Chart type" style={{ position: 'relative', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4, ...(vertical ? { alignSelf: 'flex-start' } : {}) }}>
           {TYPES.map(o => {
             const on = isOn(o.key), menuKey = o.key as 'column' | 'bar' | 'pie';
             return hasMenu(o.key) ? (
@@ -162,7 +171,7 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
         <div role="group" aria-label="Order" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {SORTS.map(o => (
             <button key={o.value} type="button" className="ve-rb" aria-pressed={chart.sort === o.value} onClick={() => { setChart({ sort: o.value }); setMenu(null); }}
-              style={{ ...btn(chart.sort === o.value), justifyContent: 'flex-start', gap: 8, height: 24, padding: '0 8px', borderRadius: 6, fontSize: 12.5 }}>
+              style={{ ...btn(chart.sort === o.value), justifyContent: 'flex-start', gap: 8, height: vertical ? 30 : 24, padding: '0 8px', borderRadius: 6, fontSize: 12.5 }}>
               {o.icon}{o.label}
             </button>
           ))}
@@ -170,7 +179,7 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series }: {
       ))}
       {divider}
       {group('Colour', (
-        <div style={{ position: 'relative' }}>
+        <div style={{ position: 'relative', ...(vertical ? { alignSelf: 'flex-start' } : {}) }}>
           <button type="button" className="ve-rb" aria-label="Fill colour" aria-haspopup="menu" aria-expanded={menu === 'fill'} onClick={() => setMenu(m => (m === 'fill' ? null : 'fill'))}
             style={{ ...btn(false), flexDirection: 'column', gap: 3, width: 64, height: 76 }}>
             <PaintBucket size={24} aria-hidden />

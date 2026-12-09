@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type React from 'react';
-import { CaretDown, LinkSimple } from '@phosphor-icons/react';
+import { CaretDown, LinkSimple, LockSimple } from '@phosphor-icons/react';
 import { MAX_CHART_ROWS, parseChartTable } from '@/lib/chart';
 import { PICK, type StoryTheme } from './shared';
 
@@ -27,23 +27,25 @@ export function cellsFromTable(text: string, n: number): Cells | null {
   }), n);
 }
 
-export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded, setUploaded, onUpload, uploadError }: {
+export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded = false, setUploaded, onUpload, uploadError = '' }: {
   t: StoryTheme;
   cells: Cells;
-  setCells: (c: Cells) => void;
+  /** Left out, the sheet is read-only: the data comes with the question (certification exams). */
+  setCells?: (c: Cells) => void;
   series: string[];
   labelName: string;
   /** The row picked in the sheet is the mark picked on the chart. */
   setSel: (s: string | null) => void;
   /** The menu's first item: the data the task starts from. */
-  source: { label: string; menuLabel: string; sub: string; reset: () => void };
+  source?: { label: string; menuLabel: string; sub: string; reset: () => void };
   /** The sheet holds the learner's own file instead of the starting data. */
-  uploaded: boolean;
-  setUploaded: (v: boolean) => void;
-  onUpload: (file: File) => Promise<boolean>;
-  uploadError: string;
+  uploaded?: boolean;
+  setUploaded?: (v: boolean) => void;
+  onUpload?: (file: File) => Promise<boolean>;
+  uploadError?: string;
 }) {
   const n = series.length;
+  const readOnly = !setCells;
   // A sheet as in Excel: a click selects (drag or Shift for a range), typing replaces the active
   // cell, a double-click or F2 edits it. `anchor` is where a range starts, `cell` the active one.
   const [cell, setCell] = useState<[number, number]>([0, 0]);
@@ -88,7 +90,9 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   };
   // One step back (Ctrl or Cmd and Z) for the sheet's own changes: a cleared range, a paste, an edit.
   const undo = useRef<Cells | null>(null);
-  const change = (next: Cells) => { undo.current = cells; setCells(next); };
+  const change = (next: Cells) => { if (!setCells) return; undo.current = cells; setCells(next); };
+  // Read-only: cells can be selected and copied, never opened for typing.
+  const open = (e: { i: number; j: number; v: string }) => { if (!readOnly) setEdit(e); };
   // The last pointer was a finger: tapping the active cell again opens it, as there is no keyboard to type on.
   const touch = useRef(false);
   // Set before the sheet takes focus back, so the closing cell's blur does not save it twice.
@@ -112,7 +116,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
     const k = e.key;
     if ((e.ctrlKey || e.metaKey) && k.toLowerCase() === 'z') {
       e.preventDefault();
-      if (undo.current) { setCells(undo.current); undo.current = null; }
+      if (undo.current && setCells) { setCells(undo.current); undo.current = null; }
       return;
     }
     let mv = ({ ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1], Enter: [1, 0], Tab: [0, 1] } as Record<string, [number, number]>)[k];
@@ -120,19 +124,19 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
     // Tab past the first or last column leaves the sheet, so keyboard users can reach the reply and Send.
     if (k === 'Tab' && (cj + mv[1] < 0 || cj + mv[1] > n)) return;
     if (mv) { e.preventDefault(); select(ci + mv[0], cj + mv[1], e.shiftKey && k.startsWith('Arrow')); return; }
-    if (k === 'F2') { e.preventDefault(); setAnchor(cell); setEdit({ i: ci, j: cj, v: cells[ci]?.[cj] ?? '' }); return; }
+    if (k === 'F2') { e.preventDefault(); setAnchor(cell); open({ i: ci, j: cj, v: cells[ci]?.[cj] ?? '' }); return; }
     if (k === 'Delete' || k === 'Backspace') {
       e.preventDefault();
       change(cells.map((r, i) => (i >= r0 && i <= r1 ? r.map((x, j) => (j >= c0 && j <= c1 ? '' : x)) : r)));
       return;
     }
-    if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setAnchor(cell); setEdit({ i: ci, j: cj, v: k }); }
+    if (k.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); setAnchor(cell); open({ i: ci, j: cj, v: k }); }
   };
 
   // A block copied from Excel: a whole table (from column A) replaces the sheet; numbers pasted
   // into a value cell fill down and across from the selection's corner, as Excel does.
   const onPaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (edit) return;
+    if (edit || readOnly) return;
     e.preventDefault();
     pasteAt(e.clipboardData.getData('text/plain'), r0, c0);
   };
@@ -158,7 +162,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   };
 
   const pickFile = async (f: File | undefined) => {
-    if (!f) return;
+    if (!f || !onUpload || !setUploaded) return;
     if (await onUpload(f)) { setUploaded(true); setUploading(false); }
   };
 
@@ -166,7 +170,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   const line = `1px solid ${t.isDark ? 'rgba(255,255,255,0.14)' : '#E1E4E8'}`;
   const tint = 'rgba(62,147,255,0.10)';
   const headBg = (on: boolean) => (on ? 'rgba(62,147,255,0.18)' : t.subtle);
-  const srcItems = [
+  const srcItems = !source || !setUploaded ? [] : [
     { key: 'start' as const, label: source.menuLabel, sub: source.sub, pick: () => { if (uploaded) source.reset(); setUploaded(false); setUploading(false); } },
     { key: 'upload' as const, label: 'Upload a file', sub: 'CSV or Excel', pick: () => setUploading(true) },
   ];
@@ -175,6 +179,18 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
+      {readOnly ? (
+        <>
+          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: t.text }}>
+            Each {labelName.toLowerCase()} is in column A, with {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}.
+          </p>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, maxWidth: 320, height: 34, boxSizing: 'border-box', padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600 }}>
+            <LockSimple weight="bold" size={14} color={PICK} aria-hidden style={{ flex: 'none' }} />
+            <span style={{ flex: 1 }}>Data from the question</span>
+            <span style={{ fontSize: 11.5, fontWeight: 400, color: t.muted }}>Read only</span>
+          </div>
+        </>
+      ) : (<>
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: t.text }}>
         Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}. Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.
       </p>
@@ -182,7 +198,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         <button type="button" onClick={() => setSrcOpen(o => !o)} aria-expanded={srcOpen} aria-haspopup="menu"
           style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>
           <LinkSimple weight="bold" size={14} color={PICK} aria-hidden style={{ flex: 'none' }} />
-          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{uploaded ? 'Your own file' : source.label}</span>
+          <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{uploaded ? 'Your own file' : source?.label}</span>
           <CaretDown weight="bold" size={12} color={t.muted} aria-hidden style={{ flex: 'none' }} />
         </button>
         {srcOpen && (
@@ -196,6 +212,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
           </div>
         )}
       </div>
+      </>)}
 
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, border: `1px solid ${t.fieldLine}` }}>
         <div style={{ display: 'flex', alignItems: 'center', height: 30, borderBottom: line, fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}>
@@ -256,13 +273,13 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
                     onMouseDown={e => {
                       e.preventDefault();
                       if (edit) commit(null);
-                      if (touch.current && active && !e.shiftKey) { setAnchor([i, j]); setEdit({ i, j, v: r[j] ?? '' }); return; }
+                      if (touch.current && active && !e.shiftKey && !readOnly) { setAnchor([i, j]); setEdit({ i, j, v: r[j] ?? '' }); return; }
                       select(i, j, e.shiftKey);
                       setDrag(true);
                       focusGrid();
                     }}
                     onMouseEnter={() => { if (drag) select(i, j, true); }}
-                    onDoubleClick={() => { setAnchor([i, j]); setCell([i, j]); setEdit({ i, j, v: r[j] ?? '' }); }}
+                    onDoubleClick={() => { setAnchor([i, j]); setCell([i, j]); open({ i, j, v: r[j] ?? '' }); }}
                     style={{ minWidth: 0, height: '100%', padding: '0 8px', border: 0, borderRadius: 0, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', cursor: 'cell',
                       background: active ? t.surface : inRange(i, j) ? tint : t.surface, boxShadow: active ? `inset 0 0 0 2px ${PICK}` : 'none',
                       color: t.text, fontSize: 13, textAlign: align, fontVariantNumeric: 'tabular-nums', ...border }}>
@@ -292,7 +309,8 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
 
       {negative && <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: t.bad }}>Use values of zero or more.</p>}
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: t.muted }}>
-        Click a cell or drag across a range. Type to replace, or double-click to edit (on a phone, tap the cell again).
+        {readOnly ? 'The data comes with the question and cannot be changed. Click a row to select its marks on the chart.'
+          : 'Click a cell or drag across a range. Type to replace, or double-click to edit (on a phone, tap the cell again).'}
       </p>
     </div>
   );
