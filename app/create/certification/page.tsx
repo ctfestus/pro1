@@ -7,14 +7,14 @@
 
 import { normalizeCoverVideo, type CoverVideo } from '@/lib/course-schema';
 import { CoverVideoField } from '@/components/CoverVideoField';
-import { useState, useEffect, useCallback, useMemo, useRef, Suspense, type ReactNode } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   DndContext, closestCenter, PointerSensor, useSensor, useSensors, type DragEndEvent,
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Trash2, ChevronDown, ChevronUp, Plus, ArrowLeft, Loader2, Check, ImagePlus, Upload, FileText, BookOpen, Route, Search, X, XCircle } from 'lucide-react';
+import { GripVertical, Trash2, ChevronDown, ChevronUp, Plus, Loader2, Check, ImagePlus, Upload, FileText, BookOpen, Route, Search, X, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { uploadToGithub } from '@/lib/uploadToGithub';
@@ -22,10 +22,12 @@ import { PlanAccessPicker } from '@/components/PlanAccessPicker';
 import { DARK_C, useC, type ThemeColors } from '@/lib/theme';
 import { inputCls, labelCls } from '@/components/create/shared';
 import { MenuSelect } from '@/components/MenuSelect';
-import { Tick } from '@/components/dashboard/cohorts/CohortModals';
+import { ConfirmModal, Tick } from '@/components/dashboard/cohorts/CohortModals';
+import { EditorHeader, Sect, SwitchRow } from '@/components/create/EditorKit';
+import { itemIssues } from '@/lib/course-validation';
 import { FIELD } from '@/components/dashboard/subscriptions/Modal';
 import { Switch } from '@/components/dashboard/subscriptions/PlanForm';
-import { Card, DISPLAY_FONT, Pill, btnClass, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
+import { Card, Pill, btnClass, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
 import { QuestionTypePicker, TYPE_LABELS, type QuestionTypeOrDownloads } from '@/components/create/QuestionTypePicker';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { ImageLibrary } from '@/components/ImageLibrary';
@@ -138,6 +140,9 @@ function CertificationEditor() {
   const [picking, setPicking] = useState(false);
   const [expandedPractice, setExpandedPractice] = useState<string | null>(null);
   const [pickingPractice, setPickingPractice] = useState(false);
+  // The question whose type is being changed from its type chip, and the one waiting on a delete confirm.
+  const [changingType, setChangingType] = useState<{ list: QuestionBank; id: string } | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ list: QuestionBank; id: string; no: number } | null>(null);
   // Shared image library for case-study rich text (Cloudinary + Pexels), opened via RichTextEditor's
   // onRequestImage. One modal serves all scenario editors; the resolver returns the picked URL.
   const [scenarioImgOpen, setScenarioImgOpen] = useState(false);
@@ -257,6 +262,16 @@ function CertificationEditor() {
     });
   };
 
+  // A new type starts the type's fields fresh but keeps what the question says and where it sits.
+  const changeType = (list: QuestionBank, id: string, type: QuestionType) => setState(prev => ({
+    ...prev,
+    [list]: prev[list].map(q => q.id !== id || q.type === type ? q : {
+      ...blankQuestion(type), id: q.id, question: q.question, section: q.section,
+      skillAreaId: q.skillAreaId, scenarioId: q.scenarioId, playground: q.playground,
+    }),
+  }));
+  const removeQuestion = (list: QuestionBank, id: string) => setState(prev => ({ ...prev, [list]: prev[list].filter(q => q.id !== id) }));
+
   const save = async (status: 'draft' | 'published') => {
     setError('');
     if (!state.title.trim()) { setError('Add a title.'); return; }
@@ -331,43 +346,31 @@ function CertificationEditor() {
   return (
     <div className="min-h-screen pb-12" style={{ background: C.page, color: C.text }}>
       <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-        <button type="button" onClick={() => router.push('/dashboard#certifications')} className="inline-flex items-center gap-2 text-[13px] font-semibold mb-3 hover:opacity-80" style={{ color: C.muted }}>
-          <ArrowLeft className="w-4 h-4" /> All certifications
-        </button>
-        {/* Buttons stay at the top right; a long name wraps instead of pushing them down. */}
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div className="min-w-0 md:flex-1">
-            <h1 className="text-[28px] leading-9 font-semibold break-words" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{state.title.trim() || (editId ? 'Edit certification' : 'New certification')}</h1>
-            <div className="mt-2">{savedStatus === 'published' ? <Pill tone="good" dot C={C}>Published</Pill> : <Pill tone="warn" C={C}>Draft</Pill>}</div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:flex-shrink-0">
+        <EditorHeader C={C} back="All certifications" onBack={() => router.push('/dashboard#certifications')}
+          title={state.title.trim() || (editId ? 'Edit certification' : 'New certification')}
+          pill={savedStatus === 'published' ? <Pill tone="good" dot C={C}>Published</Pill> : <Pill tone="warn" C={C}>Draft</Pill>}
+          error={error} onDismissError={() => setError('')}
+          actions={<>
             <button type="button" onClick={() => save('draft')} disabled={saving} className={btnClass} style={btnStyle('sec', C)}>
               <Check className="w-4 h-4" /> Save draft
             </button>
             <button type="button" onClick={() => save('published')} disabled={saving} className={btnClass} style={btnStyle('pri', C)}>
               {saving && <Loader2 className="w-4 h-4 animate-spin" />} {savedStatus === 'published' ? 'Publish changes' : 'Publish'}
             </button>
+          </>}>
+          <div role="tablist" aria-label="Certification steps" className="inline-flex max-w-full gap-1 p-1 mt-5 rounded-[14px] overflow-x-auto" style={{ background: C.card }}>
+            {EDITOR_TABS.map(tab => {
+              const active = editorTab === tab.id;
+              return (
+                <button key={tab.id} type="button" role="tab" aria-selected={active} onClick={() => setEditorTab(tab.id)}
+                  className="h-9 px-3 sm:px-4 rounded-[10px] text-[13px] font-semibold whitespace-nowrap"
+                  style={active ? { background: P.sel, color: P.onSel } : { color: C.muted }}>
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
-        </div>
-        <div role="tablist" aria-label="Certification steps" className="inline-flex max-w-full gap-1 p-1 mt-5 rounded-[14px] overflow-x-auto" style={{ background: C.card }}>
-          {EDITOR_TABS.map(tab => {
-            const active = editorTab === tab.id;
-            const count = tab.id === 'questions' ? state.questions.length : tab.id === 'practice' ? state.practiceQuestions.length : null;
-            return (
-              <button key={tab.id} type="button" role="tab" aria-selected={active} onClick={() => setEditorTab(tab.id)}
-                className="h-9 px-3 sm:px-4 rounded-[10px] text-[13px] font-semibold whitespace-nowrap"
-                style={active ? { background: P.sel, color: P.onSel } : { color: C.muted }}>
-                {tab.label}{count !== null && <span className="ml-1 text-xs" style={{ opacity: 0.7 }}>{count}</span>}
-              </button>
-            );
-          })}
-        </div>
-        {error && (
-          <div role="alert" className="mt-4 rounded-2xl px-4 py-3 text-sm flex items-center gap-3" style={{ background: C.errorBg, color: C.errorText, border: `1px solid ${C.errorBorder}` }}>
-            <XCircle className="w-4 h-4 flex-shrink-0" /><span className="flex-1">{error}</span>
-            <button type="button" onClick={() => setError('')} aria-label="Dismiss" className="w-6 h-6 grid place-items-center rounded-full flex-shrink-0"><X className="w-4 h-4" /></button>
-          </div>
-        )}
+        </EditorHeader>
 
         <Card C={C} className="mt-4">
         {editorTab === 'overview' && (
@@ -526,48 +529,27 @@ function CertificationEditor() {
         </>)}
 
         {editorTab === 'questions' && (
-          <Sect C={C} title="Exam questions" aside={`${state.questions.length} question${state.questions.length === 1 ? '' : 's'}`} first>
+          <Sect C={C} title="Exam questions" first>
             <p className="text-xs -mt-2" style={{ color: C.muted }}>Questions in the scored exam. Drag to reorder.</p>
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
-              <SortableContext items={state.questions.map(q => q.id)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-2">
-                  {state.questions.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i} C={C} skillAreas={state.skillAreas} scenarios={state.scenarios}
-                      sharedData={state.playgroundData}
-                      expanded={expanded === q.id}
-                      onToggle={() => setExpanded(expanded === q.id ? null : q.id)}
-                      onUpdate={patch => updateQuestion(q.id, patch)}
-                      onRemove={() => setState(prev => ({ ...prev, questions: prev.questions.filter(x => x.id !== q.id) }))}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
-            <div><button type="button" onClick={() => setPicking(true)} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add question</button></div>
+            <QuestionList C={C} questions={state.questions} sensors={sensors} onDragEnd={onDragEnd}
+              expandedId={expanded} onToggle={id => setExpanded(expanded === id ? null : id)}
+              cardProps={{ skillAreas: state.skillAreas, scenarios: state.scenarios, sharedData: state.playgroundData }}
+              onUpdate={updateQuestion} onChangeType={id => setChangingType({ list: 'questions', id })}
+              onDelete={(id, no) => setPendingDelete({ list: 'questions', id, no })}
+              onAdd={() => setPicking(true)} addLabel="Add question" />
           </Sect>
         )}
 
         {/* Practice questions: a separate bank used only by practice mode, never the graded exam. */}
         {editorTab === 'practice' && (
-          <Sect C={C} title="Practice questions" aside={`${state.practiceQuestions.length} question${state.practiceQuestions.length === 1 ? '' : 's'}`} first>
+          <Sect C={C} title="Practice questions" first>
             <p className="text-xs -mt-2" style={{ color: C.muted }}>Learners see the right answers and explanations after practising. These never appear in the exam; leave it empty to hide Practice.</p>
-            {state.practiceQuestions.length === 0 && <p className="rounded-xl px-4 py-5 text-center text-[13px]" style={{ border: `2px dashed ${C.divider}`, color: C.muted }}>No practice questions yet</p>}
-            <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPracticeDragEnd}>
-              <SortableContext items={state.practiceQuestions.map(q => q.id)} strategy={verticalListSortingStrategy}>
-                <div className="space-y-2">
-                  {state.practiceQuestions.map((q, i) => (
-                    <QuestionCard key={q.id} q={q} index={i} C={C} skillAreas={state.skillAreas} scenarios={state.scenarios}
-                      sharedData={state.playgroundData}
-                      expanded={expandedPractice === q.id}
-                      onToggle={() => setExpandedPractice(expandedPractice === q.id ? null : q.id)}
-                      onUpdate={patch => updatePracticeQuestion(q.id, patch)}
-                      onRemove={() => setState(prev => ({ ...prev, practiceQuestions: prev.practiceQuestions.filter(x => x.id !== q.id) }))}
-                    />
-                  ))}
-                </div>
-              </SortableContext>
-            </DndContext>
-            <div><button type="button" onClick={() => setPickingPractice(true)} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add practice question</button></div>
+            <QuestionList C={C} questions={state.practiceQuestions} sensors={sensors} onDragEnd={onPracticeDragEnd}
+              expandedId={expandedPractice} onToggle={id => setExpandedPractice(expandedPractice === id ? null : id)}
+              cardProps={{ skillAreas: state.skillAreas, scenarios: state.scenarios, sharedData: state.playgroundData }}
+              onUpdate={updatePracticeQuestion} onChangeType={id => setChangingType({ list: 'practiceQuestions', id })}
+              onDelete={(id, no) => setPendingDelete({ list: 'practiceQuestions', id, no })}
+              onAdd={() => setPickingPractice(true)} addLabel="Add practice question" empty="No practice questions yet" />
           </Sect>
         )}
 
@@ -606,35 +588,21 @@ function CertificationEditor() {
         <QuestionTypePicker allowedTypes={EXAM_TYPES} includeDownloads={false}
           onSelect={(type) => addPracticeQuestion(type)} onClose={() => setPickingPractice(false)} />
       )}
+      {changingType && (
+        <QuestionTypePicker allowedTypes={EXAM_TYPES} includeDownloads={false}
+          onSelect={(type) => { changeType(changingType.list, changingType.id, type as QuestionType); setChangingType(null); }}
+          onClose={() => setChangingType(null)} />
+      )}
+      {pendingDelete && (
+        <ConfirmModal C={C} danger title={`Delete Q${pendingDelete.no}?`} action="Delete question"
+          body={`It will be removed from the ${pendingDelete.list === 'questions' ? 'exam' : 'practice questions'}.`}
+          onConfirm={() => { removeQuestion(pendingDelete.list, pendingDelete.id); setPendingDelete(null); }}
+          onClose={() => setPendingDelete(null)} />
+      )}
       {scenarioImgOpen && (
         <ImageLibrary uploadFolder="certification-scenarios" initialFolder="certification-scenarios"
           onSelect={(url) => resolveScenarioImage(url)} onClose={() => resolveScenarioImage(null)} />
       )}
-    </div>
-  );
-}
-
-// One flat section of a step card: a sentence-case heading, an optional count, then the fields.
-function Sect({ title, aside, first, children, C }: { title: string; aside?: string; first?: boolean; children: ReactNode; C: ThemeColors }) {
-  return (
-    <div className="p-5 grid gap-4" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-semibold flex-1" style={{ color: C.text }}>{title}</h3>
-        {aside && <span className="text-xs" style={{ color: C.muted }}>{aside}</span>}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function SwitchRow({ C, title, sub, on, onChange }: { C: ThemeColors; title: string; sub: string; on: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <p className="text-sm font-semibold" style={{ color: C.text }}>{title}</p>
-        <p className="text-xs mt-0.5" style={{ color: C.muted }}>{sub}</p>
-      </div>
-      <Switch on={on} onChange={onChange} label={title} C={C} />
     </div>
   );
 }
@@ -894,36 +862,84 @@ function PosterField({ C, url, published, onChange, onPublish }: {
   );
 }
 
-// ---- One sortable question card with per-type fields ----
-function QuestionCard({ q, index, C, skillAreas, scenarios, sharedData, expanded, onToggle, onUpdate, onRemove }: {
-  q: CourseQuestion; index: number; C: any; skillAreas: SkillArea[]; scenarios: CertificationScenario[]; sharedData: PlaygroundData; expanded: boolean; onToggle: () => void; onUpdate: (patch: Partial<CourseQuestion>) => void; onRemove: () => void;
+type QuestionBank = 'questions' | 'practiceQuestions';
+
+// Amber for a question or option that still needs something, as in the course editor.
+const NEEDS_BG = 'rgba(217,119,6,0.12)';
+const NEEDS_TEXT = '#b45309';
+
+// A sortable list of question cards on a grey band, with its Add button underneath.
+function QuestionList({ C, questions, sensors, onDragEnd, expandedId, onToggle, cardProps, onUpdate, onChangeType, onDelete, onAdd, addLabel, empty }: {
+  C: ThemeColors; questions: CourseQuestion[]; sensors: ReturnType<typeof useSensors>; onDragEnd: (e: DragEndEvent) => void;
+  expandedId: string | null; onToggle: (id: string) => void;
+  cardProps: { skillAreas: SkillArea[]; scenarios: CertificationScenario[]; sharedData: PlaygroundData };
+  onUpdate: (id: string, patch: Partial<CourseQuestion>) => void; onChangeType: (id: string) => void; onDelete: (id: string, no: number) => void;
+  onAdd: () => void; addLabel: string; empty?: string;
+}) {
+  return (
+    <>
+      {questions.length === 0 && empty && <p className="rounded-xl px-4 py-5 text-center text-[13px]" style={{ border: `2px dashed ${C.divider}`, color: C.muted }}>{empty}</p>}
+      {questions.length > 0 && (
+        <div className="rounded-2xl p-2 sm:p-3 min-w-0" style={{ background: C.page }}>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+            <SortableContext items={questions.map(q => q.id)} strategy={verticalListSortingStrategy}>
+              <div className="space-y-2">
+                {questions.map((q, i) => (
+                  <QuestionCard key={q.id} q={q} no={i + 1} C={C} {...cardProps}
+                    expanded={expandedId === q.id} onToggle={() => onToggle(q.id)}
+                    onUpdate={patch => onUpdate(q.id, patch)} onChangeType={() => onChangeType(q.id)} onDelete={() => onDelete(q.id, i + 1)} />
+                ))}
+              </div>
+            </SortableContext>
+          </DndContext>
+        </div>
+      )}
+      <div><button type="button" onClick={onAdd} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> {addLabel}</button></div>
+    </>
+  );
+}
+
+// ---- One sortable question card with per-type fields, laid out like the course editor's ----
+function QuestionCard({ q, no, C, skillAreas, scenarios, sharedData, expanded, onToggle, onUpdate, onChangeType, onDelete }: {
+  q: CourseQuestion; no: number; C: ThemeColors; skillAreas: SkillArea[]; scenarios: CertificationScenario[]; sharedData: PlaygroundData;
+  expanded: boolean; onToggle: () => void; onUpdate: (patch: Partial<CourseQuestion>) => void; onChangeType: () => void; onDelete: () => void;
 }) {
   const hasSharedData = hasPlaygroundData(sharedData);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: q.id });
   const style = { transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0.4 : 1 };
   const type = (q.type ?? 'multiple_choice') as QuestionType;
   const inputStyle = { background: C.input, border: `1px solid ${C.inputBorder}`, color: C.text };
-  const P = palette(C);
+  const text = (q.question ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  // The course check reads one correct answer; a multiple-answer question keeps several.
+  const issue = itemIssues(q, no).find(i => !(i.flag === 'No correct answer' && q.multiSelect && q.correctAnswer));
 
   return (
-    <div ref={setNodeRef} style={{ ...style, background: C.page }} className="rounded-xl">
-      <div className="flex items-center gap-2 px-3 py-2.5">
-        <button type="button" aria-label="Drag to reorder" className="cursor-grab active:cursor-grabbing" style={{ color: C.faint }} {...attributes} {...listeners}><GripVertical className="w-3.5 h-3.5" /></button>
-        <span className="w-7 h-7 rounded-full grid place-items-center text-xs font-bold flex-shrink-0" style={{ background: P.sel, color: P.onSel }}>{index + 1}</span>
+    <div ref={setNodeRef} style={{ ...style, background: C.card }} className="group rounded-xl overflow-hidden min-w-0">
+      <div className="flex items-center gap-2 px-4 py-3" style={{ borderBottom: expanded ? `1px solid ${C.divider}` : 'none' }}>
+        <button type="button" aria-label="Drag to reorder" className="cursor-grab active:cursor-grabbing touch-none flex-shrink-0 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity"
+          style={{ color: C.faint }} {...attributes} {...listeners}><GripVertical className="w-3.5 h-3.5" /></button>
         <button type="button" onClick={onToggle} className="flex-1 text-left min-w-0">
-          <span className="text-sm font-medium truncate block" style={{ color: C.text }}>
-            {(q.question?.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()) || <span className="italic" style={{ color: C.faint }}>Question {index + 1}</span>}
+          <span className="text-sm truncate block" style={{ color: text ? C.text : C.faint }}>
+            <span className="font-semibold mr-1" style={{ color: C.faint }}>Q{no}</span>{text || 'No question text yet'}
           </span>
-          <span className="text-[11px]" style={{ color: C.muted }}>{sentence(TYPE_LABELS[type])}</span>
         </button>
-        <button type="button" onClick={onRemove} aria-label="Delete question" className="w-8 h-8 rounded-[10px] grid place-items-center flex-shrink-0" style={{ background: P.badSoft, color: P.bad }}><Trash2 className="w-4 h-4" /></button>
-        <button type="button" onClick={onToggle} aria-label={expanded ? 'Collapse question' : 'Expand question'} className="w-8 h-8 rounded-[10px] grid place-items-center flex-shrink-0" style={{ background: C.card, color: C.muted }}>{expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}</button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {issue && <span className="hidden sm:inline text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: NEEDS_BG, color: NEEDS_TEXT }}>{issue.flag}</span>}
+          <button type="button" onClick={onChangeType} aria-label="Change question type"
+            className="flex items-center gap-1 text-[11px] font-semibold rounded-lg px-2 py-1 whitespace-nowrap transition-opacity hover:opacity-70"
+            style={{ background: C.card, border: `1px solid ${C.inputBorder}`, color: C.muted }}>
+            {sentence(TYPE_LABELS[type])}<ChevronDown className="w-3 h-3 flex-shrink-0" />
+          </button>
+          <button type="button" onClick={onToggle} aria-label={expanded ? 'Close question' : 'Open question'} className="p-1" style={{ color: C.faint }}>
+            {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
 
       {expanded && (
-        <div className="mx-2 mb-2 rounded-xl px-3 pt-3 pb-4 space-y-3" style={{ background: C.card }}>
+        <div className="p-4 space-y-4 min-w-0">
           <div>
-            <label className={labelCls} style={{ color: C.faint }}>Question</label>
+            <label className={labelCls} style={{ color: C.muted }}>Question</label>
             <RichTextEditor value={q.question} onChange={html => onUpdate({ question: html })}
               placeholder="Ask the question. Use the toolbar for bold, lists, code, links, and images."
               onImageUpload={(file) => uploadToCloudinary(file, 'certification-prompts')} />
@@ -951,6 +967,10 @@ function QuestionCard({ q, index, C, skillAreas, scenarios, sharedData, expanded
           </div>
           <TypeFields q={q} type={type} C={C} inputStyle={inputStyle} onUpdate={onUpdate} sharedData={hasSharedData ? sharedData : undefined} />
           <PlaygroundEditor q={q} C={C} inputStyle={inputStyle} hasSharedData={hasSharedData} onUpdate={onUpdate} />
+          {/* Delete sits with the content it removes, and asks first. */}
+          <div className="flex justify-end">
+            <button type="button" onClick={onDelete} className={btnSmClass} style={btnStyle('danger', C)}><Trash2 className="w-3.5 h-3.5" /> Delete question</button>
+          </div>
         </div>
       )}
     </div>
@@ -979,7 +999,7 @@ function SqlTablesEditor({ C, inputStyle, tables, onChange }: {
   };
   return (
     <div>
-      <label className={labelCls} style={{ color: C.faint }}>Tables (upload a CSV per table)</label>
+      <label className={labelCls} style={{ color: C.muted }}>Tables (upload a CSV per table)</label>
       <div className="space-y-2">
         {tables.map((tbl, i) => (
           <div key={tbl.id ?? i} className="flex items-center gap-2">
@@ -1015,7 +1035,7 @@ function PythonDatasetsEditor({ C, inputStyle, datasets, onChange }: {
   };
   return (
     <div>
-      <label className={labelCls} style={{ color: C.faint }}>Datasets (CSV loaded into a pandas DataFrame)</label>
+      <label className={labelCls} style={{ color: C.muted }}>Datasets (CSV loaded into a pandas DataFrame)</label>
       <div className="space-y-2">
         {datasets.map((ds, i) => (
           <div key={ds.id ?? i} className="flex items-center gap-2">
@@ -1220,13 +1240,13 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
       <>
         {type === 'code' && (
           <div>
-            <label className={labelCls} style={{ color: C.faint }}>Code snippet (shown above the options)</label>
+            <label className={labelCls} style={{ color: C.muted }}>Code snippet (shown above the options)</label>
             <textarea value={q.codeSnippet ?? ''} onChange={e => onUpdate({ codeSnippet: e.target.value })} rows={4} className={inputCls} style={mono} placeholder="def example():\n    ..." />
           </div>
         )}
         {type === 'image_choice' && (
           <div>
-            <label className={labelCls} style={{ color: C.faint }}>Image (shown above the question)</label>
+            <label className={labelCls} style={{ color: C.muted }}>Image (shown above the question)</label>
             <label className="flex items-center gap-3 cursor-pointer">
               <div style={{ width: 110, height: 76, borderRadius: 8, background: C.input, border: `1px solid ${C.inputBorder}`, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', flexShrink: 0 }}>
                 {imgUploading ? <Loader2 className="w-4 h-4 animate-spin" style={{ color: C.faint }} />
@@ -1238,25 +1258,43 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
             </label>
           </div>
         )}
-        <div className="flex items-center justify-between gap-3">
-          <label className={labelCls} style={{ color: C.faint, marginBottom: 0 }}>{multi ? 'Options (select all correct)' : 'Options (select the correct one)'}</label>
-          <label className="flex items-center gap-2 text-xs flex-shrink-0" style={{ color: C.muted }}>
-            Multiple answers
-            <Switch on={multi} onChange={() => onUpdate({ multiSelect: !multi, correctAnswer: '' })} label="Multiple answers" C={C} />
-          </label>
-        </div>
         <div className="space-y-2">
-          {options.map((opt, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <input type={multi ? 'checkbox' : 'radio'} checked={isCorrect(opt)} onChange={() => toggleCorrect(opt)} style={{ accentColor: C.cta }} />
-              <input value={opt} onChange={e => setOption(i, e.target.value)} placeholder={`Option ${i + 1}`} className={inputCls} style={inputStyle} />
-              {options.length > 2 && (
-                <button onClick={() => removeOption(i)} style={{ color: C.faint }}><Trash2 className="w-3.5 h-3.5" /></button>
-              )}
-            </div>
-          ))}
+          <div className="flex items-center justify-between gap-3">
+            <label className={labelCls} style={{ color: C.muted, marginBottom: 0 }}>
+              Answer options <span style={{ color: C.faint, fontWeight: 500 }}>({multi ? 'pick every correct one' : 'pick the correct one'})</span>
+            </label>
+            <label className="flex items-center gap-2 text-xs flex-shrink-0" style={{ color: C.muted }}>
+              Multiple answers
+              <Switch on={multi} onChange={() => onUpdate({ multiSelect: !multi, correctAnswer: '' })} label="Multiple answers" C={C} />
+            </label>
+          </div>
+          {options.map((opt, i) => {
+            // A blank option is never a correct answer.
+            const blank = !opt.trim();
+            const right = !blank && isCorrect(opt);
+            return (
+              <div key={i} className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors"
+                style={{ background: right ? `${C.cta}14` : blank ? NEEDS_BG : C.page }}>
+                <button type="button" onClick={() => toggleCorrect(opt)} disabled={blank}
+                  aria-label={`Mark option ${i + 1} as correct`} aria-pressed={right}
+                  className="w-7 h-7 flex-shrink-0 inline-flex items-center justify-center rounded-lg text-[11px] font-bold transition-all disabled:cursor-not-allowed"
+                  style={{ color: right ? '#fff' : C.faint, background: right ? C.cta : C.pill }}>
+                  {right ? <Check className="w-3.5 h-3.5" /> : i + 1}
+                </button>
+                <GrowText value={opt} onChange={v => setOption(i, v)} placeholder="Empty option. Fill it in or remove it." label={`Option ${i + 1}`} color={C.text} />
+                {options.length > 2 && (
+                  <button type="button" onClick={() => removeOption(i)} aria-label={`Remove option ${i + 1}`} className="flex-shrink-0 hover:text-red-400 transition-colors" style={{ color: C.faint }}><X className="w-3.5 h-3.5" /></button>
+                )}
+              </div>
+            );
+          })}
+          {!options.some(o => o.trim() && isCorrect(o)) && (
+            <p className="text-[12px] font-medium" style={{ color: NEEDS_TEXT }}>Pick the correct answer. Learners cannot be marked right until you do.</p>
+          )}
+          <button type="button" onClick={() => onUpdate({ options: [...options, ''] })} className="text-xs inline-flex items-center gap-2 mt-1 rounded-lg px-3 py-2 hover:opacity-70" style={{ color: C.muted, background: C.pill }}>
+            <Plus className="w-3 h-3" /> Add answer option
+          </button>
         </div>
-        <button onClick={() => onUpdate({ options: [...options, ''] })} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add option</button>
       </>
     );
   }
@@ -1272,24 +1310,34 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
     };
     return (
       <>
-        <label className={labelCls} style={{ color: C.faint }}>Image options (select the correct one)</label>
-        <div className="grid grid-cols-2 gap-3">
-          {options.map((opt, i) => (
-            <div key={i} className="rounded-lg p-3 space-y-2" style={{ border: `1px solid ${q.correctAnswer === String(i) ? C.cta : C.inputBorder}` }}>
-              <label className="flex items-center justify-center h-24 rounded cursor-pointer overflow-hidden" style={{ background: C.input }}>
-                {images[i] ? <img src={images[i]} alt="" className="h-full w-full object-contain" /> : <ImagePlus className="w-5 h-5" style={{ color: C.faint }} />}
-                <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadImg(i, f); }} />
-              </label>
-              <input value={opt} onChange={e => { const next = [...options]; next[i] = e.target.value; onUpdate({ options: next }); }} placeholder="Label" className={inputCls} style={inputStyle} />
-              <label className="flex items-center gap-2 text-xs" style={{ color: C.muted }}>
-                <input type="radio" checked={q.correctAnswer === String(i)} onChange={() => onUpdate({ correctAnswer: String(i) })} style={{ accentColor: C.cta }} /> Correct
-              </label>
-            </div>
-          ))}
-        </div>
-        <div className="flex gap-3">
-          <button onClick={() => onUpdate({ options: [...options, ''], optionImages: [...images, ''] })} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add option</button>
-          {options.length > 2 && <button onClick={() => onUpdate({ options: options.slice(0, -1), optionImages: images.slice(0, -1) })} className="text-xs" style={{ color: C.faint }}>Remove last</button>}
+        <div className="space-y-2">
+          <label className={labelCls} style={{ color: C.muted }}>Image options <span style={{ color: C.faint, fontWeight: 500 }}>(pick the correct one)</span></label>
+          <div className="grid grid-cols-2 gap-2">
+            {options.map((opt, i) => {
+              const right = q.correctAnswer === String(i);
+              return (
+                <div key={i} className="rounded-xl overflow-hidden" style={{ background: right ? `${C.cta}14` : C.page, boxShadow: right ? `inset 0 0 0 2px ${C.cta}` : 'none' }}>
+                  <label className="flex items-center justify-center aspect-[16/10] cursor-pointer overflow-hidden">
+                    {images[i] ? <img src={images[i]} alt="" className="h-full w-full object-contain" /> : <ImagePlus className="w-5 h-5" style={{ color: C.faint }} />}
+                    <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) uploadImg(i, f); }} />
+                  </label>
+                  <div className="flex items-center gap-2 px-2 pb-2">
+                    <button type="button" onClick={() => onUpdate({ correctAnswer: String(i) })} aria-label={`Mark image ${i + 1} as correct`} aria-pressed={right}
+                      className="w-7 h-7 flex-shrink-0 inline-flex items-center justify-center rounded-lg text-[11px] font-bold"
+                      style={{ color: right ? '#fff' : C.faint, background: right ? C.cta : C.pill }}>
+                      {right ? <Check className="w-3.5 h-3.5" /> : i + 1}
+                    </button>
+                    <input value={opt} onChange={e => { const next = [...options]; next[i] = e.target.value; onUpdate({ options: next }); }} placeholder="Label" aria-label={`Image ${i + 1} label`}
+                      className="flex-1 min-w-0 bg-transparent outline-none text-sm py-1.5" style={{ color: C.text }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={() => onUpdate({ options: [...options, ''], optionImages: [...images, ''] })} className="text-xs inline-flex items-center gap-2 rounded-lg px-3 py-2 hover:opacity-70" style={{ color: C.muted, background: C.pill }}><Plus className="w-3 h-3" /> Add option</button>
+            {options.length > 2 && <button type="button" onClick={() => onUpdate({ options: options.slice(0, -1), optionImages: images.slice(0, -1), ...(q.correctAnswer === String(options.length - 1) ? { correctAnswer: '' } : {}) })} className="text-xs" style={{ color: C.faint }}>Remove last</button>}
+          </div>
         </div>
       </>
     );
@@ -1306,12 +1354,12 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
     return (
       <>
         <div>
-          <label className={labelCls} style={{ color: C.faint }}>Code / context: put ___ where students type</label>
+          <label className={labelCls} style={{ color: C.muted }}>Code / context: put ___ where students type</label>
           <textarea value={q.codeSnippet ?? ''} onChange={e => onUpdate({ codeSnippet: e.target.value })} rows={4} className={inputCls} style={mono} placeholder={'SELECT ___(SQFT, ___)\nFROM gasoline'} />
         </div>
         {blankCount >= 2 ? (
           <div>
-            <label className={labelCls} style={{ color: C.faint }}>Accepted answers per blank (alternatives with | )</label>
+            <label className={labelCls} style={{ color: C.muted }}>Accepted answers per blank <span style={{ color: C.faint, fontWeight: 500 }}>(separate alternatives with |)</span></label>
             <div className="space-y-2">
               {Array.from({ length: blankCount }, (_, i) => (
                 <div key={i} className="flex items-center gap-2">
@@ -1322,9 +1370,17 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
             </div>
           </div>
         ) : (
-          <div>
-            <label className={labelCls} style={{ color: C.faint }}>Accepted answers (separate alternatives with | )</label>
-            <input value={q.correctAnswer} onChange={e => onUpdate({ correctAnswer: e.target.value })} className={inputCls} style={inputStyle} placeholder="COUNT(*)|count(*)" />
+          <div className="space-y-2">
+            <label className={labelCls} style={{ color: C.muted }}>Accepted answers <span style={{ color: C.faint, fontWeight: 500 }}>(separate alternatives with |)</span></label>
+            <input value={q.correctAnswer} onChange={e => onUpdate({ correctAnswer: e.target.value })} className={inputCls}
+              style={q.correctAnswer?.trim() ? inputStyle : { ...inputStyle, background: NEEDS_BG }} placeholder="COUNT(*)|count(*)" />
+            {!!q.correctAnswer?.trim() && (
+              <div className="flex flex-wrap gap-2">
+                {q.correctAnswer.split('|').map(a => a.trim()).filter(Boolean).map((a, k) => (
+                  <span key={`${a}-${k}`} className="rounded-md px-2 py-1 text-[11px] font-semibold" style={{ color: C.muted, background: C.pill }}>{a}</span>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </>
@@ -1337,17 +1393,22 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
     const sync = (next: string[]) => onUpdate({ options: next, correctAnswer: next.join('|||') });
     return (
       <>
-        <label className={labelCls} style={{ color: C.faint }}>Items in the CORRECT order</label>
         <div className="space-y-2">
-          {options.map((opt, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="text-xs w-5" style={{ color: C.faint }}>{i + 1}.</span>
-              <input value={opt} onChange={e => { const next = [...options]; next[i] = e.target.value; sync(next); }} placeholder={`Step ${i + 1}`} className={inputCls} style={inputStyle} />
-              {options.length > 2 && <button onClick={() => sync(options.filter((_, x) => x !== i))} style={{ color: C.faint }}><Trash2 className="w-3.5 h-3.5" /></button>}
-            </div>
-          ))}
+          <label className={labelCls} style={{ color: C.muted }}>Correct order <span style={{ color: C.faint, fontWeight: 500 }}>(top item comes first)</span></label>
+          {options.map((opt, i) => {
+            const move = (to: number) => { const next = [...options]; [next[i], next[to]] = [next[to], next[i]]; sync(next); };
+            return (
+              <div key={i} className="flex items-center gap-2 rounded-xl px-3 py-2" style={{ background: opt.trim() ? C.page : NEEDS_BG }}>
+                <span className="w-7 h-7 inline-flex flex-shrink-0 items-center justify-center rounded-lg text-[11px] font-bold" style={{ color: C.muted, background: C.pill }}>{i + 1}</span>
+                <GrowText value={opt} onChange={v => { const next = [...options]; next[i] = v; sync(next); }} placeholder="Empty item. Fill it in or remove it." label={`Item ${i + 1}`} color={C.text} />
+                <button type="button" disabled={i === 0} onClick={() => move(i - 1)} aria-label={`Move item ${i + 1} up`} className="w-7 h-7 flex-shrink-0 inline-flex items-center justify-center rounded-lg disabled:opacity-20" style={{ color: C.muted, background: C.pill }}><ArrowUp className="w-3.5 h-3.5" /></button>
+                <button type="button" disabled={i === options.length - 1} onClick={() => move(i + 1)} aria-label={`Move item ${i + 1} down`} className="w-7 h-7 flex-shrink-0 inline-flex items-center justify-center rounded-lg disabled:opacity-20" style={{ color: C.muted, background: C.pill }}><ArrowDown className="w-3.5 h-3.5" /></button>
+                {options.length > 2 && <button type="button" onClick={() => sync(options.filter((_, x) => x !== i))} aria-label={`Remove item ${i + 1}`} className="flex-shrink-0 hover:text-red-400 transition-colors" style={{ color: C.faint }}><X className="w-3.5 h-3.5" /></button>}
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => sync([...options, ''])} className="text-xs inline-flex items-center gap-2 mt-1 rounded-lg px-3 py-2 hover:opacity-70" style={{ color: C.muted, background: C.pill }}><Plus className="w-3 h-3" /> Add item</button>
         </div>
-        <button onClick={() => sync([...options, ''])} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add item</button>
       </>
     );
   }
@@ -1367,8 +1428,23 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
   return null;
 }
 
+// A borderless one-line field that wraps and grows, so a long option is read in full, not cut off.
+function GrowText({ value, onChange, placeholder, label, color }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; color: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea ref={ref} rows={1} value={value} onChange={e => onChange(e.target.value.replace(/\n/g, ' '))} placeholder={placeholder} aria-label={label}
+      className="flex-1 min-w-0 bg-transparent outline-none resize-none overflow-hidden text-sm leading-5 py-2 break-words" style={{ color }} />
+  );
+}
+
 function Field({ C, label, children }: { C: any; label: string; children: React.ReactNode }) {
-  return <div><label className={labelCls} style={{ color: C.faint }}>{label}</label>{children}</div>;
+  return <div><label className={labelCls} style={{ color: C.muted }}>{label}</label>{children}</div>;
 }
 
 export default function CertificationCreatePage() {
