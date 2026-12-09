@@ -29,7 +29,8 @@ import { supabase } from '@/lib/supabase';
 import { useSessionToken } from '@/lib/use-session-token';
 import { resolveCoverUrl, heroSrcSet } from '@/lib/cloudinary-url';
 import { ChartFixSample, ResultSample, ShareScene, SHARE_SCENE_CSS } from '@/components/certification/LandingSamples';
-import { sanitizeQuestionContent } from '@/lib/sanitize';
+import { sanitizeQuestionContent, sanitizeRichText } from '@/lib/sanitize';
+import { toPlainText } from '@/lib/plain-text';
 import { setImmersive } from '@/lib/immersive';
 import type { CourseQuestion, CertificationPrepItem, PlaygroundData } from '@/lib/course-schema';
 
@@ -684,6 +685,7 @@ export default function CertificationTaker({
     const isCareer = config?.certType === 'career';
     const showPractice = !locked && (practiceCount > 0 || !!practiceTestUrl);
     const showPrep = prepShown > 0 || showPractice;
+    const overview: string = typeof config?.overview === 'string' && toPlainText(config.overview).trim() ? config.overview : '';
     const resources = [
       studyGuide ? { icon: FileText, title: 'Study guide', desc: 'View or download the PDF.', href: studyGuide.url } : null,
       practiceTestUrl ? { icon: ArrowSquareOut, title: 'Practice test', desc: 'Warm up before the real exam.', href: practiceTestUrl } : null,
@@ -746,6 +748,12 @@ export default function CertificationTaker({
           .cert-lift:hover { transform: translateY(-3px); }
           .cert-cta { transition: transform .16s ease; }
           .cert-cta:hover:not(:disabled) { transform: translateY(-1px); }
+          .cert-overview h1, .cert-overview h2 { margin: 18px 0 6px; font-size: 18px; line-height: 1.35; font-weight: 700; color: ${L.title}; }
+          .cert-overview h3, .cert-overview h4 { margin: 16px 0 4px; font-size: 16px; line-height: 1.4; font-weight: 700; color: ${L.title}; }
+          .cert-overview > :first-child { margin-top: 0; }
+          .cert-overview blockquote { margin: 12px 0; padding: 4px 0 4px 14px; border-left: 3px solid ${L.dash}; color: ${L.muted}; }
+          .cert-overview img { max-width: 100%; height: auto; border-radius: 10px; }
+          .cert-overview.rich-preview a, .cert-overview.rich-preview a:hover { color: ${accentColor}; }
           @media (max-width: 900px) { .cert-side { order: -1; position: static !important; } }
           @media (prefers-reduced-motion: reduce) { .cert-lift, .cert-cta { transition: none; } .cert-lift:hover, .cert-cta:hover:not(:disabled) { transform: none; } }
           ${SHARE_SCENE_CSS}
@@ -770,6 +778,13 @@ export default function CertificationTaker({
 
         <main style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px 56px', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
           <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {overview && (
+              <section style={section}>
+                <h2 style={{ ...h2, marginBottom: 10 }}>Overview</h2>
+                <div className="rich-preview cert-overview" style={{ fontSize: 15, lineHeight: 1.65, color: L.body, overflowWrap: 'anywhere' }} dangerouslySetInnerHTML={{ __html: sanitizeRichText(overview) }} />
+              </section>
+            )}
+
             <section style={section}>
               <h2 style={{ ...h2, marginBottom: 10 }}>What to expect</h2>
               <p style={{ margin: '0 0 10px', fontSize: 15, lineHeight: 1.65, color: L.body }}>

@@ -365,6 +365,7 @@ export type CertificationType = 'career' | 'technology';
 export interface CertificationConfig {
   title: string;
   description?: string;
+  overview?: string;                 // rich text; the Overview card on the public page
   certType?: CertificationType;      // 'career' | 'technology'; groups the certifications listing
   coverImage?: string;
   coverVideo?: CoverVideo | null;

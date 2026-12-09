@@ -428,6 +428,8 @@ CREATE TABLE public.certifications (
   poster_url            text,
   poster_published      boolean NOT NULL DEFAULT false,
   practice_test_url     text,
+  -- Long-form rich-text overview for the public page (migration 259)
+  overview              text,
   -- Courses / learning paths to complete before the exam (migration 129): [{id, type:'course'|'path'}]
   prep_items            jsonb   NOT NULL DEFAULT '[]',
   -- Shared runnable-playground data reused across question playgrounds (migration 131):

@@ -24,7 +24,7 @@ import { normalizeCoverVideo } from '@/lib/course-schema';
  * why they are not fetched here at all rather than merely hidden by the page.
  */
 export const CERTIFICATION_PREVIEW_COLUMNS =
-  'title, description, cert_type, passmark, time_limit, max_attempts, retake_cooldown_hours, '
+  'title, description, overview, cert_type, passmark, time_limit, max_attempts, retake_cooldown_hours, '
   + 'exam_protection, cover_image, cover_video, badge_image_url, theme, mode, font, custom_accent, '
   + 'skill_areas, question_pool_size, questions';
 
@@ -42,7 +42,7 @@ export function certificationPreviewConfig(cert: any) {
   // is what makes the taker offer a Practice run, so leaving it out removes the button rather
   // than leaving a paid action one prop away from being clickable.
   return {
-    title: cert?.title, description: cert?.description, certType: cert?.cert_type, isCertification: true,
+    title: cert?.title, description: cert?.description, overview: cert?.overview || '', certType: cert?.cert_type, isCertification: true,
     questionCount,
     passmark: cert?.passmark, timeLimit: cert?.time_limit,
     maxAttempts: cert?.max_attempts, retakeCooldownHours: cert?.retake_cooldown_hours ?? 24,

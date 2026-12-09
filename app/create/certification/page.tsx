@@ -91,6 +91,7 @@ function blankQuestion(type: QuestionType): CourseQuestion {
 interface CertState {
   title: string;
   description: string;
+  overview: string;
   certType: CertificationType; // 'career' | 'technology'; groups the certifications listing
   slug: string;               // public URL; blank keeps the current/auto-generated one
   coverImage: string;
@@ -123,7 +124,7 @@ interface CertState {
 }
 
 const DEFAULTS: CertState = {
-  title: '', description: '', certType: 'technology', slug: '', coverImage: '', coverVideo: null, badgeImageUrl: '',
+  title: '', description: '', overview: '', certType: 'technology', slug: '', coverImage: '', coverVideo: null, badgeImageUrl: '',
   passmark: 70, timeLimit: 30, maxAttempts: 1, retakeCooldownHours: 24, examProtection: true,
   cohortIds: [],
   availableToEveryone: false,
@@ -181,7 +182,7 @@ function CertificationEditor() {
       if (data) {
         setSavedStatus(data.status === 'published' ? 'published' : 'draft');
         setState({
-          title: data.title ?? '', description: data.description ?? '', certType: data.cert_type === 'career' ? 'career' : 'technology',
+          title: data.title ?? '', description: data.description ?? '', overview: data.overview ?? '', certType: data.cert_type === 'career' ? 'career' : 'technology',
           slug: data.slug ?? '', coverImage: data.cover_image ?? '', coverVideo: normalizeCoverVideo(data.cover_video),
           badgeImageUrl: data.badge_image_url ?? '',
           passmark: data.passmark ?? 70, timeLimit: data.time_limit ?? 0, maxAttempts: data.max_attempts ?? 1,
@@ -296,6 +297,7 @@ function CertificationEditor() {
         available_to_everyone: state.availableToEveryone,
         status,
         config: {
+          overview: state.overview,
           certType: state.certType,
           coverImage: state.coverImage,
           coverVideo: state.coverVideo,
@@ -392,6 +394,12 @@ function CertificationEditor() {
             <div>
               <label className={labelCls} style={{ color: C.muted }}>Short description</label>
               <textarea value={state.description} onChange={e => update({ description: e.target.value })} placeholder="Shown before the exam starts" rows={3} className={FIELD} style={inputStyle} />
+            </div>
+            <div>
+              <span className={labelCls} style={{ color: C.muted }}>Overview</span>
+              <RichTextEditor value={state.overview} onChange={html => update({ overview: html })} bgOverride={C.card}
+                placeholder="What the certification covers, who it is for, and what passing it proves." />
+              <p className="text-xs mt-2" style={{ color: C.muted }}>Shown as the first section on the certification page.</p>
             </div>
             <div>
               <span className={labelCls} style={{ color: C.muted }}>Type</span>
