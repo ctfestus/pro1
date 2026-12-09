@@ -216,10 +216,10 @@ export default function CertificationTaker({
   useEffect(() => { indexRef.current = index; }, [index]);
 
   const t = isDark
-    ? { dark: true, bg: '#17181E', card: '#1E1F26', cardHover: '#23242c', border: 'rgba(255,255,255,0.10)', text: '#f0f0f0', muted: '#8a8a93', track: 'rgba(255,255,255,0.08)', inlineCode: 'rgba(255,255,255,0.08)', warn: '#f59e0b' }
-    : { dark: false, bg: '#F2F5FA', card: '#ffffff', cardHover: '#f8fafc', border: 'rgba(15,23,42,0.09)', text: '#111827', muted: '#667085', track: '#e3e8ef', inlineCode: 'rgba(15,23,42,0.06)', warn: '#b45309' };
-  // The exam follows the learner's theme, like the course and virtual experience players. Code
-  // snippets stay on a dark panel in both.
+    ? { dark: true, bg: '#17181E', card: '#1E1F26', cardHover: '#23242c', border: 'rgba(255,255,255,0.10)', text: '#f0f0f0', muted: '#8a8a93', track: 'rgba(255,255,255,0.08)', inlineCode: 'rgba(255,255,255,0.08)', warn: '#f59e0b', codeBg: '#0c0d12', codeBorder: 'rgba(255,255,255,0.10)', codeInk: '#e4e4e7', blankBg: 'rgba(255,255,255,0.06)', blankBorder: 'rgba(255,255,255,0.14)' }
+    : { dark: false, bg: '#F2F5FA', card: '#ffffff', cardHover: '#f8fafc', border: 'rgba(15,23,42,0.09)', text: '#111827', muted: '#667085', track: '#e3e8ef', inlineCode: 'rgba(15,23,42,0.06)', warn: '#b45309', codeBg: '#f6f8fa', codeBorder: '#d0d7de', codeInk: '#1f2328', blankBg: '#ffffff', blankBorder: '#d0d7de' };
+  // The exam follows the learner's theme, like the course and virtual experience players, code
+  // panels included (light code uses the lesson editor's colours).
 
   // Retake cooldown, for the intro CTA: blocked until `retakeAt`, with a friendly local time.
   const retakeBlocked = !!retakeAt && Date.parse(retakeAt) > Date.now();
@@ -1305,7 +1305,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     body = (
       <>
         {qType === 'code' && q.codeSnippet && (
-          <pre style={{ background: '#0c0d12', border: `1px solid ${t.border}`, borderRadius: 12, padding: 16, width: '100%', margin: '0 0 22px', overflowX: 'auto', fontSize: 13, lineHeight: 1.6, color: '#e4e4e7' }}><code>{q.codeSnippet}</code></pre>
+          <pre style={{ background: t.codeBg, border: `1px solid ${t.codeBorder}`, borderRadius: 12, padding: 16, width: '100%', margin: '0 0 22px', overflowX: 'auto', fontSize: 13, lineHeight: 1.6, color: t.codeInk }}><code>{q.codeSnippet}</code></pre>
         )}
         {multi && <p style={{ fontSize: 13, color: t.muted, margin: '0 0 14px' }}>Select all that apply.</p>}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 14, width: '100%' }}>
@@ -1338,7 +1338,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
       body = (
         <>
           <style>{`.cert-blank:focus{border-color:${accentColor};box-shadow:0 0 0 2px ${accentColor}40;}`}</style>
-          <div style={{ width: '100%', background: '#0c0d12', border: `1px solid ${t.border}`, borderRadius: 12, padding: 18, overflowX: 'auto', fontFamily: 'ui-monospace, monospace', fontSize: 14, lineHeight: 2.1, color: '#e4e4e7', whiteSpace: 'pre-wrap' }}>
+          <div style={{ width: '100%', background: t.codeBg, border: `1px solid ${t.codeBorder}`, borderRadius: 12, padding: 18, overflowX: 'auto', fontFamily: 'ui-monospace, monospace', fontSize: 14, lineHeight: 2.1, color: t.codeInk, whiteSpace: 'pre-wrap' }}>
             {segments.map((seg, i) => (
               <span key={i}>
                 {seg}
@@ -1351,7 +1351,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
                     spellCheck={false}
                     autoComplete="off"
                     size={Math.max(12, (vals[i] ?? '').length + 2)}
-                    style={{ display: 'inline-block', margin: '0 4px', padding: '2px 10px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 6, color: '#e4e4e7', fontFamily: 'inherit', fontSize: 'inherit', outline: 'none', transition: 'border-color 120ms ease, box-shadow 120ms ease' }}
+                    style={{ display: 'inline-block', margin: '0 4px', padding: '2px 10px', background: t.blankBg, border: `1px solid ${t.blankBorder}`, borderRadius: 6, color: t.codeInk, fontFamily: 'inherit', fontSize: 'inherit', outline: 'none', transition: 'border-color 120ms ease, box-shadow 120ms ease' }}
                   />
                 )}
               </span>
@@ -1363,7 +1363,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
       body = (
         <>
           {snippet && (
-            <pre style={{ background: '#0c0d12', border: `1px solid ${t.border}`, borderRadius: 12, padding: 16, width: '100%', margin: '0 0 18px', overflowX: 'auto', fontSize: 13, lineHeight: 1.6, color: '#e4e4e7' }}><code>{snippet}</code></pre>
+            <pre style={{ background: t.codeBg, border: `1px solid ${t.codeBorder}`, borderRadius: 12, padding: 16, width: '100%', margin: '0 0 18px', overflowX: 'auto', fontSize: 13, lineHeight: 1.6, color: t.codeInk }}><code>{snippet}</code></pre>
           )}
           <input
             value={value}
@@ -1410,7 +1410,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   const hasPlayground = !!playground && !!((playground.starterCode ?? '').trim() || (playground.setupSql ?? '').trim() || (playground.setupPython ?? '').trim() || playground.sqlTables?.length || playground.pythonDatasets?.length || playground.language);
   // Left panel (rendered beside the answer): a runnable playground, or an image-question's prompt image.
   const leftPanel = hasPlayground
-    ? <CertificationPlayground playground={playground!} accentColor={accentColor} />
+    ? <CertificationPlayground playground={playground!} accentColor={accentColor} isDark={t.dark} />
     : (qType === 'image_choice' && q.imageUrl)
       ? <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
           <img src={q.imageUrl} alt="" style={{ maxWidth: '100%', maxHeight: 440, borderRadius: 12, objectFit: 'contain' }} />
@@ -1430,7 +1430,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
         .cert-q-rich li { margin: 4px 0; }
         .cert-q-rich a { color: ${accentColor}; text-decoration: underline; }
         .cert-q-rich code { background: ${t.inlineCode}; padding: 2px 6px; border-radius: 5px; font-family: ui-monospace, monospace; font-size: 0.92em; }
-        .cert-q-rich pre { background: #0c0d12; color: #e4e4e7; border: 1px solid ${t.border}; border-radius: 10px; padding: 14px; overflow-x: auto; margin: 0 0 12px; }
+        .cert-q-rich pre { background: ${t.codeBg}; color: ${t.codeInk}; border: 1px solid ${t.codeBorder}; border-radius: 10px; padding: 14px; overflow-x: auto; margin: 0 0 12px; }
         .cert-q-rich pre code { background: none; padding: 0; }
         .cert-q-rich img { max-width: 100%; border-radius: 10px; margin: 6px 0; }
         .cert-q-rich table { border-collapse: collapse; width: 100%; margin: 0 0 12px; }
@@ -1470,7 +1470,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
             .cert-scenario-rich a { color: ${accentColor}; text-decoration: underline; }
             .cert-scenario-rich blockquote { margin: 0 0 10px; padding: 6px 16px; border-left: 3px solid ${accentColor}; color: ${t.text}; }
             .cert-scenario-rich code { background: ${t.inlineCode}; padding: 2px 6px; border-radius: 5px; font-family: ui-monospace, monospace; font-size: 0.92em; }
-            .cert-scenario-rich pre { background: #0c0d12; color: #e4e4e7; border: 1px solid ${t.border}; border-radius: 10px; padding: 14px; overflow-x: auto; margin: 0 0 10px; }
+            .cert-scenario-rich pre { background: ${t.codeBg}; color: ${t.codeInk}; border: 1px solid ${t.codeBorder}; border-radius: 10px; padding: 14px; overflow-x: auto; margin: 0 0 10px; }
             .cert-scenario-rich pre code { background: none; padding: 0; }
             .cert-scenario-rich img { max-width: 100%; border-radius: 10px; margin: 6px 0; }
             .cert-scenario-rich table { border-collapse: collapse; width: 100%; margin: 0 0 10px; }
