@@ -20,7 +20,7 @@ import dynamic from 'next/dynamic';
 // while it checks progress, rather than a blank page. (Options must stay inline object literals.)
 const CourseTaker = dynamic(() => import('@/components/CourseTaker').then((m) => m.CourseTaker), { ssr: false, loading: () => <PlayerLoading /> });
 const VirtualExperienceTaker = dynamic(() => import('@/components/VirtualExperienceTaker'), { ssr: false, loading: () => <PlayerLoading /> });
-const CertificationTaker = dynamic(() => import('@/components/CertificationTaker'), { ssr: false, loading: () => <PlayerLoading /> });
+const CertificationTaker = dynamic(() => import('@/components/CertificationTaker'), { ssr: false, loading: () => <DetailSkeleton /> });
 
 function PlayerLoading() {
   return (
@@ -50,6 +50,7 @@ import { publicGuide, GuideByline, GuideCard } from '@/components/ve/guide';
 import { MissionOutline } from '@/components/ve/MissionOutline';
 import { OutcomeGrid } from './OutcomeGrid';
 import { MoreLikeThis } from './MoreLikeThis';
+import { DetailSkeleton } from '@/components/DetailSkeleton';
 import { ToolsAndTags } from './ToolsAndTags';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { PriceCard, hasPriceCard } from './PriceCard';
@@ -379,57 +380,6 @@ function cataloguePathToPathRow(item: any) {
     specializations: item.specializations ?? [],
     specializationOptional: item.specializationOptional === true,
   };
-}
-
-/**
- * What a course, experience or path page looks like while it loads: the top bar, the dark banner
- * with a title and its facts, cards on the left and the button card on the right.
- *
- * It is drawn on the server, before the learner's theme is known, so its colours follow the
- * data-theme attribute in CSS rather than a prop: the markup is the same either way, and nothing
- * mismatches when the page hydrates.
- */
-const DETAIL_SKELETON_CSS = `
-.dsk{--pg:#F2F5FA;--cd:#ffffff;--bar:rgba(15,23,42,0.07);min-height:100vh;background:var(--pg)}
-[data-theme="dark"] .dsk{--pg:#141414;--cd:#1e1e1e;--bar:rgba(255,255,255,0.07)}
-.dsk-card{background:var(--cd);border-radius:14px;padding:22px 24px;display:flex;flex-direction:column;gap:12px}
-.dsk-bar{background:var(--bar);border-radius:8px}
-.dsk-ban{background:rgba(255,255,255,0.14);border-radius:8px}`;
-
-function DetailSkeleton() {
-  const bar = (width: string | number, height: number, className = 'dsk-bar') =>
-    <div className={`${className} animate-pulse`} style={{ width, height }} />;
-  return (
-    <div className="dsk" aria-busy="true">
-      <style>{DETAIL_SKELETON_CSS}</style>
-      <div style={{ height: 56, background: 'var(--cd)', borderBottom: '1px solid var(--bar)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px' }}>
-        {bar(96, 28)}{bar(64, 26)}
-      </div>
-      <div style={{ minHeight: 340, background: '#0a0a0a', display: 'flex', alignItems: 'flex-end' }}>
-        <div style={{ maxWidth: 1140, margin: '0 auto', width: '100%', padding: '32px 16px', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {bar(120, 14, 'dsk-ban')}
-          {bar('min(560px, 80%)', 34, 'dsk-ban')}
-          {bar('min(640px, 90%)', 14, 'dsk-ban')}
-          <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}>{[90, 100, 70, 170].map(w => <div key={w}>{bar(w, 14, 'dsk-ban')}</div>)}</div>
-        </div>
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px]" style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px', gap: 20, alignItems: 'start' }}>
-        <div className="order-2 lg:order-1" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {[3, 5].map(rows => (
-            <div key={rows} className="dsk-card">
-              {bar(160, 16)}
-              {Array.from({ length: rows }, (_, i) => <div key={i}>{bar(`${85 - i * 8}%`, 12)}</div>)}
-            </div>
-          ))}
-        </div>
-        <div className="dsk-card order-1 lg:order-2">
-          {bar(110, 11)}
-          {[0, 1, 2, 3].map(i => <div key={i}>{bar(`${70 - i * 6}%`, 12)}</div>)}
-          {bar('100%', 46)}
-        </div>
-      </div>
-    </div>
-  );
 }
 
 /**
@@ -1193,7 +1143,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
       }
   };
 
-  if (loading && (catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path')) {
+  if (loading && (catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path' || catalogueType === 'certification')) {
     return <DetailSkeleton />;
   }
   if (loading) {
@@ -1304,12 +1254,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
     const certSignedOut = !certAuth && signedOut;
     // Only wait when a session is actually still resolving: a signed-out visitor has none coming.
     if (!certAuth && !certNoAccess && !certSignedOut) {
-      return (
-        <div style={{ minHeight: '100vh', background: dark ? '#17181E' : '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <StudentModeBanner context={studentMode} fixed />
-          <Loader2 className="w-7 h-7 animate-spin" style={{ color: accentColor }} />
-        </div>
-      );
+      return <><StudentModeBanner context={studentMode} fixed /><DetailSkeleton /></>;
     }
     return (
       <><StudentModeBanner context={studentMode} fixed />
@@ -1328,6 +1273,14 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
         unlockLabel={certNoAccess ? enrollLabel(form.unlock) : 'Sign in to start'}
         unlockHref={certNoAccess ? pricingHrefFor(form.id, 'certification') : backHere}
         onExit={() => { window.location.href = certAuth ? '/student' : '/'; }}
+        priceCard={hasPriceCard(certNoAccess, form.unlock) ? (
+          <PriceCard kind="certification" itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled}
+            palette={dark
+              ? { card: '#1e1e1e', text: '#f0f0f0', muted: '#8f8f8f', line: 'rgba(255,255,255,0.06)', accent: accentColor, shadow: 'none', dark: true }
+              : { card: '#ffffff', text: '#111111', muted: '#666666', line: 'rgba(15,23,42,0.08)', accent: accentColor, shadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.06)', dark: false }} />
+        ) : undefined}
+        more={<MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes}
+          palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true, accent: accentColor } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false, accent: accentColor }} />}
       />
       {/* Only while the overview is all there is: a signed-in candidate with access may be mid-exam. */}
       {(certNoAccess || certSignedOut) && <DiscountScrollPopup promotion={promotionForItem(promotions, certNoAccess, form.unlock)} />}
