@@ -80,7 +80,7 @@ export function CertificationPlayground({ playground, accentColor, isDark }: { p
           </span>
         </div>
         <button type="button" onClick={run} disabled={running}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 14px', borderRadius: 8, background: accentColor, color: '#ffffff', fontSize: 12.5, fontWeight: 700, cursor: running ? 'default' : 'pointer', opacity: running ? 0.7 : 1 }}>
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 30, padding: '0 14px', borderRadius: 8, background: accentColor, color: '#06281a', fontSize: 12.5, fontWeight: 700, cursor: running ? 'default' : 'pointer', opacity: running ? 0.7 : 1 }}>
           {running ? <CircleNotch weight="bold" className="w-3.5 h-3.5 animate-spin" /> : <Play weight="fill" className="w-3.5 h-3.5" />} Run
         </button>
       </div>
