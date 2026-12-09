@@ -101,7 +101,7 @@ function toRow(config: any) {
 
 // Certifications may only contain auto-gradable exam types. Notably sql_exercise is rejected: its
 // expected result would have to ship to the client (self-gradeable), and AI-review types aren't exams.
-const EXAM_QUESTION_TYPES = new Set(['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find']);
+const EXAM_QUESTION_TYPES = new Set(['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find', 'chart_build']);
 function invalidExamType(questions: any): string | null {
   for (const q of (Array.isArray(questions) ? questions : [])) {
     const type = q?.type ?? 'multiple_choice';

@@ -36,7 +36,7 @@ export interface FormField {
 export type QuestionType =
   | 'multiple_choice' | 'fill_blank' | 'arrange' | 'image' | 'image_choice' | 'code'
   | 'code_review' | 'excel_review' | 'dashboard_critique' | 'sql_exercise' | 'document_review'
-  | 'python_exercise' | 'written_response' | 'compare' | 'chart_fix' | 'chart_find';
+  | 'python_exercise' | 'written_response' | 'compare' | 'chart_fix' | 'chart_find' | 'chart_build';
 
 /** What the cards of a compare question show. */
 export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text' | 'chart';
@@ -171,6 +171,10 @@ export interface CourseQuestion {
   chartUnit?: string;
   chartHideValues?: boolean;  // chart_find: no values on hover, so learners read the axis
   chartSeries?: string[];     // chart questions and chart cards: 2-4 series names; rows then carry `values` (one per series)
+  // chart_build (certifications): learners build a chart from `chart.data` with the chart task's
+  // tools and pick one of the two titles in `options`. correctAnswer holds the marking rules as JSON
+  // (lib/chart-build); the answer is the learner's chart as JSON.
+  chartLabel?: string;        // chart_build: the name of the label column, e.g. "Region"
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;

@@ -9,6 +9,7 @@
 export const REVIEW_TYPES = ['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response'];
 
 import { findIsRight, fixPasses, parseFixRules, parseSettings } from '@/lib/chart-questions';
+import { gradeBuild } from '@/lib/chart-build';
 
 // Is `answer` (the stored string form) the right answer to question `q`?
 export function isAnswerRight(q: any, answer: unknown): boolean {
@@ -20,6 +21,8 @@ export function isAnswerRight(q: any, answer: unknown): boolean {
 
   // Chart questions: the right label(s) clicked, or a chart that meets the author's rules.
   if (type === 'chart_find') return findIsRight(q?.correctAnswer, ua);
+  // Build the chart: enough of the author's fixed checks pass (lib/chart-build).
+  if (type === 'chart_build') return !!gradeBuild(q, ua)?.ok;
   if (type === 'chart_fix') {
     const s = parseSettings(ua);
     return !!s && fixPasses(parseFixRules(q?.correctAnswer), s);

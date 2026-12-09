@@ -42,6 +42,7 @@ import { QuestionTypePicker, TYPE_LABELS } from '@/components/create/QuestionTyp
 import { CompareEditor } from '@/components/create/CompareEditor';
 import { newCompareQuestion } from '@/lib/compare';
 import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
+import { newChartBuildQuestion } from '@/lib/chart-build';
 import { ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
 import type { QuestionTypeOrDownloads } from '@/components/create/QuestionTypePicker';
 import { getFontById } from '@/lib/fonts';
@@ -1285,6 +1286,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       compare:             newCompareQuestion(),
       chart_fix:           newChartFixQuestion(),
       chart_find:          newChartFindQuestion(),
+      chart_build:         newChartBuildQuestion(), // certifications only (opt-in in the picker)
     };
     updateConfig({
       questions: [...(formConfig.questions || []), {
@@ -1364,6 +1366,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       compare:             newCompareQuestion(),
       chart_fix:           newChartFixQuestion(),
       chart_find:          newChartFindQuestion(),
+      chart_build:         newChartBuildQuestion(), // certifications only (opt-in in the picker)
     };
     const qs = [...(formConfig.questions || [])];
     qs.splice(afterIndex + 1, 0, {

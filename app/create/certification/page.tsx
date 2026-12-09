@@ -34,9 +34,11 @@ import { CompareEditor } from '@/components/create/CompareEditor';
 import { compareTables, newCompareQuestion } from '@/lib/compare';
 import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
 import { ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
+import { ChartBuildEditor } from '@/components/create/ChartBuildEditor';
+import { newChartBuildQuestion } from '@/lib/chart-build';
 import type { CourseQuestion, QuestionType, SkillArea, CertificationPrepItem, CertificationType, PlaygroundData, CertificationScenario } from '@/lib/course-schema';
 
-const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find'];
+const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find', 'chart_build'];
 
 type EditorTab = 'overview' | 'settings' | 'blueprint' | 'resources' | 'questions' | 'practice' | 'publish';
 
@@ -73,6 +75,8 @@ function blankQuestion(type: QuestionType): CourseQuestion {
       return { ...base, ...newChartFixQuestion() };
     case 'chart_find':
       return { ...base, ...newChartFindQuestion() };
+    case 'chart_build':
+      return { ...base, ...newChartBuildQuestion() };
     case 'python_exercise':
       return { ...base, pythonStarterCode: '', pythonSolution: '', pythonExpectedOutput: '', pythonHasExpectedOutput: true };
     case 'fill_blank':
@@ -1151,6 +1155,7 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
 
   if (type === 'chart_fix') return <ChartFixEditor q={q} onUpdate={onUpdate} />;
   if (type === 'chart_find') return <ChartFindEditor q={q} onUpdate={onUpdate} />;
+  if (type === 'chart_build') return <ChartBuildEditor q={q} onUpdate={onUpdate} />;
 
   if (type === 'compare') {
     const useShared = q.compareSharedData !== false;
