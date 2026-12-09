@@ -4,6 +4,8 @@ import { randomBytes } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
 import { requireRole, requireUser, isAuthError } from '@/lib/api-auth';
 import { normalizeQuestions } from '@/lib/course-schema';
+import { sanitizeRichText } from '@/lib/sanitize';
+import { toPlainText } from '@/lib/plain-text';
 import { cloudinary, extractPublicId } from '@/lib/cloudinary-server';
 
 export const dynamic = 'force-dynamic';
@@ -83,6 +85,8 @@ function toRow(config: any) {
     poster_url:            config.posterUrl ?? null,
     poster_published:      config.posterPublished === true,
     practice_test_url:     config.practiceTestUrl?.trim() || null,
+    // Rich text is cleaned here because it renders as markup; an empty editor stores nothing.
+    overview:              typeof config.overview === 'string' && toPlainText(config.overview).trim() ? sanitizeRichText(config.overview) : null,
     prep_items:            Array.isArray(config.prepItems)
       ? config.prepItems
           .filter((p: any) => p?.id && (p?.type === 'course' || p?.type === 'path'))
