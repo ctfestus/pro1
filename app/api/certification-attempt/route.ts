@@ -12,6 +12,7 @@ import { gradeQuestion, normalizePythonOutput, signProof, verifyProof, sanitizeE
 import { ensureCertificate, awardContentBadge, sendCertificateEmailOnce } from '@/lib/issue-certificate';
 import { retakeReadyAt } from '@/lib/cert-cooldown';
 import { updateLearningPathProgress } from '@/lib/learning-path-progress';
+import { certificationPrepCards } from '@/lib/certification-prep-cards';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -245,6 +246,7 @@ export async function POST(req: NextRequest) {
       // Practice mode uses a separate bank; the taker shows the "Practice run" button only when it exists.
       const practiceCount = (Array.isArray(cert.practice_questions) ? cert.practice_questions : [])
         .filter((q: any) => !q?.lessonOnly && !q?.isSection && !q?.isDownloads).length;
+      const prepCards = await certificationPrepCards(supabase, Array.isArray(cert.prep_items) ? cert.prep_items : []);
       return NextResponse.json({ certification: {
         id: cert.id, slug: cert.slug, user_id: cert.user_id,
         config: {
@@ -262,9 +264,9 @@ export async function POST(req: NextRequest) {
             ? { url: cert.study_guide_url, name: cert.study_guide_name || 'Study guide' } : null,
           poster: cert.poster_published && cert.poster_url ? cert.poster_url : null,
           practiceTestUrl: cert.practice_test_url || null,
-          // Courses / learning paths to complete before the exam ("Complete courses" step). Ids only;
-          // the client resolves details from the public published_* views, so unpublished items drop out.
-          prepItems: Array.isArray(cert.prep_items) ? cert.prep_items : [],
+          // Courses / learning paths to complete before the exam, as catalogue cards. Published only,
+          // in the instructor's order (lib/certification-prep-cards).
+          prepCards,
           // Shared runnable-playground data (tables/DataFrames) reused across question playgrounds.
           // No answer keys, so it is safe on the client; merged into each question's playground by the taker.
           playgroundData: cert.playground_data && typeof cert.playground_data === 'object' ? cert.playground_data : {},
