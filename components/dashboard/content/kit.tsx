@@ -4,7 +4,7 @@
 // paths): the page heading, tiles, status chips, and the card with its status, reach and menu.
 
 import { useEffect, useState, type ElementType, type ReactNode } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { DotsThree } from '@phosphor-icons/react';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { supabase } from '@/lib/supabase';
 import type { ThemeColors } from '@/lib/theme';
@@ -162,15 +162,18 @@ export function ContentCard({ item, cover, Icon, detail, reach, audienceText, on
   const [open, setOpen] = useState<{ position: MenuPosition; from: DOMRect } | null>(null);
   const reachText = audienceText ?? audience(item, reach);
   // The status sits on the cover, so it has a solid background to stay readable over any image.
-  const tag = (text: string, color: string, dot = false) => (
-    <span className="inline-flex items-center gap-2 rounded-full px-2 text-xs font-semibold leading-6 whitespace-nowrap" style={{ background: C.card, color, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }}>
-      {dot && <span className="w-1.5 h-1.5 rounded-full" style={{ background: 'currentColor' }} />}
-      {text}
-    </span>
+  const tagStyle = { background: C.card, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' };
+  const tag = (text: string, color: string) => (
+    <span className="inline-flex items-center rounded-full px-2 text-xs font-semibold leading-6 whitespace-nowrap" style={{ ...tagStyle, color }}>{text}</span>
   );
+  // Published is the usual state, so it is only a green dot; the word made the tag too long.
   const status = item.status === 'draft' ? tag('Draft', P.warn)
     : item.status === 'archived' ? tag('Archived', C.muted)
-    : tag('Published', P.good, true);
+    : (
+      <span role="img" aria-label="Published" title="Published" className="w-6 h-6 rounded-full grid place-items-center" style={tagStyle}>
+        <span className="w-2 h-2 rounded-full" style={{ background: P.good }} />
+      </span>
+    );
   const close = () => setOpen(null);
 
   return (
@@ -185,7 +188,7 @@ export function ContentCard({ item, cover, Icon, detail, reach, audienceText, on
           onClick={(e) => { e.stopPropagation(); setOpen(open ? null : { position: menuPosition(e.currentTarget, menuHeight(menu(close, null))), from: e.currentTarget.getBoundingClientRect() }); }}
           className="absolute top-3 right-3 w-8 h-8 rounded-[10px] grid place-items-center"
           style={open ? { background: C.text, color: C.card } : { background: C.card, color: C.muted }}>
-          <MoreHorizontal className="w-4 h-4" />
+          <DotsThree weight="bold" className="w-4 h-4" />
         </button>
       </div>
       <button type="button" onClick={onOpen} className="text-left px-4 pt-3 pb-4 grid gap-1">

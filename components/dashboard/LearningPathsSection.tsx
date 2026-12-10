@@ -6,7 +6,8 @@ import { normalizeCoverVideo } from '@/lib/course-schema';
 import { CoverVideoField } from '@/components/CoverVideoField';
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { AlertCircle, ArrowLeft, BarChart3, Check, CheckCircle2, ChevronDown, ChevronUp, Layers3, Loader2, Pencil, Plus, Settings2, Sparkles, Trash2, Upload, X, XCircle } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, X, XCircle } from 'lucide-react';
+import { ChartBar, PencilSimple, Stack, Trash } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useToolIcons, useToolIconMap } from '@/lib/use-tool-icons';
 import { RichTextEditor } from '@/components/RichTextEditor';
@@ -812,12 +813,12 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
                 const learners: number = path.learner_count ?? 0;
                 const detail = `${plural((path.item_ids ?? []).length, 'item')}, ${plural(learners, 'learner')}`;
                 return (
-                  <ContentCard key={path.id} item={path} cover={path.cover_image} Icon={Layers3} detail={detail} reach={reach} onOpen={() => openEditor(path)} C={C}
+                  <ContentCard key={path.id} item={path} cover={path.cover_image} Icon={Stack} detail={detail} reach={reach} onOpen={() => openEditor(path)} C={C}
                     menu={(close) => [
-                      { label: 'Report', sub: 'Who is on the path and how far', icon: BarChart3, onClick: () => { close(); openEditor(path, 'report'); } },
-                      { label: 'Edit', sub: 'Overview, content, audience', icon: Settings2, onClick: () => { close(); openEditor(path); } },
+                      { label: 'Report', sub: 'Who is on the path and how far', icon: ChartBar, onClick: () => { close(); openEditor(path, 'report'); } },
+                      { label: 'Edit', sub: 'Overview, content, audience', icon: PencilSimple, onClick: () => { close(); openEditor(path); } },
                       null,
-                      { label: deleting === path.id ? 'Deleting...' : 'Delete', sub: 'Asks first', icon: Trash2, danger: true, disabled: deleting === path.id, onClick: () => { close(); setConfirmDelete(path); } },
+                      { label: deleting === path.id ? 'Deleting...' : 'Delete', sub: 'Asks first', icon: Trash, danger: true, disabled: deleting === path.id, onClick: () => { close(); setConfirmDelete(path); } },
                     ]} />
                 );
               })}

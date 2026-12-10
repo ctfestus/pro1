@@ -3,7 +3,7 @@
 // Extracted verbatim from app/dashboard/page.tsx -- no behavior or styling changes.
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { ArrowLeft, Check, Copy, Database, Download, Edit2, Eye, Plus, Trash2, Upload, X, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Database, Download, Eye, Plus, Upload, X, XCircle } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { uploadToStorage } from '@/lib/uploadToStorage';
 import { safeEmbedUrl } from '@/lib/safe-embed-url';
@@ -12,6 +12,7 @@ import {
   ArrowDown, ArrowLeft as PhArrowLeft, ArrowRight, ArrowUp, ArrowsOut, Browser, ChartBar, Check as PhCheck, CircleNotch, Clock, Copy as PhCopy,
   Database as PhDatabase, DotsSixVertical, Eye as PhEye, FileZip, ImageSquare, Info, LinkSimple, Plus as PhPlus, SidebarSimple, Sparkle, Trash,
   UploadSimple, X as PhX, XCircle as PhXCircle,
+  DownloadSimple, PencilSimple,
 } from '@phosphor-icons/react';
 import { PexelsImagePicker } from '@/components/PexelsImagePicker';
 import { RichTextEditor } from '@/components/RichTextEditor';
@@ -1257,15 +1258,15 @@ export function DataCenterAdminSection({ C }: { C: typeof LIGHT_C }) {
                 const files = normalizeDatasetFiles(d).length;
                 const detail = [d.category, d.row_count ? `${d.row_count.toLocaleString()} rows` : '', files ? plural(files, 'file') : ''].filter(Boolean).join(', ');
                 return (
-                  <ContentCard key={d.id} item={d} cover={d.cover_image_url} Icon={Database} detail={detail || null} reach={null} C={LC}
+                  <ContentCard key={d.id} item={d} cover={d.cover_image_url} Icon={PhDatabase} detail={detail || null} reach={null} C={LC}
                     audienceText={d.sql_workbench_enabled ? 'SQL workbench on' : 'SQL workbench off'}
                     onOpen={() => openEdit(d)}
                     menu={(close) => [
-                      { label: 'Edit', sub: 'Overview, dataset, phases', icon: Edit2, onClick: () => { close(); openEdit(d); } },
-                      { label: d.is_published ? 'Move to draft' : 'Publish', sub: d.is_published ? 'Hide it from learners' : 'Show it to learners', icon: Eye, onClick: () => { close(); togglePublish(d); } },
-                      { label: 'Export', sub: 'Download as a file', icon: Download, onClick: () => { close(); exportDataset(d); } },
+                      { label: 'Edit', sub: 'Overview, dataset, phases', icon: PencilSimple, onClick: () => { close(); openEdit(d); } },
+                      { label: d.is_published ? 'Move to draft' : 'Publish', sub: d.is_published ? 'Hide it from learners' : 'Show it to learners', icon: PhEye, onClick: () => { close(); togglePublish(d); } },
+                      { label: 'Export', sub: 'Download as a file', icon: DownloadSimple, onClick: () => { close(); exportDataset(d); } },
                       null,
-                      { label: 'Delete', sub: 'Asks first', icon: Trash2, danger: true, onClick: () => { close(); setConfirmDelete(d); } },
+                      { label: 'Delete', sub: 'Asks first', icon: Trash, danger: true, onClick: () => { close(); setConfirmDelete(d); } },
                     ]} />
                 );
               })}

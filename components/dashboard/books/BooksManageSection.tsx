@@ -9,7 +9,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, Eye, Megaphone, Package, Pencil, Plus, Trash2, Users, X, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Plus, X, XCircle } from 'lucide-react';
+import { PencilSimple, Eye, Megaphone, Package, Users, Trash } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { openBookPreview } from '@/lib/books/open-preview';
@@ -268,9 +269,9 @@ export function BooksManageSection({ C: theme }: { C: typeof LIGHT_C }) {
                     ...(b.status === 'published' ? [{ label: 'Announce', sub: 'Email all students about it', icon: Megaphone, onClick: () => { close(); setAnnounceFor(b); } }] : []),
                     { label: 'People', sub: 'Buyers and downloads', icon: Users, onClick: () => { close(); setPeopleFor(b); } },
                     ...(b.format ? [{ label: b.format === 'link' ? 'Open link' : opensInBrowser(b.format) ? 'Preview' : 'Download to check', sub: 'The file learners get', icon: Eye, onClick: () => { close(); preview(b); } }] : []),
-                    { label: 'Edit', sub: 'File, price and audience', icon: Pencil, onClick: () => { close(); router.push(`/create/product?id=${b.id}`); } },
+                    { label: 'Edit', sub: 'File, price and audience', icon: PencilSimple, onClick: () => { close(); router.push(`/create/product?id=${b.id}`); } },
                     null,
-                    { label: 'Delete', sub: 'Asks first', icon: Trash2, danger: true, onClick: () => { close(); setDeleting(b); } },
+                    { label: 'Delete', sub: 'Asks first', icon: Trash, danger: true, onClick: () => { close(); setDeleting(b); } },
                   ]} />
               ))}
             </div>
