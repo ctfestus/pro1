@@ -145,8 +145,8 @@ export function CataloguePreview({ item, accent, href, onOpen, viewOnly = false,
               : <div className="w-full h-full flex items-center justify-center"><Layers className="w-9 h-9" style={{ color: C.faint }} /></div>}
             <span className="absolute left-0 top-3 px-3 py-1 text-[11px] font-bold" style={{ background: '#F5D77A', color: '#3d2e00' }}>Learning path</span>
             {item.locked && (
-              <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold" style={{ background: '#ffffff', color: '#111111' }}>
-                <Lock className="h-3 w-3" /> Locked
+              <span role="img" aria-label="Locked" title="Locked" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
+                <Lock className="h-3.5 w-3.5" />
               </span>
             )}
           </div>
@@ -220,8 +220,8 @@ export function CataloguePreview({ item, accent, href, onOpen, viewOnly = false,
           </span>
         )}
         {item.locked && (
-          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold" style={{ background: '#ffffff', color: '#111111' }}>
-            <Lock className="h-3 w-3" /> Locked
+          <span role="img" aria-label="Locked" title="Locked" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
+            <Lock className="h-3.5 w-3.5" />
           </span>
         )}
       </div>
