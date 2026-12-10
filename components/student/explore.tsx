@@ -301,9 +301,9 @@ function CatalogueRow({ title, type, items, C, onOpen, onHover, onHoverLeave }: 
                       </span>
                     )}
                     {item.locked && (
-                      <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold"
-                        style={{ background: '#ffffff', color: '#111111' }}>
-                        <Lock className="h-3 w-3" /> Locked
+                      <span role="img" aria-label="Locked" title="Locked" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md"
+                        style={{ background: C.card, color: C.text }}>
+                        <Lock className="h-3.5 w-3.5" />
                       </span>
                     )}
                     {item.coverVideo && <VideoBadge />}
