@@ -5,13 +5,9 @@ import AiReviewUpgradePrompt, { AiReviewUpgradeNote, AiReviewDailyLimitNotice } 
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import ShortAnswerReviewResult, { savedShortAnswerResult, shortAnswerProgressFields, shortAnswerResultOf } from '@/components/ShortAnswerReviewResult';
+import { answerMatches } from '@/lib/answer-match';
 import type { RequirementProps } from './types';
 import { TaskHeader, TaskButton, AiNote, taskTheme, fieldStyle, TASK_FIELD } from './TaskCard';
-
-function isAnswerCorrect(studentAnswer: string, expectedAnswer: string): boolean {
-  const normalize = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-  return normalize(studentAnswer) === normalize(expectedAnswer);
-}
 
 /** Short answer, with AI review or an exact-match check. */
 export function TextRequirement({ req, rowStyle, ctx }: RequirementProps) {
@@ -160,13 +156,13 @@ export function TextRequirement({ req, rowStyle, ctx }: RequirementProps) {
   // --- Exact match path (original behaviour) ---
   const submitted   = !!progress[req.id]?.notes;
   const isCorrect   = submitted && req.expectedAnswer
-    ? isAnswerCorrect(progress[req.id]?.notes || '', req.expectedAnswer)
+    ? answerMatches(progress[req.id]?.notes || '', req.expectedAnswer)
     : submitted && !req.expectedAnswer;
   const wrongAnswer = submitted && req.expectedAnswer && !isCorrect;
   // Same rule as before: compare against the expected answer, or accept anything when there is none.
   const checkExact = () => {
     if (noteVal.trim().length === 0) return;
-    const correct = req.expectedAnswer ? isAnswerCorrect(noteVal, req.expectedAnswer) : true;
+    const correct = req.expectedAnswer ? answerMatches(noteVal, req.expectedAnswer) : true;
     setProgress(prev => {
       const next = { ...prev, [req.id]: { ...prev[req.id], notes: noteVal, completed: correct } };
       saveProgress(next, currentModId, currentLesId);

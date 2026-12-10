@@ -17,6 +17,7 @@ import { sanitizeRichText, sanitizeEmailContent } from '@/lib/sanitize';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { repairVeSubmissionUrl, VE_SUBMISSION_ACCEPT } from '@/lib/ve-upload';
 import ShortAnswerReviewResult, { savedShortAnswerResult, shortAnswerProgressFields, shortAnswerResultOf } from '@/components/ShortAnswerReviewResult';
+import { answerMatches } from '@/lib/answer-match';
 import type { RequirementProps } from './types';
 import { AiNote, TaskButton, TaskOption, taskTheme } from './TaskCard';
 
@@ -206,7 +207,7 @@ export function EmailFramedRequirement({ req, qi, rowStyle, ctx }: RequirementPr
         const normalize = (s: string) => s.replace(/<[^>]*>/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
         const studentNorm = normalize(attempt);
         const expectedNorm = normalize(req.expectedAnswer || '');
-        const passed = studentNorm === expectedNorm || studentNorm.includes(expectedNorm) || expectedNorm.includes(studentNorm);
+        const passed = answerMatches(attempt, req.expectedAnswer || '') || studentNorm.includes(expectedNorm) || expectedNorm.includes(studentNorm);
         setEfPending(prev => ({ ...prev, [req.id]: attempt }));
         setNote(req.id, '');
         setTimeout(() => {
