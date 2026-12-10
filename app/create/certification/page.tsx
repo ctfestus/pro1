@@ -43,16 +43,16 @@ import type { CourseQuestion, QuestionType, SkillArea, CertificationPrepItem, Ce
 
 const EXAM_TYPES: QuestionTypeOrDownloads[] = ['multiple_choice', 'fill_blank', 'arrange', 'image', 'image_choice', 'code', 'python_exercise', 'compare', 'chart_fix', 'chart_find', 'chart_build'];
 
-type EditorTab = 'overview' | 'settings' | 'blueprint' | 'resources' | 'questions' | 'practice' | 'publish';
+type EditorTab = 'details' | 'design' | 'skills' | 'questions' | 'rules' | 'preparation' | 'publish';
 
 const EDITOR_TABS: { id: EditorTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'settings', label: 'Exam setup' },
-  { id: 'blueprint', label: 'Blueprint' },
-  { id: 'resources', label: 'Resources' },
+  { id: 'details', label: 'Details' },
+  { id: 'design', label: 'Design' },
+  { id: 'skills', label: 'Skills and cases' },
   { id: 'questions', label: 'Questions' },
-  { id: 'practice', label: 'Practice' },
-  { id: 'publish', label: 'Publish' },
+  { id: 'rules', label: 'Exam rules' },
+  { id: 'preparation', label: 'Preparation' },
+  { id: 'publish', label: 'Access and publish' },
 ];
 
 // Type names in sentence case ("Multiple choice"), whatever casing the shared labels use.
@@ -167,7 +167,7 @@ function CertificationEditor() {
   const [loading, setLoading] = useState(!!editId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [editorTab, setEditorTab] = useState<EditorTab>('overview');
+  const [editorTab, setEditorTab] = useState<EditorTab>('details');
   const [savedStatus, setSavedStatus] = useState<'draft' | 'published'>('draft');
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -349,10 +349,10 @@ function CertificationEditor() {
   const chip = (on: boolean) => (on ? { background: P.sel, color: P.onSel } : { color: C.muted, background: C.pill });
   const questionCount = (id: string) => state.questions.filter(q => q.skillAreaId === id).length;
   const readiness = [
-    { label: 'Certification', detail: state.title.trim() || 'Add a name', ready: !!state.title.trim(), tab: 'overview' as EditorTab },
+    { label: 'Certification', detail: state.title.trim() || 'Add a name', ready: !!state.title.trim(), tab: 'details' as EditorTab },
     { label: 'Exam questions', detail: `${state.questions.length} graded question${state.questions.length === 1 ? '' : 's'}`, ready: state.questions.length > 0, tab: 'questions' as EditorTab },
-    { label: 'Badge', detail: state.badgeImageUrl ? 'Added' : 'Optional, not added', ready: !!state.badgeImageUrl, tab: 'settings' as EditorTab },
-    { label: 'Preparation', detail: `${state.prepItems.length} course${state.prepItems.length === 1 ? '' : 's'}, ${state.practiceQuestions.length} practice question${state.practiceQuestions.length === 1 ? '' : 's'}`, ready: state.prepItems.length > 0 || state.practiceQuestions.length > 0, tab: state.practiceQuestions.length ? 'practice' as EditorTab : 'resources' as EditorTab },
+    { label: 'Badge', detail: state.badgeImageUrl ? 'Added' : 'Optional, not added', ready: !!state.badgeImageUrl, tab: 'design' as EditorTab },
+    { label: 'Preparation', detail: `${state.prepItems.length} course${state.prepItems.length === 1 ? '' : 's'}, ${state.practiceQuestions.length} practice question${state.practiceQuestions.length === 1 ? '' : 's'}`, ready: state.prepItems.length > 0 || state.practiceQuestions.length > 0, tab: 'preparation' as EditorTab },
   ];
 
   return (
@@ -385,7 +385,7 @@ function CertificationEditor() {
         </EditorHeader>
 
         <Card C={C} className="mt-4">
-        {editorTab === 'overview' && (
+        {editorTab === 'details' && (<>
           <Sect C={C} title="About the certification" first>
             <div>
               <label className={labelCls} style={{ color: C.muted }}>Name</label>
@@ -423,18 +423,10 @@ function CertificationEditor() {
               <p className="text-xs mt-2" style={{ color: C.muted }}>The link learners open. Leave blank to keep the current one.</p>
             </div>
           </Sect>
-        )}
+        </>)}
 
-        {editorTab === 'settings' && (<>
-          <Sect C={C} title="Scoring and time" first>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <NumField C={C} label="Pass mark (%)" value={state.passmark} min={0} max={100} onChange={v => update({ passmark: v })} />
-              <NumField C={C} label="Time limit (minutes, 0 for none)" value={state.timeLimit} min={0} max={600} onChange={v => update({ timeLimit: v })} />
-              <NumField C={C} label="Attempts (0 for unlimited)" value={state.maxAttempts} min={0} max={20} onChange={v => update({ maxAttempts: v })} />
-              <NumField C={C} label="Wait before a retake (hours, 0 for none)" value={state.retakeCooldownHours} min={0} max={720} onChange={v => update({ retakeCooldownHours: v })} />
-            </div>
-          </Sect>
-          <Sect C={C} title="Images">
+        {editorTab === 'design' && (<>
+          <Sect C={C} title="Cover and badge" first>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <span className={labelCls} style={{ color: C.muted }}>Cover image</span>
@@ -450,49 +442,12 @@ function CertificationEditor() {
               <CoverVideoField value={state.coverVideo} onChange={coverVideo => update({ coverVideo })} noun="certification" />
             </div>
           </Sect>
-          <Sect C={C} title="Accent color">
+          <Sect C={C} title="Accent colour">
             <AccentPicker C={C} theme={state.theme} customAccent={state.customAccent} onChange={update} />
-          </Sect>
-          <Sect C={C} title="Exam integrity">
-            <SwitchRow C={C} title="Exam protection" sub="Blocks copy and paste and right-click, asks for full screen and logs tab switches." on={state.examProtection} onChange={v => update({ examProtection: v })} />
-            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <SwitchRow C={C} title="Randomise question order" sub="Each attempt gets the questions in a new order." on={state.randomizeQuestions} onChange={v => update({ randomizeQuestions: v })} />
-            </div>
-            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <SwitchRow C={C} title="Shuffle answer options" sub="So answers cannot be shared as easily." on={state.shuffleOptions} onChange={v => update({ shuffleOptions: v })} />
-            </div>
-            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <NumField C={C} label={`Questions per attempt (0 for all${state.questions.length ? `; ${state.questions.length} in the bank` : ''})`}
-                value={state.questionPoolSize} min={0} max={Math.max(0, state.questions.length)} onChange={v => update({ questionPoolSize: v })} />
-            </div>
-          </Sect>
-          <Sect C={C} title="Who can take it" aside={state.availableToEveryone ? 'Everyone' : `${state.cohortIds.length} cohort${state.cohortIds.length === 1 ? '' : 's'}`}>
-            <SwitchRow C={C} title="Available to everyone" sub="Anyone with an account can take it. Cohort choices are set aside while this is on." on={state.availableToEveryone}
-              onChange={v => update({ availableToEveryone: v, ...(v ? { cohortIds: [] } : {}) })} />
-            {cohorts.length === 0 ? (
-              <p className="text-sm" style={{ color: C.muted }}>No bootcamp cohorts yet.</p>
-            ) : (
-              <div style={state.availableToEveryone ? { opacity: 0.45, pointerEvents: 'none' } : undefined} aria-hidden={state.availableToEveryone}>
-                {cohorts.map((c, i) => {
-                  const on = state.cohortIds.includes(c.id);
-                  return (
-                    <button key={c.id} type="button" role="checkbox" aria-checked={on}
-                      onClick={() => update({ availableToEveryone: false, cohortIds: on ? state.cohortIds.filter(x => x !== c.id) : [...state.cohortIds, c.id] })}
-                      className="w-full flex items-center gap-3 px-1 py-3 text-left text-sm font-semibold" style={{ color: C.text, borderTop: i ? `1px solid ${C.divider}` : undefined }}>
-                      <Tick on={on} C={C} />{c.name}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <PlanAccessPicker contentTable="certifications" contentId={editId} availableToEveryone={state.availableToEveryone}
-                onPublicAccessClosed={() => update({ availableToEveryone: false })} />
-            </div>
           </Sect>
         </>)}
 
-        {editorTab === 'blueprint' && (<>
+        {editorTab === 'skills' && (<>
           <Sect C={C} title="Skill areas" first>
             <p className="text-xs -mt-2" style={{ color: C.muted }}>The skills the exam assesses. Each question is linked to one.</p>
             {state.skillAreas.map((s, i) => (
@@ -521,35 +476,12 @@ function CertificationEditor() {
             ))}
             <div><button type="button" onClick={addScenario} className={btnSmClass} style={btnStyle('sec', C)}><Plus className="w-3.5 h-3.5" /> Add case study</button></div>
           </Sect>
-          <Sect C={C} title="Shared practice data">
+          <Sect C={C} title="Datasets">
             <SharedPlaygroundField C={C} inputStyle={inputStyle} value={state.playgroundData} onChange={pd => update({ playgroundData: pd })} />
           </Sect>
         </>)}
 
-        {editorTab === 'resources' && (<>
-          <Sect C={C} title="Study guide" first>
-            <StudyGuideField C={C} url={state.studyGuideUrl} name={state.studyGuideName} published={state.studyGuidePublished}
-              onChange={(url, name) => update({ studyGuideUrl: url, studyGuideName: name, ...(url ? {} : { studyGuidePublished: false }) })}
-              onPublish={v => update({ studyGuidePublished: v })} />
-          </Sect>
-          <Sect C={C} title="Poster">
-            <PosterField C={C} url={state.posterUrl} published={state.posterPublished}
-              onChange={url => update({ posterUrl: url, ...(url ? {} : { posterPublished: false }) })}
-              onPublish={v => update({ posterPublished: v })} />
-          </Sect>
-          <Sect C={C} title="Practice test">
-            <div>
-              <label className={labelCls} style={{ color: C.muted }}>Link</label>
-              <input value={state.practiceTestUrl} onChange={e => update({ practiceTestUrl: e.target.value })} placeholder="https://" className={FIELD} style={inputStyle} />
-              <p className="text-xs mt-2" style={{ color: C.muted }}>Learners can open it from the certification before the exam.</p>
-            </div>
-          </Sect>
-          <Sect C={C} title="Courses to prepare">
-            <PrepItemsField C={C} value={state.prepItems} onChange={items => update({ prepItems: items })} />
-          </Sect>
-        </>)}
-
-        {editorTab === 'questions' && (
+        {editorTab === 'questions' && (<>
           <Sect C={C} title="Exam questions" first>
             <p className="text-xs -mt-2" style={{ color: C.muted }}>Questions in the scored exam. Drag to reorder.</p>
             <QuestionList C={C} questions={state.questions} sensors={sensors} onDragEnd={onDragEnd}
@@ -559,11 +491,38 @@ function CertificationEditor() {
               onDelete={(id, no) => setPendingDelete({ list: 'questions', id, no })}
               onAdd={() => setPicking(true)} addLabel="Add question" />
           </Sect>
-        )}
+        </>)}
 
-        {/* Practice questions: a separate bank used only by practice mode, never the graded exam. */}
-        {editorTab === 'practice' && (
-          <Sect C={C} title="Practice questions" first>
+        {editorTab === 'rules' && (<>
+          <Sect C={C} title="Scoring and time" first>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <NumField C={C} label="Pass mark (%)" value={state.passmark} min={0} max={100} onChange={v => update({ passmark: v })} />
+              <NumField C={C} label="Time limit (minutes, 0 for none)" value={state.timeLimit} min={0} max={600} onChange={v => update({ timeLimit: v })} />
+              <NumField C={C} label="Attempts (0 for unlimited)" value={state.maxAttempts} min={0} max={20} onChange={v => update({ maxAttempts: v })} />
+              <NumField C={C} label="Wait before a retake (hours, 0 for none)" value={state.retakeCooldownHours} min={0} max={720} onChange={v => update({ retakeCooldownHours: v })} />
+            </div>
+          </Sect>
+          <Sect C={C} title="Exam integrity">
+            <SwitchRow C={C} title="Exam protection" sub="Blocks copy and paste and right-click, asks for full screen and logs tab switches." on={state.examProtection} onChange={v => update({ examProtection: v })} />
+            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
+              <SwitchRow C={C} title="Randomise question order" sub="Each attempt gets the questions in a new order." on={state.randomizeQuestions} onChange={v => update({ randomizeQuestions: v })} />
+            </div>
+            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
+              <SwitchRow C={C} title="Shuffle answer options" sub="So answers cannot be shared as easily." on={state.shuffleOptions} onChange={v => update({ shuffleOptions: v })} />
+            </div>
+            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
+              <NumField C={C} label={`Questions per attempt (0 for all${state.questions.length ? `; ${state.questions.length} in the bank` : ''})`}
+                value={state.questionPoolSize} min={0} max={Math.max(0, state.questions.length)} onChange={v => update({ questionPoolSize: v })} />
+            </div>
+          </Sect>
+        </>)}
+
+        {/* Everything a learner uses to get ready: required learning, the practice bank (never the graded exam) and downloads. */}
+        {editorTab === 'preparation' && (<>
+          <Sect C={C} title="Required courses and paths" first>
+            <PrepItemsField C={C} value={state.prepItems} onChange={items => update({ prepItems: items })} />
+          </Sect>
+          <Sect C={C} title="Practice questions">
             <p className="text-xs -mt-2" style={{ color: C.muted }}>Learners see the right answers and explanations after practising. These never appear in the exam; leave it empty to hide Practice.</p>
             <QuestionList C={C} questions={state.practiceQuestions} sensors={sensors} onDragEnd={onPracticeDragEnd}
               expandedId={expandedPractice} onToggle={id => setExpandedPractice(expandedPractice === id ? null : id)}
@@ -572,10 +531,51 @@ function CertificationEditor() {
               onDelete={(id, no) => setPendingDelete({ list: 'practiceQuestions', id, no })}
               onAdd={() => setPickingPractice(true)} addLabel="Add practice question" empty="No practice questions yet" />
           </Sect>
-        )}
+          <Sect C={C} title="Practice test">
+            <div>
+              <label className={labelCls} style={{ color: C.muted }}>Link</label>
+              <input value={state.practiceTestUrl} onChange={e => update({ practiceTestUrl: e.target.value })} placeholder="https://" className={FIELD} style={inputStyle} />
+              <p className="text-xs mt-2" style={{ color: C.muted }}>Learners can open it from the certification before the exam.</p>
+            </div>
+          </Sect>
+          <Sect C={C} title="Study guide">
+            <StudyGuideField C={C} url={state.studyGuideUrl} name={state.studyGuideName} published={state.studyGuidePublished}
+              onChange={(url, name) => update({ studyGuideUrl: url, studyGuideName: name, ...(url ? {} : { studyGuidePublished: false }) })}
+              onPublish={v => update({ studyGuidePublished: v })} />
+          </Sect>
+          <Sect C={C} title="Poster">
+            <PosterField C={C} url={state.posterUrl} published={state.posterPublished}
+              onChange={url => update({ posterUrl: url, ...(url ? {} : { posterPublished: false }) })}
+              onPublish={v => update({ posterPublished: v })} />
+          </Sect>
+        </>)}
 
         {editorTab === 'publish' && (<>
-          <Sect C={C} title="Status" first>
+          <Sect C={C} title="Who can take it" first aside={state.availableToEveryone ? 'Everyone' : `${state.cohortIds.length} cohort${state.cohortIds.length === 1 ? '' : 's'}`}>
+            <SwitchRow C={C} title="Available to everyone" sub="Anyone with an account can take it. Cohort choices are set aside while this is on." on={state.availableToEveryone}
+              onChange={v => update({ availableToEveryone: v, ...(v ? { cohortIds: [] } : {}) })} />
+            {cohorts.length === 0 ? (
+              <p className="text-sm" style={{ color: C.muted }}>No bootcamp cohorts yet.</p>
+            ) : (
+              <div style={state.availableToEveryone ? { opacity: 0.45, pointerEvents: 'none' } : undefined} aria-hidden={state.availableToEveryone}>
+                {cohorts.map((c, i) => {
+                  const on = state.cohortIds.includes(c.id);
+                  return (
+                    <button key={c.id} type="button" role="checkbox" aria-checked={on}
+                      onClick={() => update({ availableToEveryone: false, cohortIds: on ? state.cohortIds.filter(x => x !== c.id) : [...state.cohortIds, c.id] })}
+                      className="w-full flex items-center gap-3 px-1 py-3 text-left text-sm font-semibold" style={{ color: C.text, borderTop: i ? `1px solid ${C.divider}` : undefined }}>
+                      <Tick on={on} C={C} />{c.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
+              <PlanAccessPicker contentTable="certifications" contentId={editId} availableToEveryone={state.availableToEveryone}
+                onPublicAccessClosed={() => update({ availableToEveryone: false })} />
+            </div>
+          </Sect>
+          <Sect C={C} title="Status">
             <div>
               {savedStatus === 'published' ? <Pill tone="good" dot C={C}>Published</Pill> : <Pill tone="warn" C={C}>Draft</Pill>}
               <p className="text-sm mt-1.5" style={{ color: C.muted }}>{savedStatus === 'published' ? 'Learners it is given to can take the exam.' : 'Learners cannot see it yet.'}</p>
@@ -671,7 +671,7 @@ function ImagePickerField({ C, value, onChange, folder, placeholder, contain }: 
 }
 
 // Courses / learning paths a learner completes before the exam. These render on the certification
-// overview's "Complete courses" step as landing-page-style cards with hover previews. Instructors
+// overview's "Required preparation" section as landing-page-style cards with hover previews. Instructors
 // pick from PUBLISHED courses and learning paths (the same public views the landing page reads);
 // only ids + type are stored, so details resolve fresh at render time and unpublished items drop out.
 type PrepOption = { id: string; title: string; coverImage: string; type: 'course' | 'path' };
@@ -722,7 +722,7 @@ function PrepItemsField({ C, value, onChange }: {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs -mt-2" style={{ color: C.muted }}>Attach the courses or learning paths that build the skills for this certification. They appear on the certification page under &quot;Complete courses&quot; as cards with a hover preview.</p>
+        <p className="text-xs -mt-2" style={{ color: C.muted }}>Attach the courses or learning paths that build the skills for this certification. They appear on the certification page under Required preparation.</p>
       </div>
 
       {value.length > 0 && (
@@ -1088,7 +1088,7 @@ function SharedPlaygroundField({ C, inputStyle, value, onChange }: {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs -mt-2" style={{ color: C.muted }}>Define tables or datasets once here. Every question&apos;s runnable playground can reuse them, so you don&apos;t re-add the same data on each question.</p>
+        <p className="text-xs -mt-2" style={{ color: C.muted }}>Define tables or datasets once here. Every question&apos;s runnable playground can reuse them, so you do not add the same data to each question again.</p>
       </div>
       <div className="flex gap-2">
         {(['sql', 'python'] as const).map(l => (
