@@ -9,7 +9,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BarChart3, CheckCircle2, Download, ExternalLink, Pencil, Plus, ShieldCheck, Trash2, X, XCircle } from 'lucide-react';
+import { CheckCircle2, Download, Plus, X, XCircle } from 'lucide-react';
+import { ArrowSquareOut, ChartBar, PencilSimple, ShieldCheck, Trash } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { ConfirmModal } from '@/components/dashboard/cohorts/CohortModals';
@@ -154,11 +155,11 @@ function CertCard({ item, reach, onAnalytics, onDelete, C }: { item: any; reach:
   return (
     <ContentCard item={item} cover={item.cover_image} Icon={ShieldCheck} reach={reach} onOpen={onAnalytics} C={C}
       menu={(close) => [
-        { label: 'Analytics', sub: 'Attempts, pass rate, item analysis', icon: BarChart3, onClick: () => { close(); onAnalytics(); } },
-        { label: 'Preview', sub: 'As a learner sees it', icon: ExternalLink, onClick: () => { close(); window.open(`/${item.slug || item.id}`, '_blank', 'noopener'); } },
-        { label: 'Edit', sub: 'Questions, timing, pass mark', icon: Pencil, onClick: () => { close(); router.push(`/create/certification?id=${item.id}`); } },
+        { label: 'Analytics', sub: 'Attempts, pass rate, item analysis', icon: ChartBar, onClick: () => { close(); onAnalytics(); } },
+        { label: 'Preview', sub: 'As a learner sees it', icon: ArrowSquareOut, onClick: () => { close(); window.open(`/${item.slug || item.id}`, '_blank', 'noopener'); } },
+        { label: 'Edit', sub: 'Questions, timing, pass mark', icon: PencilSimple, onClick: () => { close(); router.push(`/create/certification?id=${item.id}`); } },
         null,
-        { label: 'Delete', sub: 'Asks first', icon: Trash2, danger: true, onClick: () => { close(); onDelete(); } },
+        { label: 'Delete', sub: 'Asks first', icon: Trash, danger: true, onClick: () => { close(); onDelete(); } },
       ]} />
   );
 }

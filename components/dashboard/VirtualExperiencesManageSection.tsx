@@ -6,7 +6,8 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BarChart3, Briefcase, Copy, Download, Pencil, Plus, Send, Trash2 } from 'lucide-react';
+import { Download, Plus } from 'lucide-react';
+import { ChartBar, Copy, DownloadSimple, PaperPlaneTilt, PencilSimple, Briefcase, Trash } from '@phosphor-icons/react';
 import { MenuSelect } from '@/components/MenuSelect';
 import { supabase } from '@/lib/supabase';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
@@ -50,13 +51,13 @@ function VECard({ form, reach, handleDuplicate, setFormToDelete, C }: {
     <ContentCard item={form} cover={cfg.coverImage} Icon={Briefcase} detail={cfg.company} reach={reach} onOpen={open} C={C}
       overlay={<PushStatusPill state={pushState} msg={pushMsg} className="top-3 left-3" />}
       menu={(close) => [
-        { label: 'Report', sub: 'Learners, progress and reviews', icon: BarChart3, onClick: () => { close(); open(); } },
-        { label: 'Edit', sub: 'Brief, modules and lessons', icon: Pencil, onClick: () => { close(); router.push(`/create/guided-project?id=${form.id}`); } },
+        { label: 'Report', sub: 'Learners, progress and reviews', icon: ChartBar, onClick: () => { close(); open(); } },
+        { label: 'Edit', sub: 'Brief, modules and lessons', icon: PencilSimple, onClick: () => { close(); router.push(`/create/guided-project?id=${form.id}`); } },
         { label: 'Duplicate', sub: 'A draft copy', icon: Copy, onClick: () => { close(); handleDuplicate(form); } },
-        { label: 'Export', sub: 'Download as a file', icon: Download, onClick: () => { close(); exportContent(form); } },
-        ...(SYNC_ENABLED ? [{ label: 'Push to platform', sub: 'Send the latest version', icon: Send, onClick: () => { close(); push(); } }] : []),
+        { label: 'Export', sub: 'Download as a file', icon: DownloadSimple, onClick: () => { close(); exportContent(form); } },
+        ...(SYNC_ENABLED ? [{ label: 'Push to platform', sub: 'Send the latest version', icon: PaperPlaneTilt, onClick: () => { close(); push(); } }] : []),
         null,
-        { label: 'Delete', sub: 'Asks first', icon: Trash2, danger: true, onClick: () => { close(); setFormToDelete(form.id); } },
+        { label: 'Delete', sub: 'Asks first', icon: Trash, danger: true, onClick: () => { close(); setFormToDelete(form.id); } },
       ]} />
   );
 }

@@ -4,7 +4,8 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BarChart3, BookOpen, Download, ExternalLink, Pencil, Send, Share2, Trash2 } from 'lucide-react';
+import { Download } from 'lucide-react';
+import { ArrowSquareOut, ChartBar, DownloadSimple, MonitorPlay, PaperPlaneTilt, PencilSimple, ShareNetwork, Trash } from '@phosphor-icons/react';
 import { MenuSelect } from '@/components/MenuSelect';
 import { exportAllInSection, exportContent } from '@/lib/dashboard-export';
 import { SYNC_ENABLED } from '@/lib/sync';
@@ -22,18 +23,18 @@ function CourseCard({ course, reach, onDelete, C }: { course: any; reach: Reach 
   const { state: pushState, msg: pushMsg, push } = usePushStatus('course', course.id);
   const open = () => router.push(`/dashboard/${course.id}`);
   return (
-    <ContentCard item={course} cover={course.config?.coverImage} Icon={BookOpen} reach={reach} onOpen={open} C={C}
+    <ContentCard item={course} cover={course.config?.coverImage} Icon={MonitorPlay} reach={reach} onOpen={open} C={C}
       overlay={<PushStatusPill state={pushState} msg={pushMsg} className="top-3 left-3" />}
       menu={(close, from) => [
-        { label: 'Edit', sub: 'Lessons, settings and publishing', icon: Pencil, onClick: () => { close(); open(); } },
-        { label: 'Report', sub: 'Learners and results', icon: BarChart3, onClick: () => { close(); router.push(`/dashboard/${course.id}?tab=responses`); } },
-        { label: 'Preview', sub: 'As a learner sees it', icon: ExternalLink, onClick: () => { close(); window.open(`/${course.slug || course.id}`, '_blank', 'noopener'); } },
+        { label: 'Edit', sub: 'Lessons, settings and publishing', icon: PencilSimple, onClick: () => { close(); open(); } },
+        { label: 'Report', sub: 'Learners and results', icon: ChartBar, onClick: () => { close(); router.push(`/dashboard/${course.id}?tab=responses`); } },
+        { label: 'Preview', sub: 'As a learner sees it', icon: ArrowSquareOut, onClick: () => { close(); window.open(`/${course.slug || course.id}`, '_blank', 'noopener'); } },
         // Share opens by the menu's own button.
-        { label: 'Share', sub: 'Link and social posts', icon: Share2, onClick: () => { setShareFrom(from); close(); } },
-        { label: 'Export', sub: 'Download as a file', icon: Download, onClick: () => { close(); exportContent(course); } },
-        ...(SYNC_ENABLED ? [{ label: 'Push to platform', sub: 'Send the latest version', icon: Send, onClick: () => { close(); push(); } }] : []),
+        { label: 'Share', sub: 'Link and social posts', icon: ShareNetwork, onClick: () => { setShareFrom(from); close(); } },
+        { label: 'Export', sub: 'Download as a file', icon: DownloadSimple, onClick: () => { close(); exportContent(course); } },
+        ...(SYNC_ENABLED ? [{ label: 'Push to platform', sub: 'Send the latest version', icon: PaperPlaneTilt, onClick: () => { close(); push(); } }] : []),
         null,
-        { label: 'Delete', sub: 'Asks first', icon: Trash2, danger: true, onClick: () => { close(); onDelete(course.id); } },
+        { label: 'Delete', sub: 'Asks first', icon: Trash, danger: true, onClick: () => { close(); onDelete(course.id); } },
       ]}>
       {shareFrom && <ShareMenu form={course} triggerRect={shareFrom} onClose={() => setShareFrom(null)} />}
     </ContentCard>
