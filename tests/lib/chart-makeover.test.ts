@@ -1,0 +1,224 @@
+import { describe, it, expect } from 'vitest';
+
+import {
+  baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
+  growthOf, markedChecks, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
+  type ChartMakeover, type LearnerVersion,
+} from '@/lib/chart-makeover';
+import { validateVirtualExperienceForPublish } from '@/lib/virtual-experience-validation';
+
+/** The example with a good version that fixes the one chart. */
+function oneChart(): ChartMakeover {
+  const m = exampleMakeover();
+  return { ...m, good: { ...m.good, specs: { c0: { ...m.one.spec!, type: 'bar', sort: 'desc', axisMin: 0, colours: 'focus', focus: 'Greater Accra', legend: false, labels: false, frame: false, background: false, title: 'Greater Accra drove Q3' } } } };
+}
+
+describe('chart makeover format settings', () => {
+  it('formats numbers plain, with commas or short', () => {
+    expect(fmtNum(1840, 'plain')).toBe('1840');
+    expect(fmtNum(1840, 'comma')).toBe('1,840');
+    expect(fmtNum(1840, 'short')).toBe('1.8K');
+    expect(fmtNum(412, 'short')).toBe('412');
+    expect(fmtNum(2_450_000, 'short')).toBe('2.5M');
+  });
+
+  it('reads an older saved chart with the settings it always had', () => {
+    const s = normalizeSpec({ type: 'bar' });
+    expect([s.fmt, s.labelPos, s.legendPos, s.axisTitles, s.fontSize, s.lineW, s.markers, s.tint]).toEqual(['plain', 'outside', 'top', false, 'medium', 'medium', true, '']);
+  });
+
+  it('turns a format change in the good version into a check learners can meet', () => {
+    const m = exampleMakeover();
+    m.good.specs = { c0: { ...m.one.spec!, fmt: 'short', tint: '#0F9D8A' } };
+    const checks = markedChecks(m);
+    expect(checks.map(x => x.c.key)).toEqual(['fmt', 'tint']);
+    const lv: LearnerVersion = { ...emptyLearnerVersion(), specs: { c0: { ...m.one.spec!, fmt: 'short' } } };
+    expect(fixChecks(m, lv).map(c => [c.text, c.pass])).toEqual([['Show numbers in short form, such as 1.8K', true], ['Use teal as the main colour', false]]);
+  });
+
+  it('reads an older saved chart with no note and no reference line', () => {
+    const s = normalizeSpec({ type: 'bar' });
+    expect([s.note, s.noteOn, s.refLine, s.refValue, s.refLabel]).toEqual(['', '', 'none', 0, '']);
+  });
+
+  it('marks a note on the right item, whatever its wording, and a reference line by kind and value', () => {
+    const m = exampleMakeover();
+    m.good.specs = { c0: { ...m.one.spec!, note: 'Biggest region', noteOn: 'Greater Accra', refLine: 'value', refValue: 300, refLabel: 'Target' } };
+    expect(markedChecks(m).map(x => x.c.key)).toEqual(['note', 'ref']);
+    const mine = (p: Partial<typeof m.one.spec>) => fixChecks(m, { ...emptyLearnerVersion(), specs: { c0: { ...m.one.spec!, ...p } } }).map(c => c.pass);
+    expect(mine({ note: 'Led Q3', noteOn: 'Greater Accra', refLine: 'value', refValue: 300 })).toEqual([true, true]);
+    expect(mine({ note: 'Led Q3', noteOn: 'Ashanti', refLine: 'average' })).toEqual([false, false]);
+    expect(fixChecks(m, emptyLearnerVersion()).map(c => c.text)).toEqual(['Add a note on Greater Accra', 'Add a reference line at 300']);
+  });
+
+  it('marks colours set on single items by the colour each item shows, however it was set', () => {
+    const m = exampleMakeover();
+    m.good.specs = { c0: { ...m.one.spec!, fills: { 'Greater Accra': '#E8730C', Volta: 'grey' } } };
+    expect(markedChecks(m).map(x => x.c.key)).toEqual(['fills']);
+    expect(fixChecks(m, emptyLearnerVersion()).map(c => c.text)).toEqual(['Colour Greater Accra orange and Volta grey']);
+    const mine = (p: Partial<typeof m.one.spec>) => fixChecks(m, { ...emptyLearnerVersion(), specs: { c0: { ...m.one.spec!, ...p } } })[0].pass;
+    expect(mine({ fills: { 'Greater Accra': '#E8730C', Volta: 'grey' } })).toBe(true);
+    // Highlight with an orange main colour greys Volta and colours Greater Accra orange: the same picture.
+    expect(mine({ colours: 'focus', focus: 'Greater Accra', tint: '#E8730C' })).toBe(true);
+    expect(mine({ fills: { 'Greater Accra': '#D64554', Volta: 'grey' } })).toBe(false);
+  });
+
+  it('keeps only known colours on single items from saved work', () => {
+    expect(normalizeSpec({ type: 'bar', fills: { Volta: 'grey', Ashanti: '#123456', '': 'grey' } }).fills).toEqual({ Volta: 'grey' });
+  });
+});
+
+describe('chart makeover checks', () => {
+  it('lists each change between the bad and the good chart, with the title off by default', () => {
+    const m = oneChart();
+    const items = changeGroups(m)[0].items.map(c => c.key);
+    expect(items).toEqual(['type', 'sort', 'axis', 'colour', 'legend', 'labels', 'frame', 'background', 'title']);
+    expect(markedChecks(m).map(x => x.c.key)).not.toContain('title');
+  });
+
+  it('marks an untouched version as failing every check and the good version as passing them', () => {
+    const m = oneChart();
+    expect(fixChecks(m, emptyLearnerVersion()).every(c => !c.pass)).toBe(true);
+    const fixed: LearnerVersion = { ...emptyLearnerVersion(), specs: { c0: goodSpec(m, m.one) } };
+    expect(fixChecks(m, fixed).every(c => c.pass)).toBe(true);
+    expect(scoreOf(fixChecks(m, fixed))).toBe(100);
+  });
+
+  it('accepts another chart type when the instructor allows it', () => {
+    const m = oneChart();
+    const lv: LearnerVersion = { ...emptyLearnerVersion(), specs: { c0: { ...goodSpec(m, m.one), type: 'column' } } };
+    const typeCheck = () => fixChecks(m, lv)[0];
+    expect(typeCheck().pass).toBe(false);
+    m.also = { 'c0:type': ['column'] };
+    expect(typeCheck().pass).toBe(true);
+  });
+
+  it('switching a check off leaves it out of the score', () => {
+    const m = oneChart();
+    const before = markedChecks(m).length;
+    m.marks = { 'c0:legend': false };
+    expect(markedChecks(m)).toHaveLength(before - 1);
+  });
+
+  it('marks dashboard visuals by name, including one to delete', () => {
+    const m = { ...exampleMakeover(), mode: 'dash' as const };
+    const labels = fixChecks(m, emptyLearnerVersion()).map(c => c.text);
+    expect(labels).toEqual(['GHS 1.14m Q3 sales: show growth of 6% up vs Q2 on this card', '7,950 Q3 orders: remove this visual']);
+    const lv: LearnerVersion = { ...emptyLearnerVersion(), removed: { k2: true }, cards: { k1: { cmp: 'growth', cmpValue: '+6', cmpLabel: 'VS Q2' } } };
+    expect(fixChecks(m, lv).every(c => c.pass)).toBe(true);
+  });
+});
+
+describe('chart makeover data and cards', () => {
+  const m = exampleMakeover();
+  const region = tableOf(m, 'region')!;
+
+  it('draws the category and the first number, and a scatter plots two numbers', () => {
+    const t = m.one;
+    expect(colsOf(t, region, 'column')).toEqual(['Region', 'Sales']);
+    expect(dataOf(t, region, 'scatter').rows[0]).toMatchObject({ l: 'Ashanti', v: 268, x: 1840 });
+    expect(dataOf({ ...t, cols: ['Region'] }, region, 'column').ok).toBe(false);
+    expect(dataOf({ ...t, cols: ['Region', 'Orders'] }, region, 'bar')).toMatchObject({ ok: true, valueName: 'Orders', unit: 'Orders' });
+  });
+
+  it('sums money in its unit, counts text and keeps a custom label', () => {
+    expect(unitMoney('GHS thousand, Q3 2026')).toEqual({ cur: 'GHS', scale: 1000 });
+    expect(cardData({ id: 'k', kind: 'kpi', w: 2, table: 'region', field: 'Sales', agg: 'sum' }, region)).toMatchObject({ value: 'GHS 1.14m', label: 'Sum of Sales', amt: 1140000 });
+    expect(cardData({ id: 'k', kind: 'kpi', w: 2, table: 'region', field: 'Region', agg: 'sum', label: 'Regions' }, region)).toMatchObject({ value: '8', label: 'Regions' });
+    expect(cardData({ id: 'k', kind: 'kpi', w: 2, table: 'region', field: 'Orders', agg: 'avg' }, region).value).toBe('994');
+  });
+
+  it('reads growth from the sign and works out a target', () => {
+    expect(growthOf({ cmpValue: '-4%' })).toMatchObject({ ok: true, n: -4, txt: '4% down' });
+    expect(growthOf({ cmpValue: '0' })).toMatchObject({ ok: true, txt: 'No change' });
+    expect(growthOf({ cmpValue: 'soon' }).ok).toBe(false);
+    expect(parseAmt('GHS 1.2m')).toBe(1200000);
+    expect(parseAmt('950k')).toBe(950000);
+    expect(targetOf({ cmpValue: 'GHS 1.2m', amt: 1140000, cur: 'GHS' })).toMatchObject({ ok: true, pct: 95, good: false, txt: 'GHS 1.20m' });
+  });
+
+  it('treats the same comparison typed two ways as one', () => {
+    const k1 = m.tiles[0];
+    const a = goodCard(m, k1), b = { ...baseCard(k1, region), cmp: 'growth' as const, cmpValue: '+6', cmpLabel: ' vs q2 ' };
+    expect(cmpKey(a)).toBe(cmpKey(b));
+  });
+});
+
+describe('chart makeover tables', () => {
+  it('reads a paste with a header, units and thousands separators', () => {
+    const t = tableFromCells(cellsFromText('Region\tSales (GHS thousand)\tOrders\nAshanti\t1,268\t40\nVolta\tGHS 49\t7'), 't1', 'Sales')!;
+    expect(t.cat).toBe('Region');
+    expect(t.columns).toEqual([{ name: 'Sales', unit: 'GHS thousand' }, { name: 'Orders', unit: '' }]);
+    expect(t.rows).toEqual([{ label: 'Ashanti', values: [1268, 40] }, { label: 'Volta', values: [49, 7] }]);
+  });
+
+  it('reads numbers without a header and refuses text only', () => {
+    expect(tableFromCells(cellsFromText('A,1\nB,2'), 't', 'x')?.columns).toEqual([{ name: 'Value 1', unit: '' }]);
+    expect(tableFromCells(cellsFromText('Only text'), 't', 'x')).toBeNull();
+  });
+
+  it('normalizes saved data it cannot trust', () => {
+    const m = normalizeMakeover({ mode: 'dash', tables: [{ id: 'a', columns: [{ name: 'V' }], rows: [{ label: 'x', values: ['7'] }] }], tiles: [{ kind: 'chart', spec: { type: 'radar' } }], headline: 'shout' });
+    expect(m.tables[0].rows[0].values).toEqual([0]);
+    expect(m.tiles[0].spec?.type).toBe('column');
+    expect(m.headline).toBe('pick');
+    expect(normalizeMakeover(null).tables.length).toBe(2);
+  });
+});
+
+describe('chart makeover validation', () => {
+  const config = (req: Record<string, unknown>) => ({
+    company: 'AFC', role: 'Analyst', tagline: 'Fix charts.',
+    modules: [{ id: 'm1', title: 'Charts', lessons: [{ id: 'l1', title: 'Fix it', body: '<p>Go.</p>', requirements: [{ id: 'r', type: 'chart_makeover', label: 'Fix the chart', ...req }] }] }],
+  });
+
+  it('accepts the example', () => {
+    expect(validateVirtualExperienceForPublish(config({ description: 'Please fix this.', makeover: exampleMakeover() }))).toEqual([]);
+  });
+
+  it('flags a missing brief, repeated labels, negative values and an empty right headline', () => {
+    const m = exampleMakeover();
+    m.tables[0].rows[1] = { label: 'Ashanti', values: [-5, 1] };
+    m.heads = ['One', ''];
+    m.right = 1;
+    const messages = validateVirtualExperienceForPublish(config({ description: '', makeover: m })).map(i => i.message);
+    expect(messages).toEqual(expect.arrayContaining([
+      'Module 1, mission 1, task 1 needs a brief.',
+      'Module 1, mission 1, task 1: Row labels in Sales by region must be different.',
+      'Module 1, mission 1, task 1: Values in Sales by region must be numbers of zero or more.',
+      'Module 1, mission 1, task 1 needs at least two headlines and a right one.',
+    ]));
+  });
+});
+
+describe('chart makeover manager reply', () => {
+  const attempt = (m: ChartMakeover, pass: boolean[], head?: boolean) => {
+    const checks = fixChecks(m, emptyLearnerVersion()).map((c, i) => ({ ...c, pass: pass[i] ?? false }));
+    const all = head === undefined ? checks : [...checks, { text: 'Picked the right headline', pass: head, key: 'headline' }];
+    const score = scoreOf(all);
+    return { version: emptyLearnerVersion(), pick: -1, write: '', score, passed: score >= 70, checks: all };
+  };
+
+  it('praises a full fix and has nothing left to ask', () => {
+    const m = oneChart();
+    const n = fixChecks(m, emptyLearnerVersion()).length;
+    const r = managerReply(m, attempt(m, Array(n).fill(true), true));
+    expect(r.opening).toMatch(/ready to send/);
+    expect(r.close).toBe('');
+    expect(r.headline).toMatch(/makes the point/);
+  });
+
+  it('points to what is still open and asks for another look when it does not pass', () => {
+    const m = oneChart();
+    const r = managerReply(m, attempt(m, [true], false));
+    expect(r.opening).toMatch(/not ready to send/);
+    expect(r.works).toBe('I like the chart type.');
+    expect(r.headline).toMatch(/does not make the point/);
+    expect(r.close).toMatch(/checklist below and send it back/);
+  });
+
+  it('leaves the headline out when the task has none', () => {
+    const m = oneChart();
+    expect(managerReply(m, attempt(m, [])).headline).toBe('');
+  });
+});

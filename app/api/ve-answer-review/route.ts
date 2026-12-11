@@ -162,7 +162,9 @@ export async function POST(req: NextRequest) {
   const lessonLine  = [moduleTitle, lessonTitle].filter(Boolean).join(' > ');
 
   // The step's own pass score; 60 when the instructor left it blank.
-  const passMark = reviewMinScore(target) ?? PASS_MARK;
+  // A chart makeover's minScore is the share of its checks needed, not a headline score: its headline
+  // is held to the default mark.
+  const passMark = target.type === 'chart_makeover' ? PASS_MARK : (reviewMinScore(target) ?? PASS_MARK);
   const criteria: string[] = Array.isArray(rubric) ? rubric.filter(c => typeof c === 'string' && c.trim()).map((c: string) => c.trim()) : [];
   const contextLine  = context       ? `Context: ${context}` : '';
   const modelLine    = expectedAnswer ? `Strong answer covers: ${expectedAnswer}` : '';

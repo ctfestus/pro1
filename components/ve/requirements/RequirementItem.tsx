@@ -13,6 +13,7 @@ import { AiReviewRequirement } from './AiReviewRequirement';
 import { TextRequirement } from './TextRequirement';
 import { TaskRequirement } from './TaskRequirement';
 import { ChartStoryRequirement } from './ChartStoryRequirement';
+import { ChartMakeoverRequirement } from './ChartMakeoverRequirement';
 
 const AI_REVIEW_TYPES: Requirement['type'][] = ['dashboard_critique', 'code_review', 'excel_review', 'document_review'];
 
@@ -44,6 +45,7 @@ export function RequirementItem({ req, qi, ctx }: { req: Requirement; qi: number
   if (req.type === 'debrief') return <DebriefRequirement {...props} />;
   // Draws its own manager email above the tool when emailFrame is set.
   if (req.type === 'chart_story') return <ChartStoryRequirement {...props} />;
+  if (req.type === 'chart_makeover') return <ChartMakeoverRequirement {...props} />;
   if (req.emailFrame && emailFrameHandles(req, isMcq)) return <EmailFramedRequirement {...props} />;
   if (isMcq) return <McqRequirement {...props} />;
   if (req.type === 'linkedin_share') return <LinkedInShareRequirement {...props} />;

@@ -1,0 +1,338 @@
+'use client';
+
+import { useRef, useState } from 'react';
+import type React from 'react';
+import { fmtNum, type MakeoverSpec, type VisualData } from '@/lib/chart-makeover';
+
+// One chart of a chart makeover, drawn as positioned boxes so every type (column to treemap) looks
+// the same in the editor, the learner's workspace and the before and after. Border and Background
+// dress the whole visual, title included, so the content sits inside a padding. Hovering a mark
+// shows a tooltip with its category and value, as BI tools do. A note sits beside the item it is
+// pinned to (or free in the corner), and a reference line runs dashed across the plot.
+
+const nice = (m: number) => { const raw = m / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), n = raw / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
+const BODY = 'var(--platform-body-font, Inter), system-ui, sans-serif';
+const HEAD = 'var(--platform-heading-font, Lato), var(--platform-body-font, Inter), sans-serif';
+
+type Tip = [string, string][];
+interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
+interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
+const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
+
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked }: {
+  spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
+  /** Clicking an item's mark (a bar, column or point) hands its label up, to pin a note to it. */
+  onPick?: (item: string, e: React.MouseEvent) => void;
+  /** The item being annotated, outlined. */
+  picked?: string;
+}) {
+  const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
+  const k = dark
+    ? { card: '#1E1F26', head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', grid: 'rgba(255,255,255,0.10)', axis: 'rgba(255,255,255,0.28)', plotBg: '#24262d', frame: 'rgba(255,255,255,0.35)', grey: '#4b515d', blue: '#338ced',
+        cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] }
+    : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', grey: '#c9ced6', blue: '#257de0',
+        cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] };
+  let rows = data.rows;
+  if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
+  if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
+  const bg = s.background ? k.plotBg : k.card;
+  const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
+  const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
+  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : main);
+  const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
+  const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
+  const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
+  const hi = (l: string): React.CSSProperties => (s.colours === 'focus' && l === s.focus ? { color: k.head, fontWeight: 700 } : {});
+  const S: Shape[] = [];
+  const box = (x: number, y: number, w: number, h: number, extra: React.CSSProperties, tip?: Tip, item?: string) => S.push({ style: { position: 'absolute', left: x, top: y, width: w, height: h, ...extra }, tip, item });
+  const tipOf = (r: { l: string; v: number; x?: number }): Tip => [
+    [data.cat || 'Category', r.l], [data.valueName || 'Value', num(r.v)],
+    ...(s.type === 'scatter' && r.x !== undefined ? [[data.xName || 'X', num(r.x)] as [string, string]] : []),
+  ];
+  let pie: PieHit | null = null;
+  // Where each item's mark ends, for a note pinned to it: above a column or point, right of a bar.
+  const anchors: Record<string, { x: number; y: number; side: 'up' | 'right' }> = {};
+  const refOf = () => (s.refLine === 'average' ? rows.reduce((a, r) => a + r.v, 0) / (rows.length || 1) : s.refValue);
+  const refText = (v: number) => `${s.refLabel.trim() || (s.refLine === 'average' ? 'Average' : 'Reference')} ${num(Math.round(v * 10) / 10)}`;
+  const refColour = dark ? 'rgba(248,250,252,0.75)' : 'rgba(17,17,17,0.7)';
+  // As in the chart review task: the note is plain text in its item's colour, wrapped to a narrow column.
+  const noteT = (s.note || '').trim(), noteW = Math.max(80, Math.min(W * 0.3, 140));
+  // A bar chart leaves room on its right for a note pinned to one of its bars.
+  const barNoteW = s.type === 'bar' && noteT && rows.some(r => r.l === s.noteOn) ? noteW : 0;
+  const ref = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<{ x: number; y: number; tip: Tip } | null>(null);
+  const showTip = (e: React.MouseEvent, tip: Tip) => {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setHover({ x: e.clientX - r.left, y: e.clientY - r.top, tip });
+  };
+  const text = (x: number, y: number, t: string, extra?: React.CSSProperties) => S.push({ text: t, style: { position: 'absolute', left: x, top: y, pointerEvents: 'none', ...font, ...extra } });
+  const showLegend = !!s.legend && s.type !== 'pie' && s.type !== 'donut';
+  const legBottom = showLegend && s.legendPos === 'bottom';
+  const top = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8);
+  const valTitle = `${data.valueName || 'Value'}${data.unit && !hasTitle ? ` (${data.unit})` : ''}`, at = s.axisTitles ? fs + 8 : 0;
+  const vText = (x: number, y: number, len: number, t: string) => S.push({ text: t, style: { position: 'absolute', left: x, top: y + len, width: len, textAlign: 'center', transform: 'rotate(-90deg)', transformOrigin: '0 0', pointerEvents: 'none', ...font, color: k.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' } });
+
+  draw();
+  drawNote();
+  function draw() {
+    const H = OH - pad * 2 - (legBottom ? 22 : 0);
+    if (!rows.length) return;
+    if (s.type === 'pie' || s.type === 'donut') {
+      const tot = rows.reduce((a, r) => a + r.v, 0) || 1, D = Math.max(20, Math.min(H - top - 14, W * (s.legend ? 0.48 : 0.8)));
+      const cx = s.legend ? W * 0.28 : W / 2, cy = top + 6 + D / 2, hole = s.type === 'donut' ? 0.6 : 0;
+      let a = 0;
+      const st = rows.map(r => { const b = a + r.v / tot * 360, x = `${colour(r)} ${a.toFixed(2)}deg ${b.toFixed(2)}deg`; a = b; return x; });
+      box(cx - D / 2, cy - D / 2, D, D, { borderRadius: '50%', background: `conic-gradient(${st.join(', ')})` });
+      let run = 0;
+      pie = { cx, cy, r: D / 2, hole, ends: rows.map(r => (run += r.v / tot * 360)), tips: rows.map(r => [...tipOf(r), ['Share', `${Math.round(r.v / tot * 100)}%`]]), labels: rows.map(r => r.l) };
+      if (hole) box(cx - D * hole / 2, cy - D * hole / 2, D * hole, D * hole, { borderRadius: '50%', background: bg });
+      if (s.labels) {
+        let acc = 0;
+        rows.forEach(r => {
+          const share = r.v / tot, mid = (acc + share / 2) * 2 * Math.PI; acc += share;
+          if (share < 0.06) return;
+          const rr = D / 2 * (hole ? (1 + hole) / 2 : 0.66);
+          text(cx + rr * Math.sin(mid), cy - rr * Math.cos(mid) - 7, `${Math.round(share * 100)}%`, { color: '#ffffff', fontWeight: 700, transform: 'translateX(-50%)', textShadow: '0 0 3px rgba(0,0,0,0.55)' });
+        });
+      }
+      if (s.legend) rows.forEach((r, i) => {
+        const y = top + 6 + i * (fs + 7); if (y > H - 14) return;
+        box(W * 0.58, y + 2, 9, 9, { borderRadius: 2, background: colour(r) });
+        text(W * 0.58 + 15, y, r.l, hi(r.l));
+      });
+      return;
+    }
+    if (s.type === 'funnel') {
+      const mx = Math.max(...rows.map(r => r.v), 1), lw = small ? 74 : 104, area = W - lw - 8, n = rows.length;
+      const gap = 4, bh = Math.max(10, Math.min(30, (H - top - 6) / n - gap));
+      rows.forEach((r, i) => {
+        const y = top + 4 + i * (bh + gap), bw = Math.max(4, area * r.v / mx), x = lw + (area - bw) / 2;
+        box(x, y, bw, bh, { background: colour(r) }, tipOf(r), r.l);
+        text(lw - 8, y + bh / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+        if (s.labels) text(lw + area / 2, y + bh / 2 - 7, num(r.v), { transform: 'translateX(-50%)', color: bw > 40 ? '#ffffff' : k.text, fontWeight: 600 });
+      });
+      return;
+    }
+    if (s.type === 'treemap') {
+      const items = rows.slice().sort((a, b) => b.v - a.v).filter(r => r.v > 0);
+      const lay = (list: typeof items, x: number, y: number, w: number, h: number) => {
+        if (!list.length) return;
+        if (list.length === 1) {
+          const r = list[0];
+          box(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2), { background: colour(r) }, tipOf(r), r.l);
+          if (w > 54 && h > 22) text(x + 7, y + 5, r.l, { color: '#ffffff', fontWeight: 600, maxWidth: w - 14, overflow: 'hidden', textOverflow: 'ellipsis' });
+          if (s.labels && w > 40 && h > 40) text(x + 7, y + 5 + fs + 4, num(r.v), { color: '#ffffff' });
+          return;
+        }
+        const tot = list.reduce((a, r) => a + r.v, 0);
+        let acc = 0, cut = 0;
+        while (cut < list.length - 1 && acc + list[cut].v <= tot / 2) { acc += list[cut].v; cut++; }
+        if (cut === 0) { acc = list[0].v; cut = 1; }
+        const f = acc / tot;
+        if (w >= h) { lay(list.slice(0, cut), x, y, w * f, h); lay(list.slice(cut), x + w * f, y, w * (1 - f), h); }
+        else { lay(list.slice(0, cut), x, y, w, h * f); lay(list.slice(cut), x, y + h * f, w, h * (1 - f)); }
+      };
+      lay(items, 0, top + 2, W, H - top - 2);
+      return;
+    }
+    if (s.type === 'table') {
+      const rh = Math.max(16, Math.min(28, (H - top - 8) / (rows.length + 2))), cw = Math.min(W, 420), vx = cw - 10;
+      text(10, top + rh / 2 - 7, data.cat || 'Category', { color: k.head, fontWeight: 700 });
+      text(vx, top + rh / 2 - 7, `Sum of ${data.valueName}`, { color: k.head, fontWeight: 700, transform: 'translateX(-100%)' });
+      box(0, top + rh - 1, cw, 1, { background: k.axis });
+      rows.forEach((r, i) => {
+        const y = top + rh * (i + 1), on = s.colours === 'focus' && r.l === s.focus;
+        if (on) box(0, y, cw, rh, { background: dark ? 'rgba(51,140,237,0.22)' : 'rgba(37,125,224,0.12)' });
+        if (s.grid) box(0, y + rh - 1, cw, 1, { background: k.grid });
+        text(10, y + rh / 2 - 7, r.l, hi(r.l));
+        text(vx, y + rh / 2 - 7, num(r.v), { transform: 'translateX(-100%)', ...hi(r.l) });
+      });
+      const ty = top + rh * (rows.length + 1);
+      box(0, ty, cw, 1, { background: k.axis });
+      text(10, ty + rh / 2 - 7, 'Total', { color: k.head, fontWeight: 700 });
+      text(vx, ty + rh / 2 - 7, num(rows.reduce((a, r) => a + r.v, 0)), { color: k.head, fontWeight: 700, transform: 'translateX(-100%)' });
+      return;
+    }
+    if (s.type === 'scatter') {
+      const pl = (small ? 34 : 42) + at, pr = 14, pt = top + 14, pb = small ? 34 : 40, pw = W - pl - pr, ph = H - pt - pb;
+      if (at) vText(0, pt, ph, valTitle);
+      const ymin = s.axisMin || 0, ys = nice(Math.max(...rows.map(r => r.v), 1)), ymax = Math.max(ymin + ys, Math.ceil(Math.max(...rows.map(r => r.v)) / ys) * ys);
+      const xs = nice(Math.max(...rows.map(r => r.x), 1)), xmax = Math.ceil(Math.max(...rows.map(r => r.x), 1) / xs) * xs;
+      const fx = (x: number) => pl + pw * Math.max(0, x) / (xmax || 1), fy = (v: number) => pt + ph * (1 - Math.max(0, (v - ymin) / ((ymax - ymin) || 1)));
+      for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, num(Math.round(t)), { color: k.faint, transform: 'translateX(-100%)' }); }
+      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, num(Math.round(t)), { color: k.faint, transform: 'translateX(-50%)' }); }
+      box(pl, pt + ph, pw, 1, { background: k.axis }); box(pl, pt, 1, ph, { background: k.axis });
+      text(pl + pw / 2, pt + ph + (small ? 18 : 21), data.xName, { color: k.text, fontWeight: 600, transform: 'translateX(-50%)' });
+      rows.forEach(r => {
+        const x = fx(r.x), y = fy(r.v), on = s.colours === 'focus' && r.l === s.focus, dd = on ? 12 : 10;
+        box(x - dd / 2, y - dd / 2, dd, dd, { borderRadius: '50%', background: colour(r), boxShadow: `0 0 0 2px ${bg}` }, tipOf(r), r.l);
+        anchors[r.l] = { x, y: y - dd / 2, side: 'up' };
+        if (s.labels || on) text(x + 8, y - 8, r.l, hi(r.l));
+      });
+      if (s.refLine !== 'none') {
+        const v = refOf(), y = fy(v);
+        if (y >= pt && y <= pt + ph) { box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}` }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 1 }); }
+      }
+      return;
+    }
+    const wf = s.type === 'waterfall', lineLike = s.type === 'line' || s.type === 'area';
+    const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0), mx = wf ? rows.reduce((a, r) => a + r.v, 0) : Math.max(...rows.map(r => r.v));
+    const step = nice(Math.max(mx, 1)), min = s.axisMin || 0, max = Math.max(min + step, Math.ceil(mx / step) * step);
+    const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
+    const pw = W - pl - pr;
+    // Category labels under the axis, as Power BI does: flat when each fits its slot, slanted when not, and cut short
+    // only when even slanted they would take more than a third of the chart. The room below the axis follows them.
+    const labW = Math.max(0, ...rows.map(r => r.l.length), wf ? 5 : 0) * fs * 0.58;
+    const flat = labW <= pw / Math.max(1, n) - 6;
+    const slantH = Math.min(H * 0.32, labW * 0.574 + fs + 8), slantW = Math.max(24, (slantH - fs - 8) / 0.574);
+    const pb = (bar ? 22 : flat ? fs + 16 : slantH + 4) + at;
+    const xLabel = (x: number, y: number, l: string, extra?: React.CSSProperties) => text(x, y, l, flat
+      ? { transform: 'translateX(-50%)', ...extra }
+      : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: slantW, overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
+    const ph = H - pt - pb, frac = (v: number) => Math.max(0, (v - min) / (max - min || 1));
+    if (at) {
+      vText(0, pt, ph, bar ? (data.cat || 'Category') : valTitle);
+      text(pl + pw / 2, H - fs - 4, bar ? valTitle : (data.cat || 'Category'), { transform: 'translateX(-50%)', color: k.text, fontWeight: 600 });
+    }
+    for (let t = min; t <= max + 1e-9; t += step) {
+      const lab = num(Math.round(t));
+      if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
+      else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
+    }
+    box(pl, bar ? pt : pt + ph, bar ? 1 : pw, bar ? ph : 1, { background: k.axis });
+    if (s.refLine !== 'none' && !wf) {
+      const v = refOf(), f = frac(v);
+      if (v >= min && f <= 1) {
+        if (bar) { const x = pl + pw * f; box(x, pt, 0, ph, { borderLeft: `1.5px dashed ${refColour}` }); text(x + 4, pt + ph - fs - 4, refText(v), { color: k.head, fontWeight: 600, background: bg, padding: '0 3px' }); }
+        else { const y = pt + ph * (1 - f); box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}` }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 1 }); }
+      }
+    }
+    const slot = (bar ? ph : pw) / n;
+    if (lineLike) {
+      const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(r.v))]);
+      if (s.type === 'area') {
+        const poly = [[pts[0][0], pt + ph], ...pts, [pts[pts.length - 1][0], pt + ph]].map(([x, y]) => `${(x - pl).toFixed(1)}px ${(y - pt).toFixed(1)}px`).join(', ');
+        box(pl, pt, pw, ph, { background: s.colours === 'focus' ? k.grey : main, opacity: s.colours === 'focus' ? 0.5 : 0.28, clipPath: `polygon(${poly})` });
+      }
+      pts.slice(1).forEach((q, i) => {
+        const a = pts[i], dx = q[0] - a[0], dy = q[1] - a[1];
+        const lw = LW[s.lineW] || 2.2;
+        box(a[0], a[1] - lw / 2, Math.hypot(dx, dy), lw, { background: s.colours === 'one' || (s.type === 'area' && s.colours !== 'focus') ? main : k.grey, transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%' });
+      });
+      rows.forEach((r, i) => {
+        const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
+        const f = fillOf(r.l);
+        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : on || s.colours === 'one' ? main : k.grey) });
+        box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipOf(r), r.l);
+        anchors[r.l] = { x, y: y - (s.labels || on ? 18 : 4), side: 'up' };
+        if (s.labels || on) text(x, y - 18, num(r.v), { transform: 'translateX(-50%)', ...hi(r.l) });
+        xLabel(x, pt + ph + 6, r.l, { color: k.faint });
+      });
+      return;
+    }
+    const thick = slot * 0.62;
+    if (wf) {
+      let cum = 0;
+      [...rows.map(r => ({ ...r, total: false })), { l: 'Total', v: mx, i: -1, x: 0, total: true }].forEach((r, i) => {
+        const c0 = pl + slot * i + (slot - thick) / 2, a = r.total ? 0 : cum, b = r.total ? mx : cum + r.v;
+        const yTop = pt + ph * (1 - frac(b)), yBot = pt + ph * (1 - frac(a));
+        box(c0, yTop, thick, Math.max(1, yBot - yTop), { background: r.total ? (dark ? '#8b93a1' : '#5b6472') : colour(r) }, r.total ? [['Total', num(mx)]] : tipOf(r), r.total ? undefined : r.l);
+        if (!r.total && i < rows.length) box(c0 + thick, yTop, slot - thick, 1, { background: k.axis });
+        if (s.labels) { const inn = s.labelPos === 'inside' && yBot - yTop > fs + 8; text(c0 + thick / 2, inn ? yTop + 4 : yTop - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: '#ffffff', fontWeight: 600 } : {}) }); }
+        xLabel(c0 + thick / 2, pt + ph + 7, r.l, r.total ? { color: k.head, fontWeight: 700 } : undefined);
+        if (!r.total) cum += r.v;
+      });
+      return;
+    }
+    rows.forEach((r, i) => {
+      const c0 = (bar ? pt : pl) + slot * i + (slot - thick) / 2;
+      if (bar) {
+        const end = pl + pw * frac(r.v);
+        box(pl, c0, end - pl, thick, { background: colour(r), borderRadius: '0 4px 4px 0' }, tipOf(r), r.l);
+        anchors[r.l] = { x: end + (s.labels && s.labelPos !== 'inside' ? 8 + num(r.v).length * fs * 0.6 : 4), y: c0 + thick / 2, side: 'right' };
+        if (s.labels) { const inn = s.labelPos === 'inside' && end - pl > 36; text(inn ? end - 5 : end + 5, c0 + thick / 2 - 7, num(r.v), inn ? { transform: 'translateX(-100%)', color: '#ffffff', fontWeight: 600 } : undefined); }
+        text(pl - 8, c0 + thick / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+      } else {
+        const y = pt + ph * (1 - frac(r.v));
+        box(c0, y, thick, pt + ph - y, { background: colour(r), borderRadius: '4px 4px 0 0' }, tipOf(r), r.l);
+        anchors[r.l] = { x: c0 + thick / 2, y: y - (s.labels && s.labelPos !== 'inside' ? 18 : 4), side: 'up' };
+        if (s.labels) { const inn = s.labelPos === 'inside' && pt + ph - y > fs + 8; text(c0 + thick / 2, inn ? y + 4 : y - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: '#ffffff', fontWeight: 600 } : {}) }); }
+        xLabel(c0 + thick / 2, pt + ph + 7, r.l);
+      }
+    });
+  }
+
+  function drawNote() {
+    const t = noteT;
+    if (!t) return;
+    const a = s.noteOn ? anchors[s.noteOn] : undefined, r = a && rows.find(x => x.l === s.noteOn);
+    // The item's colour, unless it is the grey of a focus chart, which would not read as text.
+    const ink = r && colour(r) !== k.grey ? colour(r) : k.head;
+    const style: React.CSSProperties = { position: 'absolute', width: 'max-content', maxWidth: noteW, ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35, fontSize: fs + 1, fontWeight: 600, color: ink, zIndex: 2 };
+    const tip: Tip = [['Note', t]];
+    if (a && a.side === 'right') S.push({ text: t, tip, style: { ...style, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } });
+    else if (a) {
+      // Above the mark. When the room under the title is too short for the wrapped note, the note widens instead of running into the title.
+      const lineH = (fs + 1) * 1.35, lines = Math.max(1, Math.floor((a.y - top) / lineH));
+      const w = Math.min(W - 4, Math.max(noteW, t.length * (fs + 1) * 0.6 / lines + 8));
+      S.push({ text: t, tip, style: { ...style, maxWidth: w, left: Math.min(W - w / 2, Math.max(w / 2, a.x)), top: a.y, transform: 'translate(-50%, -100%)', textAlign: 'center' } });
+    }
+    else {
+      // Free on the chart: top right, or bottom right on a pie or donut, whose legend fills the top right.
+      const round = s.type === 'pie' || s.type === 'donut';
+      S.push({ text: t, tip, style: { ...style, right: 2, ...(round ? { bottom: 4 } : { top: top + 2 }), maxWidth: Math.max(noteW, W * 0.4), textAlign: 'right' } });
+    }
+  }
+
+  return (
+    <div ref={ref} role="img" aria-label={`${s.type} chart${hasTitle ? ': ' + s.title : ''}`} onMouseLeave={() => setHover(null)}
+      style={{ position: 'relative', boxSizing: 'border-box', width: OW, height: OH, background: bg, border: s.frame ? `1.5px solid ${k.frame}` : 0, borderRadius: pad ? 4 : 0, fontFamily: BODY, overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', left: pad - (s.frame ? 1.5 : 0), top: pad - (s.frame ? 1.5 : 0), width: W, height: H }}>
+        {hasTitle && (
+          <>
+            <div style={{ position: 'absolute', left: 0, top: 0, right: 0, fontFamily: HEAD, fontWeight: 900, fontSize: small ? 13.5 : 16, lineHeight: `${small ? 18 : 21}px`, color: k.head, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.title}</div>
+            <div style={{ position: 'absolute', left: 0, top: small ? 18 : 23, fontSize: small ? 11 : 12, color: k.faint }}>{data.unit}</div>
+          </>
+        )}
+        {showLegend && (
+          <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
+            <span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? k.cat[0] : main }} />{data.valueName}
+          </div>
+        )}
+        {S.map((x, i) => {
+          const pieHit = pie && i === 0 ? pie : null;
+          if (pieHit) {
+            // The slice under the pointer, or -1 off the ring. The box is scaled with the page, so the radius is read from it.
+            const sliceAt = (e: React.MouseEvent) => {
+              const b = e.currentTarget.getBoundingClientRect(), r = b.width / 2, dx = e.clientX - b.left - r, dy = e.clientY - b.top - r, d = Math.hypot(dx, dy);
+              if (d > r || d < r * pieHit.hole) return -1;
+              const deg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, at = pieHit.ends.findIndex(end => deg <= end);
+              return at < 0 ? pieHit.ends.length - 1 : at;
+            };
+            return (
+              <div key={i} style={onPick ? { ...x.style, cursor: 'pointer' } : x.style} onMouseLeave={() => setHover(null)}
+                onMouseMove={e => { const at = sliceAt(e); if (at < 0) setHover(null); else showTip(e, pieHit.tips[at]); }}
+                onClick={onPick ? e => { const at = sliceAt(e); if (at >= 0) onPick(pieHit.labels[at], e); } : undefined} />
+            );
+          }
+          const pickable = !!onPick && x.item !== undefined;
+          const style = pickable ? { ...x.style, cursor: 'pointer', ...(x.item === picked ? { boxShadow: `0 0 0 2px ${bg}, 0 0 0 4px #3E93FF` } : {}) } : x.style;
+          return x.tip
+            ? <div key={i} style={style} onMouseMove={e => showTip(e, x.tip!)} onMouseLeave={() => setHover(null)}
+                onClick={pickable ? e => onPick(x.item!, e) : undefined}>{x.text}</div>
+            : <div key={i} style={style}>{x.text}</div>;
+        })}
+      </div>
+      {hover && picked === undefined && (
+        <div role="tooltip" style={{ position: 'absolute', zIndex: 5, pointerEvents: 'none', left: hover.x > OW - 170 ? undefined : hover.x + 14, right: hover.x > OW - 170 ? OW - hover.x + 14 : undefined,
+          top: hover.y > OH - 70 ? undefined : hover.y + 14, bottom: hover.y > OH - 70 ? OH - hover.y + 10 : undefined,
+          background: dark ? '#2a2b34' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.25)', borderRadius: 4, padding: '6px 10px', display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap' }}>
+          {hover.tip.flatMap(([name, value]) => [
+            <span key={`${name}n`} style={{ color: k.faint }}>{name}</span>,
+            <span key={`${name}v`} style={{ color: k.head, fontWeight: 700 }}>{value}</span>,
+          ])}
+        </div>
+      )}
+    </div>
+  );
+}

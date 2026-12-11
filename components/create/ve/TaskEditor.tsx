@@ -19,8 +19,10 @@ import { MenuSelect } from '@/components/MenuSelect';
 import { TASK_TYPE_OPTIONS, type Requirement } from '@/components/create/ve/model';
 import { PassMarkField, RubricBuilder } from '@/components/create/ve/parts';
 import { ChartStoryFields } from '@/components/create/ve/ChartStoryFields';
+import { ChartMakeoverFields } from '@/components/create/ve/ChartMakeoverFields';
+import { BRIEF_ONE, exampleMakeover } from '@/lib/chart-makeover';
 
-export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update, managerName }: {
+export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextImage, update, managerName, managerTitle }: {
   req: Requirement;
   C: ThemeColors;
   inp: React.CSSProperties;
@@ -30,6 +32,8 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
   update: (updates: Partial<Requirement> | ((requirement: Requirement) => Partial<Requirement>)) => void;
   // chart_story: the tasks before this one, whose result the chart can use, and the manager's name.
   managerName?: string;
+  // chart_makeover: the manager's title, shown with their name on the brief.
+  managerTitle?: string;
 }) {
   const P = palette(C);
   const opts = req.options?.length ? req.options : ['', '', '', ''];
@@ -92,11 +96,15 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
                 } : { chartSource: undefined, chartLabel: undefined, chartSeries: undefined, chartRows: undefined }),
                 chartUnit: undefined, chartFileName: undefined,
                 chartMessage: undefined, chartChecks: undefined,
+                // A new chart makeover starts from the worked example, which the instructor replaces.
+                ...(type === 'chart_makeover' ? {
+                  makeover: exampleMakeover(), description: BRIEF_ONE.msg, emailFrame: false,
+                } : { makeover: undefined }),
               } : {}),
             });
           }} />
         </div>
-        {!['briefing','scenario_update','decision','debrief','task','deliverable'].includes(req.type) && (
+        {!['briefing','scenario_update','decision','debrief','task','deliverable','chart_makeover'].includes(req.type) && (
           <button
             type="button"
             onClick={() => update({ emailFrame: !req.emailFrame })}
@@ -254,7 +262,7 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
                 Students see these instructions and resources, then use one checkbox to confirm the whole deliverable is complete.
               </p>
             </div>
-          ) : (
+          ) : req.type === 'chart_makeover' ? null : (
             <input value={req.description}
               onChange={e => update({ description: e.target.value })}
               style={{ ...inp, background: C.input, fontSize: 12 }}
@@ -595,6 +603,9 @@ export function TaskEditor({ req, C, inp, sessionToken, accent, requestRichTextI
         <div className="space-y-5">
           <ChartStoryFields req={req} C={C} inp={inp} update={update} managerName={managerName} />
         </div>
+      )}
+      {req.type === 'chart_makeover' && (
+        <ChartMakeoverFields req={req} C={C} accent={accent} update={update} managerName={managerName} managerTitle={managerTitle} />
       )}
     </>
   );

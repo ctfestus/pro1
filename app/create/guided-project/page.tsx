@@ -2004,6 +2004,7 @@ function VirtualExperienceCreatePageInner() {
                                                 <TaskEditor req={req} C={C} inp={inp} sessionToken={sessionToken} accent={experienceAccent}
                                                   requestRichTextImage={requestRichTextImage}
                                                   managerName={config.guideSnapshot?.fullName || config.managerName}
+                                                  managerTitle={config.guideSnapshot?.professionalTitle || config.managerTitle}
                                                   update={updates => updateReq(mod.id, les.id, req.id, updates)} />
                                               )}
                                             </div>
