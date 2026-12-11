@@ -76,9 +76,21 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
   const bg = s.background ? k.plotBg : k.card;
   const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
+  // Axis steps can be fractions (0.2 for values under 1): show them as they are, without the float noise of adding them up.
+  const tick = (t: number) => num(Number(t.toPrecision(12)));
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
   const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
   const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
+  // Label room is measured, so large text and long names fit: the widest axis number, or the widest item name
+  // (bold when highlighted, hence the margin), up to a share of the chart.
+  const half = (fs + 3) / 2;
+  const tickRoom = (lo: number, hi: number, step: number) => {
+    let w = 0;
+    for (let t = lo; t <= hi + 1e-9; t += step) w = Math.max(w, textWidth(tick(t), fs));
+    return w;
+  };
+  const nameRoom = (cap: number) => Math.min(cap, Math.max(0, ...rows.map(r => textWidth(r.l, fs) * 1.08)));
+  const nameStyle = (room: number): React.CSSProperties => ({ maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis' });
   const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
   const hi = (l: string): React.CSSProperties => (s.colours === 'focus' && l === s.focus ? { color: k.head, fontWeight: 700 } : {});
@@ -155,13 +167,13 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       return;
     }
     if (s.type === 'funnel') {
-      const mx = Math.max(...rows.map(r => r.v), 1), lw = small ? 74 : 104, area = W - lw - 8, n = rows.length;
+      const mx = Math.max(...rows.map(r => r.v), 1), lw = Math.max(small ? 74 : 104, nameRoom(W * 0.42) + 14), area = W - lw - 8, n = rows.length;
       const gap = 4, bh = Math.max(10, Math.min(30, (H - top - 6) / n - gap));
       rows.forEach((r, i) => {
         const y = top + 4 + i * (bh + gap), bw = Math.max(4, area * r.v / mx), x = lw + (area - bw) / 2;
         box(x, y, bw, bh, { background: colour(r) }, tipOf(r), r.l);
-        text(lw - 8, y + bh / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
-        if (s.labels) text(lw + area / 2, y + bh / 2 - 7, num(r.v), { transform: 'translateX(-50%)', color: bw > 40 ? '#ffffff' : k.text, fontWeight: 600 });
+        text(lw - 8, y + bh / 2 - half, r.l, { transform: 'translateX(-100%)', ...nameStyle(lw - 12), ...hi(r.l) });
+        if (s.labels) text(lw + area / 2, y + bh / 2 - half, num(r.v), { transform: 'translateX(-50%)', color: bw > 40 ? '#ffffff' : k.text, fontWeight: 600 });
       });
       return;
     }
@@ -206,13 +218,13 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       return;
     }
     if (s.type === 'scatter') {
-      const pl = (small ? 34 : 42) + at, pr = 14, pt = top + 14, pb = small ? 34 : 40, pw = W - pl - pr, ph = H - pt - pb;
-      if (at) vText(0, pt, ph, valTitle);
       const ymin = s.axisMin || 0, ys = nice(Math.max(...rows.map(r => r.v), 1)), ymax = Math.max(ymin + ys, Math.ceil(Math.max(...rows.map(r => r.v)) / ys) * ys);
+      const pl = Math.max(small ? 34 : 42, tickRoom(ymin, ymax, ys) + 12) + at, pr = 14, pt = top + 14, pb = small ? 34 : 40, pw = W - pl - pr, ph = H - pt - pb;
+      if (at) vText(0, pt, ph, valTitle);
       const xs = nice(Math.max(...rows.map(r => r.x), 1)), xmax = Math.ceil(Math.max(...rows.map(r => r.x), 1) / xs) * xs;
       const fx = (x: number) => pl + pw * Math.max(0, x) / (xmax || 1), fy = (v: number) => pt + ph * (1 - Math.max(0, (v - ymin) / ((ymax - ymin) || 1)));
-      for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, num(Math.round(t)), { color: k.faint, transform: 'translateX(-100%)' }); }
-      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, num(Math.round(t)), { color: k.faint, transform: 'translateX(-50%)' }); }
+      for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - half, tick(t), { color: k.faint, transform: 'translateX(-100%)' }); }
+      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, tick(t), { color: k.faint, transform: 'translateX(-50%)' }); }
       box(pl, pt + ph, pw, 1, { background: k.axis }); box(pl, pt, 1, ph, { background: k.axis });
       text(pl + pw / 2, pt + ph + (small ? 18 : 21), data.xName, { color: k.text, fontWeight: 600, transform: 'translateX(-50%)' });
       rows.forEach(r => {
@@ -235,7 +247,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const min = s.axisMin || 0;
     const step = fitAxis ? nice(Math.max(mx - min, mx * 0.1, 1)) : nice(Math.max(mx, 1));
     const max = fitAxis ? min + Math.max(1, Math.ceil((mx - min) / step)) * step : Math.max(min + step, Math.ceil(mx / step) * step);
-    const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
+    // A bar chart keeps room on its right for the value beside the longest bar and for the last axis number.
+    const valueRoom = s.labels && s.labelPos !== 'inside' ? Math.max(...rows.map(r => textWidth(num(r.v), fs)), textWidth(num(mx), fs)) + 10 : 0;
+    const pl = (bar ? Math.max(small ? 78 : 100, nameRoom(W * 0.42) + 14) : Math.max(small ? 34 : 42, tickRoom(min, max, step) + 12)) + at;
+    const pr = bar ? Math.max(34, valueRoom, textWidth(tick(max), fs) / 2 + 4) + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
     // Category labels under the axis, as Power BI does, cut short only when even slanted they would take more than a
     // third of the chart. The room below the axis follows them.
@@ -249,16 +264,19 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const xLabel = (x: number, y: number, l: string, extra?: React.CSSProperties) => text(x, y, l, flat
       ? { transform: 'translateX(-50%)', ...extra }
       : wrap ? { transform: 'translateX(-50%)', width: room, whiteSpace: 'normal', textAlign: 'center', ...extra }
-      : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: slantW, overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
+      // A slanted label runs left from its tick, so near the left edge it is cut short instead of off the chart.
+      : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: Math.min(slantW, (x - 2) / 0.819), overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
     const ph = H - pt - pb, frac = (v: number) => Math.max(0, (v - min) / (max - min || 1));
     if (at) {
       vText(0, pt, ph, bar ? (data.cat || 'Category') : valTitle);
       text(pl + pw / 2, H - fs - 4, bar ? valTitle : (data.cat || 'Category'), { transform: 'translateX(-50%)', color: k.text, fontWeight: 600 });
     }
-    for (let t = min; t <= max + 1e-9; t += step) {
-      const lab = num(Math.round(t));
-      if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
-      else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
+    // Numbers along a bar chart's bottom skip ticks rather than run into each other.
+    const every = bar ? Math.max(1, Math.ceil((tickRoom(min, max, step) + 8) / (pw * step / (max - min || 1)))) : 1;
+    for (let t = min, i = 0; t <= max + 1e-9; t += step, i++) {
+      const lab = tick(t);
+      if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); if (i % every === 0) text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
+      else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - half, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
     }
     box(pl, bar ? pt : pt + ph, bar ? 1 : pw, bar ? ph : 1, { background: k.axis });
     if (s.refLine !== 'none' && !wf) {
@@ -323,9 +341,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         });
         const total = vs.slice(0, m).reduce((a, v) => a + v, 0);
         if (bar) {
-          if (s.labels && stack) text(edge + 5, c0 + group / 2 - 7, num(total), hi(r.l));
+          if (s.labels && stack) text(edge + 5, c0 + group / 2 - half, num(total), hi(r.l));
           anchors[r.l] = { x: edge + (s.labels ? 8 + num(stack ? total : Math.max(...vs)).length * fs * 0.6 : 4), y: c0 + group / 2, side: 'right' };
-          text(pl - 8, c0 + group / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+          text(pl - 8, c0 + group / 2 - half, r.l, { transform: 'translateX(-100%)', ...nameStyle(pl - at - 12), ...hi(r.l) });
         } else {
           if (s.labels && stack) text(c0 + group / 2, edge - 16, num(total), { transform: 'translateX(-50%)', ...hi(r.l) });
           anchors[r.l] = { x: c0 + group / 2, y: edge - (s.labels ? 18 : 4), side: 'up' };
@@ -376,8 +394,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         const end = pl + pw * frac(r.v);
         box(pl, c0, end - pl, thick, { background: colour(r), borderRadius: '0 4px 4px 0' }, tipOf(r), r.l);
         anchors[r.l] = { x: end + (s.labels && s.labelPos !== 'inside' ? 8 + num(r.v).length * fs * 0.6 : 4), y: c0 + thick / 2, side: 'right' };
-        if (s.labels) { const inn = s.labelPos === 'inside' && end - pl > 36; text(inn ? end - 5 : end + 5, c0 + thick / 2 - 7, num(r.v), inn ? { transform: 'translateX(-100%)', color: '#ffffff', fontWeight: 600 } : undefined); }
-        text(pl - 8, c0 + thick / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+        if (s.labels) { const inn = s.labelPos === 'inside' && end - pl > 36; text(inn ? end - 5 : end + 5, c0 + thick / 2 - half, num(r.v), inn ? { transform: 'translateX(-100%)', color: '#ffffff', fontWeight: 600 } : undefined); }
+        text(pl - 8, c0 + thick / 2 - half, r.l, { transform: 'translateX(-100%)', ...nameStyle(pl - at - 12), ...hi(r.l) });
       } else {
         const y = pt + ph * (1 - frac(r.v));
         box(c0, y, thick, pt + ph - y, { background: colour(r), borderRadius: '4px 4px 0 0' }, tipOf(r), r.l);

@@ -19,6 +19,8 @@ describe('chart makeover format settings', () => {
     expect(fmtNum(1840, 'comma')).toBe('1,840');
     expect(fmtNum(1840, 'short')).toBe('1.8K');
     expect(fmtNum(412, 'short')).toBe('412');
+    expect(fmtNum(0.9, 'short')).toBe('0.9');
+    expect(fmtNum(0.25, 'short')).toBe('0.25');
     expect(fmtNum(2_450_000, 'short')).toBe('2.5M');
   });
 
