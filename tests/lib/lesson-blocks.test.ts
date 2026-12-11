@@ -27,6 +27,7 @@ const SAMPLES: Record<string, { block: AiBlock; node: string }> = {
   stepCards:      { block: { type: 'stepCards', parts: [{ title: 'Step 1', body: 'B' }] }, node: 'stepCards' },
   guidedSteps:    { block: { type: 'guidedSteps', parts: [{ title: 'Step 1', body: 'B' }] }, node: 'stepper' },
   iconGrid:       { block: { type: 'iconGrid', parts: [{ icon: 'table', title: 'Tables', body: 'B' }] }, node: 'iconGrid' },
+  chart:          { block: { type: 'chart', series: ['Sales'], data: [{ label: 'A', values: [3] }, { label: 'B', values: [5] }], charts: [{ caption: 'C', chart: 'column' }] }, node: 'lessonChart' },
 };
 
 describe('every advertised block type is buildable', () => {
@@ -196,5 +197,34 @@ describe('icon grid', () => {
   it('falls back to the cards style and skips a grid with no usable items', () => {
     expect(buildLessonNodes([{ type: 'iconGrid', style: 'other', parts: [{ title: 'A' }] }])[0].attrs?.style).toBe('cards');
     expect(buildLessonNodes([{ type: 'iconGrid', parts: [{ body: 'x' }] }])).toEqual([]);
+  });
+});
+
+describe('chart', () => {
+  const block: AiBlock = {
+    type: 'chart', layout: 'two', title: 'Sales', category: 'Region', unit: 'GHS', series: ['Q2', 'Q3'],
+    data: [{ label: 'Accra', values: [62, 70] }, { label: 'Kumasi', values: [58, 60] }, { label: 'Bad', values: [-1, 2] }],
+    charts: [{ caption: 'Cut', chart: 'column', axisMin: 45 }, { caption: 'Zero', chart: 'pie', colours: 'nonsense' }],
+    takeaway: 'Cut axes exaggerate.',
+  };
+
+  it('builds two charts from one table and drops rows with negative values', () => {
+    const [node] = buildLessonNodes([block]);
+    const chart = (node.attrs as { chart: { layout: string; table: { cat: string; columns: { name: string; unit: string }[]; rows: { label: string }[] }; charts: { caption: string; spec: { type: string; axisMin: number; colours: string; legend: boolean } }[]; takeaway: string } }).chart;
+    expect(node.type).toBe('lessonChart');
+    expect(chart.layout).toBe('two');
+    expect(chart.table.cat).toBe('Region');
+    expect(chart.table.columns).toEqual([{ name: 'Q2', unit: 'GHS' }, { name: 'Q3', unit: 'GHS' }]);
+    expect(chart.table.rows.map((r) => r.label)).toEqual(['Accra', 'Kumasi']);
+    expect(chart.charts.map((c) => c.caption)).toEqual(['Cut', 'Zero']);
+    expect(chart.charts[0].spec).toMatchObject({ type: 'column', axisMin: 45, colours: 'one', legend: true });
+    expect(chart.charts[1].spec).toMatchObject({ type: 'pie', colours: 'rainbow', legend: true });
+    expect(chart.takeaway).toBe('Cut axes exaggerate.');
+  });
+
+  it('shows one chart when only one is given, and skips a chart with fewer than two rows', () => {
+    const one = buildLessonNodes([{ ...block, layout: 'two', charts: [{ caption: 'Only', chart: 'bar' }] }])[0];
+    expect((one.attrs as { chart: { layout: string } }).chart.layout).toBe('one');
+    expect(buildLessonNodes([{ ...block, data: [{ label: 'A', values: [1] }] }])).toEqual([]);
   });
 });

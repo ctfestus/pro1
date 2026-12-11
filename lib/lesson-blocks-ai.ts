@@ -37,6 +37,7 @@ Interactive blocks (this is what makes the lesson worth reading on screen):
 - guidedSteps: {"type":"guidedSteps","parts":[{"title":"Step title","body":"..."}]} -- the same idea as stepCards but revealed one step at a time, so the learner focuses on the current step.
 - promptBlock: {"type":"promptBlock","title":"Try this prompt","prompt":"..."} -- a ready-made AI prompt the learner can copy or open in ChatGPT or Claude. Use when the skill is applied by prompting an AI tool.
 - runnableCode: {"type":"runnableCode","language":"sql|python|javascript","code":"...","setupSql":"...","setupPython":"..."} -- an editable snippet the learner runs inside the lesson. SQL: always include setupSql with CREATE TABLE plus INSERT (3-5 rows) so the query actually runs. Python: put imports in setupPython.
+- chart: {"type":"chart","layout":"two|one","title":"Sales by region, Q3 2026","category":"Region","unit":"GHS thousand","series":["Sales"],"data":[{"label":"Greater Accra","values":[62]},{"label":"Ashanti","values":[58]}],"charts":[{"caption":"Axis starts at 45","chart":"column","axisMin":45},{"caption":"Axis starts at zero","chart":"column","axisMin":0}],"takeaway":"One sentence on what the charts show"} -- a chart drawn from real numbers, to teach how to read or design one. Use layout "two" to put two versions side by side that differ in exactly ONE setting (axis cut vs from zero, a note or none, one item highlighted vs all in colour, clustered vs stacked), and name that difference in the captions and the takeaway; "one" with a single entry in charts to show one chart. 3 to 8 data rows, values zero or more, 1 to 3 series (one value per series in each row). Each chart: "chart" is column|bar|line|area|pie|donut|treemap|table; optional "colours" one|focus|rainbow ("focus" puts "focus":"row label" in colour and the rest in grey), "note" with "noteOn":"row label" to point at an item, "stacked":true to stack 2 or 3 series, "refLine":"average".
 - knowledgeCheck: ungraded practice, one of three formats:
   - {"type":"knowledgeCheck","format":"choice","question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"one sentence on why"}
   - {"type":"knowledgeCheck","format":"fill","question":"A statement with ___ for the gap","acceptedAnswers":["answer","alternative"],"explanation":"..."}
@@ -55,7 +56,7 @@ ${LESSON_ICON_KEYS.join(', ')}
 For an item about one of these tools, its real logo is better than a generic icon: ${Object.keys(DEFAULT_TOOL_ICONS).map((name) => `tool:${name}`).join(', ')}
 Pick the key that fits each item's content; give every part of one block an icon or none of them; never invent a key.
 
-Choosing well: pick the block that fits the content, not the flashiest one. Terminology becomes flipCards, a procedure becomes stepCards or guidedSteps, alternatives become tabs, chronology becomes timeline, the outcomes or key ideas of a lesson become an iconGrid, optional detail becomes accordion, and anything the learner should try becomes runnableCode, promptBlock, or a knowledgeCheck. Plain paragraphs are still correct for explanation.`;
+Choosing well: pick the block that fits the content, not the flashiest one. Terminology becomes flipCards, a procedure becomes stepCards or guidedSteps, alternatives become tabs, chronology becomes timeline, the outcomes or key ideas of a lesson become an iconGrid, optional detail becomes accordion, numbers to compare or a point about reading or designing a chart become a chart, and anything the learner should try becomes runnableCode, promptBlock, or a knowledgeCheck. Plain paragraphs are still correct for explanation.`;
 
 const STR = { type: 'string' };
 const ICON = { type: 'string', description: 'optional: one key from the ICONS list in the guide' };
@@ -170,6 +171,38 @@ export function lessonBlockSchema(): Record<string, unknown> {
         },
       }, ['parts']),
       containerBranch('guidedSteps', { title: STR, body: BODY, icon: ICON }, ['title', 'body'], 'the steps in order'),
+      branch('chart', {
+        layout: { type: 'string', enum: ['two', 'one'] },
+        title: { type: 'string', description: 'the chart title' },
+        category: { type: 'string', description: 'what each row is, e.g. Region' },
+        unit: { type: 'string', description: 'unit of the values, e.g. GHS thousand' },
+        series: { ...STR_ARRAY, description: '1 to 3 value column names' },
+        data: {
+          type: 'array',
+          description: '3 to 8 rows',
+          items: { type: 'object', properties: { label: STR, values: { type: 'array', items: { type: 'number' }, description: 'one value per series, zero or more' } }, required: ['label', 'values'] },
+        },
+        charts: {
+          type: 'array',
+          description: 'two charts for layout two, differing in one setting; one chart for layout one',
+          items: {
+            type: 'object',
+            properties: {
+              caption: { type: 'string', description: 'names what this chart shows, e.g. Axis starts at zero' },
+              chart: { type: 'string', enum: ['column', 'bar', 'line', 'area', 'pie', 'donut', 'treemap', 'table'] },
+              axisMin: { type: 'number', description: 'where the value axis starts; above zero only to show a cut axis' },
+              colours: { type: 'string', enum: ['one', 'focus', 'rainbow'] },
+              focus: { type: 'string', description: 'colours focus: the row label in colour' },
+              note: { type: 'string', description: 'optional annotation' },
+              noteOn: { type: 'string', description: 'the row label the note points at' },
+              stacked: { type: 'boolean' },
+              refLine: { type: 'string', enum: ['none', 'average'] },
+            },
+            required: ['caption', 'chart'],
+          },
+        },
+        takeaway: { type: 'string', description: 'one sentence on what the charts show' },
+      }, ['layout', 'title', 'series', 'data', 'charts', 'takeaway']),
     ],
   };
 }

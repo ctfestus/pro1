@@ -15,7 +15,7 @@ import {
   Wand2, Expand, Minimize2, SpellCheck, Sparkles, Briefcase, PenLine,
   AlignLeft, HelpCircle, Send, Loader2, Check, X,
   Info, Layers, ListChecks, ChevronsUpDown, LayoutGrid, GalleryHorizontal, History,
-  PanelsTopLeft, MessageSquareCode, Terminal, Braces, Table, Grid2x2,
+  PanelsTopLeft, MessageSquareCode, Terminal, Braces, Table, Grid2x2, BarChart3,
 } from 'lucide-react';
 import type { AiAction, AiActionDef, AiResult } from '@/lib/ai-assist';
 import { blockLabel, type AiBlock } from '@/lib/lesson-blocks';
@@ -61,6 +61,7 @@ const ACTION_ICONS: Record<AiAction, React.ComponentType<{ width?: number; heigh
   make_timeline: History,
   make_iconGrid: Grid2x2,
   make_table: Table,
+  make_chart: BarChart3,
   make_promptBlock: MessageSquareCode,
   make_sql: Terminal,
   make_python: Braces,
@@ -331,6 +332,8 @@ function BlockPreview({ blocks, sub, green, depth = 0 }: { blocks: AiBlock[]; su
         const options = Array.isArray(b.options) ? b.options : [];
         const rows = Array.isArray(b.rows) ? b.rows : [];
         const children = Array.isArray(b.children) ? b.children : [];
+        const data = Array.isArray(b.data) ? b.data : [];
+        const charts = Array.isArray(b.charts) ? b.charts : [];
         return (
           <li key={i}>
             {depth === 0 && blocks.length > 1 && <p style={eyebrow}>{blockLabel(b.type)}</p>}
@@ -370,6 +373,14 @@ function BlockPreview({ blocks, sub, green, depth = 0 }: { blocks: AiBlock[]; su
                     {(row?.cells ?? []).join('  |  ')}
                   </li>
                 ))}
+              </ul>
+            )}
+
+            {data.length > 0 && (
+              <ul style={{ ...stack, gap: 3, marginTop: 4 }}>
+                {charts.map((c, n) => c?.caption && <li key={`c${n}`} style={{ ...bodyText, fontWeight: 600 }}>{c.caption}</li>)}
+                {data.map((r, n) => <li key={n} style={{ ...bodyText, color: sub }}>{[r?.label, ...(r?.values ?? [])].join('  |  ')}</li>)}
+                {b.takeaway && <li style={bodyText}>{b.takeaway}</li>}
               </ul>
             )}
 

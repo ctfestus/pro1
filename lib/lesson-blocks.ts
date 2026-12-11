@@ -17,6 +17,7 @@
 import type { LessonDoc } from '@/lib/lesson-doc';
 import { resolveLessonIconKey, toolIconName } from '@/lib/lesson-icons';
 import { DEFAULT_TOOL_ICONS } from '@/lib/tool-icons';
+import { normalizeLessonChart, starterLessonChart } from '@/lib/lesson-chart';
 
 /** One section of a container block (a tab, a slide, a step, an accordion section, a card). */
 export interface AiBlockPart {
@@ -63,13 +64,34 @@ export interface AiBlock {
   rows?: { cells?: string[] }[];
   parts?: AiBlockPart[];
   children?: AiBlock[];
+  /** chart: one chart or two side by side, from one data table. */
+  layout?: string;
+  category?: string;
+  unit?: string;
+  series?: string[];
+  data?: { label?: string; values?: number[] }[];
+  charts?: AiChartPanel[];
+  takeaway?: string;
+}
+
+/** One chart of a chart block: what it shows and the one setting the lesson is about. */
+export interface AiChartPanel {
+  caption?: string;
+  chart?: string;
+  axisMin?: number;
+  colours?: string;
+  focus?: string;
+  note?: string;
+  noteOn?: string;
+  stacked?: boolean;
+  refLine?: string;
 }
 
 /** Block types the AI may produce. Image, audio, and attachment need a real file, so they are out. */
 export const AI_BLOCK_TYPES = [
   'paragraph', 'heading', 'bulletList', 'orderedList', 'blockquote', 'table',
   'callout', 'knowledgeCheck', 'runnableCode', 'promptBlock',
-  'flipCards', 'accordion', 'tabs', 'carousel', 'timeline', 'stepCards', 'guidedSteps', 'iconGrid',
+  'flipCards', 'accordion', 'tabs', 'carousel', 'timeline', 'stepCards', 'guidedSteps', 'iconGrid', 'chart',
 ] as const;
 
 export type AiBlockType = typeof AI_BLOCK_TYPES[number];
@@ -97,6 +119,8 @@ const TYPE_ALIASES: Record<string, AiBlockType> = {
   orderedlist: 'orderedList',
   numberedList: 'orderedList',
   quote: 'blockquote',
+  lessonChart: 'chart',
+  barChart: 'chart',
 };
 
 const CALLOUT_VARIANTS = new Set(['note', 'tip', 'warning', 'info', 'success']);
@@ -152,6 +176,47 @@ function container(
       attrs: attrsFor(part, i),
       content: sectionContent(part, depth),
     })),
+  };
+}
+
+const PIE_LIKE = new Set(['pie', 'donut', 'treemap']);
+
+/** A lessonChart node from a chart block, or null without at least two rows of numbers. Settings the
+ *  model gets wrong fall back to defaults in normalizeLessonChart. */
+function chartNode(b: AiBlock): LessonDoc | null {
+  const cols = strArray(b.series).slice(0, 3);
+  const names = cols.length ? cols : ['Value'];
+  const rows = (Array.isArray(b.data) ? b.data : [])
+    .map((r) => ({ label: str(r?.label), values: (Array.isArray(r?.values) ? r.values : []).map(Number) }))
+    .filter((r) => r.label && r.values.length && r.values.every((v) => Number.isFinite(v) && v >= 0))
+    .slice(0, 20);
+  if (rows.length < 2) return null;
+  const base = starterLessonChart().charts[1].spec;
+  const panel = (p: AiChartPanel = {}) => {
+    const type = str(p.chart) || 'column';
+    return {
+      caption: str(p.caption),
+      stacked: p.stacked === true,
+      spec: {
+        ...base, type, title: str(b.title), axisMin: Number(p.axisMin) || 0, colours: str(p.colours) || 'one', focus: str(p.focus),
+        note: str(p.note), noteOn: str(p.noteOn), refLine: str(p.refLine) || 'none', legend: names.length > 1,
+        ...(PIE_LIKE.has(type) ? { colours: 'rainbow', labels: true, legend: type !== 'treemap' } : {}),
+      },
+    };
+  };
+  const panels = (Array.isArray(b.charts) ? b.charts : []).slice(0, 2).map(panel);
+  const first = panels[0] ?? panel();
+  return {
+    type: 'lessonChart',
+    attrs: {
+      chart: normalizeLessonChart({
+        layout: str(b.layout) === 'one' || panels.length < 2 ? 'one' : 'two',
+        table: { id: 't0', name: 'Data', cat: str(b.category) || 'Category', columns: names.map((name) => ({ name, unit: str(b.unit) })),
+          rows: rows.map((r) => ({ label: r.label, values: names.map((_, j) => r.values[j] ?? 0) })) },
+        charts: [first, panels[1] ?? { ...first, caption: '' }],
+        takeaway: str(b.takeaway),
+      }),
+    },
   };
 }
 
@@ -335,6 +400,11 @@ export function buildLessonNodes(blocks: unknown, depth = 0): LessonDoc[] {
         }
         break;
       }
+      case 'chart': {
+        const chart = chartNode(b);
+        if (chart) nodes.push(chart);
+        break;
+      }
       default:
         break;
     }
@@ -364,6 +434,7 @@ export function blockLabel(type: string | undefined): string {
     case 'iconGrid': return 'Icon grid';
     case 'guidedSteps': case 'stepper': case 'steps': return 'Guided steps';
     case 'table': return 'Table';
+    case 'chart': case 'lessonChart': return 'Chart';
     case 'heading': return 'Heading';
     case 'bulletList': case 'orderedList': return 'List';
     case 'blockquote': return 'Quote';
