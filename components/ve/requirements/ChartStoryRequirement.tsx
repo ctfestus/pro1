@@ -22,6 +22,7 @@ import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { onAccent } from '@/lib/ve-accent';
 import type { RequirementProps, VeRequirementContext } from './types';
 import { AiNote, TaskHeader, taskTheme } from './TaskCard';
+import { tableFileCells } from '@/lib/chart-file';
 
 /** How long the reviewers' cursors walk over the chart at the least, so the moment reads. */
 const REVIEW_MS = 6500;
@@ -140,16 +141,8 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   async function importFile(f: File): Promise<boolean> {
     setUploadError('');
     try {
-      let text: string;
-      if (/\.xlsx$/i.test(f.name)) {
-        const { firstWorkbookSheetRows } = await import('@/lib/workbook-rows');
-        text = (await firstWorkbookSheetRows(await f.arrayBuffer())).rows.map(r => r.join('\t')).join('\n');
-      } else {
-        // CSV to tab-separated, so quoted commas and three columns survive the table parser.
-        const Papa = (await import('papaparse')).default;
-        text = (Papa.parse<string[]>(await f.text(), { skipEmptyLines: true }).data).map(r => r.join('\t')).join('\n');
-      }
-      const next = cellsFromTable(text, n);
+      // Tab-separated, so quoted commas and several columns survive the table parser.
+      const next = cellsFromTable((await tableFileCells(f)).map(r => r.join('\t')).join('\n'), n);
       if (!next) { setUploadError('No rows with a label and a number were found in that file.'); return false; }
       setCells(next);
       setSel(null);

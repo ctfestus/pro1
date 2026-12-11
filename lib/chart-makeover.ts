@@ -319,17 +319,19 @@ function normalizeRect(v: unknown): Rect | undefined {
 const recordOf = <T>(v: unknown, f: (x: unknown) => T): Record<string, T> => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, f(x)]));
 
 /** A saved task as the editor and player use it, whatever was stored. */
+export function normalizeTable(x: unknown, i = 0): MakeoverTable {
+  const t = obj(x);
+  const columns = (Array.isArray(t.columns) ? t.columns : []).slice(0, MAX_COLUMNS).map((c: unknown) => ({ name: str(obj(c).name, 60), unit: str(obj(c).unit, 60) }));
+  const rows = (Array.isArray(t.rows) ? t.rows : []).slice(0, MAX_ROWS).map((r: unknown) => ({
+    label: str(obj(r).label, 80), values: columns.map((_: unknown, k: number) => num((Array.isArray(obj(r).values) ? obj(r).values : [])[k])),
+  }));
+  return { id: str(t.id, 40) || `t${i}`, name: str(t.name, 80), cat: str(t.cat, 60) || 'Category', columns, rows };
+}
+
 export function normalizeMakeover(v: unknown): ChartMakeover {
   if (!v || typeof v !== 'object') return exampleMakeover();
   const m = obj(v);
-  const tables: MakeoverTable[] = (Array.isArray(m.tables) ? m.tables : []).slice(0, MAX_TABLES).map((x: unknown, i: number) => {
-    const t = obj(x);
-    const columns = (Array.isArray(t.columns) ? t.columns : []).slice(0, MAX_COLUMNS).map((c: unknown) => ({ name: str(obj(c).name, 60), unit: str(obj(c).unit, 60) }));
-    const rows = (Array.isArray(t.rows) ? t.rows : []).slice(0, MAX_ROWS).map((r: unknown) => ({
-      label: str(obj(r).label, 80), values: columns.map((_: unknown, k: number) => num((Array.isArray(obj(r).values) ? obj(r).values : [])[k])),
-    }));
-    return { id: str(t.id, 40) || `t${i}`, name: str(t.name, 80), cat: str(t.cat, 60) || 'Category', columns, rows };
-  });
+  const tables = (Array.isArray(m.tables) ? m.tables : []).slice(0, MAX_TABLES).map(normalizeTable);
   const good = obj(m.good);
   return {
     mode: m.mode === 'dash' ? 'dash' : 'one',

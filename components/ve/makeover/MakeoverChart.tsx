@@ -15,16 +15,54 @@ const BODY = 'var(--platform-body-font, Inter), system-ui, sans-serif';
 const HEAD = 'var(--platform-heading-font, Lato), var(--platform-body-font, Inter), sans-serif';
 
 type Tip = [string, string][];
+
+// Text width in px at a font size, from a canvas, so labels are laid out by their real width.
+let measureCtx: CanvasRenderingContext2D | null = null, bodyFont: string | undefined;
+function textWidth(t: string, px: number): number {
+  if (typeof document === 'undefined') return t.length * px * 0.58;
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return t.length * px * 0.58;
+  bodyFont ??= getComputedStyle(document.body).getPropertyValue('--platform-body-font').trim() || 'Inter';
+  measureCtx.font = `${px}px ${bodyFont}, system-ui, sans-serif`;
+  return measureCtx.measureText(t).width + 2;
+}
+/** How many lines a label takes wrapped at its words in `room` px; Infinity when one word is wider. */
+function linesFor(t: string, px: number, room: number): number {
+  let lines = 1, line = '';
+  for (const w of t.split(/\s+/).filter(Boolean)) {
+    if (textWidth(w, px) > room) return Infinity;
+    const next = line ? `${line} ${w}` : w;
+    if (line && textWidth(next, px) > room) { lines++; line = w; } else line = next;
+  }
+  return lines;
+}
 interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
 interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
+// Colours closer than this (straight-line distance in RGB) read as the same colour beside each other.
+const NEAR = 110;
+const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const near = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) < NEAR;
+function leadFirst(lead: string[], base: string[]): string[] {
+  const out: string[] = [];
+  for (const c of lead) if (/^#[0-9a-f]{6}$/i.test(c) && !out.some(o => near(o, c))) out.push(c);
+  return [...out, ...base.filter(c => !out.some(o => near(o, c)))];
+}
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
+  /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
+   *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
+  multi?: { names: string[]; vals: number[][]; stacked: boolean };
   /** Clicking an item's mark (a bar, column or point) hands its label up, to pin a note to it. */
   onPick?: (item: string, e: React.MouseEvent) => void;
   /** The item being annotated, outlined. */
   picked?: string;
+  /** Colours that open the many-colours set (the lesson Chart block passes the course colours). Near-duplicates
+   *  are dropped, and the built-in set follows, minus its colours too close to these. */
+  lead?: string[];
+  /** Axis steps fit the span shown, so an axis cut at 45 runs 45 to 65 in fives (the lesson Chart block). */
+  fitAxis?: boolean;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -32,13 +70,14 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] }
     : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', grey: '#c9ced6', blue: '#257de0',
         cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] };
+  const cat = lead?.length ? leadFirst(lead, k.cat) : k.cat;
   let rows = data.rows;
   if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
   if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
   const bg = s.background ? k.plotBg : k.card;
   const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
-  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : main);
+  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
   const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
   const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
@@ -59,6 +98,11 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   const noteT = (s.note || '').trim(), noteW = Math.max(80, Math.min(W * 0.3, 140));
   // A bar chart leaves room on its right for a note pinned to one of its bars.
   const barNoteW = s.type === 'bar' && noteT && rows.some(r => r.l === s.noteOn) ? noteW : 0;
+  // Any other note gets its own band above the plot, so it never sits on marks, ticks or labels.
+  const noteLH = (fs + 1) * 1.35, noteMax = Math.min(W - 4, Math.max(noteW, W * 0.45));
+  const noteTW = noteT ? textWidth(noteT, fs + 1) * 1.08 : 0, noteWrap = noteT && !barNoteW ? linesFor(noteT, fs + 1, noteMax) : 0;
+  const noteLines = noteWrap === 0 ? 0 : Math.min(4, noteWrap === Infinity ? Math.ceil(noteTW / noteMax) : noteWrap);
+  const noteBand = noteLines ? noteLines * noteLH + 12 : 0;
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; y: number; tip: Tip } | null>(null);
   const showTip = (e: React.MouseEvent, tip: Tip) => {
@@ -66,11 +110,19 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     if (r) setHover({ x: e.clientX - r.left, y: e.clientY - r.top, tip });
   };
   const text = (x: number, y: number, t: string, extra?: React.CSSProperties) => S.push({ text: t, style: { position: 'absolute', left: x, top: y, pointerEvents: 'none', ...font, ...extra } });
+  const ms = multi && multi.names.length > 1 && ['column', 'bar', 'line', 'area'].includes(s.type) ? multi : null;
   const showLegend = !!s.legend && s.type !== 'pie' && s.type !== 'donut';
-  const legBottom = showLegend && s.legendPos === 'bottom';
-  const top = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8);
+  // Series names do not fit beside a title, so with a title their legend goes under the chart.
+  const legBottom = showLegend && (s.legendPos === 'bottom' || (!!ms && hasTitle));
+  const noteTop = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8), top = noteTop + noteBand;
   const valTitle = `${data.valueName || 'Value'}${data.unit && !hasTitle ? ` (${data.unit})` : ''}`, at = s.axisTitles ? fs + 8 : 0;
   const vText = (x: number, y: number, len: number, t: string) => S.push({ text: t, style: { position: 'absolute', left: x, top: y + len, width: len, textAlign: 'center', transform: 'rotate(-90deg)', transformOrigin: '0 0', pointerEvents: 'none', ...font, color: k.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' } });
+
+  const stack = !!ms && ms.stacked && (s.type === 'column' || s.type === 'bar');
+  const valsOf = (r: { i: number }) => ms?.vals[r.i] ?? [];
+  const seriesInk = (j: number) => (j === 0 ? main : cat[j % cat.length]);
+  // A highlighted item keeps its series colours; the others fade, so the eye goes to it.
+  const faded = (l: string) => s.colours === 'focus' && !!s.focus && l !== s.focus;
 
   draw();
   drawNote();
@@ -176,18 +228,27 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       return;
     }
     const wf = s.type === 'waterfall', lineLike = s.type === 'line' || s.type === 'area';
-    const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0), mx = wf ? rows.reduce((a, r) => a + r.v, 0) : Math.max(...rows.map(r => r.v));
-    const step = nice(Math.max(mx, 1)), min = s.axisMin || 0, max = Math.max(min + step, Math.ceil(mx / step) * step);
+    const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0);
+    const mx = wf ? rows.reduce((a, r) => a + r.v, 0)
+      : ms ? Math.max(0, ...rows.map(r => (stack ? valsOf(r).reduce((a, v) => a + v, 0) : Math.max(0, ...valsOf(r)))))
+      : Math.max(...rows.map(r => r.v));
+    const min = s.axisMin || 0;
+    const step = fitAxis ? nice(Math.max(mx - min, mx * 0.1, 1)) : nice(Math.max(mx, 1));
+    const max = fitAxis ? min + Math.max(1, Math.ceil((mx - min) / step)) * step : Math.max(min + step, Math.ceil(mx / step) * step);
     const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
-    // Category labels under the axis, as Power BI does: flat when each fits its slot, slanted when not, and cut short
-    // only when even slanted they would take more than a third of the chart. The room below the axis follows them.
-    const labW = Math.max(0, ...rows.map(r => r.l.length), wf ? 5 : 0) * fs * 0.58;
-    const flat = labW <= pw / Math.max(1, n) - 6;
+    // Category labels under the axis, as Power BI does, cut short only when even slanted they would take more than a
+    // third of the chart. The room below the axis follows them.
+    // Labels are measured, not guessed from their length: flat when each fits its slot, on two lines when its
+    // words do, and slanted only when neither does.
+    const labels = [...rows.map(r => r.l), ...(wf ? ['Total'] : [])], room = pw / Math.max(1, n) - 6;
+    const labW = Math.max(0, ...labels.map(l => textWidth(l, fs)));
+    const flat = labW <= room, wrap = !flat && labels.every(l => linesFor(l, fs, room) <= 2);
     const slantH = Math.min(H * 0.32, labW * 0.574 + fs + 8), slantW = Math.max(24, (slantH - fs - 8) / 0.574);
-    const pb = (bar ? 22 : flat ? fs + 16 : slantH + 4) + at;
+    const pb = (bar ? 22 : flat ? fs + 16 : wrap ? (fs + 3) * 2 + 14 : slantH + 4) + at;
     const xLabel = (x: number, y: number, l: string, extra?: React.CSSProperties) => text(x, y, l, flat
       ? { transform: 'translateX(-50%)', ...extra }
+      : wrap ? { transform: 'translateX(-50%)', width: room, whiteSpace: 'normal', textAlign: 'center', ...extra }
       : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: slantW, overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
     const ph = H - pt - pb, frac = (v: number) => Math.max(0, (v - min) / (max - min || 1));
     if (at) {
@@ -203,11 +264,76 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     if (s.refLine !== 'none' && !wf) {
       const v = refOf(), f = frac(v);
       if (v >= min && f <= 1) {
-        if (bar) { const x = pl + pw * f; box(x, pt, 0, ph, { borderLeft: `1.5px dashed ${refColour}` }); text(x + 4, pt + ph - fs - 4, refText(v), { color: k.head, fontWeight: 600, background: bg, padding: '0 3px' }); }
-        else { const y = pt + ph * (1 - f); box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}` }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 1 }); }
+        // Drawn before the marks but stacked over them: the line reads across the bars, not behind them.
+        const over: React.CSSProperties = { zIndex: 2, pointerEvents: 'none' };
+        if (bar) { const x = pl + pw * f; box(x, pt, 0, ph, { borderLeft: `1.5px dashed ${refColour}`, ...over }); text(x + 4, pt + ph - fs - 4, refText(v), { color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 3 }); }
+        else { const y = pt + ph * (1 - f); box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}`, ...over }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 3 }); }
       }
     }
     const slot = (bar ? ph : pw) / n;
+    if (ms) {
+      const m = ms.names.length, tipFor = (r: { l: string; i: number }, j: number): Tip => [[data.cat || 'Category', r.l], [ms.names[j], num(valsOf(r)[j] ?? 0)],
+        ...(stack ? [['Total', num(valsOf(r).reduce((a, v) => a + v, 0))] as [string, string]] : [])];
+      if (lineLike) {
+        ms.names.forEach((_, j) => {
+          const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(valsOf(r)[j] ?? 0))]);
+          if (s.type === 'area') {
+            const poly = [[pts[0][0], pt + ph], ...pts, [pts[pts.length - 1][0], pt + ph]].map(([x, y]) => `${(x - pl).toFixed(1)}px ${(y - pt).toFixed(1)}px`).join(', ');
+            box(pl, pt, pw, ph, { background: seriesInk(j), opacity: 0.18, clipPath: `polygon(${poly})` });
+          }
+          const lw = LW[s.lineW] || 2.2;
+          pts.slice(1).forEach((q, i) => {
+            const a = pts[i], dx = q[0] - a[0], dy = q[1] - a[1];
+            box(a[0], a[1] - lw / 2, Math.hypot(dx, dy), lw, { background: seriesInk(j), transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%' });
+          });
+          rows.forEach((r, i) => {
+            const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
+            if (s.markers || on) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: seriesInk(j), boxShadow: `0 0 0 2px ${bg}`, opacity: faded(r.l) ? 0.35 : 1 });
+            box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipFor(r, j), r.l);
+            if (s.labels || on) text(x, y - 18, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
+            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (s.labels || on ? 18 : 4));
+            anchors[r.l] = { x, y: top, side: 'up' };
+          });
+        });
+        rows.forEach((r, i) => xLabel(pl + slot * i + slot / 2, pt + ph + 6, r.l, { color: k.faint }));
+        return;
+      }
+      // Clustered bars share the width one bar would have, a little wider, so each stays thick enough to read.
+      const group = slot * (stack ? 0.62 : 0.8), gap = stack ? 0 : 2, each = stack ? group : (group - gap * (m - 1)) / m;
+      rows.forEach((r, i) => {
+        const c0 = (bar ? pt : pl) + slot * i + (slot - group) / 2, vs = valsOf(r), op = faded(r.l) ? 0.3 : 1;
+        let run = 0, edge = 0;
+        vs.slice(0, m).forEach((v, j) => {
+          const lo = stack ? run : 0, hi2 = stack ? run + v : v, off = stack ? 0 : j * (each + gap);
+          run += v;
+          const last = !stack || j === m - 1;
+          // Stacked segments sit 2px apart, in the surface colour, so each reads as its own part.
+          const seam = stack && j > 0 ? 2 : 0;
+          if (bar) {
+            const x0 = pl + pw * frac(lo), x1 = pl + pw * frac(hi2);
+            box(x0 + seam, c0 + off, Math.max(0, x1 - x0 - seam), each, { background: seriesInk(j), opacity: op, borderRadius: last ? '0 4px 4px 0' : 0 }, tipFor(r, j), r.l);
+            edge = Math.max(edge, x1);
+            if (s.labels && !stack) text(x1 + 5, c0 + off + each / 2 - 7, num(v), { ...hi(r.l) });
+          } else {
+            const y0 = pt + ph * (1 - frac(lo)), y1 = pt + ph * (1 - frac(hi2));
+            box(c0 + off, y1, each, Math.max(0, y0 - y1 - seam), { background: seriesInk(j), opacity: op, borderRadius: last ? '4px 4px 0 0' : 0 }, tipFor(r, j), r.l);
+            edge = Math.min(edge || Infinity, y1);
+            if (s.labels && !stack) text(c0 + off + each / 2, y1 - 16, num(v), { transform: 'translateX(-50%)', ...hi(r.l) });
+          }
+        });
+        const total = vs.slice(0, m).reduce((a, v) => a + v, 0);
+        if (bar) {
+          if (s.labels && stack) text(edge + 5, c0 + group / 2 - 7, num(total), hi(r.l));
+          anchors[r.l] = { x: edge + (s.labels ? 8 + num(stack ? total : Math.max(...vs)).length * fs * 0.6 : 4), y: c0 + group / 2, side: 'right' };
+          text(pl - 8, c0 + group / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+        } else {
+          if (s.labels && stack) text(c0 + group / 2, edge - 16, num(total), { transform: 'translateX(-50%)', ...hi(r.l) });
+          anchors[r.l] = { x: c0 + group / 2, y: edge - (s.labels ? 18 : 4), side: 'up' };
+          xLabel(c0 + group / 2, pt + ph + 7, r.l);
+        }
+      });
+      return;
+    }
     if (lineLike) {
       const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(r.v))]);
       if (s.type === 'area') {
@@ -222,7 +348,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       rows.forEach((r, i) => {
         const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
         const f = fillOf(r.l);
-        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : on || s.colours === 'one' ? main : k.grey) });
+        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? cat[r.i % cat.length] : on || s.colours === 'one' ? main : k.grey) });
         box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipOf(r), r.l);
         anchors[r.l] = { x, y: y - (s.labels || on ? 18 : 4), side: 'up' };
         if (s.labels || on) text(x, y - 18, num(r.v), { transform: 'translateX(-50%)', ...hi(r.l) });
@@ -266,21 +392,20 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const t = noteT;
     if (!t) return;
     const a = s.noteOn ? anchors[s.noteOn] : undefined, r = a && rows.find(x => x.l === s.noteOn);
-    // The item's colour, unless it is the grey of a focus chart, which would not read as text.
-    const ink = r && colour(r) !== k.grey ? colour(r) : k.head;
-    const style: React.CSSProperties = { position: 'absolute', width: 'max-content', maxWidth: noteW, ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35, fontSize: fs + 1, fontWeight: 600, color: ink, zIndex: 2 };
+    // Neutral ink, so the note reads on any colour; the item's colour goes on the leader line.
+    const lead = r && colour(r) !== k.grey ? colour(r) : k.faint;
+    const style: React.CSSProperties = { position: 'absolute', ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: `${noteLH}px`, fontSize: fs + 1, fontWeight: 600, color: k.head, zIndex: 4 };
     const tip: Tip = [['Note', t]];
-    if (a && a.side === 'right') S.push({ text: t, tip, style: { ...style, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } });
-    else if (a) {
-      // Above the mark. When the room under the title is too short for the wrapped note, the note widens instead of running into the title.
-      const lineH = (fs + 1) * 1.35, lines = Math.max(1, Math.floor((a.y - top) / lineH));
-      const w = Math.min(W - 4, Math.max(noteW, t.length * (fs + 1) * 0.6 / lines + 8));
-      S.push({ text: t, tip, style: { ...style, maxWidth: w, left: Math.min(W - w / 2, Math.max(w / 2, a.x)), top: a.y, transform: 'translate(-50%, -100%)', textAlign: 'center' } });
-    }
-    else {
-      // Free on the chart: top right, or bottom right on a pie or donut, whose legend fills the top right.
-      const round = s.type === 'pie' || s.type === 'donut';
-      S.push({ text: t, tip, style: { ...style, right: 2, ...(round ? { bottom: 4 } : { top: top + 2 }), maxWidth: Math.max(noteW, W * 0.4), textAlign: 'right' } });
+    if (a && a.side === 'right') { S.push({ text: t, tip, style: { ...style, width: 'max-content', maxWidth: noteW, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } }); return; }
+    const w = Math.min(noteMax, noteTW + 4), h = noteLines * noteLH;
+    if (a) {
+      // In the band above the plot, centred over the item where it fits, with a dashed leader down to the mark.
+      const left = Math.min(W - w, Math.max(0, a.x - w / 2));
+      S.push({ text: t, tip, style: { ...style, width: w, left, top: noteTop, textAlign: 'center' } });
+      if (a.y - (noteTop + h + 3) > 4) box(a.x, noteTop + h + 3, 0, a.y - (noteTop + h + 3), { borderLeft: `1.5px dashed ${lead}`, zIndex: 4, pointerEvents: 'none' });
+    } else {
+      // Free on the chart: at the right of the band.
+      S.push({ text: t, tip, style: { ...style, width: w, left: W - w, top: noteTop, textAlign: 'right' } });
     }
   }
 
@@ -296,7 +421,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         )}
         {showLegend && (
           <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? k.cat[0] : main }} />{data.valueName}
+            {ms ? ms.names.map((nm, j) => (
+              <span key={j} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: j ? 8 : 0 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: seriesInk(j) }} />{nm}</span>
+            )) : <><span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? cat[0] : main }} />{data.valueName}</>}
           </div>
         )}
         {S.map((x, i) => {

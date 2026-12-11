@@ -36,6 +36,7 @@ import { IconGrid, IconGridItem } from '@/components/lesson/nodes/IconGrid';
 import { GlossaryTerm } from '@/components/lesson/nodes/GlossaryTerm';
 import { PromptBlock } from '@/components/lesson/nodes/PromptBlock';
 import { ExcelSheet } from '@/components/lesson/nodes/ExcelSheet';
+import { LessonChart } from '@/components/lesson/nodes/LessonChart';
 
 // Border styling lives on the CELLS, not the table. TipTap's resizable Table renders
 // through its own TableView, which ignores custom table-level attributes (and the
@@ -182,6 +183,7 @@ export const lessonExtensions: Extensions = [
   GlossaryTerm,
   PromptBlock,
   ExcelSheet,
+  LessonChart,
 ];
 
 /**

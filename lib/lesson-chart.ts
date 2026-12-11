@@ -1,0 +1,81 @@
+// The Chart lesson block: one chart, or two side by side, drawn from one table, to teach what a
+// single formatting choice changes. Nothing is marked. Charts are the chart makeover's MakeoverChart.
+
+import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
+
+/** stacked: with two or more series, columns and bars stack instead of standing side by side. */
+export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean }
+export interface LessonChartData {
+  layout: 'one' | 'two';
+  table: MakeoverTable;
+  /** Always two: the second is kept while the block shows one chart, so switching back restores it. */
+  charts: [LessonChartPanel, LessonChartPanel];
+  /** One line under the charts: what learners should take from them. */
+  takeaway: string;
+  /** Set by dragging the chart's corner: its height in px, and with one chart its share of the width in %. */
+  height?: number;
+  width?: number;
+}
+
+export const CHART_HEIGHT = { one: 360, two: 300 } as const;
+export const HEIGHT_RANGE = [200, 640] as const;
+export const WIDTH_RANGE = [30, 100] as const;
+export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v)));
+
+const CLEAN: MakeoverSpec = {
+  ...FORMAT_DEFAULTS, type: 'column', sort: 'desc', axisMin: 0, colours: 'one', focus: '', legend: false, grid: true, labels: true,
+  frame: false, background: false, title: 'Sales by region, Q3 2026',
+};
+
+/** What the block starts as: the axis lesson, ready to edit. */
+export function starterLessonChart(): LessonChartData {
+  return {
+    layout: 'two',
+    table: {
+      id: 't0', name: 'Data', cat: 'Region', columns: [{ name: 'Sales', unit: 'GHS thousand' }],
+      rows: [['Greater Accra', 62], ['Ashanti', 58], ['Western', 55], ['Eastern', 53], ['Central', 51]].map(([label, v]) => ({ label: label as string, values: [v as number] })),
+    },
+    charts: [
+      { caption: 'Axis starts at 45', spec: { ...CLEAN, axisMin: 45 }, stacked: false },
+      { caption: 'Axis starts at zero', spec: { ...CLEAN }, stacked: false },
+    ],
+    takeaway: 'With the axis cut at 45, Greater Accra looks almost three times as big as Central. From zero, the bars show the real gap: about a fifth.',
+  };
+}
+
+const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
+
+export function normalizeLessonChart(v: unknown): LessonChartData {
+  if (!v || typeof v !== 'object') return starterLessonChart();
+  const d = v as Record<string, unknown>;
+  const charts = Array.isArray(d.charts) ? d.charts : [];
+  const panel = (x: unknown): LessonChartPanel => {
+    const p = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+    // A lesson chart takes any colour: empty follows the course accent, otherwise a hex the author picked.
+    const tint = (p.spec as { tint?: unknown } | undefined)?.tint;
+    const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '' };
+    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true };
+  };
+  const first = panel(charts[0]);
+  const table = normalizeTable(d.table);
+  return {
+    layout: d.layout === 'one' ? 'one' : 'two',
+    table: table.columns.length ? table : starterLessonChart().table,
+    charts: [first, charts[1] ? panel(charts[1]) : { ...first, caption: '' }],
+    takeaway: str(d.takeaway, 240),
+    ...(typeof d.height === 'number' && Number.isFinite(d.height) ? { height: clamp(d.height, HEIGHT_RANGE) } : {}),
+    ...(typeof d.width === 'number' && Number.isFinite(d.width) ? { width: clamp(d.width, WIDTH_RANGE) } : {}),
+  };
+}
+
+/** The block as plain text, for surfaces that only keep sanitized HTML. */
+export function lessonChartText(d: LessonChartData): string {
+  const t = d.table;
+  const shown = d.layout === 'one' ? d.charts.slice(0, 1) : d.charts;
+  return [
+    ...shown.map(c => [c.caption, c.spec.title].filter(Boolean).join(': ')),
+    [t.cat, ...t.columns.map(c => `${c.name}${c.unit ? ` (${c.unit})` : ''}`)].join('\t'),
+    ...t.rows.map(r => [r.label, ...r.values].join('\t')),
+    d.takeaway,
+  ].filter(Boolean).join('\n');
+}

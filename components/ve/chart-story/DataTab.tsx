@@ -27,7 +27,7 @@ export function cellsFromTable(text: string, n: number): Cells | null {
   }), n);
 }
 
-export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded = false, setUploaded, onUpload, uploadError = '' }: {
+export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded = false, setUploaded, onUpload, uploadError = '', onHeader }: {
   t: StoryTheme;
   cells: Cells;
   /** Left out, the sheet is read-only: the data comes with the question (certification exams). */
@@ -43,6 +43,8 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   setUploaded?: (v: boolean) => void;
   onUpload?: (file: File) => Promise<boolean>;
   uploadError?: string;
+  /** Row 1 can be typed in (the lesson Chart block): column 0 is the label column's name, then each series. */
+  onHeader?: (j: number, name: string) => void;
 }) {
   const n = series.length;
   const readOnly = !setCells;
@@ -225,10 +227,13 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: grid, minHeight: 34, borderTop: line, fontSize: 12, fontWeight: 700, lineHeight: 1.25, color: t.text }}>
           <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.subtle, borderRight: line, color: t.muted, fontSize: 11, fontWeight: 400 }}>1</span>
-          <span style={{ display: 'flex', alignItems: 'center', padding: '0 8px', borderRight: line }}>{labelName}</span>
-          {series.map((s, k) => (
-            <span key={k} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', padding: '4px 8px', textAlign: 'right', ...(k < n - 1 ? { borderRight: line } : {}) }}>{s}</span>
-          ))}
+          {[labelName, ...series].map((name, j) => {
+            const cellStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: j ? 'flex-end' : 'flex-start', padding: j ? '4px 8px' : '0 8px', textAlign: j ? 'right' : 'left', ...(j < n ? { borderRight: line } : {}) };
+            return onHeader
+              ? <input key={j} className="ve-story-cell" aria-label={`${COLS[j]}1, ${j ? `series ${j} name` : 'label column name'}`} value={name} onChange={e => onHeader(j, e.target.value.slice(0, 60))}
+                  style={{ ...cellStyle, minWidth: 0, border: 0, borderRadius: 0, background: t.surface, color: t.text, font: 'inherit', fontWeight: 700, outline: 'none' }} />
+              : <span key={j} style={cellStyle}>{name}</span>;
+          })}
         </div>
         <div ref={gridRef} tabIndex={0} role="grid" aria-label="Data sheet" aria-activedescendant={edit ? undefined : `${idBase}-${ci}-${cj}`} onKeyDown={onKey} onPaste={onPaste} onCopy={onCopy}
           style={{ outline: 'none', userSelect: 'none' }}>

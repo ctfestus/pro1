@@ -10,6 +10,7 @@
 // (e.g. `lessonHtmlToDoc`) live in components/lesson/extensions.ts instead.
 
 import { normalizeSheets, sheetsPlainText } from '@/lib/excel-sheet';
+import { lessonChartText, normalizeLessonChart } from '@/lib/lesson-chart';
 
 /**
  * Structural shape of a ProseMirror document node. This is intentionally a
@@ -208,6 +209,7 @@ export function lessonPlainText(
       }
       // A workbook's values and formulas, so the tutor can talk about the sheet.
       if (node.type === 'excelSheet') push(sheetsPlainText(String(node.attrs.title ?? ''), normalizeSheets(node.attrs.sheets)));
+      if (node.type === 'lessonChart') push(lessonChartText(normalizeLessonChart(node.attrs.chart)));
       if (includeCode && node.type === 'runnableCode') {
         pushCode(node.attrs.code);
         pushCode(node.attrs.setupSql, sqlSchemaOnly);
