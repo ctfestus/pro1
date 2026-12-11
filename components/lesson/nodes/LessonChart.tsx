@@ -39,6 +39,9 @@ const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['mediu
 const BLUE = '#3E93FF';
 const noop = () => {};
 
+// Many colours and extra series: the chart's own colour first, then the course colours that stay apart side by side.
+const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT_COLORS.forest, THEME_ACCENT_COLORS.rose];
+
 function FitChart({ spec, table, stacked, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; stacked: boolean; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -52,7 +55,7 @@ function FitChart({ spec, table, stacked, dark, height }: { spec: MakeoverSpec; 
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, spec.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={spec} data={data} dark={dark} width={width} height={height}
+      {width > 0 && <MakeoverChart spec={spec} data={data} dark={dark} width={width} height={height} lead={[spec.tint, ...MANY]}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );

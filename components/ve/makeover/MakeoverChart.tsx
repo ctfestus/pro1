@@ -38,9 +38,18 @@ function linesFor(t: string, px: number, room: number): number {
 type DR = { l: string; i: number };
 interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
 interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
+// Colours closer than this (straight-line distance in RGB) read as the same colour beside each other.
+const NEAR = 110;
+const rgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const near = (a: string, b: string) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) < NEAR;
+function leadFirst(lead: string[], base: string[]): string[] {
+  const out: string[] = [];
+  for (const c of lead) if (/^#[0-9a-f]{6}$/i.test(c) && !out.some(o => near(o, c))) out.push(c);
+  return [...out, ...base.filter(c => !out.some(o => near(o, c)))];
+}
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -49,6 +58,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   onPick?: (item: string, e: React.MouseEvent) => void;
   /** The item being annotated, outlined. */
   picked?: string;
+  /** Colours that open the many-colours set (the lesson Chart block passes the course colours). Near-duplicates
+   *  are dropped, and the built-in set follows, minus its colours too close to these. */
+  lead?: string[];
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -56,13 +68,14 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] }
     : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', grey: '#c9ced6', blue: '#257de0',
         cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] };
+  const cat = lead?.length ? leadFirst(lead, k.cat) : k.cat;
   let rows = data.rows;
   if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
   if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
   const bg = s.background ? k.plotBg : k.card;
   const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
-  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : main);
+  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
   const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
   const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
@@ -100,7 +113,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
 
   const stack = !!ms && ms.stacked && (s.type === 'column' || s.type === 'bar');
   const valsOf = (r: { i: number }) => ms?.vals[r.i] ?? [];
-  const seriesInk = (j: number) => (j === 0 ? main : k.cat[j % k.cat.length]);
+  const seriesInk = (j: number) => (j === 0 ? main : cat[j % cat.length]);
   // A highlighted item keeps its series colours; the others fade, so the eye goes to it.
   const faded = (l: string) => s.colours === 'focus' && !!s.focus && l !== s.focus;
 
@@ -325,7 +338,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       rows.forEach((r, i) => {
         const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
         const f = fillOf(r.l);
-        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? k.cat[r.i % k.cat.length] : on || s.colours === 'one' ? main : k.grey) });
+        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? cat[r.i % cat.length] : on || s.colours === 'one' ? main : k.grey) });
         box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipOf(r), r.l);
         anchors[r.l] = { x, y: y - (s.labels || on ? 18 : 4), side: 'up' };
         if (s.labels || on) text(x, y - 18, num(r.v), { transform: 'translateX(-50%)', ...hi(r.l) });
@@ -401,7 +414,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
           <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
             {ms ? ms.names.map((nm, j) => (
               <span key={j} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: j ? 8 : 0 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: seriesInk(j) }} />{nm}</span>
-            )) : <><span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? k.cat[0] : main }} />{data.valueName}</>}
+            )) : <><span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? cat[0] : main }} />{data.valueName}</>}
           </div>
         )}
         {S.map((x, i) => {
