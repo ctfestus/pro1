@@ -2,7 +2,7 @@
 // LessonIcon, so lessons without icons never download the set.
 
 import {
-  Airplane, Alarm, ArrowsLeftRight, Article, Bank, Bell, BookOpen, BookmarkSimple, Brain, Briefcase,
+  Airplane, Alarm, ArrowsLeftRight, Article, Bank, Bell, BookmarkSimple, Eyeglasses, Brain, Briefcase,
   Broom, Browser, Bug, Buildings, Calculator, CalendarDots, Car, Certificate, ChalkboardTeacher,
   ChartBar, ChartLine, ChartPie, ChatCircle, ChatsCircle, CheckCircle, ClipboardText, Clock, Cloud,
   Code, Coins, Compass, Cow, Cpu, CreditCard, Database, DeviceMobile, DownloadSimple, Drop,
@@ -122,7 +122,7 @@ export const LESSON_ICON_COMPONENTS: Record<LessonIconKey, Icon> = {
   smile: Smiley,
 
   tip: Lightbulb,
-  book: BookOpen,
+  book: Eyeglasses,
   notebook: Notebook,
   note: FileText,
   article: Article,

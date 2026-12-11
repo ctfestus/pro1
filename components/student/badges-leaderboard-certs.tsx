@@ -16,7 +16,7 @@ import { FRAMED_CARD } from '@/components/CardMeta';
 import { DISPLAY_FONT, btnClass, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { DepthBar, LearningCardsSkeleton } from '@/components/student/learning-card';
 import {
-  ArrowClockwise, BookOpen, Certificate, ChartBar, DownloadSimple, Fire, LinkedinLogo, LockSimple, Medal, Trophy, UsersThree,
+  ArrowClockwise, Certificate, MonitorPlay, ChartBar, DownloadSimple, Fire, LinkedinLogo, LockSimple, Medal, Trophy, UsersThree,
 } from '@phosphor-icons/react';
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 
@@ -476,7 +476,7 @@ export function CertificatesSection({ userId, userEmail, C }: { userId: string; 
   if (!certs.length) return (
     <EmptyState icon={Certificate} title="No certificates yet"
       body="Complete a course with a passing score to earn your certificate."
-      action={<Link href="/" className={btnClass} style={{ background: DARK_C.cta, color: '#ffffff' }}><BookOpen size={16} weight="bold"/> Browse courses</Link>}/>
+      action={<Link href="/" className={btnClass} style={{ background: DARK_C.cta, color: '#ffffff' }}><MonitorPlay size={16} weight="bold"/> Browse courses</Link>}/>
   );
 
   return (

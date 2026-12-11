@@ -16,7 +16,7 @@ import { FRAMED_CARD } from '@/components/CardMeta';
 import { DISPLAY_FONT, btnClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { isIndividualCohort } from '@/lib/cohort-kind';
 import {
-  ArrowLeft, BookOpen, Calendar, ChevronDown, ChevronRight, Download, ExternalLink, FileText,
+  ArrowLeft, Calendar, MonitorPlay, ChevronDown, ChevronRight, Download, ExternalLink, FileText,
   Paperclip, Play, Video,
 } from 'lucide-react';
 import { formatAttachmentSize } from '@/lib/lesson-attachment';
@@ -568,7 +568,7 @@ export function ScheduleSection({ userId, C }: { userId: string; C: typeof LIGHT
         <div key={key}>
           <div className="flex items-center gap-2 mb-4">
             {key !== '__none__'
-              ? <><BookOpen className="w-3.5 h-3.5" style={{ color: C.green }}/><p className="text-xs font-bold uppercase tracking-widest" style={{ color: C.green }}>{key}</p></>
+              ? <><MonitorPlay className="w-3.5 h-3.5" style={{ color: C.green }}/><p className="text-xs font-bold uppercase tracking-widest" style={{ color: C.green }}>{key}</p></>
               : <p className="text-xs font-semibold uppercase tracking-widest" style={{ color: C.faint }}>General</p>
             }
             <span className="text-[10px] font-medium px-1.5 py-0.5 rounded-full" style={{ background: C.pill, color: C.faint }}>{grouped[key].length}</span>

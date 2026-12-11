@@ -9,7 +9,7 @@ import { resolveCoverUrl } from "@/lib/cloudinary-url";
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { useTenant } from "@/components/TenantProvider";
 import { useC } from "@/lib/theme";
-import { BookOpen } from "@phosphor-icons/react";
+import { MonitorPlay } from "@phosphor-icons/react";
 import {
   ArtSwitch, AwardedTo, BadgeArt, CredentialActions, CredentialFacts, CredentialLayout, CredentialShell, CredentialTitle,
   IssuerNote, PdfSource, ScaledCertificate, SkillChips, TypePill, downloadCertificatePdf, downloadImage, type DownloadOption,
@@ -92,7 +92,7 @@ export default function CertificatePageClient({
                   <span className="grid h-8 w-12 flex-shrink-0 place-items-center overflow-hidden rounded-md" style={{ background: C.pill, color: C.faint }}>
                     {item.coverImage
                       ? <img src={resolveCoverUrl(item.coverImage)} alt="" className="h-full w-full object-cover" onError={e => (e.currentTarget.style.display = 'none')}/>
-                      : <BookOpen size={14} weight="duotone"/>}
+                      : <MonitorPlay size={14} weight="duotone"/>}
                   </span>
                   <span className="line-clamp-2 min-w-0 text-[13px] font-medium" style={{ color: C.text }}>{item.title}</span>
                 </li>

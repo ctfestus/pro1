@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   CheckCircle, XCircle, CircleNotch, Lightbulb, CaretRight, ArrowCounterClockwise,
-  Clock, Warning, BookOpen, X, ArrowSquareOut, ArrowRight, DownloadSimple, Lock,
+  Clock, Warning, MonitorPlay, Question, ClipboardText, X, ArrowSquareOut, ArrowRight, DownloadSimple, Lock,
   Check, PlayCircle, FileText, Flask, ListChecks, Copy, CursorClick,
   PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, GraduationCap, type IconWeight,
 } from '@phosphor-icons/react';
@@ -1550,7 +1550,7 @@ export function CourseTaker({
                   const rfConfig = rf.config || {};
                   const isCourseItem = rfConfig.isCourse === true;
                   const href = contentPath({ id: rf.id, slug: rf.slug, config: rfConfig });
-                  const ItemIcon = isCourseItem ? BookOpen : CalendarDots;
+                  const ItemIcon = isCourseItem ? MonitorPlay : CalendarDots;
                   return (
                     <a key={rf.id} href={href}
                       className={`flex rounded-2xl overflow-hidden transition-all duration-200 hover:scale-[1.02] hover:shadow-lg ${isDark ? 'bg-zinc-900 border border-zinc-800' : 'bg-white border border-zinc-100 shadow-sm'}`}>
@@ -1592,7 +1592,7 @@ export function CourseTaker({
             <div className="h-1 w-full" style={{ background: accent }} />
             <div className="px-5 py-5 flex items-start gap-4">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: `${accent}18` }}>
-                <BookOpen weight="duotone" className="w-5 h-5" style={{ color: accent }} />
+                <ClipboardText weight="duotone" className="w-5 h-5" style={{ color: accent }} />
               </div>
               <div className="flex-1 min-w-0">
                 <p className={`text-[10px] font-semibold uppercase tracking-widest mb-1 ${mutedColor}`}>Your Next Step</p>
@@ -1638,7 +1638,7 @@ export function CourseTaker({
                     style={{ background: `${accent}15` }}>
                     {rec.coverImage
                       ? <img src={resolveCoverUrl(rec.coverImage)} alt="" className="w-full h-full object-cover" onError={e => (e.currentTarget.style.display = 'none')} />
-                      : <BookOpen weight="duotone" className="w-4 h-4" style={{ color: accent }} />}
+                      : <MonitorPlay weight="duotone" className="w-4 h-4" style={{ color: accent }} />}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className={`text-xs font-semibold truncate ${textColor}`}>{rec.title}</p>
@@ -3627,7 +3627,9 @@ export function CourseTaker({
                               <button onClick={() => setLessonOpen(true)}
                                 className="px-4 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95"
                                 style={{ background: isDark ? 'rgba(255,255,255,0.06)' : '#f4f5f7', color: txt }}>
-                                <BookOpen weight="duotone" className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                                {isCorrect
+                                  ? <ArrowCounterClockwise weight="duotone" className="w-4 h-4 inline mr-1.5 -mt-0.5" />
+                                  : <Question weight="duotone" className="w-4 h-4 inline mr-1.5 -mt-0.5" />}
                                 {isCorrect ? 'Review lesson' : 'Why?'}
                               </button>
                             )}

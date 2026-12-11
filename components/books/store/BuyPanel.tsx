@@ -13,7 +13,7 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Download, ExternalLink, Eye, Loader2 } from 'lucide-react';
+import { Download, ExternalLink, Eye, Loader2, Package } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { signInHref } from '@/lib/auth-redirect';
 import { MenuSelect } from '@/components/MenuSelect';
@@ -195,7 +195,7 @@ export function BuyPanel({ book, primaryColor }: { book: BuyPanelBook; primaryCo
               {busy === 'download' ? <Loader2 className="w-4 h-4 animate-spin" /> : book.format === 'link' ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />} {getItLabel(book.format)}
             </button>
             <Link href="/student#products" className={secondaryBtn} style={secondaryStyle}>
-              <BookOpen className="w-4 h-4" /> Open My Products
+              <Package className="w-4 h-4" /> Open My Products
             </Link>
           </>
         ) : viewer.phase === 'signedOut' && !book.free && price && guestReference && !retryAllowed ? (

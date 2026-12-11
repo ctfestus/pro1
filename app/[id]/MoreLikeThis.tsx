@@ -5,14 +5,14 @@
 // offered publicly, so a signed-out visitor sees the row and a private cohort's content never
 // appears. The cards are the landing page's: cover, title, tags, level and tools.
 
-import { BookOpen, Briefcase, Certificate, Stack as Layers } from '@phosphor-icons/react';
+import { Briefcase, Certificate, MonitorPlay, Stack as Layers } from '@phosphor-icons/react';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { CatalogueCard, type CatalogueCardPalette } from '@/components/CatalogueCard';
 
 type Kind = 'course' | 'virtual_experience' | 'learning_path' | 'certification';
 
 const SOURCE = {
-  course: { type: 'course', Icon: BookOpen },
+  course: { type: 'course', Icon: MonitorPlay },
   virtual_experience: { type: 've', Icon: Briefcase },
   learning_path: { type: 'path', Icon: Layers },
   certification: { type: 'certification', Icon: Certificate },

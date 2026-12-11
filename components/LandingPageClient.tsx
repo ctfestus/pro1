@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { resolveConfig, SITE_DEFAULTS, type SiteConfig } from '@/lib/site-templates';
-import { ArrowRight, Pause, ChevronLeft, ChevronRight, BookOpen, Play } from 'lucide-react';
+import { ArrowRight, Pause, ChevronLeft, ChevronRight, MonitorPlay, Play } from 'lucide-react';
 import { HoverPreviewCard } from '@/components/student/shared';
 import { CataloguePreview, type CatalogueItem } from '@/components/CataloguePreview';
 import { MenuSelect } from '@/components/MenuSelect';
@@ -481,7 +481,7 @@ export function ProgrammeCard({ item, user, isDark, hFont }: {
         {item.imageUrl
           ? <img src={item.imageUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.07]"/>
           : <div className="w-full h-full flex items-center justify-center transition-transform duration-500 group-hover:scale-[1.07]" style={{ background: NO_COVER_BG }}>
-              <BookOpen className="w-8 h-8" style={{ color: LAND_C.faint }}/>
+              <MonitorPlay className="w-8 h-8" style={{ color: LAND_C.faint }}/>
             </div>
         }
         <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"

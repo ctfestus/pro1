@@ -27,7 +27,7 @@ import { Sk, EmptyState, StatusBadge } from '@/components/student/shared';
 import { BriefSection, DetailsLine, DetailsPanel, IconTile, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
 import { ClipboardList, Users } from 'lucide-react';
 import {
-  ArrowLeft, ArrowRight, ArrowSquareOut, ArrowsClockwise, BookOpen, Briefcase, CalendarDots, Check, CheckCircle, CircleNotch,
+  ArrowLeft, ArrowRight, ArrowSquareOut, ArrowsClockwise, Briefcase, MonitorPlay, CalendarDots, Check, CheckCircle, CircleNotch,
   ClipboardText, FileText, ListChecks, Medal, Megaphone, Paperclip, Plus, Star, Target, UploadSimple, WarningCircle, X,
 } from '@phosphor-icons/react';
 
@@ -574,7 +574,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
         <div className="px-4 sm:px-6 pt-5 pb-3">
           <h1 className="text-[24px] leading-tight font-bold mb-3.5" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{assignment.title}</h1>
           {[
-            assignment._course_title && { key: 'course', icon: <BookOpen weight="duotone" />, label: 'Related course', body: (
+            assignment._course_title && { key: 'course', icon: <MonitorPlay weight="duotone" />, label: 'Related course', body: (
               <a href={`/${assignment._course_slug || assignment.related_course}`} className="inline-flex items-center gap-1.5 font-semibold no-underline hover:underline" style={{ color: C.text }}>
                 {assignment._course_title} <ArrowSquareOut weight="bold" className="w-3.5 h-3.5" style={{ color: C.faint }}/>
               </a>

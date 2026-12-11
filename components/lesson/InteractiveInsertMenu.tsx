@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { BookOpenText, BracketsCurly, CaretDown, ChartBar, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, GridFour, Info, Layout, ListChecks, MagnifyingGlass, Question, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { BracketsCurly, CaretDown, ChartBar, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, GridFour, HandTap, Info, Layout, ListChecks, MagnifyingGlass, Question, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { EXCEL_SHEET_STARTER } from '@/components/lesson/nodes/ExcelSheet';
 import { LESSON_CHART_STARTER } from '@/components/lesson/nodes/LessonChart';
 import { insertStepCards } from '@/lib/lesson-step-cards';
@@ -41,7 +41,7 @@ const ITEMS: InsertItem[] = [
 
 const CATEGORY_META: Record<InsertCategory, { label: string; Icon: typeof Cube }> = {
   Organize: { label: 'Organize content', Icon: Cube },
-  Engage: { label: 'Engage learners', Icon: BookOpenText },
+  Engage: { label: 'Engage learners', Icon: HandTap },
   Practice: { label: 'Practice & apply', Icon: Question },
 };
 
