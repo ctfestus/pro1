@@ -76,6 +76,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
   const bg = s.background ? k.plotBg : k.card;
   const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
+  // Axis steps can be fractions (0.2 for values under 1): show them as they are, without the float noise of adding them up.
+  const tick = (t: number) => num(Number(t.toPrecision(12)));
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
   const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
   const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
@@ -211,8 +213,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       const ymin = s.axisMin || 0, ys = nice(Math.max(...rows.map(r => r.v), 1)), ymax = Math.max(ymin + ys, Math.ceil(Math.max(...rows.map(r => r.v)) / ys) * ys);
       const xs = nice(Math.max(...rows.map(r => r.x), 1)), xmax = Math.ceil(Math.max(...rows.map(r => r.x), 1) / xs) * xs;
       const fx = (x: number) => pl + pw * Math.max(0, x) / (xmax || 1), fy = (v: number) => pt + ph * (1 - Math.max(0, (v - ymin) / ((ymax - ymin) || 1)));
-      for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, num(Math.round(t)), { color: k.faint, transform: 'translateX(-100%)' }); }
-      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, num(Math.round(t)), { color: k.faint, transform: 'translateX(-50%)' }); }
+      for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, tick(t), { color: k.faint, transform: 'translateX(-100%)' }); }
+      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, tick(t), { color: k.faint, transform: 'translateX(-50%)' }); }
       box(pl, pt + ph, pw, 1, { background: k.axis }); box(pl, pt, 1, ph, { background: k.axis });
       text(pl + pw / 2, pt + ph + (small ? 18 : 21), data.xName, { color: k.text, fontWeight: 600, transform: 'translateX(-50%)' });
       rows.forEach(r => {
@@ -256,7 +258,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       text(pl + pw / 2, H - fs - 4, bar ? valTitle : (data.cat || 'Category'), { transform: 'translateX(-50%)', color: k.text, fontWeight: 600 });
     }
     for (let t = min; t <= max + 1e-9; t += step) {
-      const lab = num(Math.round(t));
+      const lab = tick(t);
       if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
       else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - 7, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
     }

@@ -196,7 +196,7 @@ export function fmtNum(v: number, fmt: MakeoverNumFmt): string {
     const a = Math.abs(v);
     const [d, sfx] = a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''];
     const n = v / d;
-    return `${Number(n.toFixed(Math.abs(n) >= 100 || d === 1 ? 0 : 1))}${sfx}`;
+    return `${Number(n.toFixed(Math.abs(n) >= 100 ? 0 : d === 1 ? 2 : 1))}${sfx}`;
   }
   if (fmt === 'comma') return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
   return String(Math.round(v * 100) / 100);
