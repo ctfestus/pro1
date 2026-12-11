@@ -10,9 +10,11 @@ vi.mock('@/lib/api-auth', () => ({
   isAuthError: (value: any) => Boolean(value?.error),
 }));
 vi.mock('@/lib/learner-recap-data', () => ({ loadRecap }));
+const createClient = vi.hoisted(() => vi.fn());
+vi.mock('@supabase/supabase-js', () => ({ createClient }));
 
 import { DELETE, GET, POST } from '@/app/api/student/recap/share/route';
-import { isShareCode, newShareCode } from '@/lib/recap-share';
+import { getSharedRecap, isShareCode, newShareCode } from '@/lib/recap-share';
 
 const empty = { courseCount: 0, courses: [], experiences: [], paths: [], certCount: 0, assignmentCount: 0 };
 
@@ -69,5 +71,36 @@ describe('share codes', () => {
     expect(isShareCode(a)).toBe(true);
     expect(newShareCode('')).toMatch(/^[a-z2-9]{8}$/);
     expect(isShareCode('../etc')).toBe(false);
+  });
+});
+
+describe('a shared recap link', () => {
+  const row = { student_id: 'student-a', period_from: '2026-01-01', period_to: '2026-12-31', learner_name: 'Ama Mensah',
+    recap: { ...empty, period: { preset: 'year', from: '2026-01-01', to: '2026-12-31' }, experiences: ['Analyst'], paths: ['Data Analyst'] } };
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://localhost';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'key';
+    createClient.mockReturnValue(makeSupabaseStub({ recap_shares: { data: row, error: null } }));
+  });
+
+  it('shows the learner\'s recap as it is now, for the period the link was made for', async () => {
+    const live = { ...empty, courses: [{ title: 'SQL', score: 90, image: 'https://img/cover.jpg', level: '', tags: [], tools: [] }] };
+    loadRecap.mockResolvedValue(live);
+    const shared = await getSharedRecap('ama-k7m2p9qd');
+    expect(loadRecap).toHaveBeenCalledWith(expect.anything(), 'student-a', { preset: 'year', from: '2026-01-01', to: '2026-12-31' });
+    expect(shared).toEqual({ recap: live, name: 'Ama Mensah' });
+  });
+
+  it('falls back to the copy saved with the link when the records cannot be read', async () => {
+    loadRecap.mockRejectedValue(new Error('down'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const shared = await getSharedRecap('ama-k7m2p9qd');
+    expect(shared?.recap.experiences).toEqual([{ title: 'Analyst', image: '', level: '', tags: [], tools: [], industry: '' }]);
+    expect(shared?.recap.paths).toEqual([{ title: 'Data Analyst', tools: [], items: [] }]);
+  });
+
+  it('is nothing for a code that is not one', async () => {
+    expect(await getSharedRecap('../etc')).toBeNull();
+    expect(createClient).not.toHaveBeenCalled();
   });
 });
