@@ -610,7 +610,7 @@ ${LESSON_BLOCK_GUIDE}
 
 Blocks structure rules:
 - Start with a hook: a callout (info/tip/success) or paragraph that frames WHY this matters.
-- Use at least one interactive block beyond the callout and the closing check when the content supports it: flipCards for terms, stepCards or guidedSteps for a procedure, tabs for alternatives, timeline for a sequence, accordion for optional detail, table for a comparison.
+- Use at least one interactive block beyond the callout and the closing check when the content supports it: flipCards for terms, stepCards or guidedSteps for a procedure, tabs for alternatives, timeline for a sequence, accordion for optional detail, table for a comparison, chart for numbers to compare or a point about reading or designing a chart.
 - Include runnableCode ONLY when the concept involves SQL or Python -- skip it for purely conceptual topics.
 - End with exactly one knowledgeCheck testing the core concept.
 - Keep total prose under 150 words across all blocks.
@@ -1808,7 +1808,7 @@ For each lesson's "body", also produce a "blocks" array that builds the same con
 ${LESSON_BLOCK_GUIDE}
 
 - Start with a hook: a callout (info/tip/success) or paragraph framing WHY this concept matters on the job.
-- Use the interactive block that fits the content rather than defaulting to paragraphs: flipCards for terminology, stepCards or guidedSteps for a procedure, tabs for alternatives or a before/after, timeline for a sequence, accordion for detail the learner opens on demand, table for a comparison, promptBlock when the skill is applied by prompting an AI tool.
+- Use the interactive block that fits the content rather than defaulting to paragraphs: flipCards for terminology, stepCards or guidedSteps for a procedure, tabs for alternatives or a before/after, timeline for a sequence, accordion for detail the learner opens on demand, table for a comparison, chart for numbers to compare or a point about reading or designing a chart, promptBlock when the skill is applied by prompting an AI tool.
 - Include runnableCode (sql or python) ONLY when the lesson content involves code or queries -- skip for conceptual/process lessons.
   - SQL runnableCode: include setupSql with CREATE TABLE + INSERT (3-5 rows, exact column names from the shared dataset) so the example is runnable.
 - End with exactly one knowledgeCheck testing the core concept.

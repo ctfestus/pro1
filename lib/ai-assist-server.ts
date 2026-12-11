@@ -24,7 +24,7 @@ export const TEXT_ACTIONS = new Set([
  */
 export const BLOCK_KINDS = [
   'auto', 'callout', 'knowledgeCheck', 'flipCards', 'stepCards', 'guidedSteps',
-  'accordion', 'tabs', 'carousel', 'timeline', 'iconGrid', 'table', 'promptBlock', 'sql', 'python',
+  'accordion', 'tabs', 'carousel', 'timeline', 'iconGrid', 'table', 'chart', 'promptBlock', 'sql', 'python',
 ] as const;
 export type BlockKind = typeof BLOCK_KINDS[number];
 
@@ -174,6 +174,7 @@ const KIND_DIRECTIVE: Record<BlockKind, string> = {
   timeline:       'Build ONE timeline from the events the selection describes, each entry with its date or period, a short title, and the selection\'s own description.',
   iconGrid:       'Build ONE iconGrid from the items the selection lists (outcomes, key ideas, tools), 2 to 6 of them. Each item gets an icon from the ICONS list (a tool logo for a named tool), a short title, and the selection\'s own words for it as the one-line body. Use style "compact" when the items are just names; add a title only when the selection has a heading for the list.',
   table:          'Build ONE table from the values the selection compares. The first row is the header. Cells hold the selection\'s own terms, shortened to a few words.',
+  chart:          'Build ONE chart from the numbers the selection gives, using its own labels and values; invent no numbers it does not state. When the selection makes a point about reading or designing a chart, use layout "two" with two charts that differ only in that one setting; otherwise use layout "one".',
   promptBlock:    'Put the selection into ONE promptBlock, so the learner can copy it or open it straight in ChatGPT or Claude. Add a short title naming what the prompt does.',
   sql:            'Build ONE runnableCode block with language "sql". Use the query the selection already contains if there is one, otherwise write a query that demonstrates the concept. Always include setupSql with CREATE TABLE plus INSERT seeding 3-5 realistic rows so it runs.',
   python:         'Build ONE runnableCode block with language "python". Use the script the selection already contains if there is one, otherwise write a short script that demonstrates the concept. Put any imports in setupPython.',
