@@ -512,17 +512,19 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     clearDrag();
   };
 
-  // With nothing selected, a visual type picked in the pane adds a new visual, as in Power BI.
-  const adding = !selT && canInsert;
+  // With nothing selected, a visual type picked in the pane adds a new visual, as in Power BI. A
+  // single chart page holds one chart, so there the pick goes to that chart, for authors and learners.
+  const adding = !selT && (canInsert || m.mode === 'one');
   const gallery = () => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
                   {GALLERY.map(([key, name]) => {
                     const kpiItem = key === 'card' || key === 'kpiV';
                     const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === key);
-                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit);
+                    const enabled = adding ? !(kpiItem && m.mode === 'one') : (kpiItem ? !!selKpi : !!selSpec) && canEdit;
                     return (
                       <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
                         onClick={() => {
+                          if (adding && m.mode === 'one') { if (!kpiItem) { V.setSpec(m.one, { type: key as MakeoverSpec['type'] }); pick(m.one.id); } return; }
                           if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(key as MakeoverSpec['type']); return; }
                           if (!enabled || !selT) return;
                           if (key === 'card') V.setCard(selT, { cmp: 'none' });
@@ -768,7 +770,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
             {adding && tab === 'build' && (
               <>
                 {gallery()}
-                <div style={hint}>Pick a visual type to add it to the page, or select a visual to change it.</div>
+                <div style={hint}>{m.mode === 'one' ? 'Pick a visual type for the chart on this page, or select the chart to change it.' : 'Pick a visual type to add it to the page, or select a visual to change it.'}</div>
               </>
             )}
             {selT && tab === 'build' && (
