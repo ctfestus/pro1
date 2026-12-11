@@ -5,7 +5,7 @@ import type React from 'react';
 import { createPortal } from 'react-dom';
 import {
   ALSO, BRIEF_DASH, BRIEF_ONE, MAX_COLUMNS, MAX_ROWS, MAX_TABLES, TYPE_L, cellsFromText, changeGroups, checkLabel, exampleMakeover,
-  isMarked, markKey, tableFromCells, type ChartMakeover, type MakeoverTable,
+  isMarked, markKey, renameInMakeover, tableFromCells, tableOf, visualName, visualsIn, type ChartMakeover, type MakeoverTable,
 } from '@/lib/chart-makeover';
 import { Workspace } from '@/components/ve/makeover/Workspace';
 import { BeforeAfter, LearnerFlow } from '@/components/ve/makeover/LearnerFlow';
@@ -59,6 +59,8 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
   // ---- Data ----
   const nextId = () => `t${Date.now().toString(36)}`;
   const setTable = (id: string, f: (t: MakeoverTable) => MakeoverTable) => setM(x => ({ ...x, tables: x.tables.map(t => (t.id === id ? f(t) : t)) }));
+  // A rename carries through to every visual and check that named the old name.
+  const rename = (id: string, kind: 'label' | 'column', from: string, to: string) => setM(x => renameInMakeover(x, id, kind, from, to));
   const addTable = (t: MakeoverTable) => {
     if (m.tables.length >= MAX_TABLES) { setDataError(`A task can have up to ${MAX_TABLES} tables.`); return false; }
     setM(x => ({ ...x, tables: [...x.tables, t] }));
@@ -82,6 +84,9 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
   }
   const removeTable = (id: string) => {
     if (m.tables.length <= 1) return;
+    // A table a visual draws from cannot go: the visual would quietly fall back to another table.
+    const user = visualsIn(m).find(t => tableOf(m, t.table)?.id === id);
+    if (user) { setDataError(`${visualName(m, user)} uses this table. Point it at another table first.`); return; }
     setM(x => ({ ...x, tables: x.tables.filter(t => t.id !== id) }));
   };
 
@@ -203,11 +208,11 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
                         <table className="mk-dt" style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, overflow: 'clip', borderRadius: 10, border: `1px solid ${T.line}`, marginTop: 8, fontSize: 13 }}>
                           <thead>
                             <tr>
-                              <th scope="col" style={th}><input aria-label="Category column name" value={t.cat} onChange={e => setTable(t.id, v => ({ ...v, cat: e.target.value }))} style={headIn} /></th>
+                              <th scope="col" style={th}><input aria-label="Category column name" value={t.cat} onChange={e => { setTable(t.id, v => ({ ...v, cat: e.target.value })); rename(t.id, 'column', t.cat, e.target.value); }} style={headIn} /></th>
                               {t.columns.map((c, k) => (
                                 <th key={k} scope="col" style={{ ...th, textAlign: 'right' }}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                                    <input aria-label={`Number column ${k + 1} name`} value={c.name} onChange={e => setTable(t.id, v => ({ ...v, columns: v.columns.map((y, j) => (j === k ? { ...y, name: e.target.value } : y)) }))} style={{ ...headIn, textAlign: 'right' }} />
+                                    <input aria-label={`Number column ${k + 1} name`} value={c.name} onChange={e => { setTable(t.id, v => ({ ...v, columns: v.columns.map((y, j) => (j === k ? { ...y, name: e.target.value } : y)) })); rename(t.id, 'column', c.name, e.target.value); }} style={{ ...headIn, textAlign: 'right' }} />
                                     {t.columns.length > 1 && <button type="button" aria-label={`Remove ${c.name || 'this column'}`} title="Remove column" onClick={() => setTable(t.id, v => ({ ...v, columns: v.columns.filter((_, j) => j !== k), rows: v.rows.map(r => ({ ...r, values: r.values.filter((_, j) => j !== k) })) }))} style={{ ...iconBtn, width: 24, height: 24 }}>{x}</button>}
                                   </div>
                                   <input aria-label={`${c.name || 'Number column'} unit`} value={c.unit} placeholder="Unit, for example GHS thousand" onChange={e => setTable(t.id, v => ({ ...v, columns: v.columns.map((y, j) => (j === k ? { ...y, unit: e.target.value } : y)) }))}
@@ -220,7 +225,7 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
                           <tbody>
                             {t.rows.map((r, i) => (
                               <tr key={i}>
-                                <th scope="row" style={{ padding: 0 }}><input aria-label={t.cat} value={r.label} onChange={e => setTable(t.id, v => ({ ...v, rows: v.rows.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)) }))} style={cellIn} /></th>
+                                <th scope="row" style={{ padding: 0 }}><input aria-label={t.cat} value={r.label} onChange={e => { setTable(t.id, v => ({ ...v, rows: v.rows.map((y, j) => (j === i ? { ...y, label: e.target.value } : y)) })); rename(t.id, 'label', r.label, e.target.value); }} style={cellIn} /></th>
                                 {t.columns.map((c, k) => (
                                   <td key={k} style={{ padding: 0 }}>
                                     <input aria-label={c.name} inputMode="decimal" defaultValue={String(r.values[k] ?? 0)} key={`${t.id}-${i}-${k}-${r.values[k]}`}
@@ -270,7 +275,7 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
                   </div>
                   <div style={card}>
                     <div style={h2}>What you changed</div>
-                    <div style={body}>Each change can become a check. Switch on the ones learners must get right and leave the rest to their judgement.</div>
+                    <div style={body}>Each change is a check, and most start switched on. Switch off the ones learners can leave to their judgement.</div>
                     {allItems.length === 0 && <div style={note}>Nothing has changed yet. Fix the chart or a visual and your changes appear here.</div>}
                     {groups.map(g => (
                       <div key={g.id} style={{ display: 'flex', flexDirection: 'column', marginTop: 6 }}>
@@ -292,7 +297,7 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
                                   </div>
                                 )}
                               </div>
-                              <button type="button" role="switch" aria-checked={on} onClick={() => setM(y => ({ ...y, marks: { ...y.marks, [k]: !on } }))}
+                              <button type="button" role="switch" aria-checked={on} aria-label={`Mark: ${c.text}`} onClick={() => setM(y => ({ ...y, marks: { ...y.marks, [k]: !on } }))}
                                 style={{ display: 'inline-flex', alignItems: 'center', gap: 8, background: 'none', border: 0, padding: '4px 0', cursor: 'pointer', flex: 'none', fontFamily: 'inherit' }}>
                                 <span style={{ fontSize: 13, color: T.text }}>Mark this</span><span style={track(on)}><span style={knob(on)} /></span>
                               </button>
@@ -360,11 +365,14 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
                       {markedList.map((t, i) => (
                         <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}><span style={{ width: 7, height: 7, borderRadius: '50%', background: '#3E93FF', marginTop: 7, flex: 'none' }} /><span style={{ fontSize: 13.5, lineHeight: '20px', color: T.text }}>{t}</span></div>
                       ))}
-                      <div style={hint}>Each check counts the same. Checks turn green as learners work.</div>
+                      <div style={hint}>Each check counts the same. Learners see a short note each time they meet a check.</div>
                     </div>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 12, borderTop: `1px solid ${T.line}` }}>
                       <label style={label} htmlFor="mk-pm">Pass mark</label>
-                      <input id="mk-pm" type="text" inputMode="numeric" value={passMark} onChange={e => setPassMark(e.target.value.replace(/[^\d]/g, '').slice(0, 3))} style={input} />
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <input id="mk-pm" type="text" inputMode="numeric" value={passMark} onChange={e => setPassMark(e.target.value.replace(/[^\d]/g, '').slice(0, 3))} style={{ ...input, width: 96 }} />
+                        <span style={{ fontSize: 14, color: T.text }}>%</span>
+                      </span>
                     </div>
                     <div style={{ display: 'flex', gap: 8, marginTop: 6 }}>
                       <button type="button" onClick={() => setStep(3)} style={secondaryBtn}>Back</button>

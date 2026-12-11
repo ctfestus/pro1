@@ -323,7 +323,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
             : <div key={i} style={style}>{x.text}</div>;
         })}
       </div>
-      {hover && (
+      {hover && picked === undefined && (
         <div role="tooltip" style={{ position: 'absolute', zIndex: 5, pointerEvents: 'none', left: hover.x > OW - 170 ? undefined : hover.x + 14, right: hover.x > OW - 170 ? OW - hover.x + 14 : undefined,
           top: hover.y > OH - 70 ? undefined : hover.y + 14, bottom: hover.y > OH - 70 ? OH - hover.y + 10 : undefined,
           background: dark ? '#2a2b34' : '#ffffff', boxShadow: '0 2px 8px rgba(0,0,0,0.25)', borderRadius: 4, padding: '6px 10px', display: 'grid', gridTemplateColumns: 'auto auto', columnGap: 12, rowGap: 2, fontSize: 12, lineHeight: '16px', whiteSpace: 'nowrap' }}>

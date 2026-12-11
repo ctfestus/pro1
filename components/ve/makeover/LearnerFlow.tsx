@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  emptyLearnerVersion, fixChecks, managerReply, scoreOf,
+  HEADLINE_KEY, emptyLearnerVersion, fixChecks, managerReply, scoreOf,
   type ChartMakeover, type LearnerVersion, type MakeoverAttempt, type MakeoverCheck, type MakeoverWork,
 } from '@/lib/chart-makeover';
 import { MakeoverThumbs, Workspace } from './Workspace';
@@ -45,7 +45,7 @@ export function BeforeAfter({ m, dark, after, lv, beforeLabel, afterLabel }: {
   );
 }
 
-export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, work, onWork, onSubmit, reviewHeadline, onExit, exitLabel }: {
+export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnly, saved, work, onWork, onSubmit, reviewHeadline, onExit, exitLabel }: {
   m: ChartMakeover;
   dark: boolean;
   /** The virtual experience's accent: the learner's side then takes the player's colours. */
@@ -54,6 +54,8 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
   passMark: number;
   /** The editor's preview: nothing is saved and any written headline counts. */
   preview?: boolean;
+  /** Reviewing a submitted attempt: no preview note and no way to start over. */
+  readOnly?: boolean;
   saved?: MakeoverAttempt | null;
   /** Work in progress from an earlier visit: it reopens on the fix step. */
   work?: MakeoverWork | null;
@@ -61,7 +63,9 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
   onWork?: (w: MakeoverWork) => void;
   onSubmit?: (a: MakeoverAttempt) => void;
   /** The AI review of a written headline; resolves to whether it makes the point, with feedback. */
-  reviewHeadline?: (text: string) => Promise<{ pass: boolean; feedback: string }>;
+  /** The AI review of a written headline. `skipped` when the reviewer could not run: the headline is then left out of the
+   *  score, so a reviewer fault never traps a learner. A spent daily limit throws instead (the limit working). */
+  reviewHeadline?: (text: string) => Promise<{ pass: boolean; feedback: string; skipped?: boolean }>;
   onExit: () => void;
   exitLabel: string;
 }) {
@@ -102,21 +106,22 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
     const timer = setTimeout(() => setToast(null), 3200);
     return () => clearTimeout(timer);
   }, [toast]);
-  const stepDefs: [Step, string][] = [['fix', m.mode === 'one' ? 'Fix the chart' : 'Fix the dashboard'], ...(m.headline !== 'off' ? [['head', 'Write the headline'] as [Step, string]] : []), ['done', 'Submit']];
+  const headTitle = m.headline === 'pick' ? 'Choose the headline' : 'Write the headline';
+  const stepDefs: [Step, string][] = [['fix', m.mode === 'one' ? 'Fix the chart' : 'Fix the dashboard'], ...(m.headline !== 'off' ? [['head', headTitle] as [Step, string]] : []), ['done', 'Result']];
   const idx = Math.max(0, stepDefs.findIndex(d => d[0] === step));
 
   async function submit() {
     if (busy) return;
     setError('');
     let head: MakeoverCheck[] = [], feedback: string | undefined;
-    if (m.headline === 'pick') head = [{ text: 'Picked the right headline', pass: pick === m.right }];
+    if (m.headline === 'pick') head = [{ text: 'Picked the right headline', pass: pick === m.right, key: HEADLINE_KEY }];
     if (m.headline === 'write') {
-      if (preview || !reviewHeadline) head = [{ text: 'Headline makes the point (AI review; in this preview any headline counts)', pass: write.trim().length > 0 }];
+      if (preview || !reviewHeadline) head = [{ text: 'Headline makes the point (AI review; in this preview any headline counts)', pass: write.trim().length > 0, key: HEADLINE_KEY }];
       else {
         setBusy(true);
         try {
           const r = await reviewHeadline(write.trim());
-          head = [{ text: 'Headline makes the point (AI review)', pass: r.pass }];
+          head = r.skipped ? [] : [{ text: 'Headline makes the point (AI review)', pass: r.pass, key: HEADLINE_KEY }];
           feedback = r.feedback;
         } catch (e) {
           setBusy(false);
@@ -152,12 +157,6 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
   const stepOn = accent || '#F2C811';
   const passedN = result ? result.checks.filter(x => x.pass).length : 0;
   const reply = result ? managerReply(m, result) : null;
-  const replyList = (title: string, items: string[]) => items.length > 0 && (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <div style={{ fontSize: 13.5, fontWeight: 700, color: T.head }}>{title}</div>
-      <ul style={{ margin: 0, paddingLeft: 20, listStyle: 'disc', display: 'flex', flexDirection: 'column', gap: 2 }}>{items.map(x => <li key={x} style={{ ...body, fontSize: 13.5 }}>{x}</li>)}</ul>
-    </div>
-  );
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -172,7 +171,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
           </div>
         )}
       </div>
-      {preview && <div style={{ fontSize: 13.5, lineHeight: '20px', color: T.text, background: T.soft, borderRadius: 12, padding: '12px 14px' }}>You are seeing this task as a learner will. It uses the bad version, good version, checks and brief you set, and nothing you do here changes the task.</div>}
+      {preview && !readOnly && <div style={{ fontSize: 13.5, lineHeight: '20px', color: T.text, background: T.soft, borderRadius: 12, padding: '12px 14px' }}>You are seeing this task as a learner will. It uses the bad version, good version, checks and brief you set, and nothing you do here changes the task.</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         {stepDefs.map(([id, label], i) => {
           const now = i === idx, done = i < idx;
@@ -200,7 +199,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
           </div>
           <Workspace key={round} m={m} surface="learn" dark={dark} accent={accent} lv={lv} setLv={f => setLv(f)} />
           <div style={footRow}>
-            <button type="button" onClick={reset} style={secondaryBtn}>Start again</button>
+            {readOnly ? <span /> : <button type="button" onClick={() => { if (window.confirm(`Start again from the ${what} you were sent? Your changes will be lost.`)) reset(); }} style={secondaryBtn}>Start again</button>}
             {m.headline === 'off'
               ? <button type="button" data-tour="next" onClick={submit} disabled={busy} style={primary}>Submit</button>
               : <button type="button" data-tour="next" onClick={() => setStep('head')} style={primary}>Next: the headline</button>}
@@ -210,8 +209,11 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
 
       {step === 'head' && m.headline !== 'off' && (
         <div style={card}>
-          <div style={h2}>Write the headline</div>
+          <div style={h2}>{headTitle}</div>
           <div style={body}>{m.headline === 'pick' ? `Pick the headline that best says what your ${what} shows.` : `Write one sentence that says what your ${what} shows.`}</div>
+          <div style={{ border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, background: T.card, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <MakeoverThumbs m={m} which="learn" lv={lv} dark={dark} hideRemoved />
+          </div>
           {m.headline === 'pick' && (
             <div role="radiogroup" aria-label="Headlines" style={{ background: T.input, borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
               {m.heads.map((text, i) => {
@@ -259,7 +261,6 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
               <div style={{ fontSize: 12.5, fontWeight: 600, color: T.faint }}>Reply from {[brief.from, brief.role].filter(Boolean).join(', ')}</div>
               <div style={body}>{reply.opening}{reply.headline ? ` ${reply.headline}` : ''}</div>
               {reply.works && <div style={body}>{reply.works}</div>}
-              {replyList(result.passed ? 'What I would still change' : 'Still to fix', reply.todo)}
               {reply.close && <div style={body}>{reply.close}</div>}
               <div style={body}>Best,</div>
             </div>
@@ -270,8 +271,8 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, saved, 
             <BeforeAfter m={m} dark={dark} after="learn" lv={result.version} beforeLabel="What you were sent" afterLabel="Your version" />
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
-            <button type="button" onClick={tryAgain} style={secondaryBtn}>Try again</button>
-            <button type="button" onClick={onExit} style={primary}>{exitLabel}</button>
+            {!readOnly && <button type="button" onClick={tryAgain} style={result.passed ? secondaryBtn : primary}>Try again</button>}
+            <button type="button" onClick={onExit} style={result.passed || readOnly ? primary : secondaryBtn}>{exitLabel}</button>
           </div>
         </div>
       )}

@@ -121,7 +121,9 @@ export interface LearnerVersion {
   title?: string;
 }
 
-export interface MakeoverCheck { text: string; pass: boolean }
+/** One check's result. `key` names the check (markKey, or HEADLINE_KEY), so a saved result stays matched to its check after the task changes. */
+export interface MakeoverCheck { text: string; pass: boolean; key?: string }
+export const HEADLINE_KEY = 'headline';
 
 /** A learner's work in progress, saved on their progress entry as they go, until they submit. */
 export interface MakeoverWork {
@@ -440,7 +442,8 @@ export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
   if (b.type !== g.type) out.push({ key: 'type', text: `Visual type: ${TYPE_L[b.type]} to ${TYPE_L[g.type]}`, check: `Learners must use a ${TYPE_L[g.type]} chart.`, alsoFor: g.type });
   if (b.sort !== g.sort) out.push({ key: 'sort', text: `Sort: ${SORT_L[b.sort]} to ${SORT_L[g.sort]}`, check: `Learners must sort ${SORT_L[g.sort]}.` });
   if (b.axisMin !== g.axisMin) out.push({ key: 'axis', text: `Value axis starts at: ${b.axisMin} to ${g.axisMin}`, check: g.axisMin === 0 ? 'Learners must start the axis at zero.' : `Learners must start the axis at ${g.axisMin}.` });
-  if (b.colours !== g.colours || b.focus !== g.focus) out.push({ key: 'colour', text: `Colours: ${colourDesc(b)} to ${colourDesc(g)}`, check: g.colours === 'focus' && g.focus ? `Learners must make ${g.focus} the only item in colour.` : `Learners must use ${colourDesc(g)}.` });
+  // A highlighted item counts only in Highlight: a pick left over from trying it is not a change.
+  if (b.colours !== g.colours || (g.colours === 'focus' && b.focus !== g.focus)) out.push({ key: 'colour', text: `Colours: ${colourDesc(b)} to ${colourDesc(g)}`, check: g.colours === 'focus' && g.focus ? `Learners must make ${g.focus} the only item in colour.` : `Learners must use ${colourDesc(g)}.` });
   SHOW.forEach(([k, l]) => { if (!!b[k] !== !!g[k]) out.push({ key: k, text: `${l} turned ${g[k] ? 'on' : 'off'}`, check: `Learners must turn the ${l.toLowerCase()} ${g[k] ? 'on' : 'off'}.` }); });
   if (b.fmt !== g.fmt) out.push({ key: 'fmt', text: `Number format: ${FMT_L[b.fmt]} to ${FMT_L[g.fmt]}`, check: `Learners must show numbers ${g.fmt === 'short' ? 'in short form, such as 1.8K' : g.fmt === 'comma' ? 'with commas, such as 1,840' : 'as plain numbers'}.` });
   if (b.labelPos !== g.labelPos) out.push({ key: 'labelPos', text: `Data labels: ${b.labelPos} to ${g.labelPos}`, check: `Learners must put the data labels ${g.labelPos === 'inside' ? 'inside' : 'outside'} the bars.` });
@@ -449,7 +452,8 @@ export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
   if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
   if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.' });
   if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.` });
-  if (nz(b.note) !== nz(g.note) || b.noteOn !== g.noteOn) out.push({ key: 'note', text: `Note: ${b.note.trim() ? `"${b.note.trim()}"` : 'none'} to ${g.note.trim() ? `"${g.note.trim()}"${g.noteOn ? ` on ${g.noteOn}` : ''}` : 'none'}`, check: g.note.trim() ? `Learners must add a note${g.noteOn ? ` on ${g.noteOn}` : ' to the chart'}.` : 'Learners must remove the note.' });
+  // Likewise the item a note was pinned to counts only while there is a note.
+  if (nz(b.note) !== nz(g.note) || (!!g.note.trim() && b.noteOn !== g.noteOn)) out.push({ key: 'note', text: `Note: ${b.note.trim() ? `"${b.note.trim()}"` : 'none'} to ${g.note.trim() ? `"${g.note.trim()}"${g.noteOn ? ` on ${g.noteOn}` : ''}` : 'none'}`, check: g.note.trim() ? `Learners must add a note${g.noteOn ? ` on ${g.noteOn}` : ' to the chart'}.` : 'Learners must remove the note.' });
   if (b.refLine !== g.refLine || (g.refLine === 'value' && b.refValue !== g.refValue)) out.push({ key: 'ref', text: `Reference line: ${refDesc(b)} to ${refDesc(g)}`, check: g.refLine === 'none' ? 'Learners must remove the reference line.' : g.refLine === 'average' ? 'Learners must add an average line.' : `Learners must add a reference line at ${g.refValue}.` });
   if ((b.title || '') !== (g.title || '')) out.push({ key: 'title', text: `Title: "${b.title || 'none'}" to "${g.title || 'none'}"`, check: 'Often better marked as the headline in the next step.', offByDefault: true });
   return out;
@@ -479,6 +483,48 @@ export function visualName(m: ChartMakeover, t: MakeoverVisual): string {
   if (t.kind === 'chart') return `${t.spec?.title || 'Untitled chart'} (chart)`;
   const k = baseCard(t, tableOf(m, t.table));
   return `${[k.value, k.label].filter(Boolean).join(' ')} (number card)`;
+}
+
+// ---- References to the data: kept whole when the author renames, and checked before publishing ----
+
+/** After the author renames a row label or a column of one table, points every visual and spec that
+ *  named it at the new name, so no check is left asking for a name that is gone. */
+export function renameInMakeover(m: ChartMakeover, tableId: string, kind: 'label' | 'column', from: string, to: string): ChartMakeover {
+  if (from === to) return m;
+  const on = (t: MakeoverVisual) => tableOf(m, t.table)?.id === tableId;
+  const sw = (v: string) => (v === from ? to : v);
+  const reSpec = (s: MakeoverSpec): MakeoverSpec => (kind === 'column' ? s : {
+    ...s, focus: sw(s.focus), noteOn: sw(s.noteOn),
+    fills: Object.fromEntries(Object.entries(s.fills || {}).map(([l, f]) => [sw(l), f])),
+  });
+  const reVisual = (t: MakeoverVisual): MakeoverVisual => (!on(t) ? t : kind === 'column'
+    ? { ...t, ...(t.cols ? { cols: t.cols.map(sw) } : {}), ...(t.field !== undefined ? { field: sw(t.field) } : {}) }
+    : { ...t, ...(t.spec ? { spec: reSpec(t.spec) } : {}) });
+  const visuals = visualsIn(m);
+  const specs = Object.fromEntries(Object.entries(m.good.specs).map(([id, s]) => {
+    const t = visuals.find(v => v.id === id);
+    return [id, t && on(t) ? reSpec(s) : s];
+  }));
+  return { ...m, one: reVisual(m.one), tiles: m.tiles.map(reVisual), good: { ...m.good, specs } };
+}
+
+/** Names a visual or spec uses that its table no longer has: each one would leave a blank chart or a check no one can pass. */
+export function missingRefs(m: ChartMakeover): string[] {
+  const out: string[] = [];
+  visualsIn(m).forEach(t => {
+    const tbl = m.tables.find(x => x.id === t.table), name = visualName(m, t);
+    if (!tbl) { out.push(`${name} uses a table that was removed.`); return; }
+    const fields = [tbl.cat, ...tbl.columns.map(c => c.name)], labels = tbl.rows.map(r => r.label);
+    const gone = [...(t.cols || []), ...(t.field ? [t.field] : [])].filter(f => !fields.includes(f));
+    if (gone.length) out.push(`${name} uses ${andList(gone)}, which ${gone.length > 1 ? 'are' : 'is'} not in ${tbl.name || 'its table'}.`);
+    [t.spec, m.good.specs[t.id]].forEach(s => {
+      if (!s) return;
+      const named = [...(s.colours === 'focus' && s.focus ? [s.focus] : []), ...(s.note.trim() && s.noteOn ? [s.noteOn] : []), ...Object.keys(s.fills || {})];
+      const lost = [...new Set(named.filter(l => !labels.includes(l)))];
+      if (lost.length) out.push(`${name} names ${andList(lost)}, which ${lost.length > 1 ? 'are' : 'is'} not a row in ${tbl.name || 'its table'}.`);
+    });
+  });
+  return [...new Set(out)];
 }
 
 export function changeGroups(m: ChartMakeover): ChangeGroup[] {
@@ -537,12 +583,12 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
 }
 
 export function fixChecks(m: ChartMakeover, l: LearnerVersion): MakeoverCheck[] {
-  return markedChecks(m).map(({ g, c }) => ({ text: checkLabel(m, g, c), pass: passes(m, l, g, c) }));
+  return markedChecks(m).map(({ g, c }) => ({ text: checkLabel(m, g, c), pass: passes(m, l, g, c), key: markKey(g, c) }));
 }
 
 /** The manager's reply to a submitted attempt, built from its checks: how it lands, what works, what
  *  is still off and what happens next. The fix checks come first in an attempt, the headline after. */
-export interface ManagerReply { opening: string; works: string; todo: string[]; headline: string; close: string }
+export interface ManagerReply { opening: string; works: string; headline: string; close: string }
 
 /** What a check is about, as a manager would name it in praise ("I like the sort order"). */
 const PRAISE: Record<string, string> = {
@@ -556,13 +602,17 @@ const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, 
 const REPLY_LIST = 4;
 
 export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply {
-  const marked = markedChecks(m), n = marked.length;
-  const fixes = a.checks.slice(0, n), head = a.checks.slice(n);
+  const marked = markedChecks(m);
+  // Results carry their check's key; older saved results without keys are matched by position.
+  const keyed = a.checks.some(c => c.key);
+  const fixes = keyed ? a.checks.filter(c => c.key !== HEADLINE_KEY) : a.checks.slice(0, marked.length);
+  const head = keyed ? a.checks.filter(c => c.key === HEADLINE_KEY) : a.checks.slice(marked.length);
+  const resultOf = (g: ChangeGroup, c: Change, i: number) => (keyed ? fixes.find(x => x.key === markKey(g, c)) : fixes[i]);
   // Praise grouped by visual on a dashboard: "the chart type and the sort order on Sales by Region".
   const byVisual = new Map<string, string[]>();
   const works: string[] = [];
   marked.forEach(({ g, c }, i) => {
-    if (!fixes[i]?.pass) return;
+    if (!resultOf(g, c, i)?.pass) return;
     const name = g.name.replace(/ \((chart|number card)\)$/, '');
     if (c.key === 'removed') { works.push(`taking ${name} off the page`); return; }
     const what = PRAISE[c.key] || 'the change';
@@ -571,20 +621,22 @@ export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply
     byVisual.get(name)!.push(what);
   });
   byVisual.forEach((whats, name) => works.push(`${andList(whats)} on ${name}`));
-  const todo = fixes.filter(c => !c.pass).map(c => c.text);
+  const todo = fixes.filter(c => !c.pass).length;
   const headOk = head.every(c => c.pass);
   const what = m.mode === 'dash' ? 'dashboard' : 'chart';
-  const opening = !todo.length && headOk ? `Thank you. This ${what} is what the board needs: it answers the question at a glance.`
-    : a.passed ? 'Thank you. This is a real improvement, and it is good enough to take to the board.'
-    : works.length ? 'Thank you for the changes. It is moving in the right direction, but it is not ready for the board yet.'
-    : `Thank you for sending this. It still reads much like the ${what} I sent you, so it is not ready for the board yet.`;
+  // Changes the checks do not mark still count as work: only an untouched version is told it looks the same.
+  const v = a.version, changed = works.length > 0 || Object.keys(v.specs).length > 0 || Object.keys(v.cards).length > 0
+    || Object.values(v.removed).some(Boolean) || !!v.order || Object.keys(v.sizes).length > 0;
+  const opening = !todo && headOk ? `Thank you. This ${what} answers the question at a glance, and it is ready to send.`
+    : a.passed ? 'Thank you. This is a real improvement, and it is good enough to send.'
+    : changed ? 'Thank you for the changes. It is moving in the right direction, but it is not ready to send yet.'
+    : `Thank you for sending this. It still reads much like the ${what} I sent you, so it is not ready to send yet.`;
   return {
     opening,
     works: works.length ? `I like ${andList(works.slice(0, REPLY_LIST))}${works.length > REPLY_LIST ? ', among other things' : ''}.` : '',
-    todo: todo.slice(0, REPLY_LIST),
     headline: !head.length ? '' : headOk ? 'Your headline makes the point clearly.' : 'The headline does not make the point yet.',
-    close: !todo.length ? '' : a.passed ? 'If you have a moment, the points I still see would make it even better.'
-      : `Please have another look at these points and send it back to me.${todo.length > REPLY_LIST ? ' The checklist below has the rest.' : ''}`,
+    close: !todo ? '' : a.passed ? 'If you have a moment, the points still open in the checklist below would make it even better.'
+      : 'Please have another look at the points still open in the checklist below and send it back to me.',
   };
 }
 

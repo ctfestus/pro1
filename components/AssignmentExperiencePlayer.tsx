@@ -822,7 +822,7 @@ export default function AssignmentExperiencePlayer({
                                 authHeader: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {},
                                 reviewMode: readOnly || reviewMode, previewMode,
                                 progress, setProgress, saveProgress: prog => { void saveProgress(prog); },
-                                currentModId: activeModule, currentLesId: activeLesson,
+                                currentModId: activeModule, currentLesId: activeLesson, entitlement,
                               }} />
                             </div>
                           );

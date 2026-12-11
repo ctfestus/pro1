@@ -194,7 +194,7 @@ describe('chart makeover validation', () => {
 describe('chart makeover manager reply', () => {
   const attempt = (m: ChartMakeover, pass: boolean[], head?: boolean) => {
     const checks = fixChecks(m, emptyLearnerVersion()).map((c, i) => ({ ...c, pass: pass[i] ?? false }));
-    const all = head === undefined ? checks : [...checks, { text: 'Picked the right headline', pass: head }];
+    const all = head === undefined ? checks : [...checks, { text: 'Picked the right headline', pass: head, key: 'headline' }];
     const score = scoreOf(all);
     return { version: emptyLearnerVersion(), pick: -1, write: '', score, passed: score >= 70, checks: all };
   };
@@ -203,22 +203,18 @@ describe('chart makeover manager reply', () => {
     const m = oneChart();
     const n = fixChecks(m, emptyLearnerVersion()).length;
     const r = managerReply(m, attempt(m, Array(n).fill(true), true));
-    expect(r.opening).toMatch(/what the board needs/);
-    expect(r.todo).toEqual([]);
+    expect(r.opening).toMatch(/ready to send/);
     expect(r.close).toBe('');
     expect(r.headline).toMatch(/makes the point/);
   });
 
-  it('names what is still off and asks for another look when it does not pass', () => {
+  it('points to what is still open and asks for another look when it does not pass', () => {
     const m = oneChart();
-    const checks = fixChecks(m, emptyLearnerVersion());
     const r = managerReply(m, attempt(m, [true], false));
-    expect(r.opening).toMatch(/not ready for the board/);
+    expect(r.opening).toMatch(/not ready to send/);
     expect(r.works).toBe('I like the chart type.');
-    expect(r.todo[0]).toBe(checks[1].text);
-    expect(r.todo.length).toBeLessThanOrEqual(4);
     expect(r.headline).toMatch(/does not make the point/);
-    expect(r.close).toMatch(/send it back/);
+    expect(r.close).toMatch(/checklist below and send it back/);
   });
 
   it('leaves the headline out when the task has none', () => {

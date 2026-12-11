@@ -1,3 +1,5 @@
+import { markedChecks, missingRefs, normalizeMakeover } from '@/lib/chart-makeover';
+
 export interface VirtualExperienceIssue {
   message: string;
   section: 'overview' | 'brief' | 'curriculum' | 'branding' | 'delivery';
@@ -126,6 +128,10 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
             if (heads.filter(nonEmpty).length < 2 || !nonEmpty(heads[m.right])) issues.push({ section: 'curriculum', message: `${taskLabel} needs at least two headlines and a right one.` });
           }
           if (m?.headline === 'write' && !nonEmpty(m?.point)) issues.push({ section: 'curriculum', message: `${taskLabel}: Say what a good headline says.` });
+          const nm = normalizeMakeover(m);
+          missingRefs(nm).forEach(msg => issues.push({ section: 'curriculum', message: `${taskLabel}: ${msg}` }));
+          // With no check marked and no headline, every learner would pass without changing anything.
+          if (nm.headline === 'off' && !markedChecks(nm).length) issues.push({ section: 'curriculum', message: `${taskLabel} needs at least one check to mark, or a headline.` });
         }
 
       });

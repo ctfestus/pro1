@@ -194,19 +194,22 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     if (!notePick) return;
     const away = (e: MouseEvent) => { if (!noteRef.current?.contains(e.target as Node)) setNotePick(null); };
     document.addEventListener('mousedown', away);
+    noteRef.current?.querySelector('button')?.focus();
     return () => document.removeEventListener('mousedown', away);
   }, [notePick]);
   const [tab, setTab] = useState<'build' | 'format'>('build');
-  // Learners open on Help, so Take the tour is in plain sight.
-  const [ribbon, setRibbon] = useState<(typeof MENU_TABS)[number]>(surface === 'learn' ? 'Help' : 'Home');
-  const [ribbonOpen, setRibbonOpen] = useState(true);
   // Learners see the tour the first time they open the window; Help brings it back.
   const [tourOn, setTourOn] = useState(() => surface === 'learn' && !tourSeen());
+  // Learners open on Help, so Take the tour is in plain sight; on Home while the tour runs, since it
+  // walks through the Home buttons.
+  const [ribbon, setRibbon] = useState<(typeof MENU_TABS)[number]>(surface === 'learn' && !tourOn ? 'Help' : 'Home');
+  const [ribbonOpen, setRibbonOpen] = useState(true);
   const [helpDot, setHelpDot] = useState(() => surface === 'learn' && !tourFound());
   const [fmtOpen, setFmtOpen] = useState<Record<string, boolean>>({});
   const [menu, setMenu] = useState('');
   const [showRef, setShowRef] = useState(false);
-  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  // On a smaller screen the Data pane starts collapsed, leaving the page room to be read (not while the tour shows it).
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() => ({ data: !tourOn && typeof window !== 'undefined' && window.innerWidth < 1366 }));
   const [drag, setDragKind] = useState('');
   const [over, setOver] = useState('');
   const [resizing, setResizing] = useState('');
@@ -223,7 +226,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const scale = Math.max(0.3, Math.min(canvasBox.w / PAGE_W, canvasBox.h / PAGE_H));
+  // Fit the page to the canvas, but never so small that the chart cannot be read: below that the canvas scrolls.
+  const scale = Math.max(0.7, Math.min(canvasBox.w / PAGE_W, canvasBox.h / PAGE_H));
   const gridRef = useRef<HTMLDivElement>(null);
   const [gridW, setGridW] = useState(616);
   useEffect(() => {
@@ -334,8 +338,13 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   if (canEdit && selT && selSpec) {
     const s = selSpec, ap = (p: Partial<MakeoverSpec>) => V.setSpec(selT, p), round = NO_AXIS.includes(s.type);
     if (!round) sections.push({ key: 'axis', title: 'Value axis', text: ['Starts at', String(s.axisMin), v => ap({ axisMin: Number(v) || 0 })] });
-    sections.push({ key: 'colours', title: 'Colours', seg: ([['rainbow', 'Per item'], ['one', 'One colour'], ['focus', 'Highlight']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {} })] as [boolean, string, () => void]),
-      select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)] : undefined,
+    // Highlight starts on the largest item, so the choice shows at once.
+    const largest = () => [...dataOf(selT, selTbl, s.type).rows].sort((a, b) => b.v - a.v)[0]?.l || '';
+    // The item menu opens the same colour and note box as a click on the chart, for keyboard users.
+    const openItem = (v: string) => { const r = document.activeElement?.getBoundingClientRect(); if (v && r) setNotePick({ id: selT.id, item: v, x: r.left - 290, y: r.top }); };
+    sections.push({ key: 'colours', title: 'Colours', seg: ([['rainbow', 'Per item'], ['one', 'One colour'], ['focus', 'Highlight']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+      select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)]
+        : s.type === 'table' ? undefined : ['', openItem, (selTbl?.rows || []).map(r => r.label), 'Colour one item', 'Choose an item'],
       swatch: s.colours === 'rainbow' ? undefined : [s.tint, v => ap({ tint: v, fills: {} })],
       hint: Object.keys(s.fills || {}).length ? 'Choosing here clears the colours set on single items.' : 'To colour one item, click it on the chart.' });
     sections.push({ key: 'title', title: 'Title', text: ['Title text', s.title || '', v => ap({ title: v }), 'No title'] });
@@ -354,9 +363,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     sections.push({ key: 'fontSize', title: 'Text size', seg: segOf(s.fontSize, [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], 'fontSize') });
     if (lineLike) sections.push({ key: 'lineW', title: 'Line width', seg: segOf(s.lineW, [['thin', 'Thin'], ['medium', 'Medium'], ['thick', 'Thick']], 'lineW') });
     const pinnable = REF_TYPES.includes(s.type);
-    sections.push({ key: 'note', title: 'Annotation', text: ['Note text', s.note, v => ap({ note: v }), 'For example Up 12% on Q2'],
-      select: pinnable && s.noteOn ? [s.noteOn, v => ap({ noteOn: v }), (selTbl?.rows || []).map(r => r.label), 'Pinned to', 'No item, free on the chart'] : undefined,
-      hint: pinnable && !s.noteOn ? 'To pin a note to an item, click it on the chart.' : undefined });
+    sections.push({ key: 'note', title: 'Annotation', text: ['Note text', s.note, v => ap({ note: v }), 'Up 12% on Q2'],
+      select: pinnable ? [s.noteOn, v => ap({ noteOn: v }), (selTbl?.rows || []).map(r => r.label), 'Pinned to', 'No item, free on the chart'] : undefined,
+      hint: pinnable && !s.noteOn ? 'You can also click an item on the chart to pin a note to it.' : undefined });
     if (pinnable) sections.push({ key: 'ref', title: 'Reference line', seg: segOf(s.refLine, [['none', 'None'], ['average', 'Average'], ['value', 'A value']], 'refLine'),
       text: s.refLine === 'value' ? ['Value', String(s.refValue), v => ap({ refValue: Number(v) || 0 })] : undefined,
       text2: s.refLine === 'none' ? undefined : ['Label', s.refLabel, v => ap({ refLabel: v }), s.refLine === 'average' ? 'Average' : 'For example Target'] });
@@ -535,8 +544,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
 
       <div style={{ flex: '1 1 0', minHeight: 0, display: 'flex', alignItems: 'stretch' }}>
         <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <div data-tour="page" style={{ position: 'relative', flex: '1 1 0', minHeight: 0, minWidth: 0, background: canvasBg, padding: 16, display: 'flex' }}>
-           <div ref={canvasRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: dark ? 'hidden' : 'visible' }}>
+          <div data-tour="page" style={{ position: 'relative', flex: '1 1 0', minHeight: 0, minWidth: 0, background: canvasBg, padding: 2, display: 'flex' }}>
+           {/* Scrolls when the page is kept larger than the canvas; the padding leaves room for the page's shadow. */}
+           <div ref={canvasRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'auto', padding: 14 }}>
             <div style={{ flex: 'none', width: PAGE_W * scale, height: PAGE_H * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
             <div onDragOver={e => { if (!(accepts('visual') || (accepts('field') && canData))) return; e.preventDefault(); if (over !== 'page') setOver('page'); }} onDrop={pageDrop}
               style={{ width: PAGE_W, height: PAGE_H, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: 12, ...(m.mode === 'one' ? { display: 'flex', alignItems: 'center', justifyContent: 'center' } : {}), ...overStyle('page') }}>
@@ -601,7 +611,10 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                           onPointerUp={e => { resizeRef.current = null; try { e.currentTarget.releasePointerCapture(e.pointerId); } catch { /* ignore */ } setResizing(''); }}
                           onPointerCancel={() => { resizeRef.current = null; setResizing(''); }}
                           onKeyDown={e => { const d = ({ ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 20], ArrowUp: [0, -20] } as Record<string, number[]>)[e.key]; if (!d) return; e.preventDefault(); resizeTo(sz.w + d[0], sz.h + d[1]); }}
-                          style={{ position: 'absolute', right: -6, bottom: -6, zIndex: 5, width: 12, height: 12, padding: 0, boxSizing: 'border-box', borderRadius: 0, background: dark ? '#2b2b2b' : '#ffffff', border: `1px solid ${dark ? '#c8c6c4' : '#605E5C'}`, cursor: 'nwse-resize', touchAction: 'none' }} />
+                          style={{ position: 'absolute', right: -12, bottom: -12, zIndex: 5, width: 24, height: 24, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', border: 0, cursor: 'nwse-resize', touchAction: 'none' }}>
+                          {/* The square is drawn at 12px; the button around it is 24px, so it is easy to grab. */}
+                          <span style={{ width: 12, height: 12, boxSizing: 'border-box', background: dark ? '#2b2b2b' : '#ffffff', border: `1px solid ${dark ? '#c8c6c4' : '#605E5C'}` }} />
+                        </button>
                       )}
                       {resizing === t.id && (
                         <span style={{ position: 'absolute', right: 14, bottom: 14, zIndex: 6, fontSize: 12, fontWeight: 600, color: '#ffffff', background: '#252423', borderRadius: 6, padding: '3px 8px', pointerEvents: 'none' }}>
@@ -609,17 +622,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                         </span>
                       )}
                       {selected && items.length > 0 && (
-                        <div style={{ position: 'absolute', top: 6, right: 6, zIndex: 3, display: 'flex', gap: 2 }}>
-                          <button type="button" data-tour="more" onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" aria-haspopup="menu" aria-expanded={menuOpen}
-                            style={{ ...btn, width: 30, height: 30, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, padding: 0 }}>
+                        <div style={{ position: 'absolute', top: -13, right: 8, zIndex: 3, display: 'flex', gap: 2 }}>
+                          <button type="button" data-tour="more" onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" aria-expanded={menuOpen}
+                            style={{ ...btn, width: 26, height: 26, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, padding: 0 }}>
                             <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><circle cx="64" cy="128" r="16" fill="currentColor" /><circle cx="128" cy="128" r="16" fill="currentColor" /><circle cx="192" cy="128" r="16" fill="currentColor" /></svg>
                           </button>
                         </div>
                       )}
                       {menuOpen && (
-                        <div role="menu" style={{ position: 'absolute', top: 40, right: 6, zIndex: 4, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
+                        <div style={{ position: 'absolute', top: 18, right: 6, zIndex: 4, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
                           {items.map(mi => (
-                            <button key={mi.label} type="button" role="menuitem" onClick={mi.go}
+                            <button key={mi.label} type="button" onClick={mi.go}
                               style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
                               <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
                             </button>
@@ -735,7 +748,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                             {sec.text && <label style={fieldLabel}>{sec.text[0]}<input type="text" value={sec.text[1]} onChange={e => sec.text?.[2](e.target.value)} placeholder={sec.text[3] || ''} style={pInput} /></label>}
                             {sec.seg && (
                               <div style={{ display: 'flex', flexDirection: 'column', gap: 2, background: P.card, border: `1px solid ${P.line}`, borderRadius: 4, padding: 2 }}>
-                                {sec.seg.map(([on, l, go]) => <button key={l} type="button" onClick={go} style={segP(on)}>{l}</button>)}
+                                {sec.seg.map(([on, l, go]) => <button key={l} type="button" aria-pressed={on} onClick={go} style={segP(on)}>{l}</button>)}
                               </div>
                             )}
                             {sec.text2 && <label style={fieldLabel}>{sec.text2[0]}<input type="text" value={sec.text2[1]} onChange={e => sec.text2?.[2](e.target.value)} placeholder={sec.text2[3] || ''} style={pInput} /></label>}
@@ -853,7 +866,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
             {pinnable && (
               <>
                 <p style={{ ...head, marginTop: 4 }}>Note on {item}</p>
-                <input aria-label={`Note on ${item}`} value={mine ? sp.note : ''} placeholder="For example Up 12% on Q2" maxLength={140}
+                <input aria-label={`Note on ${item}`} value={mine ? sp.note : ''} placeholder="Up 12% on Q2" maxLength={140}
                   onChange={e => V.setSpec(t, { note: e.target.value, noteOn: item })}
                   onKeyDown={e => { if (e.key === 'Enter') setNotePick(null); }} style={pInput} />
                 {elsewhere !== null && <span style={{ fontSize: 12, lineHeight: '16px', color: P.sub }}>{elsewhere ? `A chart has one note. Typing here moves it from ${elsewhere}.` : 'A chart has one note. Typing here pins it to this item.'}</span>}

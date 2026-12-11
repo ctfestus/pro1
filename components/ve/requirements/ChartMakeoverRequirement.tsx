@@ -8,6 +8,7 @@ import { LearnerFlow } from '@/components/ve/makeover/LearnerFlow';
 import { MakeoverThumbs } from '@/components/ve/makeover/Workspace';
 import { HEAD_FONT, btn, makeoverTheme } from '@/components/ve/makeover/shared';
 import { normalizeLearnerVersion, normalizeMakeover, type MakeoverAttempt, type MakeoverWork } from '@/lib/chart-makeover';
+import { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { onAccent } from '@/lib/ve-accent';
 import type { RequirementProps, VeRequirementContext } from './types';
@@ -16,7 +17,7 @@ import { TaskHeader, taskTheme } from './TaskCard';
 /** What the makeover task reads from its player; the assignment player builds just these. */
 export type ChartMakeoverContext = Pick<VeRequirementContext,
   'isDark' | 'accentColor' | 'manager' | 'formId' | 'authHeader' | 'reviewMode' | 'previewMode'
-  | 'progress' | 'setProgress' | 'saveProgress' | 'currentModId' | 'currentLesId'>;
+  | 'progress' | 'setProgress' | 'saveProgress' | 'currentModId' | 'currentLesId' | 'entitlement'>;
 
 /** A saved attempt, if the progress entry holds one. */
 function savedAttempt(v: unknown): MakeoverAttempt | null {
@@ -26,7 +27,7 @@ function savedAttempt(v: unknown): MakeoverAttempt | null {
   return {
     version: normalizeLearnerVersion(a.version), pick: typeof a.pick === 'number' ? a.pick : -1, write: typeof a.write === 'string' ? a.write : '',
     score: a.score, passed: a.passed === true,
-    checks: a.checks.filter((c: any) => c && typeof c.text === 'string').map((c: any) => ({ text: c.text, pass: c.pass === true })),
+    checks: a.checks.filter((c: any) => c && typeof c.text === 'string').map((c: any) => ({ text: c.text, pass: c.pass === true, ...(typeof c.key === 'string' ? { key: c.key.slice(0, 80) } : {}) })),
     ...(typeof a.headlineFeedback === 'string' ? { headlineFeedback: a.headlineFeedback } : {}),
   };
 }
@@ -41,7 +42,7 @@ function savedWork(v: unknown): MakeoverWork | null {
 /** Chart makeover: the manager sends a chart or dashboard that does not work; the learner fixes it
  *  in the workspace, full screen; the checklist shows only after they submit. */
 export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<RequirementProps, 'ctx' | 'qi'> & { ctx: ChartMakeoverContext }) {
-  const { isDark, accentColor, manager, formId, authHeader, reviewMode, previewMode, progress, setProgress, saveProgress, currentModId, currentLesId } = ctx;
+  const { isDark, accentColor, manager, formId, authHeader, reviewMode, previewMode, progress, setProgress, saveProgress, currentModId, currentLesId, entitlement } = ctx;
   const m = useMemo(() => normalizeMakeover(req.makeover), [req.makeover]);
   const entry = progress[req.id] as (typeof progress)[string] & { makeover?: unknown; makeoverWork?: unknown } | undefined;
   const saved = useMemo(() => savedAttempt(entry?.makeover), [entry?.makeover]);
@@ -82,7 +83,9 @@ export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<Requiremen
     clearTimeout(timer.current);
     pending.current = null;
     setProgress(prev => {
-      const next = { ...prev, [req.id]: { ...prev[req.id], completed: a.passed, notes: `Score ${a.score}%`, makeover: a, makeoverWork: null } };
+      // A task once passed stays done: a weaker later attempt is kept as the latest, but never reopens
+      // the lesson (and the server would refuse to un-complete it anyway).
+      const next = { ...prev, [req.id]: { ...prev[req.id], completed: !!prev[req.id]?.completed || a.passed, notes: `Score ${a.score}%`, makeover: a, makeoverWork: null } };
       saveProgress(next, currentModId, currentLesId);
       return next;
     });
@@ -90,14 +93,21 @@ export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<Requiremen
 
   async function reviewHeadline(text: string) {
     if (!formId) throw new Error('Save this experience before the headline can be reviewed.');
-    const res = await fetch('/api/ve-answer-review', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeader },
-      body: JSON.stringify({ veId: formId, reqId: req.id, studentAnswer: text }),
-    });
+    // As the other AI reviews do: a spent daily limit stops the submit (the limit working), while any
+    // other fault lets it through with the headline left unmarked, so a flaky reviewer never traps a learner.
+    const skipped = { pass: false, skipped: true, feedback: 'The headline review could not run, so your headline was not marked this time.' };
+    let res: Response;
+    try {
+      res = await fetch('/api/ve-answer-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeader },
+        body: JSON.stringify({ veId: formId, reqId: req.id, studentAnswer: text }),
+      });
+    } catch { return skipped; }
     const json = await res.json().catch(() => ({}));
     refreshAiReviewEntitlement();
-    if (!res.ok) throw new Error(json?.error || 'The headline review could not run. Please try again in a moment.');
+    if (!res.ok && json?.code === 'daily_limit_reached') throw new Error(json.error || 'You have used your AI reviews for today. Try again tomorrow.');
+    if (!res.ok) return skipped;
     return { pass: json.passed === true, feedback: [json.feedback, json.improvement].filter((s: unknown) => typeof s === 'string' && s).join(' ') };
   }
 
@@ -115,10 +125,13 @@ export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<Requiremen
             </div>
             <button type="button" onClick={close} style={{ ...btn, minHeight: 44, padding: '0 18px', background: accentColor, color: onAccent(accentColor) }}>Back to the mission</button>
           </div>
+          {m.headline === 'write' && !reviewMode && !entitlement.locked && entitlement.exhausted && (
+            <AiReviewDailyLimitNotice accentColor={accentColor} isDark={isDark} resetsInSeconds={entitlement.resetsInSeconds} priceLabel={entitlement.priceLabel} limit={entitlement.limit} canUpgrade={entitlement.canUpgrade} upgradeUrl={entitlement.upgradeUrl} />
+          )}
           <LearnerFlow m={m} dark={isDark} accent={accentColor} passMark={passMark} saved={saved} work={reviewMode ? null : work} onWork={reviewMode ? undefined : saveWork}
             brief={{ from: manager.name, role: [manager.title, manager.company].filter(Boolean).join(' at '), msg: req.description, done: m.done }}
             onSubmit={reviewMode ? undefined : submit} reviewHeadline={previewMode && !formId ? undefined : reviewHeadline}
-            preview={reviewMode} onExit={close} exitLabel="Back to the mission" />
+            preview={reviewMode} readOnly={reviewMode} onExit={close} exitLabel="Back to the mission" />
         </div>
       </div>
     </div>,
