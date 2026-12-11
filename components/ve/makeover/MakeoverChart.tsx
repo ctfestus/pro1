@@ -15,12 +15,16 @@ const BODY = 'var(--platform-body-font, Inter), system-ui, sans-serif';
 const HEAD = 'var(--platform-heading-font, Lato), var(--platform-body-font, Inter), sans-serif';
 
 type Tip = [string, string][];
+type DR = { l: string; i: number };
 interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
 interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
+  /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
+   *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
+  multi?: { names: string[]; vals: number[][]; stacked: boolean };
   /** Clicking an item's mark (a bar, column or point) hands its label up, to pin a note to it. */
   onPick?: (item: string, e: React.MouseEvent) => void;
   /** The item being annotated, outlined. */
@@ -66,11 +70,19 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     if (r) setHover({ x: e.clientX - r.left, y: e.clientY - r.top, tip });
   };
   const text = (x: number, y: number, t: string, extra?: React.CSSProperties) => S.push({ text: t, style: { position: 'absolute', left: x, top: y, pointerEvents: 'none', ...font, ...extra } });
+  const ms = multi && multi.names.length > 1 && ['column', 'bar', 'line', 'area'].includes(s.type) ? multi : null;
   const showLegend = !!s.legend && s.type !== 'pie' && s.type !== 'donut';
-  const legBottom = showLegend && s.legendPos === 'bottom';
+  // Series names do not fit beside a title, so with a title their legend goes under the chart.
+  const legBottom = showLegend && (s.legendPos === 'bottom' || (!!ms && hasTitle));
   const top = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8);
   const valTitle = `${data.valueName || 'Value'}${data.unit && !hasTitle ? ` (${data.unit})` : ''}`, at = s.axisTitles ? fs + 8 : 0;
   const vText = (x: number, y: number, len: number, t: string) => S.push({ text: t, style: { position: 'absolute', left: x, top: y + len, width: len, textAlign: 'center', transform: 'rotate(-90deg)', transformOrigin: '0 0', pointerEvents: 'none', ...font, color: k.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' } });
+
+  const stack = !!ms && ms.stacked && (s.type === 'column' || s.type === 'bar');
+  const valsOf = (r: { i: number }) => ms?.vals[r.i] ?? [];
+  const seriesInk = (j: number) => (j === 0 ? main : k.cat[j % k.cat.length]);
+  // A highlighted item keeps its series colours; the others fade, so the eye goes to it.
+  const faded = (l: string) => s.colours === 'focus' && !!s.focus && l !== s.focus;
 
   draw();
   drawNote();
@@ -176,7 +188,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       return;
     }
     const wf = s.type === 'waterfall', lineLike = s.type === 'line' || s.type === 'area';
-    const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0), mx = wf ? rows.reduce((a, r) => a + r.v, 0) : Math.max(...rows.map(r => r.v));
+    const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0);
+    const mx = wf ? rows.reduce((a, r) => a + r.v, 0)
+      : ms ? Math.max(0, ...rows.map(r => (stack ? valsOf(r).reduce((a, v) => a + v, 0) : Math.max(0, ...valsOf(r)))))
+      : Math.max(...rows.map(r => r.v));
     // Steps fit the span the axis shows, so an axis cut at 45 for values up to 62 runs 45 to 65 in fives.
     const min = s.axisMin || 0, step = nice(Math.max(mx - min, 1)), max = min + Math.max(1, Math.ceil((mx - min) / step)) * step;
     const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
@@ -209,6 +224,69 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       }
     }
     const slot = (bar ? ph : pw) / n;
+    if (ms) {
+      const m = ms.names.length, tipFor = (r: DR, j: number): Tip => [[data.cat || 'Category', r.l], [ms.names[j], num(valsOf(r)[j] ?? 0)],
+        ...(stack ? [['Total', num(valsOf(r).reduce((a, v) => a + v, 0))] as [string, string]] : [])];
+      if (lineLike) {
+        ms.names.forEach((_, j) => {
+          const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(valsOf(r)[j] ?? 0))]);
+          if (s.type === 'area') {
+            const poly = [[pts[0][0], pt + ph], ...pts, [pts[pts.length - 1][0], pt + ph]].map(([x, y]) => `${(x - pl).toFixed(1)}px ${(y - pt).toFixed(1)}px`).join(', ');
+            box(pl, pt, pw, ph, { background: seriesInk(j), opacity: 0.18, clipPath: `polygon(${poly})` });
+          }
+          const lw = LW[s.lineW] || 2.2;
+          pts.slice(1).forEach((q, i) => {
+            const a = pts[i], dx = q[0] - a[0], dy = q[1] - a[1];
+            box(a[0], a[1] - lw / 2, Math.hypot(dx, dy), lw, { background: seriesInk(j), transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%' });
+          });
+          rows.forEach((r, i) => {
+            const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
+            if (s.markers || on) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: seriesInk(j), boxShadow: `0 0 0 2px ${bg}`, opacity: faded(r.l) ? 0.35 : 1 });
+            box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipFor(r, j), r.l);
+            if (s.labels || on) text(x, y - 18, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
+            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (s.labels || on ? 18 : 4));
+            anchors[r.l] = { x, y: top, side: 'up' };
+          });
+        });
+        rows.forEach((r, i) => xLabel(pl + slot * i + slot / 2, pt + ph + 6, r.l, { color: k.faint }));
+        return;
+      }
+      // Clustered bars share the width one bar would have, a little wider, so each stays thick enough to read.
+      const group = slot * (stack ? 0.62 : 0.8), gap = stack ? 0 : 2, each = stack ? group : (group - gap * (m - 1)) / m;
+      rows.forEach((r, i) => {
+        const c0 = (bar ? pt : pl) + slot * i + (slot - group) / 2, vs = valsOf(r), op = faded(r.l) ? 0.3 : 1;
+        let run = 0, edge = 0;
+        vs.slice(0, m).forEach((v, j) => {
+          const lo = stack ? run : 0, hi2 = stack ? run + v : v, off = stack ? 0 : j * (each + gap);
+          run += v;
+          const last = !stack || j === m - 1;
+          // Stacked segments sit 2px apart, in the surface colour, so each reads as its own part.
+          const seam = stack && j > 0 ? 2 : 0;
+          if (bar) {
+            const x0 = pl + pw * frac(lo), x1 = pl + pw * frac(hi2);
+            box(x0 + seam, c0 + off, Math.max(0, x1 - x0 - seam), each, { background: seriesInk(j), opacity: op, borderRadius: last ? '0 4px 4px 0' : 0 }, tipFor(r, j), r.l);
+            edge = Math.max(edge, x1);
+            if (s.labels && !stack) text(x1 + 5, c0 + off + each / 2 - 7, num(v), { ...hi(r.l) });
+          } else {
+            const y0 = pt + ph * (1 - frac(lo)), y1 = pt + ph * (1 - frac(hi2));
+            box(c0 + off, y1, each, Math.max(0, y0 - y1 - seam), { background: seriesInk(j), opacity: op, borderRadius: last ? '4px 4px 0 0' : 0 }, tipFor(r, j), r.l);
+            edge = Math.min(edge || Infinity, y1);
+            if (s.labels && !stack) text(c0 + off + each / 2, y1 - 16, num(v), { transform: 'translateX(-50%)', ...hi(r.l) });
+          }
+        });
+        const total = vs.slice(0, m).reduce((a, v) => a + v, 0);
+        if (bar) {
+          if (s.labels && stack) text(edge + 5, c0 + group / 2 - 7, num(total), hi(r.l));
+          anchors[r.l] = { x: edge + (s.labels ? 8 + num(stack ? total : Math.max(...vs)).length * fs * 0.6 : 4), y: c0 + group / 2, side: 'right' };
+          text(pl - 8, c0 + group / 2 - 7, r.l, { transform: 'translateX(-100%)', ...hi(r.l) });
+        } else {
+          if (s.labels && stack) text(c0 + group / 2, edge - 16, num(total), { transform: 'translateX(-50%)', ...hi(r.l) });
+          anchors[r.l] = { x: c0 + group / 2, y: edge - (s.labels ? 18 : 4), side: 'up' };
+          xLabel(c0 + group / 2, pt + ph + 7, r.l);
+        }
+      });
+      return;
+    }
     if (lineLike) {
       const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(r.v))]);
       if (s.type === 'area') {
@@ -297,7 +375,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         )}
         {showLegend && (
           <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
-            <span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? k.cat[0] : main }} />{data.valueName}
+            {ms ? ms.names.map((nm, j) => (
+              <span key={j} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: j ? 8 : 0 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: seriesInk(j) }} />{nm}</span>
+            )) : <><span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? k.cat[0] : main }} />{data.valueName}</>}
           </div>
         )}
         {S.map((x, i) => {

@@ -1,12 +1,13 @@
 // The Chart lesson block: one chart, or two side by side, drawn from one table so a lesson can
 // show what a single formatting choice changes (axis from zero or not, a note or none, one item
-// highlighted or all in colour). Learners only look and hover; nothing is marked. Charts are drawn
+// highlighted or all in colour, clustered or stacked series). Learners only look and hover; nothing is marked. Charts are drawn
 // by the chart makeover's MakeoverChart from its MakeoverSpec, so every format setting the makeover
 // gains reaches this block too.
 
 import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
-export interface LessonChartPanel { caption: string; spec: MakeoverSpec }
+/** stacked: with two or more series, columns and bars stack instead of standing side by side. */
+export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean }
 export interface LessonChartData {
   layout: 'one' | 'two';
   table: MakeoverTable;
@@ -30,8 +31,8 @@ export function starterLessonChart(): LessonChartData {
       rows: [['Greater Accra', 62], ['Ashanti', 58], ['Western', 55], ['Eastern', 53], ['Central', 51]].map(([label, v]) => ({ label: label as string, values: [v as number] })),
     },
     charts: [
-      { caption: 'Axis starts at 45', spec: { ...CLEAN, axisMin: 45 } },
-      { caption: 'Axis starts at zero', spec: { ...CLEAN } },
+      { caption: 'Axis starts at 45', spec: { ...CLEAN, axisMin: 45 }, stacked: false },
+      { caption: 'Axis starts at zero', spec: { ...CLEAN }, stacked: false },
     ],
     takeaway: 'With the axis cut at 45, Greater Accra looks almost three times as big as Central. From zero, the bars show the real gap: about a fifth.',
   };
@@ -45,7 +46,7 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
   const charts = Array.isArray(d.charts) ? d.charts : [];
   const panel = (x: unknown): LessonChartPanel => {
     const p = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
-    return { caption: str(p.caption, 80), spec: normalizeSpec(p.spec) };
+    return { caption: str(p.caption, 80), spec: normalizeSpec(p.spec), stacked: p.stacked === true };
   };
   const first = panel(charts[0]);
   return {
@@ -58,12 +59,12 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
 
 /** The block as plain text, for surfaces that only keep sanitized HTML. */
 export function lessonChartText(d: LessonChartData): string {
-  const t = d.table, col = t.columns[0];
-  const head = `${t.cat}\t${col ? `${col.name}${col.unit ? ` (${col.unit})` : ''}` : ''}`;
+  const t = d.table;
   const shown = d.layout === 'one' ? d.charts.slice(0, 1) : d.charts;
   return [
     ...shown.map(c => [c.caption, c.spec.title].filter(Boolean).join(': ')),
-    head, ...t.rows.map(r => `${r.label}\t${r.values[0] ?? ''}`),
+    [t.cat, ...t.columns.map(c => `${c.name}${c.unit ? ` (${c.unit})` : ''}`)].join('\t'),
+    ...t.rows.map(r => [r.label, ...r.values].join('\t')),
     d.takeaway,
   ].filter(Boolean).join('\n');
 }
