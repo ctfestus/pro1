@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
-  growthOf, headlineReview, markedChecks, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
+  growthOf, headlineReview, markedChecks, missingRefs, normalizeLearnerVersion, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
   type ChartMakeover, type LearnerVersion,
 } from '@/lib/chart-makeover';
 import { validateVirtualExperienceForPublish } from '@/lib/virtual-experience-validation';
@@ -228,5 +228,37 @@ describe('headlineReview', () => {
     const m = normalizeMakeover({ headline: 'write', point: 'Greater Accra led Q3' });
     expect(headlineReview(m)).toMatchObject({ aiReview: true, expectedAnswer: 'Greater Accra led Q3' });
     expect(headlineReview({ ...m, headline: 'pick' })).toEqual({ aiReview: undefined, expectedAnswer: undefined, context: undefined });
+  });
+});
+
+describe('text boxes', () => {
+  const withText = (): ChartMakeover => {
+    const m = exampleMakeover();
+    return { ...m, mode: 'dash', tiles: [{ id: 'x1', kind: 'text', w: 3, table: '', label: 'Board notes', textSize: 'large' }, ...m.tiles] };
+  };
+
+  it('keeps text boxes and their words when saved', () => {
+    const m = normalizeMakeover(JSON.parse(JSON.stringify(withText())));
+    expect(m.tiles[0]).toMatchObject({ id: 'x1', kind: 'text', label: 'Board notes', textSize: 'large', table: '' });
+    const l = normalizeLearnerVersion({ ...emptyLearnerVersion(), added: [{ id: 'x9', kind: 'chart', label: 'Mine' }] });
+    expect(l.added?.[0]).toMatchObject({ id: 'x9', kind: 'text', label: 'Mine' });
+  });
+
+  it('never marks a text box, even when the good version removes or rewords it', () => {
+    const m = withText();
+    const before = changeGroups(m).length;
+    const changed: ChartMakeover = { ...m, good: { ...m.good, removed: { ...m.good.removed, x1: true }, cards: { ...m.good.cards, x1: { label: 'New words' } }, added: [{ id: 'x2', kind: 'text', w: 3, table: '', label: 'Added' }] } };
+    expect(changeGroups(changed).length).toBe(before);
+    expect(changeGroups(changed).some(g => g.id === 'x1' || g.id === 'x2')).toBe(false);
+    expect(missingRefs(changed)).toEqual([]);
+  });
+
+  it('counts an added text box as a change in the manager reply', () => {
+    const m = oneChart();
+    const checks = fixChecks(m, emptyLearnerVersion()).map(c => ({ ...c, pass: false }));
+    const a = { version: emptyLearnerVersion(), pick: -1, write: '', score: 0, passed: false, checks };
+    const added = { ...a, version: { ...a.version, added: [{ id: 'x1', kind: 'text' as const, w: 6, table: '', label: 'Note' }] } };
+    expect(managerReply(m, a).opening).toMatch(/still reads much like/);
+    expect(managerReply(m, added).opening).toMatch(/moving in the right direction/);
   });
 });

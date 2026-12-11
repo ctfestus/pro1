@@ -72,7 +72,7 @@ export function PaneTabIcon({ tab, gap, size = 24 }: { tab: 'build' | 'format'; 
   return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">{body}</svg>;
 }
 
-export type ToolIconName = 'undo' | 'compare' | 'newVisual' | 'numCard' | 'viz' | 'table' | 'sum' | 'search' | 'edit' | 'restore' | 'tour';
+export type ToolIconName = 'undo' | 'compare' | 'newVisual' | 'numCard' | 'viz' | 'table' | 'sum' | 'search' | 'edit' | 'restore' | 'tour' | 'textBox';
 
 /** The window's other icons (ribbon, panes, field list), in the same thin outline with a yellow accent. */
 export function ToolIcon({ name, gap, size = 24 }: { name: ToolIconName; gap: string; size?: number }) {
@@ -89,6 +89,9 @@ export function ToolIcon({ name, gap, size = 24 }: { name: ToolIconName; gap: st
       break;
     case 'newVisual':
       body = <>{cols}<path d="M18.5 3.5v7M15 7h7" {...pen} /></>;
+      break;
+    case 'textBox':
+      body = <><rect x="3.5" y="5.5" width="17" height="13" rx="1" {...ln} fill={gap} strokeDasharray="2 1.5" /><path d="M8.5 9h7M12 9v6.5" {...pen} stroke={ACCENT} strokeWidth={1.8} /></>;
       break;
     case 'numCard':
       body = <><rect x="3" y="5.5" width="18" height="13" rx="1" {...ln} fill={gap} /><text x="12" y="13.3" textAnchor="middle" fontSize="6.5" fontFamily="Arial, sans-serif" fontWeight="700" fill="currentColor">123</text><path d="M7 15.8h10" stroke={ACCENT} strokeWidth={1.6} /></>;
