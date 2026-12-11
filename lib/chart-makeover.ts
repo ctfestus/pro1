@@ -1,0 +1,624 @@
+// The virtual experience "Chart makeover" task: the instructor builds a bad chart or dashboard and
+// fixes it themselves; each change can become a check the learner's own fix is marked against.
+//
+// This file is the shared contract: the saved task (ChartMakeover), the learner's version, the data
+// each visual draws, number card values, and the checks. Pure, so it is unit tested.
+
+export type MakeoverChartType = 'column' | 'bar' | 'line' | 'area' | 'waterfall' | 'funnel' | 'scatter' | 'pie' | 'donut' | 'treemap' | 'table';
+export type MakeoverColours = 'rainbow' | 'one' | 'focus';
+export type MakeoverSort = 'data' | 'desc' | 'asc';
+export type CardAgg = 'sum' | 'avg' | 'min' | 'max' | 'count';
+export type CardCompare = 'none' | 'growth' | 'target';
+export type HeadlineMode = 'pick' | 'write' | 'off';
+
+export interface MakeoverSpec {
+  type: MakeoverChartType;
+  sort: MakeoverSort;
+  /** Where the value axis starts. */
+  axisMin: number;
+  colours: MakeoverColours;
+  /** The one item in colour when colours is 'focus'. */
+  focus: string;
+  legend: boolean;
+  grid: boolean;
+  labels: boolean;
+  frame: boolean;
+  background: boolean;
+  title: string;
+  /** How numbers show on labels, the axis and tooltips. */
+  fmt: MakeoverNumFmt;
+  /** Data labels outside or inside the bars (bar, column and waterfall). */
+  labelPos: 'outside' | 'inside';
+  /** The legend above or below the plot (not pie and donut, whose legend sits beside them). */
+  legendPos: 'top' | 'bottom';
+  axisTitles: boolean;
+  fontSize: 'small' | 'medium' | 'large';
+  /** Line and area charts: line width and point markers. */
+  lineW: 'thin' | 'medium' | 'thick';
+  markers: boolean;
+  /** The colour for One colour and for the highlighted item; empty is the default blue. */
+  tint: string;
+  /** Colours set on single items (by label) with a click on the chart, over the Colours setting: a FILLS value. */
+  fills: Record<string, string>;
+  /** A text annotation on the chart, pinned beside one item (noteOn) or, with no item, free on the chart. */
+  note: string;
+  noteOn: string;
+  /** A dashed reference line across the plot: the average of the values, or a value the author sets. */
+  refLine: 'none' | 'average' | 'value';
+  refValue: number;
+  /** The reference line's name, such as Target; empty shows Average or Reference. */
+  refLabel: string;
+}
+
+export type MakeoverNumFmt = 'plain' | 'comma' | 'short';
+
+/** A number column: its name and unit, e.g. Sales in GHS thousand. */
+export interface MakeoverColumn { name: string; unit: string }
+export interface MakeoverRow { label: string; values: number[] }
+/** One table of data: a category column (text) and one to three number columns. */
+export interface MakeoverTable { id: string; name: string; cat: string; columns: MakeoverColumn[]; rows: MakeoverRow[] }
+
+/** How a number card looks: what can change between the bad, good and learner versions. */
+export interface CardLook { label: string; style: 'box' | 'plain'; cmp: CardCompare; cmpValue: string; cmpLabel: string }
+
+/** A visual on the page: a chart or a number card, drawn from one table. */
+export interface MakeoverVisual extends Partial<CardLook> {
+  id: string;
+  kind: 'chart' | 'kpi';
+  /** Columns of a six-column grid. */
+  w: number;
+  /** Chart height in px; cards size to their content. */
+  h?: number;
+  table: string;
+  /** Chart: the fields ticked in the Data pane. Unset: the category and the first number column. */
+  cols?: string[];
+  spec?: MakeoverSpec;
+  /** Number card: the field it shows; numbers are summed (or averaged, and so on), text is counted. */
+  field?: string;
+  agg?: CardAgg;
+}
+
+/** The instructor's own fix, kept as changes over the bad version. */
+export interface MakeoverGood {
+  specs: Record<string, MakeoverSpec>;
+  cards: Record<string, Partial<CardLook>>;
+  removed: Record<string, boolean>;
+  /** The dashboard title in the instructor's fix, when renamed. Not marked. */
+  title?: string;
+}
+
+export interface ChartMakeover {
+  mode: 'one' | 'dash';
+  dashTitle: string;
+  tables: MakeoverTable[];
+  /** The bad chart, in one-chart mode. */
+  one: MakeoverVisual;
+  /** The bad dashboard, in dashboard mode. */
+  tiles: MakeoverVisual[];
+  good: MakeoverGood;
+  /** Changes switched on or off as checks, by check key; unset follows the change's default. */
+  marks: Record<string, boolean>;
+  /** Other chart types accepted for a chart type check, by check key. */
+  also: Record<string, MakeoverChartType[]>;
+  headline: HeadlineMode;
+  heads: string[];
+  /** The right headline, an index into heads. */
+  right: number;
+  /** What a good headline says, for the AI review of a written one. */
+  point: string;
+  /** "You are done when", shown under the brief. */
+  done: string;
+}
+
+/** What a learner changed, saved with their progress. */
+export interface LearnerVersion {
+  specs: Record<string, MakeoverSpec>;
+  cards: Record<string, Partial<CardLook>>;
+  removed: Record<string, boolean>;
+  order: string[] | null;
+  sizes: Record<string, { w: number; h: number }>;
+  /** The dashboard title, when the learner renamed it. Not marked. */
+  title?: string;
+}
+
+export interface MakeoverCheck { text: string; pass: boolean }
+
+/** A learner's work in progress, saved on their progress entry as they go, until they submit. */
+export interface MakeoverWork {
+  version: LearnerVersion;
+  pick: number;
+  write: string;
+}
+
+/** A learner's submitted attempt, saved on their progress entry. */
+export interface MakeoverAttempt {
+  version: LearnerVersion;
+  pick: number;
+  write: string;
+  score: number;
+  passed: boolean;
+  checks: MakeoverCheck[];
+  /** The AI review of a written headline. */
+  headlineFeedback?: string;
+}
+
+export const TYPE_L: Record<MakeoverChartType, string> = {
+  column: 'Column', bar: 'Bar', line: 'Line', area: 'Area', waterfall: 'Waterfall', funnel: 'Funnel',
+  scatter: 'Scatter', pie: 'Pie', donut: 'Donut', treemap: 'Treemap', table: 'Table',
+};
+export const CHART_TYPES = Object.keys(TYPE_L) as MakeoverChartType[];
+export const NO_AXIS: MakeoverChartType[] = ['pie', 'donut', 'funnel', 'treemap', 'table'];
+export const SORT_L: Record<MakeoverSort, string> = { data: 'as in the data', desc: 'largest first', asc: 'smallest first' };
+export const SHOW: [keyof MakeoverSpec & ('legend' | 'grid' | 'labels' | 'frame' | 'background' | 'axisTitles' | 'markers'), string][] = [
+  ['legend', 'Legend'], ['grid', 'Gridlines'], ['labels', 'Data labels'], ['axisTitles', 'Axis titles'], ['markers', 'Line markers'], ['frame', 'Border'], ['background', 'Background'],
+];
+export const FMT_L: Record<MakeoverNumFmt, string> = { plain: 'Plain (1840)', comma: 'With commas (1,840)', short: 'Short (1.8K)' };
+/** The colours an instructor or learner can pick for One colour and Highlight. Empty is the default blue. */
+export const TINTS: [string, string][] = [['', 'Blue'], ['#0F9D8A', 'Teal'], ['#E8730C', 'Orange'], ['#2E8B3E', 'Green'], ['#D64554', 'Red'], ['#4B5563', 'Charcoal'], ['#C79A00', 'Gold']];
+export const tintName = (t: string) => (TINTS.find(([v]) => v === t) || TINTS[0])[1];
+/** The colours one item can take: the same standard colours as Format > Colours, plus grey to push an item back. Shared hues, so the same colour reached either way counts as the same. */
+export const FILLS: [string, string][] = [...TINTS, ['grey', 'Grey']];
+const fillName = (f: string) => (FILLS.find(([v]) => v === f) || FILLS[0])[1];
+/** What colour an item shows, as a token: its own fill, else what the Colours setting gives it (i is its place in the data). */
+export function itemColour(s: MakeoverSpec, label: string, i: number): string {
+  const f = s.fills?.[label];
+  if (f !== undefined) return f;
+  return s.colours === 'one' ? s.tint : s.colours === 'focus' ? (label === s.focus ? s.tint : 'grey') : `cat${i}`;
+}
+/** The format settings a chart starts with: how every chart looked before they existed. */
+export const FORMAT_DEFAULTS: Pick<MakeoverSpec, 'fmt' | 'labelPos' | 'legendPos' | 'axisTitles' | 'fontSize' | 'lineW' | 'markers' | 'tint' | 'fills' | 'note' | 'noteOn' | 'refLine' | 'refValue' | 'refLabel'> = {
+  fmt: 'plain', labelPos: 'outside', legendPos: 'top', axisTitles: false, fontSize: 'medium', lineW: 'medium', markers: true, tint: '', fills: {},
+  note: '', noteOn: '', refLine: 'none', refValue: 0, refLabel: '',
+};
+/** The chart types a reference line and a pinned note can be drawn on; on the others a note sits free. */
+export const REF_TYPES: MakeoverChartType[] = ['column', 'bar', 'line', 'area', 'scatter'];
+
+/** A number as the chart's number format shows it. */
+export function fmtNum(v: number, fmt: MakeoverNumFmt): string {
+  if (fmt === 'short') {
+    const a = Math.abs(v);
+    const [d, sfx] = a >= 1e9 ? [1e9, 'B'] : a >= 1e6 ? [1e6, 'M'] : a >= 1e3 ? [1e3, 'K'] : [1, ''];
+    const n = v / d;
+    return `${Number(n.toFixed(Math.abs(n) >= 100 || d === 1 ? 0 : 1))}${sfx}`;
+  }
+  if (fmt === 'comma') return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return String(Math.round(v * 100) / 100);
+}
+/** Chart types an instructor may also accept for a chart type check. */
+export const ALSO: Record<MakeoverChartType, MakeoverChartType[]> = {
+  bar: ['column'], column: ['bar'], line: ['area', 'column', 'bar'], area: ['line', 'column'], waterfall: ['column', 'bar'],
+  funnel: ['bar'], pie: ['donut', 'bar'], donut: ['pie', 'bar'], treemap: ['bar', 'pie'], table: ['bar'], scatter: [],
+};
+export const AGG_L: Record<CardAgg, string> = { sum: 'Sum', avg: 'Average', min: 'Min', max: 'Max', count: 'Count' };
+
+export const MAX_TABLES = 4;
+export const MAX_ROWS = 20;
+export const MAX_COLUMNS = 3;
+
+// ---- The example a new task starts from ----
+
+export const MESSY: MakeoverSpec = {
+  type: 'column', sort: 'data', axisMin: 20, colours: 'rainbow', focus: '', legend: true, grid: true, labels: true, frame: true, background: true,
+  title: 'Sales by Region Q3 2026', ...FORMAT_DEFAULTS,
+};
+export const BRIEF_ONE = {
+  msg: "Our analyst sent me this chart for Monday's board meeting, but nobody can read it. The board will ask one question: which region drove our Q3 sales? Please fix the chart so it answers that in five seconds. Use the same data and add nothing new.",
+  done: 'A board member can look at your chart and say which region drove Q3 sales straight away.',
+};
+export const BRIEF_DASH = {
+  msg: "Our analyst built this dashboard for Monday's board meeting, but it is hard to read. The board will ask two questions: how did Q3 sales compare with Q2, and which region drove them? Please tidy it so each number and chart answers that at a glance. Use the same data and add nothing new.",
+  done: 'A board member can see Q3 sales, how they compare with Q2 and which region drove them, without hunting across the page.',
+};
+
+const table = (id: string, name: string, cat: string, unit: string, rows: [string, number, number][]): MakeoverTable => ({
+  id, name, cat, columns: [{ name: 'Sales', unit }, { name: 'Orders', unit: 'Orders' }],
+  rows: rows.map(([label, a, b]) => ({ label, values: [a, b] })),
+});
+
+export function exampleMakeover(): ChartMakeover {
+  const tables = [
+    table('region', 'Sales by region', 'Region', 'GHS thousand', [['Ashanti', 268, 1840], ['Volta', 49, 330], ['Greater Accra', 412, 2900], ['Northern', 61, 450], ['Central', 88, 600], ['Upper East', 27, 210], ['Western', 131, 880], ['Eastern', 104, 740]]),
+    table('month', 'Sales by month', 'Month', 'GHS thousand', [['Jan', 352, 2410], ['Feb', 347, 2380], ['Mar', 361, 2470], ['Apr', 355, 2400], ['May', 370, 2530], ['Jun', 366, 2490], ['Jul', 372, 2550], ['Aug', 381, 2600]]),
+  ];
+  const heads = ['Sales by region, Q3 2026', 'Greater Accra brought in more than a third of Q3 sales', 'Regional sales performance overview'];
+  return {
+    mode: 'one', dashTitle: 'Kente Mart Sales Dashboard', tables,
+    one: { id: 'c0', kind: 'chart', w: 4, table: 'region', spec: { ...MESSY } },
+    tiles: [
+      { id: 'k1', kind: 'kpi', w: 2, table: 'region', field: 'Sales', agg: 'sum', label: 'Q3 sales' },
+      { id: 'k2', kind: 'kpi', w: 2, table: 'region', field: 'Orders', agg: 'sum', label: 'Q3 orders' },
+      { id: 'k3', kind: 'kpi', w: 2, table: 'region', field: 'Sales', agg: 'max', label: 'Greater Accra, Q3 sales' },
+      { id: 'c1', kind: 'chart', w: 3, table: 'region', spec: { ...FORMAT_DEFAULTS, type: 'pie', sort: 'data', axisMin: 0, colours: 'rainbow', focus: '', legend: true, grid: false, labels: true, frame: false, background: false, title: 'Sales by Region' } },
+      { id: 'c2', kind: 'chart', w: 3, table: 'month', spec: { ...FORMAT_DEFAULTS, type: 'column', sort: 'data', axisMin: 300, colours: 'rainbow', focus: '', legend: true, grid: true, labels: true, frame: true, background: true, title: 'Monthly Sales Trend' } },
+    ],
+    good: { specs: {}, cards: { k1: { cmp: 'growth', cmpValue: '6%', cmpLabel: 'vs Q2' } }, removed: { k2: true } },
+    marks: {}, also: {}, headline: 'pick', heads, right: 1, point: heads[1], done: BRIEF_ONE.done,
+  };
+}
+
+export const emptyLearnerVersion = (): LearnerVersion => ({ specs: {}, cards: {}, removed: {}, order: null, sizes: {} });
+
+// ---- Reading saved data ----
+
+const str = (v: unknown, max = 300) => (typeof v === 'string' ? v.slice(0, max) : '');
+const bool = (v: unknown) => v === true;
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const obj = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, any> : {});
+const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? v as T : d);
+
+export function normalizeSpec(v: unknown): MakeoverSpec {
+  const s = obj(v);
+  return {
+    type: oneOf(s.type, CHART_TYPES, 'column'), sort: oneOf(s.sort, ['data', 'desc', 'asc'] as const, 'data'), axisMin: num(s.axisMin),
+    colours: oneOf(s.colours, ['rainbow', 'one', 'focus'] as const, 'rainbow'), focus: str(s.focus),
+    legend: bool(s.legend), grid: bool(s.grid), labels: bool(s.labels), frame: bool(s.frame), background: bool(s.background), title: str(s.title),
+    fmt: oneOf(s.fmt, ['plain', 'comma', 'short'] as const, 'plain'), labelPos: oneOf(s.labelPos, ['outside', 'inside'] as const, 'outside'),
+    legendPos: oneOf(s.legendPos, ['top', 'bottom'] as const, 'top'), axisTitles: bool(s.axisTitles),
+    fontSize: oneOf(s.fontSize, ['small', 'medium', 'large'] as const, 'medium'), lineW: oneOf(s.lineW, ['thin', 'medium', 'thick'] as const, 'medium'),
+    markers: s.markers === undefined ? true : bool(s.markers), tint: oneOf(s.tint, TINTS.map(([v]) => v), ''),
+    fills: Object.fromEntries(Object.entries(obj(s.fills)).filter(([l, f]) => l && l.length <= 120 && FILLS.some(([v]) => v === f)).slice(0, 60)),
+    note: str(s.note, 140), noteOn: str(s.noteOn, 120), refLine: oneOf(s.refLine, ['none', 'average', 'value'] as const, 'none'), refValue: num(s.refValue), refLabel: str(s.refLabel, 40),
+  };
+}
+
+function normalizeLook(v: unknown): Partial<CardLook> {
+  const k = obj(v), out: Partial<CardLook> = {};
+  if (typeof k.label === 'string') out.label = str(k.label);
+  if (k.style === 'box' || k.style === 'plain') out.style = k.style;
+  if (k.cmp === 'none' || k.cmp === 'growth' || k.cmp === 'target') out.cmp = k.cmp;
+  if (typeof k.cmpValue === 'string') out.cmpValue = str(k.cmpValue, 40);
+  if (typeof k.cmpLabel === 'string') out.cmpLabel = str(k.cmpLabel, 80);
+  return out;
+}
+
+function normalizeVisual(v: unknown, i: number): MakeoverVisual {
+  const t = obj(v), kind = t.kind === 'kpi' ? 'kpi' : 'chart';
+  const base: MakeoverVisual = {
+    ...normalizeLook(t), id: str(t.id, 40) || `v${i}`, kind, w: Math.max(2, Math.min(6, Math.round(num(t.w, kind === 'kpi' ? 2 : 3)))), table: str(t.table, 40),
+    // Up to 660 tall: a single chart can be taller than a dashboard visual (which stops at 440 when resized).
+    ...(typeof t.h === 'number' ? { h: Math.max(160, Math.min(660, num(t.h))) } : {}),
+  };
+  if (kind === 'chart') return { ...base, spec: normalizeSpec(t.spec), ...(Array.isArray(t.cols) ? { cols: t.cols.filter((c: unknown) => typeof c === 'string').slice(0, 4) } : {}) };
+  return { ...base, field: str(t.field), agg: oneOf(t.agg, ['sum', 'avg', 'min', 'max', 'count'] as const, 'sum') };
+}
+
+const recordOf = <T>(v: unknown, f: (x: unknown) => T): Record<string, T> => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, f(x)]));
+
+/** A saved task as the editor and player use it, whatever was stored. */
+export function normalizeMakeover(v: unknown): ChartMakeover {
+  if (!v || typeof v !== 'object') return exampleMakeover();
+  const m = obj(v);
+  const tables: MakeoverTable[] = (Array.isArray(m.tables) ? m.tables : []).slice(0, MAX_TABLES).map((x: unknown, i: number) => {
+    const t = obj(x);
+    const columns = (Array.isArray(t.columns) ? t.columns : []).slice(0, MAX_COLUMNS).map((c: unknown) => ({ name: str(obj(c).name, 60), unit: str(obj(c).unit, 60) }));
+    const rows = (Array.isArray(t.rows) ? t.rows : []).slice(0, MAX_ROWS).map((r: unknown) => ({
+      label: str(obj(r).label, 80), values: columns.map((_: unknown, k: number) => num((Array.isArray(obj(r).values) ? obj(r).values : [])[k])),
+    }));
+    return { id: str(t.id, 40) || `t${i}`, name: str(t.name, 80), cat: str(t.cat, 60) || 'Category', columns, rows };
+  });
+  const good = obj(m.good);
+  return {
+    mode: m.mode === 'dash' ? 'dash' : 'one',
+    dashTitle: str(m.dashTitle, 120),
+    tables,
+    one: { ...normalizeVisual(m.one, 0), id: 'c0', kind: 'chart' },
+    tiles: (Array.isArray(m.tiles) ? m.tiles : []).slice(0, 12).map(normalizeVisual),
+    good: { specs: recordOf(good.specs, normalizeSpec), cards: recordOf(good.cards, normalizeLook), removed: recordOf(good.removed, bool), ...(typeof good.title === 'string' ? { title: str(good.title, 120) } : {}) },
+    marks: recordOf(m.marks, bool),
+    also: recordOf(m.also, x => (Array.isArray(x) ? x.filter((t): t is MakeoverChartType => CHART_TYPES.includes(t as MakeoverChartType)) : [])),
+    headline: oneOf(m.headline, ['pick', 'write', 'off'] as const, 'pick'),
+    heads: (Array.isArray(m.heads) ? m.heads : []).slice(0, 6).map((h: unknown) => str(h, 200)),
+    right: Math.max(0, Math.round(num(m.right))),
+    point: str(m.point, 400),
+    done: str(m.done, 400),
+  };
+}
+
+export function normalizeLearnerVersion(v: unknown): LearnerVersion {
+  const l = obj(v);
+  return {
+    specs: recordOf(l.specs, normalizeSpec), cards: recordOf(l.cards, normalizeLook), removed: recordOf(l.removed, bool),
+    order: Array.isArray(l.order) ? l.order.filter((x: unknown): x is string => typeof x === 'string') : null,
+    sizes: recordOf(l.sizes, x => ({ w: Math.max(2, Math.min(6, Math.round(num(obj(x).w, 3)))), h: Math.max(160, Math.min(660, num(obj(x).h, 220))) })),
+    ...(typeof l.title === 'string' ? { title: str(l.title, 120) } : {}),
+  };
+}
+
+// ---- Data ----
+
+export const tableOf = (m: Pick<ChartMakeover, 'tables'>, id: string): MakeoverTable | undefined => m.tables.find(t => t.id === id) ?? m.tables[0];
+
+/** Fields ticked in the Data pane. Until changed: the category and the first number, plus the second on a scatter. */
+export function colsOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, type: MakeoverChartType): string[] {
+  if (t.cols) return t.cols;
+  if (!tbl) return [];
+  const nums = tbl.columns.map(c => c.name);
+  return [tbl.cat, ...nums.slice(0, type === 'scatter' ? 2 : 1)];
+}
+
+/** One row as a chart draws it: label, value, and the second value a scatter plots across. */
+export interface DrawRow { l: string; v: number; x: number; i: number }
+export interface VisualData { ok: boolean; rows: DrawRow[]; unit: string; valueName: string; xName: string; cat: string }
+
+export function dataOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, type: MakeoverChartType): VisualData {
+  if (!tbl) return { ok: false, rows: [], unit: '', valueName: '', xName: '', cat: '' };
+  const cols = colsOf(t, tbl, type);
+  const picked = tbl.columns.map((c, k) => ({ ...c, k })).filter(c => cols.includes(c.name));
+  const scatter = type === 'scatter';
+  const ok = cols.includes(tbl.cat) && (scatter ? picked.length >= 2 : picked.length > 0);
+  const y = picked[0], x = scatter ? picked[1] : picked[0];
+  const rows = ok ? tbl.rows.map((r, i) => ({ l: r.label, v: r.values[y.k] ?? 0, x: r.values[x.k] ?? 0, i })) : [];
+  return { ok, rows, unit: y?.unit ?? '', valueName: y?.name ?? '', xName: x?.name ?? '', cat: tbl.cat };
+}
+
+// ---- Number cards ----
+
+/** A unit's currency (a three-letter code at its start) and scale (thousand or million). */
+export function unitMoney(unit: string): { cur: string; scale: number } {
+  const cur = /^([A-Z]{3})\b/.exec(unit.trim())?.[1] ?? '';
+  const scale = /\bmillion/i.test(unit) ? 1e6 : /\bthousand/i.test(unit) ? 1e3 : 1;
+  return { cur, scale };
+}
+
+export function fmtAmt(x: number, cur: string): string {
+  if (!cur) return Math.round(x).toLocaleString('en-US');
+  if (Math.abs(x) >= 1e6) return `${cur} ${(x / 1e6).toFixed(2)}m`;
+  if (Math.abs(x) >= 1e3) return `${cur} ${Math.round(x / 1e3)}k`;
+  return `${cur} ${Math.round(x)}`;
+}
+
+/** Reads a typed amount such as GHS 1.2m, 950k or 8,000. */
+export function parseAmt(s: string): number | null {
+  const m = String(s || '').toLowerCase().replace(/,|\s/g, '').replace(/^[a-z]{2,3}(?=[\d.])/, '').match(/^(\d*\.?\d+)([km]?)$/);
+  return m ? parseFloat(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1) : null;
+}
+
+export interface CardValue { value: string; label: string; amt: number | null; cur: string }
+
+export function cardData(t: MakeoverVisual, tbl: MakeoverTable | undefined): CardValue {
+  if (!t.field || !tbl) return { value: '', label: 'Tick a field in the Data pane', amt: null, cur: '' };
+  const k = tbl.columns.findIndex(c => c.name === t.field);
+  if (k < 0 && t.field !== tbl.cat) return { value: '', label: 'Tick a field in the Data pane', amt: null, cur: '' };
+  const agg: CardAgg = k >= 0 ? t.agg || 'sum' : 'count';
+  const vals = tbl.rows.map(r => (k >= 0 ? r.values[k] ?? 0 : 0));
+  const tot = vals.reduce((a, b) => a + b, 0);
+  const n = agg === 'count' ? vals.length : !vals.length ? 0 : agg === 'sum' ? tot : agg === 'avg' ? tot / vals.length : agg === 'min' ? Math.min(...vals) : Math.max(...vals);
+  const money = k >= 0 && agg !== 'count' ? unitMoney(tbl.columns[k].unit) : { cur: '', scale: 1 };
+  const amt = n * money.scale;
+  return { value: fmtAmt(amt, money.cur), amt, cur: money.cur, label: t.label || `${AGG_L[agg]} of ${t.field}` };
+}
+
+export interface CardView extends CardLook { value: string; amt: number | null; cur: string }
+
+/** A card as the bad version shows it. */
+export function baseCard(t: MakeoverVisual, tbl: MakeoverTable | undefined): CardView {
+  const d = cardData(t, tbl);
+  return { value: d.value, label: d.label, amt: d.amt, cur: d.cur, style: t.style || 'box', cmp: t.cmp || 'none', cmpValue: t.cmpValue || '', cmpLabel: t.cmpLabel || '' };
+}
+
+/** A card with a version's changes on top; the value always comes from the data. */
+export const cardWith = (base: CardView, look: Partial<CardLook> | undefined): CardView => ({ ...base, ...(look || {}), value: base.value });
+
+/** A target is met when the card's own value reaches it. */
+export function targetOf(k: Pick<CardView, 'cmpValue' | 'amt' | 'cur'>) {
+  const tgt = parseAmt(k.cmpValue);
+  if (k.amt == null || !tgt) return { ok: false as const };
+  return { ok: true as const, amt: tgt, txt: fmtAmt(tgt, k.cur), pct: Math.round(k.amt / tgt * 100), good: k.amt >= tgt };
+}
+
+/** Growth reads its direction from the sign: 6% is up, -4% is down. */
+export function growthOf(k: Pick<CardView, 'cmpValue'>) {
+  const m = String(k.cmpValue || '').replace(/[\s,+%]/g, '').match(/^-?\d*\.?\d+$/);
+  if (!m) return { ok: false as const };
+  const n = parseFloat(m[0]);
+  return { ok: true as const, n, txt: n === 0 ? 'No change' : `${Math.abs(n)}% ${n > 0 ? 'up' : 'down'}` };
+}
+
+// ---- Versions ----
+
+export const goodSpec = (m: ChartMakeover, t: MakeoverVisual): MakeoverSpec => m.good.specs[t.id] || t.spec || MESSY;
+export const learnSpec = (l: LearnerVersion, t: MakeoverVisual): MakeoverSpec => l.specs[t.id] || t.spec || MESSY;
+export const goodCard = (m: ChartMakeover, t: MakeoverVisual) => cardWith(baseCard(t, tableOf(m, t.table)), m.good.cards[t.id]);
+export const learnCard = (m: ChartMakeover, l: LearnerVersion, t: MakeoverVisual) => cardWith(baseCard(t, tableOf(m, t.table)), l.cards[t.id]);
+export const visualsIn = (m: ChartMakeover): MakeoverVisual[] => (m.mode === 'one' ? [m.one] : m.tiles);
+
+// ---- Checks: what changed between the bad and the good version ----
+
+export interface Change { key: string; text: string; check: string; offByDefault?: boolean; alsoFor?: MakeoverChartType }
+export interface ChangeGroup { id: string; name: string; items: Change[] }
+
+const colourDesc = (s: MakeoverSpec) => (s.colours === 'focus' ? (s.focus ? `grey with ${s.focus} highlighted` : 'grey with one item highlighted') : s.colours === 'one' ? 'one colour' : 'a colour per item');
+const boxName = (k: CardLook) => (k.style === 'plain' ? 'plain number' : 'coloured box');
+
+const nz = (v: string) => String(v || '').trim().toLowerCase();
+const fillsOf = (s: MakeoverSpec) => Object.entries(s.fills || {}).sort(([a], [b]) => a.localeCompare(b));
+const fillDesc = (s: MakeoverSpec) => (fillsOf(s).length ? andList(fillsOf(s).map(([l, f]) => `${l} ${fillName(f).toLowerCase()}`)) : 'none');
+const refDesc = (s: MakeoverSpec) => (s.refLine === 'none' ? 'none' : s.refLine === 'average' ? 'average' : `at ${s.refValue}`);
+
+export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
+  const out: Change[] = [];
+  if (b.type !== g.type) out.push({ key: 'type', text: `Visual type: ${TYPE_L[b.type]} to ${TYPE_L[g.type]}`, check: `Learners must use a ${TYPE_L[g.type]} chart.`, alsoFor: g.type });
+  if (b.sort !== g.sort) out.push({ key: 'sort', text: `Sort: ${SORT_L[b.sort]} to ${SORT_L[g.sort]}`, check: `Learners must sort ${SORT_L[g.sort]}.` });
+  if (b.axisMin !== g.axisMin) out.push({ key: 'axis', text: `Value axis starts at: ${b.axisMin} to ${g.axisMin}`, check: g.axisMin === 0 ? 'Learners must start the axis at zero.' : `Learners must start the axis at ${g.axisMin}.` });
+  if (b.colours !== g.colours || b.focus !== g.focus) out.push({ key: 'colour', text: `Colours: ${colourDesc(b)} to ${colourDesc(g)}`, check: g.colours === 'focus' && g.focus ? `Learners must make ${g.focus} the only item in colour.` : `Learners must use ${colourDesc(g)}.` });
+  SHOW.forEach(([k, l]) => { if (!!b[k] !== !!g[k]) out.push({ key: k, text: `${l} turned ${g[k] ? 'on' : 'off'}`, check: `Learners must turn the ${l.toLowerCase()} ${g[k] ? 'on' : 'off'}.` }); });
+  if (b.fmt !== g.fmt) out.push({ key: 'fmt', text: `Number format: ${FMT_L[b.fmt]} to ${FMT_L[g.fmt]}`, check: `Learners must show numbers ${g.fmt === 'short' ? 'in short form, such as 1.8K' : g.fmt === 'comma' ? 'with commas, such as 1,840' : 'as plain numbers'}.` });
+  if (b.labelPos !== g.labelPos) out.push({ key: 'labelPos', text: `Data labels: ${b.labelPos} to ${g.labelPos}`, check: `Learners must put the data labels ${g.labelPos === 'inside' ? 'inside' : 'outside'} the bars.` });
+  if (b.legendPos !== g.legendPos) out.push({ key: 'legendPos', text: `Legend position: ${b.legendPos} to ${g.legendPos}`, check: `Learners must put the legend at the ${g.legendPos}.` });
+  if (b.fontSize !== g.fontSize) out.push({ key: 'fontSize', text: `Text size: ${b.fontSize} to ${g.fontSize}`, check: `Learners must use ${g.fontSize} text.` });
+  if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
+  if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.' });
+  if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.` });
+  if (nz(b.note) !== nz(g.note) || b.noteOn !== g.noteOn) out.push({ key: 'note', text: `Note: ${b.note.trim() ? `"${b.note.trim()}"` : 'none'} to ${g.note.trim() ? `"${g.note.trim()}"${g.noteOn ? ` on ${g.noteOn}` : ''}` : 'none'}`, check: g.note.trim() ? `Learners must add a note${g.noteOn ? ` on ${g.noteOn}` : ' to the chart'}.` : 'Learners must remove the note.' });
+  if (b.refLine !== g.refLine || (g.refLine === 'value' && b.refValue !== g.refValue)) out.push({ key: 'ref', text: `Reference line: ${refDesc(b)} to ${refDesc(g)}`, check: g.refLine === 'none' ? 'Learners must remove the reference line.' : g.refLine === 'average' ? 'Learners must add an average line.' : `Learners must add a reference line at ${g.refValue}.` });
+  if ((b.title || '') !== (g.title || '')) out.push({ key: 'title', text: `Title: "${b.title || 'none'}" to "${g.title || 'none'}"`, check: 'Often better marked as the headline in the next step.', offByDefault: true });
+  return out;
+}
+
+export function cmpDesc(k: CardView): string {
+  if (k.cmp === 'growth') { const g = growthOf(k); return `growth of ${g.ok ? g.txt : '?'}${k.cmpLabel ? ' ' + k.cmpLabel : ''}`; }
+  if (k.cmp === 'target') { const t = targetOf(k); return `a target of ${t.ok ? t.txt : '?'}`; }
+  return 'no comparison';
+}
+/** Two comparisons match when they mean the same: +6% and 6 are one growth. */
+export function cmpKey(k: CardView): string {
+  if (k.cmp === 'growth') { const g = growthOf(k); return `g|${g.ok ? g.n : nz(k.cmpValue)}|${nz(k.cmpLabel)}`; }
+  if (k.cmp === 'target') { const t = targetOf(k); return `t|${t.ok ? t.amt : nz(k.cmpValue)}`; }
+  return 'none';
+}
+
+export function cardChanges(b: CardView, g: CardView): Change[] {
+  const out: Change[] = [];
+  if (g.value !== b.value || g.label !== b.label) out.push({ key: 'text', text: `Wording: "${b.value} ${b.label}" to "${g.value} ${g.label}"`, check: 'Learners must reword this card to match.', offByDefault: true });
+  if (cmpKey(g) !== cmpKey(b)) out.push({ key: 'cmp', text: `Comparison: ${cmpDesc(b)} to ${cmpDesc(g)}`, check: g.cmp === 'none' ? 'Learners must remove the comparison from this card.' : `Learners must show ${cmpDesc(g)} on this card.` });
+  if (g.style !== b.style) out.push({ key: 'style', text: `Style: ${boxName(b)} to ${boxName(g)}`, check: g.style === 'plain' ? 'Learners must show this number plainly, without the coloured box.' : 'Learners must show this number in a coloured box.' });
+  return out;
+}
+
+export function visualName(m: ChartMakeover, t: MakeoverVisual): string {
+  if (t.kind === 'chart') return `${t.spec?.title || 'Untitled chart'} (chart)`;
+  const k = baseCard(t, tableOf(m, t.table));
+  return `${[k.value, k.label].filter(Boolean).join(' ')} (number card)`;
+}
+
+export function changeGroups(m: ChartMakeover): ChangeGroup[] {
+  if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one)) }];
+  return m.tiles.map(t => {
+    if (m.good.removed[t.id]) return { id: t.id, name: visualName(m, t), items: [{ key: 'removed', text: 'Deleted from the good version', check: 'Learners must remove this visual.' }] };
+    const items = t.kind === 'chart'
+      ? chartChanges(t.spec || MESSY, goodSpec(m, t))
+      : cardChanges(baseCard(t, tableOf(m, t.table)), goodCard(m, t));
+    return { id: t.id, name: visualName(m, t), items };
+  }).filter(g => g.items.length);
+}
+
+export const markKey = (g: ChangeGroup, c: Change) => `${g.id}:${c.key}`;
+export const isMarked = (m: ChartMakeover, g: ChangeGroup, c: Change) => (m.marks[markKey(g, c)] !== undefined ? m.marks[markKey(g, c)] : !c.offByDefault);
+
+/** A check as learners read it: "Sales by Region: Start the axis at zero". */
+export function checkLabel(m: ChartMakeover, g: ChangeGroup, c: Change): string {
+  const t = (m.mode === 'dash' ? `${g.name.replace(/ \((chart|number card)\)$/, '')}: ` : '') + c.check.replace('Learners must ', '').replace(/\.$/, '');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** The checks learners are marked on, in order. */
+export function markedChecks(m: ChartMakeover): { g: ChangeGroup; c: Change }[] {
+  return changeGroups(m).flatMap(g => g.items.map(c => ({ g, c }))).filter(({ g, c }) => isMarked(m, g, c));
+}
+
+/** Whether a learner's version meets one check. */
+export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: Change): boolean {
+  const t = g.id === 'c0' && m.mode === 'one' ? m.one : m.tiles.find(x => x.id === g.id);
+  if (!t) return false;
+  if (c.key === 'removed') return !!l.removed[t.id];
+  if (m.mode === 'dash' && l.removed[t.id]) return false;
+  if (t.kind === 'kpi') {
+    const a = learnCard(m, l, t), b = goodCard(m, t);
+    if (c.key === 'cmp') return cmpKey(a) === cmpKey(b);
+    if (c.key === 'style') return a.style === b.style;
+    return nz(a.value) === nz(b.value) && nz(a.label) === nz(b.label);
+  }
+  const a = learnSpec(l, t), b = goodSpec(m, t);
+  if (c.key === 'type') return a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type);
+  if (c.key === 'sort') return a.sort === b.sort;
+  if (c.key === 'axis') return Number(a.axisMin) === Number(b.axisMin);
+  if (c.key === 'colour') return a.colours === b.colours && (b.colours !== 'focus' || a.focus === b.focus);
+  if (c.key === 'title') return nz(a.title) === nz(b.title);
+  if (c.key === 'fills') {
+    // Each item coloured on either side must show the same colour, however the learner got there.
+    const idx = new Map((tableOf(m, t.table)?.rows || []).map((r, i) => [r.label, i]));
+    return [...new Set([...Object.keys(a.fills || {}), ...Object.keys(b.fills || {})])].every(l => itemColour(a, l, idx.get(l) ?? -1) === itemColour(b, l, idx.get(l) ?? -1));
+  }
+  if (c.key === 'note') return b.note.trim() ? !!a.note.trim() && a.noteOn === b.noteOn : !a.note.trim();
+  if (c.key === 'ref') return a.refLine === b.refLine && (b.refLine !== 'value' || Number(a.refValue) === Number(b.refValue));
+  if (c.key === 'fmt' || c.key === 'labelPos' || c.key === 'legendPos' || c.key === 'fontSize' || c.key === 'lineW' || c.key === 'tint') return a[c.key] === b[c.key];
+  const k = c.key as (typeof SHOW)[number][0];
+  return !!a[k] === !!b[k];
+}
+
+export function fixChecks(m: ChartMakeover, l: LearnerVersion): MakeoverCheck[] {
+  return markedChecks(m).map(({ g, c }) => ({ text: checkLabel(m, g, c), pass: passes(m, l, g, c) }));
+}
+
+/** The manager's reply to a submitted attempt, built from its checks: how it lands, what works, what
+ *  is still off and what happens next. The fix checks come first in an attempt, the headline after. */
+export interface ManagerReply { opening: string; works: string; todo: string[]; headline: string; close: string }
+
+/** What a check is about, as a manager would name it in praise ("I like the sort order"). */
+const PRAISE: Record<string, string> = {
+  type: 'the chart type', sort: 'the sort order', axis: 'the axis', colour: 'the colours', fills: 'the item colours', tint: 'the main colour', title: 'the title',
+  fmt: 'the number format', labelPos: 'where the labels sit', legendPos: 'where the legend sits', fontSize: 'the text size', lineW: 'the line width',
+  legend: 'the legend', grid: 'the gridlines', labels: 'the data labels', axisTitles: 'the axis titles', markers: 'the line markers',
+  frame: 'the border', background: 'the background', note: 'the note', ref: 'the reference line', cmp: 'the comparison', style: 'the card style', text: 'the number and its label',
+};
+const andList = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+const REPLY_LIST = 4;
+
+export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply {
+  const marked = markedChecks(m), n = marked.length;
+  const fixes = a.checks.slice(0, n), head = a.checks.slice(n);
+  // Praise grouped by visual on a dashboard: "the chart type and the sort order on Sales by Region".
+  const byVisual = new Map<string, string[]>();
+  const works: string[] = [];
+  marked.forEach(({ g, c }, i) => {
+    if (!fixes[i]?.pass) return;
+    const name = g.name.replace(/ \((chart|number card)\)$/, '');
+    if (c.key === 'removed') { works.push(`taking ${name} off the page`); return; }
+    const what = PRAISE[c.key] || 'the change';
+    if (m.mode !== 'dash') { works.push(what); return; }
+    if (!byVisual.has(name)) byVisual.set(name, []);
+    byVisual.get(name)!.push(what);
+  });
+  byVisual.forEach((whats, name) => works.push(`${andList(whats)} on ${name}`));
+  const todo = fixes.filter(c => !c.pass).map(c => c.text);
+  const headOk = head.every(c => c.pass);
+  const what = m.mode === 'dash' ? 'dashboard' : 'chart';
+  const opening = !todo.length && headOk ? `Thank you. This ${what} is what the board needs: it answers the question at a glance.`
+    : a.passed ? 'Thank you. This is a real improvement, and it is good enough to take to the board.'
+    : works.length ? 'Thank you for the changes. It is moving in the right direction, but it is not ready for the board yet.'
+    : `Thank you for sending this. It still reads much like the ${what} I sent you, so it is not ready for the board yet.`;
+  return {
+    opening,
+    works: works.length ? `I like ${andList(works.slice(0, REPLY_LIST))}${works.length > REPLY_LIST ? ', among other things' : ''}.` : '',
+    todo: todo.slice(0, REPLY_LIST),
+    headline: !head.length ? '' : headOk ? 'Your headline makes the point clearly.' : 'The headline does not make the point yet.',
+    close: !todo.length ? '' : a.passed ? 'If you have a moment, the points I still see would make it even better.'
+      : `Please have another look at these points and send it back to me.${todo.length > REPLY_LIST ? ' The checklist below has the rest.' : ''}`,
+  };
+}
+
+/** The score: every check counts the same. */
+export function scoreOf(checks: MakeoverCheck[]): number {
+  return checks.length ? Math.round(checks.filter(x => x.pass).length / checks.length * 100) : 100;
+}
+
+// ---- Pasted or uploaded tables ----
+
+const cellNum = (s: string) => {
+  const t = s.replace(/[,\s]/g, '').replace(/^[A-Za-z]{2,3}(?=[-\d.])/, '');
+  return t !== '' && Number.isFinite(Number(t)) ? Number(t) : null;
+};
+
+/** A table from rows of cells (a spreadsheet paste or a CSV): the first column is the category, the
+ *  rest numbers. A first row that is not numbers is the header: "Sales (GHS thousand)" is a name and a unit. */
+export function tableFromCells(cells: string[][], id: string, name: string): MakeoverTable | null {
+  const rows = cells.map(r => r.map(c => String(c ?? '').trim())).filter(r => r.some(Boolean));
+  if (!rows.length) return null;
+  const header = rows[0].slice(1).some(c => c && cellNum(c) === null) ? rows[0] : null;
+  const body = (header ? rows.slice(1) : rows).filter(r => r[0]);
+  const width = Math.min(MAX_COLUMNS, Math.max(0, ...body.map(r => r.length - 1)));
+  if (!body.length || width < 1) return null;
+  const columns = Array.from({ length: width }, (_, k) => {
+    const h = header?.[k + 1] || `Value ${k + 1}`, m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(h);
+    return m ? { name: m[1].trim() || `Value ${k + 1}`, unit: m[2].trim() } : { name: h, unit: '' };
+  });
+  return {
+    id, name, cat: header?.[0] || 'Category', columns,
+    rows: body.slice(0, MAX_ROWS).map(r => ({ label: r[0].slice(0, 80), values: columns.map((_, k) => cellNum(r[k + 1] || '') ?? 0) })),
+  };
+}
+
+/** Pasted spreadsheet text: tab-separated, or comma-separated when there are no tabs. */
+export const cellsFromText = (text: string): string[][] =>
+  text.split(/\r?\n/).map(line => (line.includes('\t') ? line.split('\t') : line.split(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c => c.replace(/^"(.*)"$/, '$1'))));

@@ -4,6 +4,7 @@
 import { type ThemeColor } from '@/lib/theme-types';
 import type { ChartRow } from '@/lib/course-schema';
 import type { ReviewTopic } from '@/lib/chart-story';
+import type { ChartMakeover } from '@/lib/chart-makeover';
 import type { LessonDoc } from '@/lib/lesson-doc';
 import type { CoverVideo } from '@/lib/course-schema';
 
@@ -15,7 +16,7 @@ export interface Requirement {
   description: string;
   descriptionFormat?: 'rich';
   descriptionDoc?: LessonDoc;
-  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share' | 'chart_story';
+  type: 'task' | 'deliverable' | 'reflection' | 'mcq' | 'text' | 'upload' | 'briefing' | 'scenario_update' | 'decision' | 'debrief' | 'dashboard_critique' | 'code_review' | 'excel_review' | 'document_review' | 'linkedin_share' | 'chart_story' | 'chart_makeover';
   options?: string[];
   optionFeedback?: string[];
   correctAnswer?: string;
@@ -40,6 +41,8 @@ export interface Requirement {
   chartFileName?: string;        // file: the name the data is shown under
   chartMessage?: string;         // what the manager should take away in 5 seconds
   chartChecks?: ReviewTopic[];   // what the review checks; unset means all four
+  // chart_makeover: the bad version, the instructor's fix and the checks (lib/chart-makeover).
+  makeover?: ChartMakeover;
   accentColor?: string;   // task/deliverable: own color; unset follows the experience accent
   sharePrompt?: string;   // linkedin_share: suggested post text the student can copy
   // linkedin_share: only an explicit `true` gates the lesson. Absent/false = optional, never blocks.
@@ -145,7 +148,7 @@ export const TASK_TYPE_OPTIONS: { value: string; label: string }[] = [
   { value: 'scenario_update', label: 'Team chat update' }, { value: 'decision', label: 'Team chat decision' },
   { value: 'dashboard_critique', label: 'AI review: dashboard' }, { value: 'code_review', label: 'AI review: code' },
   { value: 'excel_review', label: 'AI review: Excel' }, { value: 'document_review', label: 'AI review: document' },
-  { value: 'chart_story', label: 'AI review: chart' },
+  { value: 'chart_story', label: 'AI review: chart' }, { value: 'chart_makeover', label: 'Chart makeover' },
 ];
 
 // What each task type is called in the editor, matching the type list.
@@ -155,6 +158,7 @@ export const REQ_TYPE_NAMES: Record<string, string> = {
   briefing: 'Manager email', debrief: 'Email reply to manager', scenario_update: 'Team chat update',
   decision: 'Team chat decision', dashboard_critique: 'AI review: dashboard', code_review: 'AI review: code',
   excel_review: 'AI review: Excel', document_review: 'AI review: document', chart_story: 'AI review: chart',
+  chart_makeover: 'Chart makeover',
 };
 
 // Quick picks under "Skills you will use", mirroring COURSE_CATEGORIES in the course editor.

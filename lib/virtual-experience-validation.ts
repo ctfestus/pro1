@@ -69,7 +69,7 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
           }
         }
 
-        if (['dashboard_critique', 'code_review', 'excel_review', 'document_review', 'chart_story'].includes(req?.type)) {
+        if (['dashboard_critique', 'code_review', 'excel_review', 'document_review', 'chart_story', 'chart_makeover'].includes(req?.type)) {
           const minScore = req?.minScore;
           // Every AI review scores 0-100 (lib/review-target reviewMinScore), so the pass mark does too.
           if (minScore !== undefined && minScore !== null && minScore !== '' && (!Number.isFinite(Number(minScore)) || Number(minScore) < 0 || Number(minScore) > 100)) {
@@ -101,6 +101,31 @@ export function validateVirtualExperienceForPublish(config: any): VirtualExperie
           } else if (!labelled.length) {
             issues.push({ section: 'curriculum', message: `${taskLabel} needs data to chart.` });
           }
+        }
+
+        if (req?.type === 'chart_makeover') {
+          const m = req.makeover;
+          const tables = Array.isArray(m?.tables) ? m.tables : [];
+          if (!tables.length) issues.push({ section: 'curriculum', message: `${taskLabel} needs data to chart.` });
+          tables.forEach((t: any) => {
+            const name = nonEmpty(t?.name) ? t.name : 'A table';
+            const rows = Array.isArray(t?.rows) ? t.rows : [];
+            const cols = Array.isArray(t?.columns) ? t.columns : [];
+            if (!cols.length || !cols.every((c: any) => nonEmpty(c?.name))) issues.push({ section: 'curriculum', message: `${taskLabel}: Name every number column in ${name}.` });
+            if (!rows.length || rows.some((r: any) => !nonEmpty(r?.label))) issues.push({ section: 'curriculum', message: `${taskLabel}: Give every row in ${name} a label.` });
+            const labels = rows.map((r: any) => String(r?.label ?? '').trim().toLowerCase());
+            if (new Set(labels).size !== labels.length) issues.push({ section: 'curriculum', message: `${taskLabel}: Row labels in ${name} must be different.` });
+            const values = rows.flatMap((r: any) => (Array.isArray(r?.values) ? r.values : []));
+            if (values.some((v: unknown) => typeof v !== 'number' || !Number.isFinite(v) || v < 0)) issues.push({ section: 'curriculum', message: `${taskLabel}: Values in ${name} must be numbers of zero or more.` });
+          });
+          const visuals = m?.mode === 'dash' ? (Array.isArray(m?.tiles) ? m.tiles : []) : [m?.one].filter(Boolean);
+          if (!visuals.length) issues.push({ section: 'curriculum', message: `${taskLabel} needs a chart for learners to fix.` });
+          if (!nonEmpty(req.description)) issues.push({ section: 'curriculum', message: `${taskLabel} needs a brief.` });
+          if (m?.headline === 'pick') {
+            const heads = Array.isArray(m?.heads) ? m.heads : [];
+            if (heads.filter(nonEmpty).length < 2 || !nonEmpty(heads[m.right])) issues.push({ section: 'curriculum', message: `${taskLabel} needs at least two headlines and a right one.` });
+          }
+          if (m?.headline === 'write' && !nonEmpty(m?.point)) issues.push({ section: 'curriculum', message: `${taskLabel}: Say what a good headline says.` });
         }
 
       });
