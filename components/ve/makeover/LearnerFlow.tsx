@@ -211,7 +211,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
         <div style={card}>
           <div style={h2}>{headTitle}</div>
           <div style={body}>{m.headline === 'pick' ? `Pick the headline that best says what your ${what} shows.` : `Write one sentence that says what your ${what} shows.`}</div>
-          <div style={{ border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, background: T.card, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%' }}>
+          <div style={{ border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, background: T.card, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%', ...(m.mode === 'dash' ? { width: 560 } : {}) }}>
             <MakeoverThumbs m={m} which="learn" lv={lv} dark={dark} hideRemoved />
           </div>
           {m.headline === 'pick' && (
