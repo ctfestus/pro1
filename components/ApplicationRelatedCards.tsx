@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, BookOpen, CalendarDays } from 'lucide-react';
+import { ArrowRight, CalendarDays, MonitorPlay } from 'lucide-react';
 import type { ApplicationRelatedItem } from '@/lib/application-related';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { toPlainText } from '@/lib/plain-text';
@@ -27,7 +27,7 @@ export function ApplicationRelatedCards({ items, C }: { items: ApplicationRelate
       {items.map(item => {
         const cover = resolveCoverUrl(item.coverImage);
         const description = toPlainText(item.description);
-        const Icon = item.type === 'event' ? CalendarDays : BookOpen;
+        const Icon = item.type === 'event' ? CalendarDays : MonitorPlay;
         return (
           <a key={`${item.type}:${item.id}`} href={`/${item.slug || item.id}`} className="group flex h-full flex-col overflow-hidden rounded-xl transition-transform duration-300 hover:-translate-y-0.5" style={{ background: C.input, color: C.text }}>
             <div className="relative aspect-video w-full overflow-hidden" style={{ background: C.pill }}>

@@ -14,7 +14,7 @@ import {
 } from '@dnd-kit/core';
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Trash2, ChevronDown, ChevronUp, Plus, Loader2, Check, ImagePlus, Upload, FileText, BookOpen, Route, Search, X, ArrowUp, ArrowDown } from 'lucide-react';
+import { GripVertical, Trash2, ChevronDown, ChevronUp, Plus, Loader2, Check, ImagePlus, Upload, FileText, MonitorPlay, Route, Search, X, ArrowUp, ArrowDown } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { uploadToGithub } from '@/lib/uploadToGithub';
@@ -715,7 +715,7 @@ function PrepItemsField({ C, value, onChange }: {
     <div className="rounded-md overflow-hidden flex-shrink-0 flex items-center justify-center" style={{ width: size, height: size, background: C.pill }}>
       {o?.coverImage
         ? <img src={resolveCoverUrl(o.coverImage)} alt="" className="w-full h-full object-cover" onError={e => ((e.target as HTMLImageElement).style.display = 'none')} />
-        : (o?.type === 'path' ? <Route className="w-4 h-4" style={{ color: C.faint }} /> : <BookOpen className="w-4 h-4" style={{ color: C.faint }} />)}
+        : (o?.type === 'path' ? <Route className="w-4 h-4" style={{ color: C.faint }} /> : <MonitorPlay className="w-4 h-4" style={{ color: C.faint }} />)}
     </div>
   );
 

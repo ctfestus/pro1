@@ -30,9 +30,10 @@ describe('icons saved before the shared set', () => {
     const { LESSON_ICON_COMPONENTS: map } = await import('@/components/lesson/lessonIconMap');
     const ph = await import('@phosphor-icons/react');
     // Callout keys, then flip card keys (lightbulb, users and growth are aliases of tip, people, trend).
+    // book (Reading) moved from the open book to Eyeglasses: the open-book icon is not used anywhere.
     const expected = {
       note: ph.FileText, tip: ph.Lightbulb, warning: ph.Warning, info: ph.Info, success: ph.CheckCircle,
-      star: ph.Star, flag: ph.Flag, quote: ph.Quotes, book: ph.BookOpen, target: ph.Target, zap: ph.Lightning,
+      star: ph.Star, flag: ph.Flag, quote: ph.Quotes, book: ph.Eyeglasses, target: ph.Target, zap: ph.Lightning,
       clock: ph.Clock, question: ph.Question, sparkles: ph.Sparkle, tool: ph.Wrench, shield: ph.ShieldCheck,
       bookmark: ph.BookmarkSimple, announce: ph.Megaphone, checklist: ph.ListChecks, trend: ph.TrendUp,
       people: ph.Users, avoid: ph.Prohibit, watch: ph.Eye,

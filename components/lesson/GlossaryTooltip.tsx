@@ -15,7 +15,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowSquareOut, BookOpen } from '@phosphor-icons/react';
+import { ArrowSquareOut, TextAa } from '@phosphor-icons/react';
 
 interface TipState {
   term: string;
@@ -150,7 +150,7 @@ export function GlossaryTooltip() {
     >
       <div className="lesson-term-tip" data-placement={tip.placement} data-theme={tip.dark ? 'dark' : 'light'} role="tooltip">
         <div className="lesson-term-tip__head">
-          <span className="lesson-term-tip__icon"><BookOpen weight="duotone" width={14} height={14} /></span>
+          <span className="lesson-term-tip__icon"><TextAa weight="duotone" width={14} height={14} /></span>
           <span>
             <strong>{tip.term}</strong>
             {tip.pronunciation ? <small>{tip.pronunciation}</small> : null}

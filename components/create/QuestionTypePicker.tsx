@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import {
   X, ListChecks, PenLine, ArrowUpDown, Image as ImageIcon, Images,
   Code2, Bot, Table2, BarChart2, ScrollText, MessageSquareText,
-  Database, Terminal, Download, BookOpen, Columns2, Wrench, MousePointerClick, ChartColumnIncreasing,
+  Database, Terminal, Download, Presentation, Columns2, Wrench, MousePointerClick, ChartColumnIncreasing,
 } from 'lucide-react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTheme } from '@/components/ThemeProvider';
@@ -52,7 +52,7 @@ const CATEGORIES: Array<{ label: string; color: string; types: TypeEntry[] }> = 
     label: 'Learn',
     color: '#6b7280',
     types: [
-      { value: 'lesson', label: 'Lesson', icon: <BookOpen className="w-[15px] h-[15px]" /> },
+      { value: 'lesson', label: 'Lesson', icon: <Presentation className="w-[15px] h-[15px]" /> },
     ],
   },
   {

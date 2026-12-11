@@ -5,7 +5,7 @@
 // status and one action under it. Clicking anywhere but the action opens the caller's details.
 
 import { useState, type ReactNode } from 'react';
-import { BookOpen } from 'lucide-react';
+import { MonitorPlay } from 'lucide-react';
 import { DARK_C, type LIGHT_C } from '@/lib/theme';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { FRAMED_CARD } from '@/components/CardMeta';
@@ -55,12 +55,12 @@ export function DepthBar({ pct, done, C, className }: { pct: number; done: boole
 }
 
 export function LearningCard({
-  C, cover, fallbackIcon: FallbackIcon = BookOpen, fallbackLogo, category, tag, title, byline, meta,
+  C, cover, fallbackIcon: FallbackIcon = MonitorPlay, fallbackLogo, category, tag, title, byline, meta,
   progress, done, status, action, onOpen,
 }: {
   C: typeof LIGHT_C;
   cover?: string | null;
-  fallbackIcon?: typeof BookOpen;
+  fallbackIcon?: typeof MonitorPlay;
   /** A tool logo to show on the cover when there is no image. */
   fallbackLogo?: string | null;
   /** On the cover's gold ribbon, as on Explore: the tool or industry. */

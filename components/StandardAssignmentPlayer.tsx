@@ -22,7 +22,7 @@ import CodeReviewPlayer from '@/components/CodeReviewPlayer';
 import ExcelReviewPlayer from '@/components/ExcelReviewPlayer';
 import DashboardCritiquePlayer from '@/components/DashboardCritiquePlayer';
 import DocumentReviewPlayer from '@/components/DocumentReviewPlayer';
-import { ArrowSquareOut, BookOpen, CalendarDots, Check, CheckCircle, CircleNotch, Code, DownloadSimple, FileText, FileXls, ListChecks, Medal, PencilSimpleLine, SquaresFour, Stack, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
+import { ArrowSquareOut, CalendarDots, Check, CheckCircle, CircleNotch, Code, DownloadSimple, FileText, FileXls, ListChecks, Medal, MonitorPlay, PencilSimpleLine, SquaresFour, Stack, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import { DetailsLine, DetailsPanel, IconTile, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
 import {
@@ -372,7 +372,7 @@ export default function StandardAssignmentPlayer({
   const detailRows: DetailRow[] = [
     ...(deadline ? [{ icon: <CalendarDots weight="duotone" />, label: 'Deadline', value: formatDueShort(deadline) }] : []),
     ...(passMark != null ? [{ icon: <Medal weight="duotone" />, label: 'Pass mark', value: `${passMark}%` }] : []),
-    ...(courseTitle ? [{ icon: <BookOpen weight="duotone" />, label: 'Related course', value: courseHref ? <a href={courseHref} style={{ color: C.text, textDecoration: 'underline', textUnderlineOffset: 2 }}>{courseTitle}</a> : courseTitle }] : []),
+    ...(courseTitle ? [{ icon: <MonitorPlay weight="duotone" />, label: 'Related course', value: courseHref ? <a href={courseHref} style={{ color: C.text, textDecoration: 'underline', textUnderlineOffset: 2 }}>{courseTitle}</a> : courseTitle }] : []),
     { icon: <Stack weight="duotone" />, label: 'Scenarios', value: scenarioCount },
     { icon: <ListChecks weight="duotone" />, label: 'Tasks', value: totalTasks },
     ...(!readOnly ? [{ icon: <CheckCircle weight="duotone" />, label: 'Answered', value: `${answeredCount} of ${totalTasks}` }] : []),

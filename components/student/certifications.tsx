@@ -13,7 +13,7 @@ import { EmptyState, Sk } from '@/components/student/shared';
 import { FRAMED_CARD } from '@/components/CardMeta';
 import { DISPLAY_FONT, Pill, btnClass, btnStyle, type Tone } from '@/components/dashboard/subscriptions/ui';
 import { LearningCardsSkeleton } from '@/components/student/learning-card';
-import { ArrowClockwise, BookOpen, Certificate, Clock, Exam, SealCheck, Target } from '@phosphor-icons/react';
+import { ArrowClockwise, Certificate, Clock, Exam, MonitorPlay, SealCheck, Stack, Target } from '@phosphor-icons/react';
 import { toPlainText } from '@/lib/plain-text';
 
 const CARD_SHADOW = 'shadow-[0_1px_2px_rgba(16,24,40,0.06),0_8px_24px_-12px_rgba(16,24,40,0.18)]';
@@ -43,7 +43,7 @@ function Stat({ value, label, sub, C }: { value: React.ReactNode; label: string;
 }
 
 const STEPS = [
-  { Icon: BookOpen, title: 'Prepare', body: 'Study with your courses and the learning paths below.' },
+  { Icon: MonitorPlay, title: 'Prepare', body: 'Study with your courses and the learning paths below.' },
   { Icon: Exam, title: 'Pass the exam', body: 'Reach the pass mark within the time and attempts shown. One exam at a time.' },
   { Icon: Certificate, title: 'Get your credential', body: 'A certificate and badge you can download and add to LinkedIn.' },
 ];
@@ -232,7 +232,7 @@ export function CertificationsSection({ userId, C }: { userId: string; userEmail
                   <div className="relative grid aspect-video w-full place-items-center overflow-hidden" style={{ background: C.pill, color: C.faint }}>
                     {path.imageUrl
                       ? <img src={path.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.07]"/>
-                      : <BookOpen size={32} weight="duotone"/>}
+                      : <Stack size={32} weight="duotone"/>}
                   </div>
                   <div className="flex flex-1 flex-col gap-3.5 px-3 pb-3.5 pt-2.5 sm:px-4 sm:pb-[18px] sm:pt-3.5">
                     <div>

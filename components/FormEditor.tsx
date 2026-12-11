@@ -18,7 +18,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import {
   Loader2, Save, Check, Plus, Trash2, Image as ImageIcon, Images, Sun, Moon,
   X, MapPin, ArrowUpRight, ChevronDown, ChevronUp, ChevronRight, Sparkles,
-  GripVertical, BookOpen, Monitor, ExternalLink, Video, Search,
+  GripVertical, Presentation, Monitor, ExternalLink, Video, Search,
   CalendarDays, ClipboardList, CheckCircle2, Settings, Upload, Download, Link2, FileText,
   Lock, LockOpen, Users, Music, FileCode,
   ArrowUp, ArrowDown, Blocks,
@@ -3755,7 +3755,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                               style={{ color: FE.muted }}
                             >
                               <span className="flex items-center gap-2">
-                                <BookOpen className="w-3.5 h-3.5" />
+                                <Presentation className="w-3.5 h-3.5" />
                                 Lesson <span style={{ color: FE.faint }}>(optional)</span>
                               </span>
                               {lessonOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
