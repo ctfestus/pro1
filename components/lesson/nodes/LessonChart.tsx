@@ -18,16 +18,15 @@ import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
 import { DataTab, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { storyTheme } from '@/components/ve/chart-story/shared';
 import {
-  CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TINTS, TYPE_L, dataOf,
+  CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TYPE_L, dataOf,
   type MakeoverSpec, type MakeoverTable,
 } from '@/lib/chart-makeover';
 import { CHART_HEIGHT, HEIGHT_RANGE, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
 
-// The course editor's accent colours, then the chart task's colours (its default blue made explicit, as empty here means the course accent).
+// The course editor's accent colours. Empty follows the course accent; anything else not listed is a custom colour.
 const COURSE_TINTS = (Object.entries(THEME_ACCENT_COLORS) as [string, string][]).map(([k, v]) => [v, k[0].toUpperCase() + k.slice(1)] as const);
 const TINT_BLUE = '#257de0';
-const CHART_TINTS = TINTS.map(([v, name]) => [v || TINT_BLUE, name] as const);
-const PICKED = new Set<string>([...COURSE_TINTS, ...CHART_TINTS].map(([v]) => v));
+const PICKED = new Set<string>(COURSE_TINTS.map(([v]) => v));
 
 function Swatch({ name, colour, on, onPick, course }: { name: string; colour: string; on: boolean; onPick: () => void; course?: boolean }) {
   return <button type="button" aria-label={name} title={name} data-on={on} aria-pressed={on} data-course={course || undefined} style={{ background: colour }} onClick={onPick} />;
@@ -257,21 +256,14 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                 </label>
               )}
               {spec.colours !== 'rainbow' && (
-                <div className="lesson-ch__palette" role="group" aria-label="Colour">
-                  <span className="lesson-ch__palette-name">Course colours</span>
-                  <div className="lesson-ch__swatches">
+                <div className="lesson-ch__swatches" role="group" aria-label="Colour">
                     {[['', 'Course accent'] as const, ...COURSE_TINTS].map(([v, name]) => <Swatch key={name} name={name} on={spec.tint === v} course={!v}
                       colour={v || accent || TINT_BLUE} onPick={() => setSpec({ tint: v })} />)}
-                  </div>
-                  <span className="lesson-ch__palette-name">Chart colours</span>
-                  <div className="lesson-ch__swatches">
-                    {CHART_TINTS.map(([v, name]) => <Swatch key={name} name={name} on={spec.tint === v} colour={v} onPick={() => setSpec({ tint: v })} />)}
                     <label className="lesson-ch__custom" title="Custom colour" data-on={custom}
                       style={{ background: custom ? spec.tint : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)' }}>
                       {!custom && <span className="lesson-ch__custom-dot"><Plus size={10} weight="bold" /></span>}
                       <input type="color" aria-label="Choose a custom colour" value={spec.tint || accent || TINT_BLUE} onChange={e => setSpec({ tint: e.target.value })} />
                     </label>
-                  </div>
                 </div>
               )}
             </div>
