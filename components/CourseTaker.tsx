@@ -2768,7 +2768,8 @@ export function CourseTaker({
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
           >
-            <div className="max-w-4xl mx-auto w-full">
+            {/* Wider with the outline collapsed, so the content uses the space it frees; eases with the outline. */}
+            <div className={`${sidebarOpen ? 'max-w-4xl' : 'max-w-[1400px]'} mx-auto w-full transition-[max-width] duration-300`}>
                 <div key={currentQuestionIndex}>
                   {/* -- Module start: a card in the player, so the outline stays in view -- */}
                   {currentQuestion.isSection ? (() => {
