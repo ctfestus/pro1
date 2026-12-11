@@ -75,7 +75,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
   if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
   const bg = s.background ? k.plotBg : k.card;
-  const main = s.tint || k.blue, num = (v: number) => fmtNum(v, s.fmt);
+  // A column in % shows the sign on every number (labels, axis, tooltips); other units stay a caption.
+  const pct = /^\s*(%|percent|percentage)\s*$/i.test(data.unit);
+  const main = s.tint || k.blue, num = (v: number) => `${fmtNum(v, s.fmt)}${pct ? '%' : ''}`;
   // Axis steps can be fractions (0.2 for values under 1): show them as they are, without the float noise of adding them up.
   const tick = (t: number) => num(Number(t.toPrecision(12)));
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
@@ -98,7 +100,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   const box = (x: number, y: number, w: number, h: number, extra: React.CSSProperties, tip?: Tip, item?: string) => S.push({ style: { position: 'absolute', left: x, top: y, width: w, height: h, ...extra }, tip, item });
   const tipOf = (r: { l: string; v: number; x?: number }): Tip => [
     [data.cat || 'Category', r.l], [data.valueName || 'Value', num(r.v)],
-    ...(s.type === 'scatter' && r.x !== undefined ? [[data.xName || 'X', num(r.x)] as [string, string]] : []),
+    ...(s.type === 'scatter' && r.x !== undefined ? [[data.xName || 'X', fmtNum(r.x, s.fmt)] as [string, string]] : []),
   ];
   let pie: PieHit | null = null;
   // Where each item's mark ends, for a note pinned to it: above a column or point, right of a bar.
@@ -224,7 +226,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       const xs = nice(Math.max(...rows.map(r => r.x), 1)), xmax = Math.ceil(Math.max(...rows.map(r => r.x), 1) / xs) * xs;
       const fx = (x: number) => pl + pw * Math.max(0, x) / (xmax || 1), fy = (v: number) => pt + ph * (1 - Math.max(0, (v - ymin) / ((ymax - ymin) || 1)));
       for (let t = ymin; t <= ymax + 1e-9; t += ys) { const y = fy(t); if (s.grid && t > ymin) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - half, tick(t), { color: k.faint, transform: 'translateX(-100%)' }); }
-      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, tick(t), { color: k.faint, transform: 'translateX(-50%)' }); }
+      for (let t = 0; t <= xmax + 1e-9; t += xs) { const x = fx(t); if (s.grid && t > 0) box(x, pt, 1, ph, { background: k.grid }); text(x, pt + ph + 5, fmtNum(Number(t.toPrecision(12)), s.fmt), { color: k.faint, transform: 'translateX(-50%)' }); }
       box(pl, pt + ph, pw, 1, { background: k.axis }); box(pl, pt, 1, ph, { background: k.axis });
       text(pl + pw / 2, pt + ph + (small ? 18 : 21), data.xName, { color: k.text, fontWeight: 600, transform: 'translateX(-50%)' });
       rows.forEach(r => {
