@@ -271,7 +271,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
 
   // On a single chart page the chart is selected unless a text box is.
   const findVisual = (id: string) => [...m.tiles, ...V.added].find(t => t.id === id);
-  const selT = m.mode === 'one' ? (findVisual(selId)?.kind === 'text' ? findVisual(selId)! : m.one) : (findVisual(selId) || null);
+  const selT = m.mode === 'one' ? (!selId ? null : findVisual(selId)?.kind === 'text' ? findVisual(selId)! : m.one) : (findVisual(selId) || null);
   const selRemoved = !!selT && V.removed(selT);
   const canData = surface === 'bad';
   const clearDrag = () => { setDragKind(''); setOver(''); };
@@ -449,7 +449,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // ---- Toolbar ----
   const canInsert = surface === 'bad' && m.mode === 'dash';
   const firstTable = m.tables[0]?.id || '';
-  const addChart = () => { const id = newId('c'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart' } }] })); setSel(id); setTab('build'); };
+  const addChart = (type?: MakeoverSpec['type']) => { const id = newId('c'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart', ...(type ? { type } : {}) } }] })); setSel(id); setTab('build'); };
   // Everyone can add a text box, on a dashboard or a single chart page. Text boxes are not marked.
   const canAddText = surface === 'bad' ? m.tiles.length < 12 : V.added.length < MAX_ADDED;
   const addText = () => { if (!canAddText) return; const id = newId('x'); V.addText({ id, kind: 'text', w: m.mode === 'one' ? 6 : 3, table: '', label: '' });
@@ -457,7 +457,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     if (m.mode === 'dash' && V.canLayout) V.setIds([id, ...V.ids()]);
     setSel(id); setTab('format');
   };
-  const addKpi = () => { const id = newId('k'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'kpi', w: 2, table: firstTable, field: '', agg: 'sum', label: '' }] })); setSel(id); setTab('build'); };
+  const addKpi = (kpi?: boolean) => { const id = newId('k'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'kpi', w: 2, table: firstTable, field: '', agg: 'sum', label: '', ...(kpi ? { cmp: 'growth' as const } : {}) }] })); setSel(id); setTab('build'); };
   const refName = surface === 'learn' ? 'What you were sent' : 'What learners were sent';
   const deleted = surface === 'good' && m.mode === 'dash' ? m.tiles.filter(t => m.good.removed[t.id]) : [];
   const chrome = dark ? '#16171C' : '#FFFFFF';
@@ -512,6 +512,30 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     clearDrag();
   };
 
+  // With nothing selected, a visual type picked in the pane adds a new visual, as in Power BI.
+  const adding = !selT && canInsert;
+  const gallery = () => (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
+                  {GALLERY.map(([key, name]) => {
+                    const kpiItem = key === 'card' || key === 'kpiV';
+                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === key);
+                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit);
+                    return (
+                      <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
+                        onClick={() => {
+                          if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(key as MakeoverSpec['type']); return; }
+                          if (!enabled || !selT) return;
+                          if (key === 'card') V.setCard(selT, { cmp: 'none' });
+                          else if (key === 'kpiV') { if (selKpi && selKpi.cmp === 'none') V.setCard(selT, { cmp: 'growth' }); }
+                          else V.setSpec(selT, { type: key as MakeoverSpec['type'] });
+                        }}
+                        style={{ ...btn, height: 32, borderRadius: 2, padding: 0, color: P.text, background: 'transparent', border: `1.5px solid ${on ? (dark ? '#f8fafc' : '#000000') : 'transparent'}`, opacity: enabled || on ? 1 : 0.35, cursor: enabled ? 'pointer' : 'default', transition: 'background-color .15s ease' }}>
+                        <GalleryIcon type={key} gap={P.pane} size={28} />
+                      </button>
+                    );
+                  })}
+                </div>
+  );
   const vizOpen = !collapsed.viz, dataOpen = !collapsed.data;
   const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : '';
 
@@ -565,8 +589,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
           <>
             {canInsert && (
               <>
-                <button type="button" onClick={addChart} style={rbBtn(false)}><ToolIcon name="newVisual" gap={P.pane} size={24} /><span>New visual</span></button>
-                <button type="button" onClick={addKpi} style={rbBtn(false)}><ToolIcon name="numCard" gap={P.pane} size={24} /><span>Number card</span></button>
+                <button type="button" onClick={() => addChart()} style={rbBtn(false)}><ToolIcon name="newVisual" gap={P.pane} size={24} /><span>New visual</span></button>
+                <button type="button" onClick={() => addKpi()} style={rbBtn(false)}><ToolIcon name="numCard" gap={P.pane} size={24} /><span>Number card</span></button>
               </>
             )}
             <button type="button" onClick={addText} disabled={!canAddText} title={canAddText ? undefined : 'This page has as many text boxes as it can take.'}
@@ -604,7 +628,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
         <div style={{ flex: '1 1 0', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div data-tour="page" style={{ position: 'relative', flex: '1 1 0', minHeight: 0, minWidth: 0, background: canvasBg, padding: 2, display: 'flex' }}>
            {/* Scrolls when the page is kept larger than the canvas; the padding leaves room for the page's shadow. */}
-           <div ref={canvasRef} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'auto', padding: 14 }}>
+           {/* A click on empty space, on the page or around it, clears the selection, as in Power BI. */}
+           <div ref={canvasRef} onClick={e => { if (!(e.target as HTMLElement).closest('button, textarea, input, select, label, [data-menu]')) { setSel(''); setMenu(''); } }} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'auto', padding: 14 }}>
             <div style={{ flex: 'none', width: PAGE_W * scale, height: PAGE_H * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
             <div onDragOver={e => { if (!(accepts('visual') || (accepts('field') && canData))) return; e.preventDefault(); if (over !== 'page') setOver('page'); }} onDrop={pageDrop}
               style={{ width: PAGE_W, height: PAGE_H, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: 12, ...(m.mode === 'one' ? { display: 'flex', alignItems: 'center', justifyContent: 'center' } : {}), ...overStyle('page') }}>
@@ -698,7 +723,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                         </div>
                       )}
                       {menuOpen && (
-                        <div style={{ position: 'absolute', top: 18, right: 6, zIndex: 4, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
+                        <div data-menu style={{ position: 'absolute', top: 18, right: 6, zIndex: 4, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
                           {items.map(mi => (
                             <button key={mi.label} type="button" onClick={mi.go}
                               style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
@@ -739,28 +764,16 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 );
               })}
             </div>
-            {!selT && <div style={hint}>Select a visual on the page to change it.</div>}
+            {!selT && !(adding && tab === 'build') && <div style={hint}>Select a visual on the page to change it.</div>}
+            {adding && tab === 'build' && (
+              <>
+                {gallery()}
+                <div style={hint}>Pick a visual type to add it to the page, or select a visual to change it.</div>
+              </>
+            )}
             {selT && tab === 'build' && (
               <>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
-                  {GALLERY.map(([key, name]) => {
-                    const kpiItem = key === 'card' || key === 'kpiV';
-                    const on = kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === key;
-                    const enabled = (kpiItem ? !!selKpi : !!selSpec) && canEdit;
-                    return (
-                      <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
-                        onClick={() => {
-                          if (!enabled || !selT) return;
-                          if (key === 'card') V.setCard(selT, { cmp: 'none' });
-                          else if (key === 'kpiV') { if (selKpi && selKpi.cmp === 'none') V.setCard(selT, { cmp: 'growth' }); }
-                          else V.setSpec(selT, { type: key as MakeoverSpec['type'] });
-                        }}
-                        style={{ ...btn, height: 32, borderRadius: 2, padding: 0, color: P.text, background: 'transparent', border: `1.5px solid ${on ? (dark ? '#f8fafc' : '#000000') : 'transparent'}`, opacity: enabled || on ? 1 : 0.35, cursor: enabled ? 'pointer' : 'default', transition: 'background-color .15s ease' }}>
-                        <GalleryIcon type={key} gap={P.pane} size={28} />
-                      </button>
-                    );
-                  })}
-                </div>
+                {gallery()}
                 {galHint && <div style={hint}>{galHint}</div>}
                 {wellDefs.map(([label, field], i) => (
                   <div key={`${label}${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
