@@ -177,7 +177,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     }
     const wf = s.type === 'waterfall', lineLike = s.type === 'line' || s.type === 'area';
     const bar = s.type === 'bar', n = rows.length + (wf ? 1 : 0), mx = wf ? rows.reduce((a, r) => a + r.v, 0) : Math.max(...rows.map(r => r.v));
-    const step = nice(Math.max(mx, 1)), min = s.axisMin || 0, max = Math.max(min + step, Math.ceil(mx / step) * step);
+    // Steps fit the span the axis shows, so an axis cut at 45 for values up to 62 runs 45 to 65 in fives.
+    const min = s.axisMin || 0, step = nice(Math.max(mx - min, 1)), max = min + Math.max(1, Math.ceil((mx - min) / step)) * step;
     const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
     // Category labels under the axis, as Power BI does: flat when each fits its slot, slanted when not, and cut short

@@ -1,0 +1,324 @@
+'use client';
+
+// Chart: one chart, or two side by side, for teaching a point about chart design (axis from zero,
+// a note, one item highlighted). Learners look and hover for values; nothing is marked. In the
+// editor the instructor clicks the block, then a chart, and formats it in the panel beside it, as
+// the Excel sheet block does. Data rules live in lib/lesson-chart.ts; charts are drawn by the chart
+// makeover's MakeoverChart.
+
+import { useEffect, useRef, useState } from 'react';
+import { Node, mergeAttributes } from '@tiptap/core';
+import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
+import { ChartBar, Eye, Plus, Table, X } from '@phosphor-icons/react';
+import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
+import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
+import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
+import {
+  CHART_TYPES, FMT_L, MAX_ROWS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TINTS, TYPE_L, cellsFromText, dataOf, tableFromCells,
+  type MakeoverSpec, type MakeoverTable,
+} from '@/lib/chart-makeover';
+import { lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
+
+const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'One colour'], ['focus', 'Highlight one'], ['rainbow', 'Many colours']];
+const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
+
+/** A chart that fills its column: it measures its width and redraws when the column changes. */
+function FitChart({ spec, table, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; dark: boolean; height: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(Math.floor(el.clientWidth)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, spec.type);
+  return (
+    <div ref={ref} className="lesson-ch__plot" style={{ height }}>
+      {width > 0 && <MakeoverChart spec={spec} data={data} dark={dark} width={width} height={height} />}
+    </div>
+  );
+}
+
+function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
+  const editable = editor.isEditable;
+  const d = normalizeLessonChart(node.attrs.chart);
+  const dark = useLessonRuntime()?.dark ?? false;
+  const [active, setActive] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [sel, setSel] = useState(0);
+  const [dataOpen, setDataOpen] = useState(false);
+  const [paste, setPaste] = useState('');
+  const blockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!editable || !active) return;
+    const close = (event: MouseEvent) => {
+      const t = event.target as globalThis.Node;
+      if (blockRef.current?.contains(t) || (t as Element).closest?.('.lesson-ch__modal')) return;
+      setActive(false); setPreview(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [editable, active]);
+  const authoring = editable && active && !preview;
+
+  const save = (next: LessonChartData) => updateAttributes({ chart: next });
+  const shown = d.layout === 'one' ? [d.charts[0]] : d.charts;
+  const at = Math.min(sel, shown.length - 1);
+  const spec = d.charts[at].spec;
+  const setSpec = (patch: Partial<MakeoverSpec>) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, spec: { ...c.spec, ...patch } } : c)) as LessonChartData['charts'] });
+  const setCaption = (i: number, caption: string) => save({ ...d, charts: d.charts.map((c, k) => (k === i ? { ...c, caption: caption.slice(0, 80) } : c)) as LessonChartData['charts'] });
+  // A new second chart starts as a copy of the first, so the instructor changes only the one thing being taught.
+  const setLayout = (layout: LessonChartData['layout']) => {
+    const fresh = layout === 'two' && !d.charts[1].caption && JSON.stringify(d.charts[1].spec) === JSON.stringify(d.charts[0].spec);
+    save({ ...d, layout, charts: fresh ? [d.charts[0], { caption: '', spec: { ...d.charts[0].spec } }] : d.charts });
+    if (layout === 'one') setSel(0);
+  };
+
+  const t = d.table, col = t.columns[0] ?? { name: 'Value', unit: '' };
+  const items = t.rows.map(r => r.label).filter(Boolean);
+  const setTable = (table: MakeoverTable) => save({ ...d, table });
+  const setRow = (i: number, label: string, value?: number) => {
+    const old = t.rows[i].label;
+    const rows = t.rows.map((r, k) => (k === i ? { label: label.slice(0, 80), values: [value ?? r.values[0] ?? 0] } : r));
+    // A renamed item keeps its highlight and its note.
+    const charts = d.charts.map(c => ({ ...c, spec: { ...c.spec, focus: c.spec.focus === old ? label : c.spec.focus, noteOn: c.spec.noteOn === old ? label : c.spec.noteOn } })) as LessonChartData['charts'];
+    save({ ...d, table: { ...t, rows }, charts });
+  };
+  const applyPaste = () => {
+    const next = tableFromCells(cellsFromText(paste), t.id, t.name);
+    if (next) setTable({ ...next, columns: next.columns.slice(0, 1), rows: next.rows.map(r => ({ ...r, values: r.values.slice(0, 1) })) });
+    setPaste('');
+  };
+
+  const axis = !NO_AXIS.includes(spec.type);
+  const pinnable = REF_TYPES.includes(spec.type);
+  const height = d.layout === 'one' ? 360 : 300;
+
+  return (
+    <NodeViewWrapper ref={blockRef} className="lesson-ch-block" data-idle={editable && !active ? 'true' : 'false'}
+      onMouseDown={() => { if (editable && !active) setActive(true); }}>
+      {editable && active && (
+        <div className="lesson-ch__bar" contentEditable={false}>
+          <span className="lesson-ch__name"><ChartBar weight="duotone" width={15} height={15} aria-hidden="true" /> Chart</span>
+          {!preview && (
+            <>
+              <div className="lesson-ch__seg lesson-ch__seg--bar" role="group" aria-label="Layout">
+                <button type="button" data-on={d.layout === 'one'} aria-pressed={d.layout === 'one'} onClick={() => setLayout('one')}>One chart</button>
+                <button type="button" data-on={d.layout === 'two'} aria-pressed={d.layout === 'two'} onClick={() => setLayout('two')}>Two side by side</button>
+              </div>
+              <button type="button" className="lesson-ch__tool" onClick={() => setDataOpen(true)}><Table weight="bold" width={13} height={13} aria-hidden="true" /> Edit data</button>
+            </>
+          )}
+          <button type="button" className="lesson-ch__tool" data-on={preview} aria-pressed={preview} onClick={() => setPreview(p => !p)}>
+            <Eye weight="bold" width={13} height={13} aria-hidden="true" /> Learner view
+          </button>
+          <span className="lesson-ch__spacer" />
+          <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="Chart" />
+        </div>
+      )}
+
+      <div className="lesson-ch__layout" data-panel={authoring ? 'true' : 'false'} contentEditable={false}>
+        <div className="lesson-ch">
+          <div className="lesson-ch__grid" data-cols={shown.length}>
+            {shown.map((c, i) => (
+              <figure key={i} className="lesson-ch__panel" data-sel={authoring && at === i ? 'true' : undefined}
+                onClick={() => authoring && setSel(i)}>
+                {authoring
+                  ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
+                      aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
+                  : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
+                <FitChart spec={c.spec} table={t} dark={dark} height={height} />
+              </figure>
+            ))}
+          </div>
+          {authoring
+            ? <input className="lesson-ch__takeaway lesson-ch__takeaway--input" value={d.takeaway} placeholder="What learners should take from this (optional)" aria-label="Takeaway"
+                onChange={e => save({ ...d, takeaway: e.target.value.slice(0, 240) })} />
+            : d.takeaway && <p className="lesson-ch__takeaway">{d.takeaway}</p>}
+          {!authoring && <p className="lesson-ch__hint">Hover a {spec.type === 'line' || spec.type === 'area' || spec.type === 'scatter' ? 'point' : 'bar'} to see its value.</p>}
+        </div>
+
+        {authoring && (
+          <aside className="lesson-ch__side" aria-label="Format chart">
+            {d.layout === 'two'
+              ? <div className="lesson-ch__seg" role="group" aria-label="Chart to format">
+                  {[0, 1].map(i => <button key={i} type="button" data-on={at === i} aria-pressed={at === i} onClick={() => setSel(i)}>Chart {i + 1}</button>)}
+                </div>
+              : <p className="lesson-ch__side-title">Format the chart</p>}
+
+            <label className="lesson-ch__field"><span>Chart type</span>
+              <select value={spec.type} onChange={e => setSpec({ type: e.target.value as MakeoverSpec['type'] })}>
+                {CHART_TYPES.map(k => <option key={k} value={k}>{TYPE_L[k]}</option>)}
+              </select>
+            </label>
+            <label className="lesson-ch__field"><span>Chart title</span>
+              <input value={spec.title} placeholder="No title" onChange={e => setSpec({ title: e.target.value.slice(0, 120) })} />
+            </label>
+            {axis && (
+              <label className="lesson-ch__field"><span>Axis starts at</span>
+                <input type="number" value={spec.axisMin} onChange={e => setSpec({ axisMin: Number(e.target.value) || 0 })} />
+              </label>
+            )}
+            <label className="lesson-ch__field"><span>Order</span>
+              <select value={spec.sort} onChange={e => setSpec({ sort: e.target.value as MakeoverSpec['sort'] })}>
+                {Object.entries(SORT_L).map(([k, l]) => <option key={k} value={k}>{l[0].toUpperCase() + l.slice(1)}</option>)}
+              </select>
+            </label>
+
+            <div className="lesson-ch__group">
+              <p className="lesson-ch__label">Colours</p>
+              <div className="lesson-ch__seg lesson-ch__seg--3" role="group" aria-label="Colours">
+                {COLOURS.map(([k, l]) => <button key={k} type="button" data-on={spec.colours === k} aria-pressed={spec.colours === k}
+                  onClick={() => setSpec({ colours: k, ...(k === 'focus' && !spec.focus ? { focus: items[0] ?? '' } : {}) })}>{l}</button>)}
+              </div>
+              {spec.colours === 'focus' && (
+                <label className="lesson-ch__field"><span>Highlighted item</span>
+                  <select value={spec.focus} onChange={e => setSpec({ focus: e.target.value })}>
+                    {items.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </label>
+              )}
+              {spec.colours !== 'rainbow' && (
+                <div className="lesson-ch__swatches" role="group" aria-label="Colour">
+                  {TINTS.map(([v, name]) => <button key={name} type="button" aria-label={name} title={name} data-on={spec.tint === v} aria-pressed={spec.tint === v}
+                    style={{ background: v || '#257de0' }} onClick={() => setSpec({ tint: v })} />)}
+                </div>
+              )}
+            </div>
+
+            <div className="lesson-ch__group">
+              <p className="lesson-ch__label">Annotation</p>
+              <textarea rows={2} value={spec.note} placeholder="For example: Up 12% on Q2" aria-label="Annotation"
+                onChange={e => setSpec({ note: e.target.value.slice(0, 140), ...(!spec.noteOn && pinnable ? { noteOn: spec.focus || items[0] || '' } : {}) })} />
+              {spec.note.trim() && pinnable && (
+                <label className="lesson-ch__field"><span>Pinned to</span>
+                  <select value={spec.noteOn} onChange={e => setSpec({ noteOn: e.target.value })}>
+                    <option value="">Free on the chart</option>
+                    {items.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </label>
+              )}
+            </div>
+
+            <div className="lesson-ch__group">
+              <p className="lesson-ch__label">Show</p>
+              <div className="lesson-ch__checks">
+                {SHOW.filter(([k]) => (k === 'markers' ? spec.type === 'line' || spec.type === 'area' : true)).map(([k, l]) => (
+                  <label key={k} className="lesson-ch__check">
+                    <input type="checkbox" checked={!!spec[k]} onChange={e => setSpec({ [k]: e.target.checked })} /> {l}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {pinnable && (
+              <div className="lesson-ch__group">
+                <label className="lesson-ch__field"><span>Reference line</span>
+                  <select value={spec.refLine} onChange={e => setSpec({ refLine: e.target.value as MakeoverSpec['refLine'] })}>
+                    <option value="none">None</option><option value="average">Average</option><option value="value">A value I set</option>
+                  </select>
+                </label>
+                {spec.refLine === 'value' && (
+                  <label className="lesson-ch__field"><span>Value</span>
+                    <input type="number" value={spec.refValue} onChange={e => setSpec({ refValue: Number(e.target.value) || 0 })} />
+                  </label>
+                )}
+                {spec.refLine !== 'none' && (
+                  <label className="lesson-ch__field"><span>Line name</span>
+                    <input value={spec.refLabel} placeholder={spec.refLine === 'average' ? 'Average' : 'Target'} onChange={e => setSpec({ refLabel: e.target.value.slice(0, 40) })} />
+                  </label>
+                )}
+              </div>
+            )}
+
+            <label className="lesson-ch__field"><span>Numbers</span>
+              <select value={spec.fmt} onChange={e => setSpec({ fmt: e.target.value as MakeoverSpec['fmt'] })}>
+                {Object.entries(FMT_L).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </select>
+            </label>
+            <div className="lesson-ch__group">
+              <p className="lesson-ch__label">Text size</p>
+              <div className="lesson-ch__seg lesson-ch__seg--3" role="group" aria-label="Text size">
+                {SIZES.map(([k, l]) => <button key={k} type="button" data-on={spec.fontSize === k} aria-pressed={spec.fontSize === k} onClick={() => setSpec({ fontSize: k })}>{l}</button>)}
+              </div>
+            </div>
+          </aside>
+        )}
+      </div>
+
+      {dataOpen && (
+        <div className="lesson-ch__modal" role="dialog" aria-modal="true" aria-label="Chart data" contentEditable={false}
+          onMouseDown={e => { if (e.target === e.currentTarget) setDataOpen(false); }}>
+          <div className="lesson-ch__modal-card">
+            <div className="lesson-ch__modal-head">
+              <p className="lesson-ch__modal-title">Chart data</p>
+              <button type="button" className="lesson-ch__icon" aria-label="Close" onClick={() => setDataOpen(false)}><X weight="bold" width={14} height={14} /></button>
+            </div>
+            <p className="lesson-ch__note">Both charts draw this data.</p>
+            <div className="lesson-ch__table">
+              <input className="lesson-ch__th" value={t.cat} aria-label="Category column name" onChange={e => setTable({ ...t, cat: e.target.value.slice(0, 60) })} />
+              <input className="lesson-ch__th" value={col.name} aria-label="Value column name" onChange={e => setTable({ ...t, columns: [{ ...col, name: e.target.value.slice(0, 60) }] })} />
+              <span />
+              {t.rows.map((r, i) => (
+                <div key={i} className="lesson-ch__row">
+                  <input value={r.label} aria-label={`Row ${i + 1} name`} onChange={e => setRow(i, e.target.value)} />
+                  <input type="number" value={r.values[0] ?? 0} aria-label={`Row ${i + 1} value`} onChange={e => setRow(i, r.label, Number(e.target.value) || 0)} />
+                  <button type="button" className="lesson-ch__icon" aria-label={`Remove ${r.label || `row ${i + 1}`}`} disabled={t.rows.length <= 2}
+                    onClick={() => setTable({ ...t, rows: t.rows.filter((_, k) => k !== i) })}><X width={13} height={13} /></button>
+                </div>
+              ))}
+            </div>
+            <div className="lesson-ch__modal-row">
+              <button type="button" className="lesson-ch__tool" disabled={t.rows.length >= MAX_ROWS}
+                onClick={() => setTable({ ...t, rows: [...t.rows, { label: '', values: [0] }] })}><Plus weight="bold" width={12} height={12} aria-hidden="true" /> Row</button>
+              <label className="lesson-ch__field lesson-ch__field--inline"><span>Unit</span>
+                <input value={col.unit} placeholder="For example GHS thousand" onChange={e => setTable({ ...t, columns: [{ ...col, unit: e.target.value.slice(0, 60) }] })} />
+              </label>
+            </div>
+            <p className="lesson-ch__label">Or paste from Excel</p>
+            <textarea rows={4} value={paste} placeholder="Copy two columns in Excel, a name and a number, then paste here" aria-label="Paste from Excel" onChange={e => setPaste(e.target.value)} />
+            <div className="lesson-ch__modal-actions">
+              {paste.trim() && <button type="button" className="lesson-ch__tool" onClick={applyPaste}>Replace the data</button>}
+              <button type="button" className="lesson-ch__tool lesson-ch__tool--primary" onClick={() => setDataOpen(false)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </NodeViewWrapper>
+  );
+}
+
+export const LessonChart = Node.create({
+  name: 'lessonChart',
+  group: 'block',
+  atom: true,
+  selectable: true,
+
+  addAttributes() {
+    return {
+      chart: {
+        default: starterLessonChart(),
+        parseHTML: (el) => { try { return normalizeLessonChart(JSON.parse(el.getAttribute('data-chart') || 'null')); } catch { return starterLessonChart(); } },
+        renderHTML: (attrs) => ({ 'data-chart': JSON.stringify(attrs.chart) }),
+      },
+    };
+  },
+
+  parseHTML() {
+    return [{ tag: 'div[data-lesson-chart]' }];
+  },
+
+  // Legacy fallback for surfaces that only keep sanitized HTML: the captions and data as text.
+  renderHTML({ node, HTMLAttributes }) {
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-lesson-chart': '' }), ['pre', lessonChartText(normalizeLessonChart(node.attrs.chart))]];
+  },
+
+  addNodeView() {
+    return ReactNodeViewRenderer(LessonChartView);
+  },
+});
+
+/** Inserted from the lesson insert menu: the axis lesson, ready to edit. */
+export const LESSON_CHART_STARTER = { type: 'lessonChart', attrs: { chart: starterLessonChart() } };

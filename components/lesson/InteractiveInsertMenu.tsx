@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { BookOpenText, BracketsCurly, CaretDown, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, GridFour, Info, Layout, ListChecks, MagnifyingGlass, Question, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { BookOpenText, BracketsCurly, CaretDown, ChartBar, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, GridFour, Info, Layout, ListChecks, MagnifyingGlass, Question, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { EXCEL_SHEET_STARTER } from '@/components/lesson/nodes/ExcelSheet';
+import { LESSON_CHART_STARTER } from '@/components/lesson/nodes/LessonChart';
 import { insertStepCards } from '@/lib/lesson-step-cards';
 import { insertBlock } from '@/lib/lesson-insert';
 
@@ -30,6 +31,7 @@ const ITEMS: InsertItem[] = [
   { id: 'timeline', label: 'Timeline', description: 'Present milestones in chronological order.', category: 'Organize', Icon: ClockCounterClockwise, content: { type: 'timeline', content: [{ type: 'timelineEntry', attrs: { date: '', title: '' }, content: [{ type: 'paragraph' }] }, { type: 'timelineEntry', attrs: { date: '', title: '' }, content: [{ type: 'paragraph' }] }] } },
   { id: 'callout', label: 'Callout', description: 'Highlight a note, tip, warning, or insight.', category: 'Engage', Icon: Info, content: { type: 'callout', attrs: { variant: 'note' }, content: [{ type: 'paragraph' }] } },
   { id: 'flip-cards', label: 'Flip cards', description: 'Create tap-to-reveal terms and answers.', category: 'Engage', Icon: Stack, content: { type: 'flipCardDeck', content: [{ type: 'flipCard', attrs: { front: '', back: '' } }, { type: 'flipCard', attrs: { front: '', back: '' } }] } },
+  { id: 'chart', label: 'Chart', description: 'Show one chart, or two side by side, to teach a chart design choice.', category: 'Engage', Icon: ChartBar, content: LESSON_CHART_STARTER },
   { id: 'prompt', label: 'AI prompt', description: 'Let learners copy or launch a prepared prompt.', category: 'Engage', Icon: ChatTeardropText, content: { type: 'promptBlock', attrs: { title: 'Try this prompt', prompt: '', showChatGpt: true, showClaude: true } } },
   { id: 'knowledge-check', label: 'Knowledge check', description: 'Add ungraded practice: multiple choice, fill in, or a written response.', category: 'Practice', Icon: Question, content: { type: 'knowledgeCheck', attrs: { question: '', format: 'choice', options: ['', ''], correctIndex: 0, explanation: '' } } },
   { id: 'sql', label: 'SQL playground', description: 'Add executable SQL with optional sample data.', category: 'Practice', Icon: TerminalWindow, content: { type: 'runnableCode', attrs: { language: 'sql', code: '', setupSql: '', setupPython: '' } } },
