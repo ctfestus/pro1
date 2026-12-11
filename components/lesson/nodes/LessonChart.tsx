@@ -7,22 +7,28 @@
 // makeover's MakeoverChart.
 
 import { useEffect, useRef, useState, type DragEvent } from 'react';
+import type React from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
-import { ChartBar, Eye, Plus, Table, X } from '@phosphor-icons/react';
+import { ChartBar, Eye, Minus, Plus, Table, X } from '@phosphor-icons/react';
 import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
 import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
+import { DataTab, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
+import { storyTheme } from '@/components/ve/chart-story/shared';
 import {
-  CHART_TYPES, FMT_L, MAX_COLUMNS, MAX_ROWS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TINTS, TYPE_L, cellsFromText, dataOf, tableFromCells,
+  CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TINTS, TYPE_L, dataOf,
   type MakeoverSpec, type MakeoverTable,
 } from '@/lib/chart-makeover';
-import { lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
+import { CHART_HEIGHT, HEIGHT_RANGE, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
 
 const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'One colour'], ['focus', 'Highlight one'], ['rainbow', 'Many colours']];
 const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
 
 /** A chart that fills its column: it measures its width and redraws when the column changes. */
+const BLUE = '#3E93FF';
+const noop = () => {};
+
 function FitChart({ spec, table, stacked, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; stacked: boolean; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -50,7 +56,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const [preview, setPreview] = useState(false);
   const [sel, setSel] = useState(0);
   const [dataOpen, setDataOpen] = useState(false);
-  const [paste, setPaste] = useState('');
+  // The sheet as typed while the data window is open: empty cells stay empty until they are filled.
+  const [sheet, setSheet] = useState<Cells | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!editable || !active) return;
@@ -82,28 +89,53 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const t = d.table, cols = t.columns.length ? t.columns : [{ name: 'Value', unit: '' }];
   const items = t.rows.map(r => r.label).filter(Boolean);
   const setTable = (table: MakeoverTable) => save({ ...d, table });
-  const setLabel = (i: number, label: string) => {
-    const old = t.rows[i].label;
-    const rows = t.rows.map((r, k) => (k === i ? { ...r, label: label.slice(0, 80) } : r));
-    // A renamed item keeps its highlight and its note.
-    const charts = d.charts.map(c => ({ ...c, spec: { ...c.spec, focus: c.spec.focus === old ? label : c.spec.focus, noteOn: c.spec.noteOn === old ? label : c.spec.noteOn } })) as LessonChartData['charts'];
+  const cellsOf = (table: MakeoverTable): Cells => padCells(table.rows.map(r => [r.label, ...table.columns.map((_, j) => String(r.values[j] ?? 0))]), table.columns.length);
+  const openData = () => { setSheet(cellsOf(t)); setDataOpen(true); };
+  // The sheet's filled rows become the table. A renamed row keeps its highlight and its note.
+  const setCells = (next: Cells) => {
+    setSheet(next);
+    const rows = next.filter(r => r[0]?.trim()).map(r => ({ label: r[0].trim().slice(0, 80), values: cols.map((_, j) => Number(r[j + 1]) || 0) }));
+    if (!rows.length) return;
+    const renamed = new Map(t.rows.map((r, i) => [r.label, rows[i]?.label ?? r.label]));
+    const charts = d.charts.map(c => ({ ...c, spec: { ...c.spec, focus: renamed.get(c.spec.focus) ?? c.spec.focus, noteOn: renamed.get(c.spec.noteOn) ?? c.spec.noteOn } })) as LessonChartData['charts'];
     save({ ...d, table: { ...t, rows }, charts });
   };
-  const setValue = (i: number, j: number, v: number) => setTable({ ...t, rows: t.rows.map((r, k) => (k === i ? { ...r, values: cols.map((_, c) => (c === j ? v : r.values[c] ?? 0)) } : r)) });
+  const setHeader = (j: number, name: string) => setTable(j === 0 ? { ...t, cat: name } : { ...t, columns: cols.map((x, k) => (k === j - 1 ? { ...x, name } : x)) });
   // A second series turns the legend on, so learners can tell the series apart.
-  const withSeries = (table: MakeoverTable) => save({ ...d, table,
-    charts: (table.columns.length > 1 && t.columns.length < 2 ? d.charts.map(c => ({ ...c, spec: { ...c.spec, legend: true } })) : d.charts) as LessonChartData['charts'] });
-  const addSeries = () => withSeries({ ...t, columns: [...cols, { name: `Series ${cols.length + 1}`, unit: cols[0].unit }], rows: t.rows.map(r => ({ ...r, values: [...cols.map((_, c) => r.values[c] ?? 0), 0] })) });
-  const removeSeries = (j: number) => setTable({ ...t, columns: cols.filter((_, c) => c !== j), rows: t.rows.map(r => ({ ...r, values: r.values.filter((_, c) => c !== j) })) });
-  const applyPaste = () => {
-    const next = tableFromCells(cellsFromText(paste), t.id, t.name);
-    if (next) withSeries(next);
-    setPaste('');
+  const setSeries = (table: MakeoverTable) => {
+    setSheet(cellsOf(table));
+    save({ ...d, table, charts: (table.columns.length > 1 && t.columns.length < 2 ? d.charts.map(c => ({ ...c, spec: { ...c.spec, legend: true } })) : d.charts) as LessonChartData['charts'] });
   };
+  const addSeries = () => setSeries({ ...t, columns: [...cols, { name: `Series ${cols.length + 1}`, unit: cols[0].unit }], rows: t.rows.map(r => ({ ...r, values: [...cols.map((_, c) => r.values[c] ?? 0), 0] })) });
+  const removeSeries = () => setSeries({ ...t, columns: cols.slice(0, -1), rows: t.rows.map(r => ({ ...r, values: r.values.slice(0, cols.length - 1) })) });
+
 
   const axis = !NO_AXIS.includes(spec.type);
   const pinnable = REF_TYPES.includes(spec.type);
-  const height = d.layout === 'one' ? 360 : 300;
+  // The size while the corner is dragged; it saves when the drag ends.
+  const [size, setSize] = useState<{ h: number; w: number } | null>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const one = d.layout === 'one';
+  const height = size?.h ?? d.height ?? CHART_HEIGHT[d.layout];
+  const width = size?.w ?? d.width ?? 50;
+  const saveSize = (h: number, w: number) => save({ ...d, height: clamp(h, HEIGHT_RANGE), ...(one ? { width: clamp(w, WIDTH_RANGE) } : {}) });
+  // Down and up change the height of every chart in the block; with one chart, left and right change its width too.
+  const startResize = (e: React.PointerEvent) => {
+    e.preventDefault(); e.stopPropagation();
+    const x0 = e.clientX, y0 = e.clientY, h0 = height, w0 = width, span = (gridRef.current?.clientWidth ?? 800) + 16;
+    let last = { h: h0, w: w0 };
+    const move = (ev: PointerEvent) => {
+      last = { h: clamp(h0 + ev.clientY - y0, HEIGHT_RANGE), w: one ? clamp(w0 + (ev.clientX - x0) / span * 100, WIDTH_RANGE) : w0 };
+      setSize(last);
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); saveSize(last.h, last.w); setSize(null); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  const resizeKey = (e: React.KeyboardEvent) => {
+    const dh = e.key === 'ArrowDown' ? 20 : e.key === 'ArrowUp' ? -20 : 0, dw = one ? (e.key === 'ArrowRight' ? 5 : e.key === 'ArrowLeft' ? -5 : 0) : 0;
+    if (!dh && !dw) return;
+    e.preventDefault(); saveSize(height + dh, width + dw);
+  };
 
   return (
     <NodeViewWrapper ref={blockRef} className="lesson-ch-block" data-idle={editable && !active ? 'true' : 'false'} contentEditable={false}
@@ -119,7 +151,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                 <button type="button" data-on={d.layout === 'one'} aria-pressed={d.layout === 'one'} onClick={() => setLayout('one')}>One chart</button>
                 <button type="button" data-on={d.layout === 'two'} aria-pressed={d.layout === 'two'} onClick={() => setLayout('two')}>Two side by side</button>
               </div>
-              <button type="button" className="lesson-ch__tool" onClick={() => setDataOpen(true)}><Table weight="bold" width={13} height={13} aria-hidden="true" /> Edit data</button>
+              <button type="button" className="lesson-ch__tool" onClick={openData}><Table weight="bold" width={13} height={13} aria-hidden="true" /> Edit data</button>
             </>
           )}
           <button type="button" className="lesson-ch__tool" data-on={preview} aria-pressed={preview} onClick={() => setPreview(p => !p)}>
@@ -132,7 +164,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
 
       <div className="lesson-ch__layout" data-panel={authoring ? 'true' : 'false'}>
         <div className="lesson-ch">
-          <div className="lesson-ch__grid" data-cols={shown.length}>
+          <div ref={gridRef} className="lesson-ch__grid" data-cols={shown.length} style={one ? { '--ch-f': width / 100 } as React.CSSProperties : undefined}>
             {shown.map((c, i) => (
               <figure key={i} className="lesson-ch__panel" data-sel={authoring && at === i ? 'true' : undefined}
                 onMouseDownCapture={() => authoring && setSel(i)}>
@@ -141,6 +173,12 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
                 <FitChart spec={c.spec} table={t} stacked={c.stacked} dark={dark} height={height} />
+                {authoring && (
+                  <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
+                    aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
+                    aria-valuetext={`${height} px high${one ? `, ${width}% of the width` : ''}`}
+                    title={one ? 'Drag to resize' : 'Drag to change the height'} onPointerDown={startResize} onKeyDown={resizeKey} />
+                )}
               </figure>
             ))}
           </div>
@@ -276,40 +314,16 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
               <p className="lesson-ch__modal-title">Chart data</p>
               <button type="button" className="lesson-ch__icon" aria-label="Close" onClick={() => setDataOpen(false)}><X weight="bold" width={14} height={14} /></button>
             </div>
-            <p className="lesson-ch__note">Both charts draw this data. Add a series to show clustered or stacked bars.</p>
-            <div className="lesson-ch__table" style={{ gridTemplateColumns: `minmax(120px, 1fr) repeat(${cols.length}, minmax(0, 150px)) 28px` }}>
-              <input className="lesson-ch__th" value={t.cat} aria-label="Category column name" onChange={e => setTable({ ...t, cat: e.target.value.slice(0, 60) })} />
-              {cols.map((c, j) => (
-                <span key={j} className="lesson-ch__series">
-                  <input className="lesson-ch__th" value={c.name} aria-label={`Series ${j + 1} name`}
-                    onChange={e => setTable({ ...t, columns: cols.map((x, k) => (k === j ? { ...x, name: e.target.value.slice(0, 60) } : x)) })} />
-                  {cols.length > 1 && <button type="button" className="lesson-ch__icon lesson-ch__icon--sm" aria-label={`Remove ${c.name || `series ${j + 1}`}`} onClick={() => removeSeries(j)}><X width={11} height={11} /></button>}
-                </span>
-              ))}
-              <span />
-              {t.rows.map((r, i) => (
-                <div key={i} className="lesson-ch__row">
-                  <input value={r.label} aria-label={`Row ${i + 1} name`} onChange={e => setLabel(i, e.target.value)} />
-                  {cols.map((c, j) => (
-                    <input key={j} type="number" value={r.values[j] ?? 0} aria-label={`${r.label || `Row ${i + 1}`}, ${c.name}`} onChange={e => setValue(i, j, Number(e.target.value) || 0)} />
-                  ))}
-                  <button type="button" className="lesson-ch__icon" aria-label={`Remove ${r.label || `row ${i + 1}`}`} disabled={t.rows.length <= 2}
-                    onClick={() => setTable({ ...t, rows: t.rows.filter((_, k) => k !== i) })}><X width={13} height={13} /></button>
-                </div>
-              ))}
-            </div>
+            <p className="lesson-ch__note">Both charts draw this data. Type the column names in row 1. Add a series to show clustered or stacked bars.</p>
+            {sheet && <DataTab t={storyTheme(dark, BLUE)} cells={sheet} setCells={setCells} series={cols.map(c => c.name)} labelName={t.cat} setSel={noop} onHeader={setHeader} />}
             <div className="lesson-ch__modal-row">
-              <button type="button" className="lesson-ch__tool" disabled={t.rows.length >= MAX_ROWS}
-                onClick={() => setTable({ ...t, rows: [...t.rows, { label: '', values: cols.map(() => 0) }] })}><Plus weight="bold" width={12} height={12} aria-hidden="true" /> Row</button>
               <button type="button" className="lesson-ch__tool" disabled={cols.length >= MAX_COLUMNS} onClick={addSeries}><Plus weight="bold" width={12} height={12} aria-hidden="true" /> Series</button>
+              {cols.length > 1 && <button type="button" className="lesson-ch__tool" onClick={removeSeries}><Minus weight="bold" width={12} height={12} aria-hidden="true" /> Remove {cols[cols.length - 1].name || 'the last series'}</button>}
               <label className="lesson-ch__field lesson-ch__field--inline"><span>Unit</span>
                 <input value={cols[0].unit} placeholder="For example GHS thousand" onChange={e => setTable({ ...t, columns: cols.map(x => ({ ...x, unit: e.target.value.slice(0, 60) })) })} />
               </label>
             </div>
-            <p className="lesson-ch__label">Or paste from Excel</p>
-            <textarea rows={4} value={paste} placeholder="Copy the cells in Excel, names in the first column and up to three columns of numbers, then paste here" aria-label="Paste from Excel" onChange={e => setPaste(e.target.value)} />
             <div className="lesson-ch__modal-actions">
-              {paste.trim() && <button type="button" className="lesson-ch__tool" onClick={applyPaste}>Replace the data</button>}
               <button type="button" className="lesson-ch__tool lesson-ch__tool--primary" onClick={() => setDataOpen(false)}>Done</button>
             </div>
           </div>

@@ -15,7 +15,15 @@ export interface LessonChartData {
   charts: [LessonChartPanel, LessonChartPanel];
   /** One line under the charts: what learners should take from them. */
   takeaway: string;
+  /** Set by dragging the chart's corner: its height in px, and with one chart its share of the width in %. */
+  height?: number;
+  width?: number;
 }
+
+export const CHART_HEIGHT = { one: 360, two: 300 } as const;
+export const HEIGHT_RANGE = [200, 640] as const;
+export const WIDTH_RANGE = [30, 100] as const;
+export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v)));
 
 const CLEAN: MakeoverSpec = {
   ...FORMAT_DEFAULTS, type: 'column', sort: 'desc', axisMin: 0, colours: 'one', focus: '', legend: false, grid: true, labels: true,
@@ -54,6 +62,8 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     table: normalizeTable(d.table),
     charts: [first, charts[1] ? panel(charts[1]) : { ...first, caption: '' }],
     takeaway: str(d.takeaway, 240),
+    ...(typeof d.height === 'number' && Number.isFinite(d.height) ? { height: clamp(d.height, HEIGHT_RANGE) } : {}),
+    ...(typeof d.width === 'number' && Number.isFinite(d.width) ? { width: clamp(d.width, WIDTH_RANGE) } : {}),
   };
 }
 

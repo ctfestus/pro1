@@ -15,6 +15,26 @@ const BODY = 'var(--platform-body-font, Inter), system-ui, sans-serif';
 const HEAD = 'var(--platform-heading-font, Lato), var(--platform-body-font, Inter), sans-serif';
 
 type Tip = [string, string][];
+
+// Text width in px at a font size, from a canvas, so labels are laid out by their real width.
+let measureCtx: CanvasRenderingContext2D | null = null;
+function textWidth(t: string, px: number): number {
+  if (typeof document === 'undefined') return t.length * px * 0.58;
+  measureCtx ??= document.createElement('canvas').getContext('2d');
+  if (!measureCtx) return t.length * px * 0.58;
+  measureCtx.font = `${px}px Inter, system-ui, sans-serif`;
+  return measureCtx.measureText(t).width + 2;
+}
+/** How many lines a label takes wrapped at its words in `room` px; Infinity when one word is wider. */
+function linesFor(t: string, px: number, room: number): number {
+  let lines = 1, line = '';
+  for (const w of t.split(/\s+/).filter(Boolean)) {
+    if (textWidth(w, px) > room) return Infinity;
+    const next = line ? `${line} ${w}` : w;
+    if (line && textWidth(next, px) > room) { lines++; line = w; } else line = next;
+  }
+  return lines;
+}
 type DR = { l: string; i: number };
 interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
 interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
@@ -196,14 +216,18 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const min = s.axisMin || 0, step = nice(Math.max(mx - min, 1)), max = min + Math.max(1, Math.ceil((mx - min) / step)) * step;
     const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
-    // Category labels under the axis, as Power BI does: flat when each fits its slot, slanted when not, and cut short
-    // only when even slanted they would take more than a third of the chart. The room below the axis follows them.
-    const labW = Math.max(0, ...rows.map(r => r.l.length), wf ? 5 : 0) * fs * 0.58;
-    const flat = labW <= pw / Math.max(1, n) - 6;
+    // Category labels under the axis, as Power BI does, cut short only when even slanted they would take more than a
+    // third of the chart. The room below the axis follows them.
+    // Labels are measured, not guessed from their length: flat when each fits its slot, on two lines when its
+    // words do, and slanted only when neither does.
+    const labels = [...rows.map(r => r.l), ...(wf ? ['Total'] : [])], room = pw / Math.max(1, n) - 6;
+    const labW = Math.max(0, ...labels.map(l => textWidth(l, fs)));
+    const flat = labW <= room, wrap = !flat && labels.every(l => linesFor(l, fs, room) <= 2);
     const slantH = Math.min(H * 0.32, labW * 0.574 + fs + 8), slantW = Math.max(24, (slantH - fs - 8) / 0.574);
-    const pb = (bar ? 22 : flat ? fs + 16 : slantH + 4) + at;
+    const pb = (bar ? 22 : flat ? fs + 16 : wrap ? (fs + 3) * 2 + 14 : slantH + 4) + at;
     const xLabel = (x: number, y: number, l: string, extra?: React.CSSProperties) => text(x, y, l, flat
       ? { transform: 'translateX(-50%)', ...extra }
+      : wrap ? { transform: 'translateX(-50%)', width: room, whiteSpace: 'normal', textAlign: 'center', ...extra }
       : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: slantW, overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
     const ph = H - pt - pb, frac = (v: number) => Math.max(0, (v - min) / (max - min || 1));
     if (at) {
