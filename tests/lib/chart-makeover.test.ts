@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
-  growthOf, markedChecks, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
+  growthOf, headlineReview, markedChecks, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
   type ChartMakeover, type LearnerVersion,
 } from '@/lib/chart-makeover';
 import { validateVirtualExperienceForPublish } from '@/lib/virtual-experience-validation';
@@ -220,5 +220,13 @@ describe('chart makeover manager reply', () => {
   it('leaves the headline out when the task has none', () => {
     const m = oneChart();
     expect(managerReply(m, attempt(m, [])).headline).toBe('');
+  });
+});
+
+describe('headlineReview', () => {
+  it('sets the AI review fields only for a written headline', () => {
+    const m = normalizeMakeover({ headline: 'write', point: 'Greater Accra led Q3' });
+    expect(headlineReview(m)).toMatchObject({ aiReview: true, expectedAnswer: 'Greater Accra led Q3' });
+    expect(headlineReview({ ...m, headline: 'pick' })).toEqual({ aiReview: undefined, expectedAnswer: undefined, context: undefined });
   });
 });

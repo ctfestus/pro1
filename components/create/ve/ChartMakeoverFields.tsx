@@ -6,13 +6,11 @@
 import { useMemo, useState } from 'react';
 import { ChartBar } from '@phosphor-icons/react';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
-import { normalizeMakeover } from '@/lib/chart-makeover';
+import { headlineReview, normalizeMakeover } from '@/lib/chart-makeover';
 import { MakeoverThumbs } from '@/components/ve/makeover/Workspace';
 import type { Requirement } from '@/components/create/ve/model';
 import { MakeoverEditor, type MakeoverDraft } from './MakeoverEditor';
 
-/** The written headline is reviewed by the short answer review, which reads these fields. */
-const HEADLINE_CONTEXT = 'The learner fixed a chart and wrote a one-sentence headline that should say its main point. Review only the headline.';
 
 export function ChartMakeoverFields({ req, C, accent, update, managerName, managerTitle }: {
   req: Requirement;
@@ -29,11 +27,7 @@ export function ChartMakeoverFields({ req, C, accent, update, managerName, manag
   const pass = req.minScore === undefined || req.minScore === null ? 70 : req.minScore;
 
   const save = (d: MakeoverDraft) => {
-    const write = d.makeover.headline === 'write';
-    update({
-      makeover: d.makeover, description: d.description, minScore: d.minScore,
-      aiReview: write || undefined, expectedAnswer: write ? d.makeover.point : undefined, context: write ? HEADLINE_CONTEXT : undefined,
-    });
+    update({ makeover: d.makeover, description: d.description, minScore: d.minScore, ...headlineReview(d.makeover) });
     setOpen(false);
   };
 

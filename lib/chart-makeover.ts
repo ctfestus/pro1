@@ -316,6 +316,19 @@ export function normalizeMakeover(v: unknown): ChartMakeover {
   };
 }
 
+/**
+ * The task fields the server's AI review reads for a written headline (app/api/ve-answer-review):
+ * set when learners write one, cleared otherwise. The course editor and the MCP both save these.
+ */
+export function headlineReview(m: Pick<ChartMakeover, 'headline' | 'point'>) {
+  const write = m.headline === 'write';
+  return {
+    aiReview: write || undefined,
+    expectedAnswer: write ? m.point : undefined,
+    context: write ? 'The learner fixed a chart and wrote a one-sentence headline that should say its main point. Review only the headline.' : undefined,
+  };
+}
+
 export function normalizeLearnerVersion(v: unknown): LearnerVersion {
   const l = obj(v);
   return {
