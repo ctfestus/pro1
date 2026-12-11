@@ -256,8 +256,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     if (s.refLine !== 'none' && !wf) {
       const v = refOf(), f = frac(v);
       if (v >= min && f <= 1) {
-        if (bar) { const x = pl + pw * f; box(x, pt, 0, ph, { borderLeft: `1.5px dashed ${refColour}` }); text(x + 4, pt + ph - fs - 4, refText(v), { color: k.head, fontWeight: 600, background: bg, padding: '0 3px' }); }
-        else { const y = pt + ph * (1 - f); box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}` }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 1 }); }
+        // Drawn before the marks but stacked over them: the line reads across the bars, not behind them.
+        const over: React.CSSProperties = { zIndex: 2, pointerEvents: 'none' };
+        if (bar) { const x = pl + pw * f; box(x, pt, 0, ph, { borderLeft: `1.5px dashed ${refColour}`, ...over }); text(x + 4, pt + ph - fs - 4, refText(v), { color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 3 }); }
+        else { const y = pt + ph * (1 - f); box(pl, y, pw, 0, { borderTop: `1.5px dashed ${refColour}`, ...over }); text(pl + pw - 4, y - fs - 6, refText(v), { transform: 'translateX(-100%)', color: k.head, fontWeight: 600, background: bg, padding: '0 3px', zIndex: 3 }); }
       }
     }
     const slot = (bar ? ph : pw) / n;

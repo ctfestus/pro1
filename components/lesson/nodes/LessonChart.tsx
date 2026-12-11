@@ -16,9 +16,10 @@ import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
 import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
 import { DataTab, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
+import { tableFileCells } from '@/lib/chart-file';
 import { storyTheme } from '@/components/ve/chart-story/shared';
 import {
-  CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TYPE_L, dataOf,
+  CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TYPE_L, dataOf, tableFromCells,
   type MakeoverSpec, type MakeoverTable,
 } from '@/lib/chart-makeover';
 import { CHART_HEIGHT, HEIGHT_RANGE, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
@@ -71,6 +72,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const [dataOpen, setDataOpen] = useState(false);
   // The sheet as typed while the data window is open: empty cells stay empty until they are filled.
   const [sheet, setSheet] = useState<Cells | null>(null);
+  const [uploaded, setUploaded] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const blockRef = useRef<HTMLDivElement>(null);
   // The course accent, as the lesson sets it on its container: a chart with no colour of its own wears it.
   const [accent, setAccent] = useState('');
@@ -110,7 +113,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const items = t.rows.map(r => r.label).filter(Boolean);
   const setTable = (table: MakeoverTable) => save({ ...d, table });
   const cellsOf = (table: MakeoverTable): Cells => padCells(table.rows.map(r => [r.label, ...table.columns.map((_, j) => String(r.values[j] ?? 0))]), table.columns.length);
-  const openData = () => { setSheet(cellsOf(t)); setDataOpen(true); };
+  const openData = () => { setSheet(cellsOf(t)); setUploaded(false); setUploadError(''); setDataOpen(true); };
   // The sheet's filled rows become the table. A renamed row keeps its highlight and its note.
   const setCells = (next: Cells) => {
     setSheet(next);
@@ -127,6 +130,23 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
     save({ ...d, table, charts: (table.columns.length > 1 && t.columns.length < 2 ? d.charts.map(c => ({ ...c, spec: { ...c.spec, legend: true } })) : d.charts) as LessonChartData['charts'] });
   };
   const addSeries = () => setSeries({ ...t, columns: [...cols, { name: `Series ${cols.length + 1}`, unit: cols[0].unit }], rows: t.rows.map(r => ({ ...r, values: [...cols.map((_, c) => r.values[c] ?? 0), 0] })) });
+  // A file brings its own column names and series (up to three); the unit stays unless the header names one.
+  const importFile = async (f: File) => {
+    setUploadError('');
+    try {
+      const next = tableFromCells(await tableFileCells(f), t.id, t.name);
+      if (!next) { setUploadError('No rows with a label and a number were found in that file.'); return false; }
+      const labels = next.rows.map(r => r.label);
+      const keep = (l: string) => (labels.includes(l) ? l : '');
+      const table = { ...next, columns: next.columns.map(c => ({ ...c, unit: c.unit || cols[0].unit })) };
+      setSheet(cellsOf(table));
+      save({ ...d, table, charts: d.charts.map(c => ({ ...c, spec: { ...c.spec, focus: keep(c.spec.focus) || labels[0], noteOn: keep(c.spec.noteOn), legend: c.spec.legend || table.columns.length > 1 } })) as LessonChartData['charts'] });
+      return true;
+    } catch {
+      setUploadError('That file could not be read. Try a CSV or an .xlsx file.');
+      return false;
+    }
+  };
   const removeSeries = () => setSeries({ ...t, columns: cols.slice(0, -1), rows: t.rows.map(r => ({ ...r, values: r.values.slice(0, cols.length - 1) })) });
 
 
@@ -340,7 +360,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
               <button type="button" className="lesson-ch__icon" aria-label="Close" onClick={() => setDataOpen(false)}><X weight="bold" width={14} height={14} /></button>
             </div>
             <p className="lesson-ch__note">Both charts draw this data. Type the column names in row 1. Add a series to show clustered or stacked bars.</p>
-            {sheet && <DataTab t={storyTheme(dark, BLUE)} cells={sheet} setCells={setCells} series={cols.map(c => c.name)} labelName={t.cat} setSel={noop} onHeader={setHeader} />}
+            {sheet && <DataTab t={storyTheme(dark, BLUE)} cells={sheet} setCells={setCells} series={cols.map(c => c.name)} labelName={t.cat} setSel={noop} onHeader={setHeader}
+              source={{ label: 'Type or paste', menuLabel: 'Type or paste', sub: 'Into the sheet', reset: noop }} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} />}
             <div className="lesson-ch__modal-row">
               <button type="button" className="lesson-ch__tool" disabled={cols.length >= MAX_COLUMNS} onClick={addSeries}><Plus weight="bold" width={12} height={12} aria-hidden="true" /> Series</button>
               {cols.length > 1 && <button type="button" className="lesson-ch__tool" onClick={removeSeries}><Minus weight="bold" width={12} height={12} aria-hidden="true" /> Remove {cols[cols.length - 1].name || 'the last series'}</button>}
