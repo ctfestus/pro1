@@ -1817,13 +1817,13 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; color: var(--lb-sub); background: transparent; cursor: pointer; }
 .lesson-content .lesson-ch__icon:hover:not(:disabled) { background: var(--lb-chip); } .lesson-content .lesson-ch__icon:disabled { opacity: 0.35; cursor: not-allowed; }
 .lesson-content .lesson-ch__modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(15,23,42,0.45); }
-.lesson-content .lesson-ch__modal-card { display: grid; gap: 10px; width: min(560px, 100%); max-height: 90vh; overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 14px; color: var(--lb-text); background: #ffffff; box-shadow: 0 20px 50px rgba(0,0,0,0.25); font-size: 13px; }
+.lesson-content .lesson-ch__modal-card { display: grid; gap: 10px; width: min(680px, 100%); max-height: 90vh; overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 14px; color: var(--lb-text); background: #ffffff; box-shadow: 0 20px 50px rgba(0,0,0,0.25); font-size: 13px; }
 .lesson-content.dark .lesson-ch__modal-card { background: #1e1f26; }
 .lesson-content .lesson-ch__modal-head { display: flex; align-items: center; justify-content: space-between; }
 .lesson-content .lesson-ch__modal-title { margin: 0; font-size: 15px; font-weight: 700; }
 .lesson-content .lesson-ch__table { display: grid; gap: 6px; align-items: center; }
-.lesson-content .lesson-ch__series { position: relative; display: block; min-width: 0; }
-.lesson-content .lesson-ch__icon--sm { position: absolute; top: 50%; right: 2px; width: 22px; height: 22px; transform: translateY(-50%); }
+.lesson-content .lesson-ch__series { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.lesson-content .lesson-ch__icon--sm { flex: none; width: 22px; height: 22px; }
 .lesson-content .lesson-ch__row { display: contents; }
 .lesson-content .lesson-ch__modal-card .lesson-ch__th { font-weight: 700; background: var(--lb-chip); }
 .lesson-content .lesson-ch__modal-row { display: flex; align-items: center; gap: 10px; }

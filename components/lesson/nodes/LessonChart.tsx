@@ -6,7 +6,7 @@
 // the Excel sheet block does. Data rules live in lib/lesson-chart.ts; charts are drawn by the chart
 // makeover's MakeoverChart.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { ChartBar, Eye, Plus, Table, X } from '@phosphor-icons/react';
@@ -107,7 +107,9 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
 
   return (
     <NodeViewWrapper ref={blockRef} className="lesson-ch-block" data-idle={editable && !active ? 'true' : 'false'} contentEditable={false}
-      onMouseDownCapture={() => editable && setActive(true)} onFocusCapture={() => editable && setActive(true)}>
+      onMouseDownCapture={() => editable && setActive(true)} onFocusCapture={() => editable && setActive(true)}
+      // Nothing in the block is dragged: a press and move in a field selects its text, never carries it into the lesson.
+      onDragStartCapture={(e: DragEvent) => e.preventDefault()}>
       {editable && active && (
         <div className="lesson-ch__bar">
           <span className="lesson-ch__name"><ChartBar weight="duotone" width={15} height={15} aria-hidden="true" /> Chart</span>
@@ -275,7 +277,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
               <button type="button" className="lesson-ch__icon" aria-label="Close" onClick={() => setDataOpen(false)}><X weight="bold" width={14} height={14} /></button>
             </div>
             <p className="lesson-ch__note">Both charts draw this data. Add a series to show clustered or stacked bars.</p>
-            <div className="lesson-ch__table" style={{ gridTemplateColumns: `minmax(0, 1fr) repeat(${cols.length}, minmax(0, 120px)) 28px` }}>
+            <div className="lesson-ch__table" style={{ gridTemplateColumns: `minmax(120px, 1fr) repeat(${cols.length}, minmax(0, 150px)) 28px` }}>
               <input className="lesson-ch__th" value={t.cat} aria-label="Category column name" onChange={e => setTable({ ...t, cat: e.target.value.slice(0, 60) })} />
               {cols.map((c, j) => (
                 <span key={j} className="lesson-ch__series">
@@ -342,8 +344,9 @@ export const LessonChart = Node.create({
     return ['div', mergeAttributes(HTMLAttributes, { 'data-lesson-chart': '' }), ['pre', lessonChartText(normalizeLessonChart(node.attrs.chart))]];
   },
 
+  // The block handles its own events, so the lesson editor never treats a drag or a click in its fields as its own.
   addNodeView() {
-    return ReactNodeViewRenderer(LessonChartView);
+    return ReactNodeViewRenderer(LessonChartView, { stopEvent: () => true });
   },
 });
 
