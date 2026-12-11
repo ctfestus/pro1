@@ -1812,7 +1812,16 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__seg button { min-width: 0; padding: 6px 4px; border: 0; border-radius: 7px; color: var(--lb-sub); background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .lesson-content .lesson-ch__seg button[data-on="true"] { color: var(--lb-text); background: var(--lb-card); box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
 .lesson-content.dark .lesson-ch__seg button[data-on="true"] { background: rgba(255,255,255,0.14); }
-.lesson-content .lesson-ch__swatches { display: flex; gap: 8px; }
+.lesson-content .lesson-ch__palette { display: flex; flex-direction: column; gap: 6px; }
+.lesson-content .lesson-ch__palette-name { color: var(--lb-faint); font-size: 11px; font-weight: 600; }
+.lesson-content .lesson-ch__swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.lesson-content .lesson-ch__swatches button[data-course] { display: grid; place-items: center; }
+.lesson-content .lesson-ch__swatches button[data-course]::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #fff; }
+.lesson-content .lesson-ch__custom { position: relative; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; cursor: pointer; }
+.lesson-content .lesson-ch__custom[data-on="true"] { box-shadow: 0 0 0 2px var(--lb-card), 0 0 0 4px #3e93ff; }
+.lesson-content .lesson-ch__custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.lesson-content .lesson-ch__custom-dot { display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: #fff; color: #3f3f46; pointer-events: none; }
+.lesson-content.dark .lesson-ch__custom-dot { background: #1c1c20; color: #e4e4e7; }
 .lesson-content .lesson-ch__swatches button { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
 .lesson-content .lesson-ch__swatches button[data-on="true"] { box-shadow: 0 0 0 2px var(--lb-card), 0 0 0 4px #3e93ff; }
 .lesson-content .lesson-ch__checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }

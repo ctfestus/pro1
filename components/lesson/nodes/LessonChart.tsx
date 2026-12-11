@@ -11,6 +11,7 @@ import type React from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { ChartBar, Eye, Minus, Plus, Table, X } from '@phosphor-icons/react';
+import { THEME_ACCENT_COLORS } from '@/lib/theme-types';
 import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
 import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
@@ -21,6 +22,16 @@ import {
   type MakeoverSpec, type MakeoverTable,
 } from '@/lib/chart-makeover';
 import { CHART_HEIGHT, HEIGHT_RANGE, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
+
+// The course editor's accent colours, then the chart task's colours (its default blue made explicit, as empty here means the course accent).
+const COURSE_TINTS = (Object.entries(THEME_ACCENT_COLORS) as [string, string][]).map(([k, v]) => [v, k[0].toUpperCase() + k.slice(1)] as const);
+const TINT_BLUE = '#257de0';
+const CHART_TINTS = TINTS.map(([v, name]) => [v || TINT_BLUE, name] as const);
+const PICKED = new Set<string>([...COURSE_TINTS, ...CHART_TINTS].map(([v]) => v));
+
+function Swatch({ name, colour, on, onPick, course }: { name: string; colour: string; on: boolean; onPick: () => void; course?: boolean }) {
+  return <button type="button" aria-label={name} title={name} data-on={on} aria-pressed={on} data-course={course || undefined} style={{ background: colour }} onClick={onPick} />;
+}
 
 const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'One colour'], ['focus', 'Highlight one'], ['rainbow', 'Many colours']];
 const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
@@ -59,6 +70,12 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   // The sheet as typed while the data window is open: empty cells stay empty until they are filled.
   const [sheet, setSheet] = useState<Cells | null>(null);
   const blockRef = useRef<HTMLDivElement>(null);
+  // The course accent, as the lesson sets it on its container: a chart with no colour of its own wears it.
+  const [accent, setAccent] = useState('');
+  useEffect(() => {
+    // Read once from the page's CSS: the accent lives in a style, not in React state.
+    if (blockRef.current) setAccent(getComputedStyle(blockRef.current).getPropertyValue('--lesson-accent-base').trim());
+  }, []);
   useEffect(() => {
     if (!editable || !active) return;
     const close = (event: MouseEvent) => {
@@ -76,6 +93,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const shown = d.layout === 'one' ? [d.charts[0]] : d.charts;
   const at = Math.min(sel, shown.length - 1);
   const spec = d.charts[at].spec;
+  const custom = spec.tint !== '' && !PICKED.has(spec.tint);
   const setSpec = (patch: Partial<MakeoverSpec>) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, spec: { ...c.spec, ...patch } } : c)) as LessonChartData['charts'] });
   const setCaption = (i: number, caption: string) => save({ ...d, charts: d.charts.map((c, k) => (k === i ? { ...c, caption: caption.slice(0, 80) } : c)) as LessonChartData['charts'] });
   // A new second chart starts as a copy of the first, so the instructor changes only the one thing being taught.
@@ -172,7 +190,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
-                <FitChart spec={c.spec} table={t} stacked={c.stacked} dark={dark} height={height} />
+                <FitChart spec={c.spec.tint || !accent ? c.spec : { ...c.spec, tint: accent }} table={t} stacked={c.stacked} dark={dark} height={height} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
@@ -239,9 +257,21 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                 </label>
               )}
               {spec.colours !== 'rainbow' && (
-                <div className="lesson-ch__swatches" role="group" aria-label="Colour">
-                  {TINTS.map(([v, name]) => <button key={name} type="button" aria-label={name} title={name} data-on={spec.tint === v} aria-pressed={spec.tint === v}
-                    style={{ background: v || '#257de0' }} onClick={() => setSpec({ tint: v })} />)}
+                <div className="lesson-ch__palette" role="group" aria-label="Colour">
+                  <span className="lesson-ch__palette-name">Course colours</span>
+                  <div className="lesson-ch__swatches">
+                    {[['', 'Course accent'] as const, ...COURSE_TINTS].map(([v, name]) => <Swatch key={name} name={name} on={spec.tint === v} course={!v}
+                      colour={v || accent || TINT_BLUE} onPick={() => setSpec({ tint: v })} />)}
+                  </div>
+                  <span className="lesson-ch__palette-name">Chart colours</span>
+                  <div className="lesson-ch__swatches">
+                    {CHART_TINTS.map(([v, name]) => <Swatch key={name} name={name} on={spec.tint === v} colour={v} onPick={() => setSpec({ tint: v })} />)}
+                    <label className="lesson-ch__custom" title="Custom colour" data-on={custom}
+                      style={{ background: custom ? spec.tint : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)' }}>
+                      {!custom && <span className="lesson-ch__custom-dot"><Plus size={10} weight="bold" /></span>}
+                      <input type="color" aria-label="Choose a custom colour" value={spec.tint || accent || TINT_BLUE} onChange={e => setSpec({ tint: e.target.value })} />
+                    </label>
+                  </div>
                 </div>
               )}
             </div>

@@ -54,7 +54,10 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
   const charts = Array.isArray(d.charts) ? d.charts : [];
   const panel = (x: unknown): LessonChartPanel => {
     const p = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
-    return { caption: str(p.caption, 80), spec: normalizeSpec(p.spec), stacked: p.stacked === true };
+    // A lesson chart takes any colour: empty follows the course accent, otherwise a hex the author picked.
+    const tint = (p.spec as { tint?: unknown } | undefined)?.tint;
+    const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '' };
+    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true };
   };
   const first = panel(charts[0]);
   return {
