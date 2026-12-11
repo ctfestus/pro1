@@ -194,9 +194,9 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         </>
       ) : (<>
       <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, color: t.text }}>
-        Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}. {onUpload ? 'Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.' : 'Type, or paste from Excel or Google Sheets.'}
+        Put each {labelName.toLowerCase()} in column A and {n > 1 ? `${series.slice(0, -1).join(', ')} and ${series[n - 1]} in columns B ${n > 2 ? 'to' : 'and'} ${COLS[n]}` : `${series[0]} in column B`}. Type, paste from Excel or Google Sheets, or upload a CSV or Excel file.
       </p>
-      {source && <div style={{ position: 'relative', maxWidth: 320 }}>
+      <div style={{ position: 'relative', maxWidth: 320 }}>
         <button type="button" onClick={() => setSrcOpen(o => !o)} aria-expanded={srcOpen} aria-haspopup="menu"
           style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 34, padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 12.5, fontWeight: 600, textAlign: 'left', cursor: 'pointer' }}>
           <LinkSimple weight="bold" size={14} color={PICK} aria-hidden style={{ flex: 'none' }} />
@@ -213,7 +213,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
             ))}
           </div>
         )}
-      </div>}
+      </div>
       </>)}
 
       <div style={{ position: 'relative', borderRadius: 10, overflow: 'hidden', background: t.surface, border: `1px solid ${t.fieldLine}` }}>

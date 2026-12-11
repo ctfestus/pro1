@@ -1780,10 +1780,9 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 /* One chart takes half the width, the size of one of a pair; full width when the column is narrow. */
 .lesson-content .lesson-ch__grid[data-cols="1"] { grid-template-columns: minmax(0, calc((100% + 16px) * var(--ch-f, 0.5) - 16px)); }
 @media (max-width: 700px) { .lesson-content .lesson-ch__grid[data-cols="1"] { grid-template-columns: minmax(0, 1fr); } }
-.lesson-content .lesson-ch__panel { margin: 0; min-width: 0; padding: 14px; border-radius: 12px; background: var(--lb-card); box-shadow: inset 0 0 0 1px var(--lb-line); }
+.lesson-content .lesson-ch__panel { position: relative; margin: 0; min-width: 0; padding: 14px; border-radius: 12px; background: var(--lb-card); box-shadow: inset 0 0 0 1px var(--lb-line); }
 .lesson-content.dark .lesson-ch__panel { background: #1e1f26; }
 .lesson-content .lesson-ch__panel[data-sel="true"] { box-shadow: inset 0 0 0 2px #3e93ff; }
-.lesson-content .lesson-ch__panel { position: relative; }
 .lesson-content .lesson-ch__resize { position: absolute; right: -7px; bottom: -7px; z-index: 3; width: 16px; height: 16px; border-radius: 4px; background: #3e93ff; box-shadow: 0 0 0 2px var(--lb-card); cursor: ns-resize; touch-action: none; }
 .lesson-content .lesson-ch__resize[data-one="true"] { cursor: nwse-resize; }
 .lesson-content .lesson-ch__resize::after { content: ""; position: absolute; inset: 4px; border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; border-radius: 0 0 2px 0; }
@@ -1793,7 +1792,7 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__caption--input:hover, .lesson-content .lesson-ch__caption--input:focus { background: var(--lb-chip); }
 .lesson-content .lesson-ch__plot { position: relative; width: 100%; }
 .lesson-content .lesson-ch__takeaway { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 0; padding: 0; border: 0; color: var(--lb-text); background: transparent; font: inherit; font-size: 15px; line-height: 1.5; }
-.lesson-content .lesson-ch__takeaway--input { padding: 8px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--lb-line); background: var(--lb-card); outline: none; }
+.lesson-content .lesson-ch__takeaway--input { resize: none; overflow: hidden; padding: 8px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--lb-line); background: var(--lb-card); outline: none; }
 .lesson-content .lesson-ch__takeaway--input:focus { box-shadow: inset 0 0 0 2px #3e93ff; }
 .lesson-content .lesson-ch__hint { margin: 6px 0 0; color: var(--lb-faint); font-size: 12px; }
 .lesson-content .lesson-ch__side { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 12px; padding: 14px; border-radius: 12px; background: var(--lb-card); box-shadow: inset 0 0 0 1px var(--lb-line); font-size: 13px; color: var(--lb-text); }
@@ -1825,9 +1824,9 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .lesson-content .lesson-ch__check { display: flex; align-items: center; gap: 6px; color: var(--lb-text); font-size: 13px; cursor: pointer; }
 .lesson-content .lesson-ch__check input { accent-color: #3e93ff; margin: 0; }
-.lesson-content .lesson-ch__note { margin: 0; color: var(--lb-faint); font-size: 12px; }
+.lesson-content .lesson-ch__warn { margin: 0; color: var(--lb-text); font-size: 12px; }
 .lesson-content .lesson-ch__icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; color: var(--lb-sub); background: transparent; cursor: pointer; }
-.lesson-content .lesson-ch__icon:hover:not(:disabled) { background: var(--lb-chip); } .lesson-content .lesson-ch__icon:disabled { opacity: 0.35; cursor: not-allowed; }
+.lesson-content .lesson-ch__icon:hover { background: var(--lb-chip); }
 .lesson-content .lesson-ch__modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: rgba(15,23,42,0.45); }
 .lesson-content .lesson-ch__modal-card { display: grid; gap: 10px; width: min(680px, 100%); max-height: 90vh; overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 14px; color: var(--lb-text); background: #ffffff; box-shadow: 0 20px 50px rgba(0,0,0,0.25); font-size: 13px; }
 .lesson-content.dark .lesson-ch__modal-card { background: #1e1f26; }

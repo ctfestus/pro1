@@ -17,12 +17,13 @@ const HEAD = 'var(--platform-heading-font, Lato), var(--platform-body-font, Inte
 type Tip = [string, string][];
 
 // Text width in px at a font size, from a canvas, so labels are laid out by their real width.
-let measureCtx: CanvasRenderingContext2D | null = null;
+let measureCtx: CanvasRenderingContext2D | null = null, bodyFont: string | undefined;
 function textWidth(t: string, px: number): number {
   if (typeof document === 'undefined') return t.length * px * 0.58;
   measureCtx ??= document.createElement('canvas').getContext('2d');
   if (!measureCtx) return t.length * px * 0.58;
-  measureCtx.font = `${px}px Inter, system-ui, sans-serif`;
+  bodyFont ??= getComputedStyle(document.body).getPropertyValue('--platform-body-font').trim() || 'Inter';
+  measureCtx.font = `${px}px ${bodyFont}, system-ui, sans-serif`;
   return measureCtx.measureText(t).width + 2;
 }
 /** How many lines a label takes wrapped at its words in `room` px; Infinity when one word is wider. */
@@ -35,7 +36,6 @@ function linesFor(t: string, px: number, room: number): number {
   }
   return lines;
 }
-type DR = { l: string; i: number };
 interface Shape { style: React.CSSProperties; text?: string; tip?: Tip; item?: string }
 interface PieHit { cx: number; cy: number; r: number; hole: number; ends: number[]; tips: Tip[]; labels: string[] }
 // Colours closer than this (straight-line distance in RGB) read as the same colour beside each other.
@@ -49,7 +49,7 @@ function leadFirst(lead: string[], base: string[]): string[] {
 }
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -61,6 +61,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   /** Colours that open the many-colours set (the lesson Chart block passes the course colours). Near-duplicates
    *  are dropped, and the built-in set follows, minus its colours too close to these. */
   lead?: string[];
+  /** Axis steps fit the span shown, so an axis cut at 45 runs 45 to 65 in fives (the lesson Chart block). */
+  fitAxis?: boolean;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -96,6 +98,11 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   const noteT = (s.note || '').trim(), noteW = Math.max(80, Math.min(W * 0.3, 140));
   // A bar chart leaves room on its right for a note pinned to one of its bars.
   const barNoteW = s.type === 'bar' && noteT && rows.some(r => r.l === s.noteOn) ? noteW : 0;
+  // Any other note gets its own band above the plot, so it never sits on marks, ticks or labels.
+  const noteLH = (fs + 1) * 1.35, noteMax = Math.min(W - 4, Math.max(noteW, W * 0.45));
+  const noteTW = noteT ? textWidth(noteT, fs + 1) * 1.08 : 0, noteWrap = noteT && !barNoteW ? linesFor(noteT, fs + 1, noteMax) : 0;
+  const noteLines = noteWrap === 0 ? 0 : Math.min(4, noteWrap === Infinity ? Math.ceil(noteTW / noteMax) : noteWrap);
+  const noteBand = noteLines ? noteLines * noteLH + 12 : 0;
   const ref = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<{ x: number; y: number; tip: Tip } | null>(null);
   const showTip = (e: React.MouseEvent, tip: Tip) => {
@@ -107,7 +114,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   const showLegend = !!s.legend && s.type !== 'pie' && s.type !== 'donut';
   // Series names do not fit beside a title, so with a title their legend goes under the chart.
   const legBottom = showLegend && (s.legendPos === 'bottom' || (!!ms && hasTitle));
-  const top = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8);
+  const noteTop = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8), top = noteTop + noteBand;
   const valTitle = `${data.valueName || 'Value'}${data.unit && !hasTitle ? ` (${data.unit})` : ''}`, at = s.axisTitles ? fs + 8 : 0;
   const vText = (x: number, y: number, len: number, t: string) => S.push({ text: t, style: { position: 'absolute', left: x, top: y + len, width: len, textAlign: 'center', transform: 'rotate(-90deg)', transformOrigin: '0 0', pointerEvents: 'none', ...font, color: k.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' } });
 
@@ -225,8 +232,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const mx = wf ? rows.reduce((a, r) => a + r.v, 0)
       : ms ? Math.max(0, ...rows.map(r => (stack ? valsOf(r).reduce((a, v) => a + v, 0) : Math.max(0, ...valsOf(r)))))
       : Math.max(...rows.map(r => r.v));
-    // Steps fit the span the axis shows, so an axis cut at 45 for values up to 62 runs 45 to 65 in fives.
-    const min = s.axisMin || 0, step = nice(Math.max(mx - min, 1)), max = min + Math.max(1, Math.ceil((mx - min) / step)) * step;
+    const min = s.axisMin || 0;
+    const step = fitAxis ? nice(Math.max(mx - min, mx * 0.1, 1)) : nice(Math.max(mx, 1));
+    const max = fitAxis ? min + Math.max(1, Math.ceil((mx - min) / step)) * step : Math.max(min + step, Math.ceil(mx / step) * step);
     const pl = (bar ? (small ? 78 : 100) : (small ? 34 : 42)) + at, pr = bar ? 34 + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
     // Category labels under the axis, as Power BI does, cut short only when even slanted they would take more than a
@@ -264,7 +272,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     }
     const slot = (bar ? ph : pw) / n;
     if (ms) {
-      const m = ms.names.length, tipFor = (r: DR, j: number): Tip => [[data.cat || 'Category', r.l], [ms.names[j], num(valsOf(r)[j] ?? 0)],
+      const m = ms.names.length, tipFor = (r: { l: string; i: number }, j: number): Tip => [[data.cat || 'Category', r.l], [ms.names[j], num(valsOf(r)[j] ?? 0)],
         ...(stack ? [['Total', num(valsOf(r).reduce((a, v) => a + v, 0))] as [string, string]] : [])];
       if (lineLike) {
         ms.names.forEach((_, j) => {
@@ -384,21 +392,20 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const t = noteT;
     if (!t) return;
     const a = s.noteOn ? anchors[s.noteOn] : undefined, r = a && rows.find(x => x.l === s.noteOn);
-    // The item's colour, unless it is the grey of a focus chart, which would not read as text.
-    const ink = r && colour(r) !== k.grey ? colour(r) : k.head;
-    const style: React.CSSProperties = { position: 'absolute', width: 'max-content', maxWidth: noteW, ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: 1.35, fontSize: fs + 1, fontWeight: 600, color: ink, zIndex: 2 };
+    // Neutral ink, so the note reads on any colour; the item's colour goes on the leader line.
+    const lead = r && colour(r) !== k.grey ? colour(r) : k.faint;
+    const style: React.CSSProperties = { position: 'absolute', ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: `${noteLH}px`, fontSize: fs + 1, fontWeight: 600, color: k.head, zIndex: 4 };
     const tip: Tip = [['Note', t]];
-    if (a && a.side === 'right') S.push({ text: t, tip, style: { ...style, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } });
-    else if (a) {
-      // Above the mark. When the room under the title is too short for the wrapped note, the note widens instead of running into the title.
-      const lineH = (fs + 1) * 1.35, lines = Math.max(1, Math.floor((a.y - top) / lineH));
-      const w = Math.min(W - 4, Math.max(noteW, t.length * (fs + 1) * 0.6 / lines + 8));
-      S.push({ text: t, tip, style: { ...style, maxWidth: w, left: Math.min(W - w / 2, Math.max(w / 2, a.x)), top: a.y, transform: 'translate(-50%, -100%)', textAlign: 'center' } });
-    }
-    else {
-      // Free on the chart: top right, or bottom right on a pie or donut, whose legend fills the top right.
-      const round = s.type === 'pie' || s.type === 'donut';
-      S.push({ text: t, tip, style: { ...style, right: 2, ...(round ? { bottom: 4 } : { top: top + 2 }), maxWidth: Math.max(noteW, W * 0.4), textAlign: 'right' } });
+    if (a && a.side === 'right') { S.push({ text: t, tip, style: { ...style, width: 'max-content', maxWidth: noteW, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } }); return; }
+    const w = Math.min(noteMax, noteTW + 4), h = noteLines * noteLH;
+    if (a) {
+      // In the band above the plot, centred over the item where it fits, with a dashed leader down to the mark.
+      const left = Math.min(W - w, Math.max(0, a.x - w / 2));
+      S.push({ text: t, tip, style: { ...style, width: w, left, top: noteTop, textAlign: 'center' } });
+      if (a.y - (noteTop + h + 3) > 4) box(a.x, noteTop + h + 3, 0, a.y - (noteTop + h + 3), { borderLeft: `1.5px dashed ${lead}`, zIndex: 4, pointerEvents: 'none' });
+    } else {
+      // Free on the chart: at the right of the band.
+      S.push({ text: t, tip, style: { ...style, width: w, left: W - w, top: noteTop, textAlign: 'right' } });
     }
   }
 

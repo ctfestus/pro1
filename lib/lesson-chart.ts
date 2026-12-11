@@ -1,8 +1,5 @@
-// The Chart lesson block: one chart, or two side by side, drawn from one table so a lesson can
-// show what a single formatting choice changes (axis from zero or not, a note or none, one item
-// highlighted or all in colour, clustered or stacked series). Learners only look and hover; nothing is marked. Charts are drawn
-// by the chart makeover's MakeoverChart from its MakeoverSpec, so every format setting the makeover
-// gains reaches this block too.
+// The Chart lesson block: one chart, or two side by side, drawn from one table, to teach what a
+// single formatting choice changes. Nothing is marked. Charts are the chart makeover's MakeoverChart.
 
 import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
@@ -60,9 +57,10 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     return { caption: str(p.caption, 80), spec, stacked: p.stacked === true };
   };
   const first = panel(charts[0]);
+  const table = normalizeTable(d.table);
   return {
     layout: d.layout === 'one' ? 'one' : 'two',
-    table: normalizeTable(d.table),
+    table: table.columns.length ? table : starterLessonChart().table,
     charts: [first, charts[1] ? panel(charts[1]) : { ...first, caption: '' }],
     takeaway: str(d.takeaway, 240),
     ...(typeof d.height === 'number' && Number.isFinite(d.height) ? { height: clamp(d.height, HEIGHT_RANGE) } : {}),
