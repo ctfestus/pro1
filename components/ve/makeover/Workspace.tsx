@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  AGG_L, FILLS, FMT_L, MESSY, NO_AXIS, REF_TYPES, SHOW, TINTS, baseCard, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual,
 } from '@/lib/chart-makeover';
 import { GalleryIcon, PaneTabIcon, ToolIcon } from './GalleryIcon';
@@ -34,6 +34,11 @@ interface Version {
   setSize: (t: MakeoverVisual, w: number, h: number) => void;
   title: string;
   setTitle: (s: string) => void;
+  text: (t: MakeoverVisual) => ReturnType<typeof textOf>;
+  /** Text boxes this version added, over the bad version's visuals. */
+  added: MakeoverVisual[];
+  addText: (t: MakeoverVisual) => void;
+  dropAdded: (id: string) => void;
 }
 
 const noop = () => {};
@@ -41,7 +46,14 @@ const noop = () => {};
 const newId = (prefix: string) => `${prefix}${Date.now().toString(36)}`;
 /** The time now, for grouping quick changes into one undo step (read in handlers, not render). */
 const nowMs = () => Date.now();
-const badSize = (t: MakeoverVisual) => ({ w: t.w || (t.kind === 'kpi' ? 2 : 3), h: t.h || 220 });
+const badSize = (t: MakeoverVisual) => ({ w: t.w || (t.kind === 'chart' ? 3 : 2), h: t.h || 220 });
+/** A text box's words and size in one version: the visual itself, with that version's changes over it. */
+export const textOf = (t: MakeoverVisual, over?: Partial<CardLook>) => ({ words: over?.label ?? t.label ?? '', size: over?.textSize ?? t.textSize ?? 'medium' });
+const TEXT_PX = { small: 13, medium: 16, large: 24 } as const;
+/** How a text box's words look, on the page and in a thumbnail. */
+const textStyle = (size: keyof typeof TEXT_PX, color: string, scale = 1): React.CSSProperties => ({
+  fontFamily: 'Arial, sans-serif', fontSize: TEXT_PX[size] * scale, lineHeight: 1.35, fontWeight: size === 'large' ? 700 : 400, color, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+});
 /** A colour swatch, the same in the Format pane and on a clicked item: a small square, ringed in blue when picked. */
 const swatchBtn = (bg: string, on: boolean, surface: string): React.CSSProperties => ({
   width: 24, height: 24, padding: 0, borderRadius: 6, border: 0, cursor: 'pointer', background: bg, boxShadow: on ? `0 0 0 2px ${surface}, 0 0 0 4px #3E93FF` : 'none',
@@ -56,44 +68,56 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
   // A single chart is sized in sixths of the page, centred; a dashboard visual in grid columns.
   const sizeOf = (t: MakeoverVisual) => (m.mode === 'one' ? { w: t.w || 4, h: t.h || ONE_H } : badSize(t));
   if (which === 'bad') return {
-    name: 'Bad version', canLayout: true, ids: tileIds, size: sizeOf, spec: t => t.spec || MESSY, card: base, removed: () => false,
+    name: 'Bad version', canLayout: true, ids: tileIds, size: sizeOf, spec: t => t.spec || MESSY, card: base, text: t => textOf(t), removed: () => false,
     setSpec: (t, p) => setM?.(x => upTile(x, t.id, v => ({ ...v, spec: { ...(v.spec || MESSY), ...p } }))),
     setCard: (t, p) => setM?.(x => upTile(x, t.id, v => ({ ...v, ...p }))),
     toggleRemoved: noop,
     setIds: ids => setM?.(x => ({ ...x, tiles: ids.map(id => x.tiles.find(t => t.id === id)).filter((t): t is MakeoverVisual => !!t) })),
     setSize: (t, w, h) => setM?.(x => upTile(x, t.id, v => ({ ...v, w, h }))),
     title: m.dashTitle, setTitle: s => setM?.(x => ({ ...x, dashTitle: s })),
+    added: [], addText: t => setM?.(x => ({ ...x, tiles: [...x.tiles, t] })), dropAdded: noop,
   };
+  const goodAdded = m.good.added || [];
   if (which === 'good') return {
-    name: 'Good version', canLayout: false, ids: tileIds, size: sizeOf, spec: t => goodSpec(m, t), card: t => cardWith(base(t), m.good.cards[t.id]), removed: t => !!m.good.removed[t.id],
+    name: 'Good version', canLayout: false, ids: () => [...tileIds(), ...goodAdded.map(t => t.id)], size: sizeOf, spec: t => goodSpec(m, t), card: t => cardWith(base(t), m.good.cards[t.id]), text: t => textOf(t, m.good.cards[t.id]), removed: t => !!m.good.removed[t.id],
     setSpec: (t, p) => setM?.(x => ({ ...x, good: { ...x.good, specs: { ...x.good.specs, [t.id]: { ...goodSpec(x, t), ...p } } } })),
     setCard: (t, p) => setM?.(x => ({ ...x, good: { ...x.good, cards: { ...x.good.cards, [t.id]: { ...(x.good.cards[t.id] || {}), ...p } } } })),
     toggleRemoved: t => setM?.(x => ({ ...x, good: { ...x.good, removed: { ...x.good.removed, [t.id]: !x.good.removed[t.id] } } })),
     setIds: noop, setSize: noop,
     title: m.good.title ?? m.dashTitle, setTitle: s => setM?.(x => ({ ...x, good: { ...x.good, title: s } })),
+    added: goodAdded, addText: t => setM?.(x => ({ ...x, good: { ...x.good, added: [...(x.good.added || []), t] } })),
+    dropAdded: id => setM?.(x => ({ ...x, good: { ...x.good, added: (x.good.added || []).filter(t => t.id !== id) } })),
   };
   const l = lv || { specs: {}, cards: {}, removed: {}, order: null, sizes: {} };
   return {
     name: 'Your version', canLayout: true,
-    ids: () => { const all = tileIds(), o = (l.order || []).filter(id => all.includes(id)); return [...o, ...all.filter(id => !o.includes(id))]; },
+    ids: () => { const all = [...tileIds(), ...(l.added || []).map(t => t.id)], o = (l.order || []).filter(id => all.includes(id)); return [...o, ...all.filter(id => !o.includes(id))]; },
     size: t => ({ ...sizeOf(t), ...(l.sizes[t.id] || {}) }),
-    spec: t => learnSpec(l, t), card: t => cardWith(base(t), l.cards[t.id]), removed: t => !!l.removed[t.id],
+    spec: t => learnSpec(l, t), card: t => cardWith(base(t), l.cards[t.id]), text: t => textOf(t, l.cards[t.id]), removed: t => !!l.removed[t.id],
     setSpec: (t, p) => setLv?.(x => ({ ...x, specs: { ...x.specs, [t.id]: { ...learnSpec(x, t), ...p } } })),
     setCard: (t, p) => setLv?.(x => ({ ...x, cards: { ...x.cards, [t.id]: { ...(x.cards[t.id] || {}), ...p } } })),
     toggleRemoved: t => setLv?.(x => ({ ...x, removed: { ...x.removed, [t.id]: !x.removed[t.id] } })),
     setIds: ids => setLv?.(x => ({ ...x, order: ids })),
     setSize: (t, w, h) => setLv?.(x => ({ ...x, sizes: { ...x.sizes, [t.id]: { w, h } } })),
     title: l.title ?? m.dashTitle, setTitle: s => setLv?.(x => ({ ...x, title: s })),
+    added: l.added || [], addText: t => setLv?.(x => ({ ...x, added: [...(x.added || []), t] })),
+    dropAdded: id => setLv?.(x => ({ ...x, added: (x.added || []).filter(t => t.id !== id) })),
   };
 }
 
-const listOf = (m: ChartMakeover, ver: Version) => (m.mode === 'one' ? [m.one] : ver.ids().map(id => m.tiles.find(t => t.id === id)).filter((t): t is MakeoverVisual => !!t));
+// A single chart page shows the chart under any text boxes; a dashboard shows every visual in order.
+const listOf = (m: ChartMakeover, ver: Version) => {
+  const pool = [...m.tiles, ...ver.added];
+  const list = ver.ids().map(id => pool.find(t => t.id === id)).filter((t): t is MakeoverVisual => !!t);
+  return m.mode === 'one' ? [...list.filter(t => t.kind === 'text'), m.one] : list;
+};
 
 /** One visual, not interactive: a card or a chart at a given column width. */
 function StaticVisual({ m, ver, t, unit, chartH, dark, T }: { m: ChartMakeover; ver: Version; t: MakeoverVisual; unit: number; chartH: number; dark: boolean; T: MakeoverTheme }) {
   const sz = ver.size(t), w = m.mode === 'one' ? 6 : sz.w, rm = ver.removed(t);
   const h = m.mode === 'one' ? chartH + 120 : Math.round(sz.h * chartH / 220);
   if (t.kind === 'kpi') return <div style={{ gridColumn: `span ${w}`, position: 'relative', minWidth: 0 }}><div style={{ ...cardBox(ver.card(t), T, dark, false, rm), cursor: 'default' }}><CardFace k={ver.card(t)} T={T} dark={dark} /></div></div>;
+  if (t.kind === 'text') { const x = ver.text(t); return <div style={{ gridColumn: `span ${w}`, minWidth: 0, padding: '2px 4px', opacity: rm ? 0.35 : 1, ...textStyle(x.size, T.head, chartH / 220) }}>{x.words}</div>; }
   const spec = ver.spec(t), dat = dataOf(t, tableOf(m, t.table), spec.type);
   return (
     <div style={{ gridColumn: `span ${w}`, position: 'relative', minWidth: 0 }}>
@@ -110,7 +134,13 @@ export function MakeoverThumbs({ m, which, lv, dark, hideRemoved }: { m: ChartMa
   const list = listOf(m, ver).filter(t => !(hideRemoved && ver.removed(t)));
   if (m.mode === 'one') {
     const t = m.one, spec = ver.spec(t), dat = dataOf(t, tableOf(m, t.table), spec.type);
-    return dat.ok ? <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} /> : null;
+    const texts = list.filter(x => x.kind === 'text').map(x => ({ id: x.id, ...ver.text(x) })).filter(x => x.words.trim());
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 320, maxWidth: '100%' }}>
+        {texts.map(x => <div key={x.id} style={textStyle(x.size, T.head, 0.8)}>{x.words}</div>)}
+        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} />}
+      </div>
+    );
   }
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 10 }}>
@@ -239,7 +269,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   }, []);
   const unit = (gridW - 50) / 6;
 
-  const selT = m.mode === 'one' ? m.one : (m.tiles.find(t => t.id === selId) || null);
+  // On a single chart page the chart is selected unless a text box is.
+  const findVisual = (id: string) => [...m.tiles, ...V.added].find(t => t.id === id);
+  const selT = m.mode === 'one' ? (findVisual(selId)?.kind === 'text' ? findVisual(selId)! : m.one) : (findVisual(selId) || null);
   const selRemoved = !!selT && V.removed(selT);
   const canData = surface === 'bad';
   const clearDrag = () => { setDragKind(''); setOver(''); };
@@ -275,8 +307,16 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // Keys, as in BI tools. Ctrl+Z undoes anywhere outside a text box. Inside the workspace, Delete
   // removes the selected visual, Escape closes a menu or clears the selection, and the arrow keys
   // move between visuals.
+  // A text box the author made, or one this version added, is deleted; one the learner was sent is removed, as a visual is.
+  const deleteText = (t: MakeoverVisual) => {
+    if (V.added.some(a => a.id === t.id)) V.dropAdded(t.id);
+    else if (surface === 'bad') setM?.(x => ({ ...x, tiles: x.tiles.filter(y => y.id !== t.id) }));
+    else { V.toggleRemoved(t); return; }
+    setSel(m.mode === 'one' ? m.one.id : ''); setMenu('');
+  };
   const removeSel = () => {
-    const t = m.mode === 'dash' ? m.tiles.find(x => x.id === selId) : undefined;
+    const t = m.mode === 'dash' ? findVisual(selId) : undefined;
+    if (selT?.kind === 'text') { if (!V.removed(selT)) deleteText(selT); setMenu(''); return; }
     if (!t) return;
     if (surface === 'bad') {
       if (m.tiles.length < 2) return;
@@ -334,7 +374,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // Every Format section starts closed, as in Power BI.
   const isOpen = (k: string) => !!fmtOpen[k];
   const sections: Section[] = [];
-  if (canEdit && selT && V.canLayout) sections.push({ key: 'size', title: 'Size on the page', seg: ([[2, 'Third'], [3, 'Half'], [4, 'Two thirds'], [6, 'Full']] as [number, string][]).map(([n, l]) => [V.size(selT).w === n, l, () => V.setSize(selT, n, V.size(selT).h)]) });
+  if (canEdit && selT && V.canLayout && !(m.mode === 'one' && selT.kind === 'text')) sections.push({ key: 'size', title: 'Size on the page', seg: ([[2, 'Third'], [3, 'Half'], [4, 'Two thirds'], [6, 'Full']] as [number, string][]).map(([n, l]) => [V.size(selT).w === n, l, () => V.setSize(selT, n, V.size(selT).h)]) });
   if (canEdit && selT && selSpec) {
     const s = selSpec, ap = (p: Partial<MakeoverSpec>) => V.setSpec(selT, p), round = NO_AXIS.includes(s.type);
     if (!round) sections.push({ key: 'axis', title: 'Value axis', text: ['Starts at', String(s.axisMin), v => ap({ axisMin: Number(v) || 0 })] });
@@ -369,6 +409,11 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     if (pinnable) sections.push({ key: 'ref', title: 'Reference line', seg: segOf(s.refLine, [['none', 'None'], ['average', 'Average'], ['value', 'A value']], 'refLine'),
       text: s.refLine === 'value' ? ['Value', String(s.refValue), v => ap({ refValue: Number(v) || 0 })] : undefined,
       text2: s.refLine === 'none' ? undefined : ['Label', s.refLabel, v => ap({ refLabel: v }), s.refLine === 'average' ? 'Average' : 'For example Target'] });
+  }
+  if (canEdit && selT && selT.kind === 'text') {
+    const x = V.text(selT);
+    sections.push({ key: 'textSize', title: 'Text size', seg: ([['small', 'Small'], ['medium', 'Medium'], ['large', 'Large, bold']] as const).map(([v, l]) => [x.size === v, l, () => V.setCard(selT, { textSize: v })] as [boolean, string, () => void]),
+      hint: 'Text boxes are not marked. Use one to explain what the page shows.' });
   }
   if (canEdit && selT && selKpi) {
     const ap = (p: Partial<CardLook>) => V.setCard(selT, p);
@@ -405,6 +450,13 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const canInsert = surface === 'bad' && m.mode === 'dash';
   const firstTable = m.tables[0]?.id || '';
   const addChart = () => { const id = newId('c'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart' } }] })); setSel(id); setTab('build'); };
+  // Everyone can add a text box, on a dashboard or a single chart page. Text boxes are not marked.
+  const canAddText = surface === 'bad' ? m.tiles.length < 12 : V.added.length < MAX_ADDED;
+  const addText = () => { if (!canAddText) return; const id = newId('x'); V.addText({ id, kind: 'text', w: m.mode === 'one' ? 6 : 3, table: '', label: '' });
+    // At the top of a dashboard, where a page that is already full still shows it.
+    if (m.mode === 'dash' && V.canLayout) V.setIds([id, ...V.ids()]);
+    setSel(id); setTab('format');
+  };
   const addKpi = () => { const id = newId('k'); setM?.(x => ({ ...x, tiles: [...x.tiles, { id, kind: 'kpi', w: 2, table: firstTable, field: '', agg: 'sum', label: '' }] })); setSel(id); setTab('build'); };
   const refName = surface === 'learn' ? 'What you were sent' : 'What learners were sent';
   const deleted = surface === 'good' && m.mode === 'dash' ? m.tiles.filter(t => m.good.removed[t.id]) : [];
@@ -461,7 +513,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   };
 
   const vizOpen = !collapsed.viz, dataOpen = !collapsed.data;
-  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : '';
+  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : '';
 
   return (
     <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', height: 'max(560px, calc(100vh - 40px))', background: P.pane, ...(dark ? { border: `1px solid ${P.line}` } : { boxShadow: '0 8px 32px rgba(0,0,0,0.10), 0 1px 3px rgba(0,0,0,0.06)' }), borderRadius: 8, overflow: 'hidden', fontFamily: PBFONT, color: P.text }}>
@@ -509,10 +561,16 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
             )}
           </>
         )}
-        {ribbon === 'Insert' && canInsert && (
+        {ribbon === 'Insert' && (
           <>
-            <button type="button" onClick={addChart} style={rbBtn(false)}><ToolIcon name="newVisual" gap={P.pane} size={24} /><span>New visual</span></button>
-            <button type="button" onClick={addKpi} style={rbBtn(false)}><ToolIcon name="numCard" gap={P.pane} size={24} /><span>Number card</span></button>
+            {canInsert && (
+              <>
+                <button type="button" onClick={addChart} style={rbBtn(false)}><ToolIcon name="newVisual" gap={P.pane} size={24} /><span>New visual</span></button>
+                <button type="button" onClick={addKpi} style={rbBtn(false)}><ToolIcon name="numCard" gap={P.pane} size={24} /><span>Number card</span></button>
+              </>
+            )}
+            <button type="button" onClick={addText} disabled={!canAddText} title={canAddText ? undefined : 'This page has as many text boxes as it can take.'}
+              style={{ ...rbBtn(false), opacity: canAddText ? 1 : 0.45, cursor: canAddText ? 'pointer' : 'default' }}><ToolIcon name="textBox" gap={P.pane} size={24} /><span>Text box</span></button>
           </>
         )}
         {ribbon === 'Help' && surface === 'learn' && (
@@ -560,10 +618,11 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
               <div ref={gridRef} style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 10, alignItems: 'start', ...(m.mode === 'one' ? { width: Math.round(V.size(m.one).w * ONE_UNIT) } : {}) }}>
                 {visuals.map(t => {
                   const sz = V.size(t), w = m.mode === 'one' ? 6 : sz.w;
-                  const selected = m.mode === 'one' || selId === t.id;
+                  const selected = selT?.id === t.id;
                   const rm = V.removed(t), k = t.kind === 'kpi' ? V.card(t) : null, spec = t.kind === 'chart' ? V.spec(t) : null;
                   const dat = spec ? dataOf(t, tableOf(m, t.table), spec.type) : null;
-                  const one = m.mode === 'one', movable = V.canLayout && !one, resizable = V.canLayout;
+                  const txt = t.kind === 'text' ? V.text(t) : null;
+                  const one = m.mode === 'one', movable = V.canLayout && !one, resizable = V.canLayout && !(one && txt);
                   const h = sz.h;
                   const resizeTo = (nw: number, nh: number) => {
                     const cur = V.size(t), W = Math.max(2, Math.min(6, nw)), H = t.kind === 'chart' ? Math.max(one ? 240 : 160, Math.min(one ? 660 : 440, nh)) : cur.h;
@@ -572,9 +631,10 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   const items: { label: string; on: boolean; go: () => void }[] = [];
                   if (spec) ([['desc', 'Sort by value, largest first'], ['asc', 'Sort by value, smallest first'], ['data', 'Sort as in the data']] as const).forEach(([v, l]) => items.push({ label: l, on: spec.sort === v, go: () => { V.setSpec(t, { sort: v }); setMenu(''); } }));
                   if (movable) { items.push({ label: 'Move earlier', on: false, go: () => moveTile(t.id, -1) }); items.push({ label: 'Move later', on: false, go: () => moveTile(t.id, 1) }); }
-                  if (surface === 'bad' && m.mode === 'dash' && m.tiles.length > 1) items.push({ label: 'Delete visual', on: false, go: () => { const rest = m.tiles.filter(x => x.id !== t.id); setM?.(x => ({ ...x, tiles: x.tiles.filter(y => y.id !== t.id) })); setSel(rest[0].id); setMenu(''); } });
-                  if (surface === 'good' && m.mode === 'dash') items.push({ label: 'Delete visual', on: false, go: () => { const next = m.tiles.find(x => x.id !== t.id && !m.good.removed[x.id]); V.toggleRemoved(t); if (next) setSel(next.id); setMenu(''); } });
-                  if (surface === 'learn' && m.mode === 'dash') items.push({ label: rm ? 'Put this visual back' : 'Remove this visual', on: false, go: () => { V.toggleRemoved(t); setMenu(''); } });
+                  if (txt) items.push({ label: surface === 'learn' && !V.added.some(a => a.id === t.id) ? (rm ? 'Put this text box back' : 'Remove this text box') : 'Delete text box', on: false, go: () => { if (rm) { V.toggleRemoved(t); setMenu(''); } else deleteText(t); } });
+                  else if (surface === 'bad' && m.mode === 'dash' && m.tiles.length > 1) items.push({ label: 'Delete visual', on: false, go: () => { const rest = m.tiles.filter(x => x.id !== t.id); setM?.(x => ({ ...x, tiles: x.tiles.filter(y => y.id !== t.id) })); setSel(rest[0].id); setMenu(''); } });
+                  else if (surface === 'good' && m.mode === 'dash') items.push({ label: 'Delete visual', on: false, go: () => { const next = m.tiles.find(x => x.id !== t.id && !m.good.removed[x.id]); V.toggleRemoved(t); if (next) setSel(next.id); setMenu(''); } });
+                  else if (surface === 'learn' && m.mode === 'dash') items.push({ label: rm ? 'Put this visual back' : 'Remove this visual', on: false, go: () => { V.toggleRemoved(t); setMenu(''); } });
                   const menuOpen = menu === t.id && items.length > 0;
                   return (
                     <div key={t.id} draggable={movable}
@@ -583,7 +643,15 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                       onDragOver={e => { if (!((accepts('visual') && movable) || (accepts('field') && canData))) return; e.preventDefault(); e.stopPropagation(); if (over !== t.id) setOver(t.id); }}
                       onDrop={e => { if (!dragRef.current) return; e.preventDefault(); e.stopPropagation(); dropOnVisual(t); }}
                       style={{ gridColumn: `span ${w}`, position: 'relative', minWidth: 0, borderRadius: 8, ...overStyle(t.id) }}>
-                      <button type="button" data-vid={t.id} onClick={() => pick(t.id)} aria-label={`Select ${visualName(m, t)}`}
+                      {txt && (selected && !rm
+                        ? <textarea data-vid={t.id} aria-label="Text box" autoFocus value={txt.words} placeholder="Type your text" maxLength={TEXT_MAX} rows={Math.max(1, txt.words.split('\n').length)}
+                            onChange={e => V.setCard(t, { label: e.target.value })}
+                            style={{ display: 'block', width: '100%', boxSizing: 'border-box', resize: 'none', padding: '6px 8px', borderRadius: 4, border: `1.5px dashed ${P.wellBorder}`, background: 'transparent', outline: 'none', ...textStyle(txt.size, P.text), ...({ fieldSizing: 'content' } as React.CSSProperties) }} />
+                        : <button type="button" data-vid={t.id} onClick={() => pick(t.id)} aria-label={`Select ${visualName(m, t)}`}
+                            style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: '6px 8px', borderRadius: 4, cursor: 'pointer', background: 'transparent', border: '1.5px solid transparent', textAlign: 'left', opacity: rm ? 0.35 : 1, ...textStyle(txt.size, txt.words ? P.text : P.sub) }}>
+                            {txt.words || 'Empty text box'}
+                          </button>)}
+                      {!txt && <button type="button" data-vid={t.id} onClick={() => pick(t.id)} aria-label={`Select ${visualName(m, t)}`}
                         style={k ? cardBox(k, T, dark, selected, rm) : { display: 'block', width: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, cursor: 'pointer', background: T.card, border: '1px solid transparent', boxShadow: selected ? `0 0 18px rgba(0,0,0,${dark ? 0.55 : 0.16})` : 'none', overflow: 'hidden', textAlign: 'left', fontFamily: 'inherit' }}>
                         {k && <CardFace k={k} T={T} dark={dark} />}
                         {spec && dat?.ok && <span style={{ display: 'block', opacity: rm ? 0.35 : 1 }}><MakeoverChart spec={spec} data={dat} dark={dark} width={Math.max(120, Math.round(w * unit + (w - 1) * 10 - 24))} height={h}
@@ -595,7 +663,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                             <span>Tick a category and a value in the Data pane to build this visual.</span>
                           </span>
                         )}
-                      </button>
+                      </button>}
                       {rm && <span style={{ position: 'absolute', top: 8, left: 8, fontSize: 11, fontWeight: 700, color: T.head, background: T.card, border: `1px solid ${T.line}`, borderRadius: 999, padding: '2px 8px', zIndex: 2 }}>Removed</span>}
                       {resizable && selected && (
                         <button type="button" draggable={false} aria-label="Resize visual. Drag, or use the arrow keys." title="Drag to resize"

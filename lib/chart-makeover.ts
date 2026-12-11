@@ -59,12 +59,17 @@ export interface MakeoverRow { label: string; values: number[] }
 export interface MakeoverTable { id: string; name: string; cat: string; columns: MakeoverColumn[]; rows: MakeoverRow[] }
 
 /** How a number card looks: what can change between the bad, good and learner versions. */
-export interface CardLook { label: string; style: 'box' | 'plain'; cmp: CardCompare; cmpValue: string; cmpLabel: string }
+export interface CardLook { label: string; style: 'box' | 'plain'; cmp: CardCompare; cmpValue: string; cmpLabel: string; textSize?: TextSize }
+export type TextSize = 'small' | 'medium' | 'large';
 
-/** A visual on the page: a chart or a number card, drawn from one table. */
+/**
+ * A visual on the page: a chart or a number card, drawn from one table, or a text box. A text box
+ * holds its words in label and its size in textSize, so each version changes it as it changes a
+ * card. Text boxes are never marked.
+ */
 export interface MakeoverVisual extends Partial<CardLook> {
   id: string;
-  kind: 'chart' | 'kpi';
+  kind: 'chart' | 'kpi' | 'text';
   /** Columns of a six-column grid. */
   w: number;
   /** Chart height in px; cards size to their content. */
@@ -85,6 +90,8 @@ export interface MakeoverGood {
   removed: Record<string, boolean>;
   /** The dashboard title in the instructor's fix, when renamed. Not marked. */
   title?: string;
+  /** Text boxes the instructor added in the fix. Not marked. */
+  added?: MakeoverVisual[];
 }
 
 export interface ChartMakeover {
@@ -119,6 +126,8 @@ export interface LearnerVersion {
   sizes: Record<string, { w: number; h: number }>;
   /** The dashboard title, when the learner renamed it. Not marked. */
   title?: string;
+  /** Text boxes the learner added. Not marked. */
+  added?: MakeoverVisual[];
 }
 
 /** One check's result. `key` names the check (markKey, or HEADLINE_KEY), so a saved result stays matched to its check after the task changes. */
@@ -196,6 +205,9 @@ export const AGG_L: Record<CardAgg, string> = { sum: 'Sum', avg: 'Average', min:
 export const MAX_TABLES = 4;
 export const MAX_ROWS = 20;
 export const MAX_COLUMNS = 3;
+/** Text boxes: the most a version can add, and the most words in one. */
+export const MAX_ADDED = 6;
+export const TEXT_MAX = 600;
 
 // ---- The example a new task starts from ----
 
@@ -270,19 +282,25 @@ function normalizeLook(v: unknown): Partial<CardLook> {
   if (k.cmp === 'none' || k.cmp === 'growth' || k.cmp === 'target') out.cmp = k.cmp;
   if (typeof k.cmpValue === 'string') out.cmpValue = str(k.cmpValue, 40);
   if (typeof k.cmpLabel === 'string') out.cmpLabel = str(k.cmpLabel, 80);
+  if (k.textSize === 'small' || k.textSize === 'medium' || k.textSize === 'large') out.textSize = k.textSize;
   return out;
 }
 
 function normalizeVisual(v: unknown, i: number): MakeoverVisual {
-  const t = obj(v), kind = t.kind === 'kpi' ? 'kpi' : 'chart';
+  const t = obj(v), kind = t.kind === 'kpi' || t.kind === 'text' ? t.kind : 'chart';
   const base: MakeoverVisual = {
-    ...normalizeLook(t), id: str(t.id, 40) || `v${i}`, kind, w: Math.max(2, Math.min(6, Math.round(num(t.w, kind === 'kpi' ? 2 : 3)))), table: str(t.table, 40),
+    ...normalizeLook(t), id: str(t.id, 40) || `v${i}`, kind, w: Math.max(2, Math.min(6, Math.round(num(t.w, kind === 'chart' ? 3 : 2)))), table: str(t.table, 40),
     // Up to 660 tall: a single chart can be taller than a dashboard visual (which stops at 440 when resized).
     ...(typeof t.h === 'number' ? { h: Math.max(160, Math.min(660, num(t.h))) } : {}),
   };
   if (kind === 'chart') return { ...base, spec: normalizeSpec(t.spec), ...(Array.isArray(t.cols) ? { cols: t.cols.filter((c: unknown) => typeof c === 'string').slice(0, 4) } : {}) };
+  if (kind === 'text') return { ...base, label: str(t.label, TEXT_MAX), table: '' };
   return { ...base, field: str(t.field), agg: oneOf(t.agg, ['sum', 'avg', 'min', 'max', 'count'] as const, 'sum') };
 }
+
+/** Text boxes a version added: at most MAX_ADDED, each a text box. */
+const addedOf = (v: unknown): MakeoverVisual[] | undefined =>
+  (Array.isArray(v) ? v.slice(0, MAX_ADDED).map((x, i) => normalizeVisual({ ...obj(x), kind: 'text' }, i)) : undefined);
 
 const recordOf = <T>(v: unknown, f: (x: unknown) => T): Record<string, T> => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, f(x)]));
 
@@ -305,7 +323,7 @@ export function normalizeMakeover(v: unknown): ChartMakeover {
     tables,
     one: { ...normalizeVisual(m.one, 0), id: 'c0', kind: 'chart' },
     tiles: (Array.isArray(m.tiles) ? m.tiles : []).slice(0, 12).map(normalizeVisual),
-    good: { specs: recordOf(good.specs, normalizeSpec), cards: recordOf(good.cards, normalizeLook), removed: recordOf(good.removed, bool), ...(typeof good.title === 'string' ? { title: str(good.title, 120) } : {}) },
+    good: { specs: recordOf(good.specs, normalizeSpec), cards: recordOf(good.cards, normalizeLook), removed: recordOf(good.removed, bool), ...(typeof good.title === 'string' ? { title: str(good.title, 120) } : {}), ...(addedOf(good.added) ? { added: addedOf(good.added) } : {}) },
     marks: recordOf(m.marks, bool),
     also: recordOf(m.also, x => (Array.isArray(x) ? x.filter((t): t is MakeoverChartType => CHART_TYPES.includes(t as MakeoverChartType)) : [])),
     headline: oneOf(m.headline, ['pick', 'write', 'off'] as const, 'pick'),
@@ -336,6 +354,7 @@ export function normalizeLearnerVersion(v: unknown): LearnerVersion {
     order: Array.isArray(l.order) ? l.order.filter((x: unknown): x is string => typeof x === 'string') : null,
     sizes: recordOf(l.sizes, x => ({ w: Math.max(2, Math.min(6, Math.round(num(obj(x).w, 3)))), h: Math.max(160, Math.min(660, num(obj(x).h, 220))) })),
     ...(typeof l.title === 'string' ? { title: str(l.title, 120) } : {}),
+    ...(addedOf(l.added) ? { added: addedOf(l.added) } : {}),
   };
 }
 
@@ -494,6 +513,7 @@ export function cardChanges(b: CardView, g: CardView): Change[] {
 
 export function visualName(m: ChartMakeover, t: MakeoverVisual): string {
   if (t.kind === 'chart') return `${t.spec?.title || 'Untitled chart'} (chart)`;
+  if (t.kind === 'text') { const w = (t.label || '').trim().replace(/\s+/g, ' '); return `${w.length > 30 ? `${w.slice(0, 30).trim()}...` : w || 'Empty'} (text box)`; }
   const k = baseCard(t, tableOf(m, t.table));
   return `${[k.value, k.label].filter(Boolean).join(' ')} (number card)`;
 }
@@ -525,6 +545,7 @@ export function renameInMakeover(m: ChartMakeover, tableId: string, kind: 'label
 export function missingRefs(m: ChartMakeover): string[] {
   const out: string[] = [];
   visualsIn(m).forEach(t => {
+    if (t.kind === 'text') return;
     const tbl = m.tables.find(x => x.id === t.table), name = visualName(m, t);
     if (!tbl) { out.push(`${name} uses a table that was removed.`); return; }
     const fields = [tbl.cat, ...tbl.columns.map(c => c.name)], labels = tbl.rows.map(r => r.label);
@@ -542,7 +563,7 @@ export function missingRefs(m: ChartMakeover): string[] {
 
 export function changeGroups(m: ChartMakeover): ChangeGroup[] {
   if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one)) }];
-  return m.tiles.map(t => {
+  return m.tiles.filter(t => t.kind !== 'text').map(t => {
     if (m.good.removed[t.id]) return { id: t.id, name: visualName(m, t), items: [{ key: 'removed', text: 'Deleted from the good version', check: 'Learners must remove this visual.' }] };
     const items = t.kind === 'chart'
       ? chartChanges(t.spec || MESSY, goodSpec(m, t))
@@ -639,7 +660,7 @@ export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply
   const what = m.mode === 'dash' ? 'dashboard' : 'chart';
   // Changes the checks do not mark still count as work: only an untouched version is told it looks the same.
   const v = a.version, changed = works.length > 0 || Object.keys(v.specs).length > 0 || Object.keys(v.cards).length > 0
-    || Object.values(v.removed).some(Boolean) || !!v.order || Object.keys(v.sizes).length > 0;
+    || Object.values(v.removed).some(Boolean) || !!v.order || Object.keys(v.sizes).length > 0 || !!v.added?.length;
   const opening = !todo && headOk ? `Thank you. This ${what} answers the question at a glance, and it is ready to send.`
     : a.passed ? 'Thank you. This is a real improvement, and it is good enough to send.'
     : changed ? 'Thank you for the changes. It is moving in the right direction, but it is not ready to send yet.'
