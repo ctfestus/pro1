@@ -56,7 +56,7 @@ const inkOn = (bg: string) => {
 const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -76,6 +76,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   /** More items in the highlight colour beside spec.focus, and more notes beside spec.note (the lesson Chart block). */
   also?: string[];
   moreNotes?: { note: string; on: string }[];
+  /** Leave out the value axis numbers and its title (the lesson Chart block). */
+  hideAxis?: boolean;
+  /** The line under the title: the unit when left out, else this text (empty hides it) (the lesson Chart block). */
+  subtitle?: string;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -108,7 +112,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   };
   const nameRoom = (cap: number) => Math.min(cap, Math.max(0, ...rows.map(r => textWidth(r.l, fs) * 1.08)));
   const nameStyle = (room: number): React.CSSProperties => ({ maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis' });
-  const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
+  const hasTitle = !!(s.title || '').trim(), titleH = !hasTitle ? 0 : subtitle === '' ? (small ? 24 : 28) : (small ? 38 : 46);
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
   const hi = (l: string): React.CSSProperties => (isOn(l) ? { color: k.head, fontWeight: 700 } : {});
   const S: Shape[] = [];
@@ -268,7 +272,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const max = fitAxis ? min + Math.max(1, Math.ceil((mx - min) / step)) * step : Math.max(min + step, Math.ceil(mx / step) * step);
     // A bar chart keeps room on its right for the value beside the longest bar and for the last axis number.
     const valueRoom = s.labels && s.labelPos !== 'inside' ? Math.max(...rows.map(r => textWidth(num(r.v), fs)), textWidth(num(mx), fs)) + 10 : 0;
-    const pl = (bar ? Math.max(small ? 78 : 100, nameRoom(W * 0.42) + 14) : Math.max(small ? 34 : 42, tickRoom(min, max, step) + 12)) + at;
+    // The value axis can go: its numbers, its title and the room they took.
+    const noVals = !!hideAxis;
+    const pl = bar ? Math.max(small ? 78 : 100, nameRoom(W * 0.42) + 14) + at : noVals ? 8 : Math.max(small ? 34 : 42, tickRoom(min, max, step) + 12) + at;
     const pr = bar ? Math.max(34, valueRoom, textWidth(tick(max), fs) / 2 + 4) + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
     // Category labels under the axis, as Power BI does, cut short only when even slanted they would take more than a
@@ -279,7 +285,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const labW = Math.max(0, ...labels.map(l => textWidth(l, fs)));
     const flat = labW <= room, wrap = !flat && labels.every(l => linesFor(l, fs, room) <= 2);
     const slantH = Math.min(H * 0.32, labW * 0.574 + fs + 8), slantW = Math.max(24, (slantH - fs - 8) / 0.574);
-    const pb = (bar ? 22 : flat ? fs + 16 : wrap ? (fs + 3) * 2 + 14 : slantH + 4) + at;
+    const pb = bar && noVals ? 6 : (bar ? 22 : flat ? fs + 16 : wrap ? (fs + 3) * 2 + 14 : slantH + 4) + at;
     const xLabel = (x: number, y: number, l: string, extra?: React.CSSProperties) => text(x, y, l, flat
       ? { transform: 'translateX(-50%)', ...extra }
       : wrap ? { transform: 'translateX(-50%)', width: room, whiteSpace: 'normal', textAlign: 'center', ...extra }
@@ -287,15 +293,15 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       : { transform: 'translateX(-100%) rotate(-35deg)', transformOrigin: '100% 0', maxWidth: Math.min(slantW, (x - 2) / 0.819), overflow: 'hidden', textOverflow: 'ellipsis', ...extra });
     const ph = H - pt - pb, frac = (v: number) => Math.max(0, (v - min) / (max - min || 1));
     if (at) {
-      vText(0, pt, ph, bar ? (data.cat || 'Category') : valTitle);
-      text(pl + pw / 2, H - fs - 4, bar ? valTitle : (data.cat || 'Category'), { transform: 'translateX(-50%)', color: k.text, fontWeight: 600 });
+      if (bar || !noVals) vText(0, pt, ph, bar ? (data.cat || 'Category') : valTitle);
+      if (!bar || !noVals) text(pl + pw / 2, H - fs - 4, bar ? valTitle : (data.cat || 'Category'), { transform: 'translateX(-50%)', color: k.text, fontWeight: 600 });
     }
     // Numbers along a bar chart's bottom skip ticks rather than run into each other.
     const every = bar ? Math.max(1, Math.ceil((tickRoom(min, max, step) + 8) / (pw * step / (max - min || 1)))) : 1;
     for (let t = min, i = 0; t <= max + 1e-9; t += step, i++) {
       const lab = tick(t);
-      if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); if (i % every === 0) text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
-      else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); text(pl - 6, y - half, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
+      if (bar) { const x = pl + pw * frac(t); if (s.grid && t > min) box(x, pt, 1, ph, { background: k.grid }); if (i % every === 0 && !noVals) text(x, pt + ph + 5, lab, { color: k.faint, transform: 'translateX(-50%)' }); }
+      else { const y = pt + ph * (1 - frac(t)); if (s.grid && t > min) box(pl, y, pw, 1, { background: k.grid }); if (!noVals) text(pl - 6, y - half, lab, { color: k.faint, transform: 'translateX(-100%)' }); }
     }
     box(pl, bar ? pt : pt + ph, bar ? 1 : pw, bar ? ph : 1, { background: k.axis });
     if (s.refLine !== 'none' && !wf) {
@@ -461,7 +467,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         {hasTitle && (
           <>
             <div style={{ position: 'absolute', left: 0, top: 0, right: 0, fontFamily: HEAD, fontWeight: 900, fontSize: small ? 13.5 : 16, lineHeight: `${small ? 18 : 21}px`, color: k.head, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.title}</div>
-            <div style={{ position: 'absolute', left: 0, top: small ? 18 : 23, fontSize: small ? 11 : 12, color: k.faint }}>{data.unit}</div>
+            <div style={{ position: 'absolute', left: 0, top: small ? 18 : 23, right: 0, fontSize: small ? 11 : 12, color: k.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{subtitle ?? data.unit}</div>
           </>
         )}
         {showLegend && (
