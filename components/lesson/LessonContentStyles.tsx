@@ -32,7 +32,7 @@ export function LessonContentStyles() {
     );
     const completed = done.length > 0;
     const each = (part: string) => done.map((sel) => `${sel} ${part}`).join(',\n');
-    return `${show} { display: flex; }\n${last} { animation: lesson-step-in 0.34s cubic-bezier(0.2,0.7,0.3,1); }\n${last}::after { display: none; }\n${current} .lesson-step__main { background: color-mix(in oklab, var(--lesson-accent-base) 10%, transparent); }\n${current.replace('.lesson-content ', '.lesson-content.dark ')} .lesson-step__main { background: color-mix(in oklab, var(--lesson-accent-base) 13%, transparent) !important; }${completed ? `\n${each('.lesson-step__num')} { display: none; }\n${each('.lesson-step__check')} { display: inline-flex; }\n${each('.lesson-step__marker')} { color: var(--lesson-accent-ink); background: var(--lesson-accent-ring); }\n${each('.lesson-step__title')} { color: #6b7280; }` : ''}`;
+    return `${show} { display: flex; }\n${last} { animation: lesson-step-in 0.34s cubic-bezier(0.2,0.7,0.3,1); }\n${last}::after { display: none; }\n${current} .lesson-step__marker { box-shadow: 0 0 0 4px color-mix(in oklab, var(--lesson-accent) 18%, transparent); }\n${current} .lesson-step__title { font-weight: 700; }${completed ? `\n${each('.lesson-step__num')} { display: none; }\n${each('.lesson-step__check')} { display: inline-flex; }\n${each('.lesson-step__marker')} { color: var(--lesson-accent-ink); background: var(--lesson-accent-ring); }\n${each('.lesson-step__title')} { color: #6b7280; }` : ''}`;
   }).join('\n');
 
   // Authored inline links get a marker chosen by where they lead, so it carries
@@ -2146,6 +2146,14 @@ input.lesson-xl__formula:focus { border-color: var(--x-sel); }
 .lesson-content .lesson-step-cards[data-layout="cards"] .lesson-step-card[data-icon] .lesson-step-card__number > .lesson-tool-logo { width: 26px; height: 26px; }
 .lesson-content .lesson-timeline__dot[data-icon] > .lesson-tool-logo { position: relative; z-index: 1; box-sizing: content-box; width: 22px; height: 22px; padding: 9px; border-radius: 999px; background: #ffffff; box-shadow: inset 0 0 0 1px var(--lb-line), 0 0 0 4px var(--lb-tint); }
 .lesson-content.dark .lesson-timeline__dot[data-icon] > .lesson-tool-logo { box-shadow: 0 0 0 4px color-mix(in oklab, var(--lesson-accent-base) 18%, #18191e); }
+/* A block inside another block drops its own frame. The container already marks the activity,
+   so a second line, shadow and padding inside it only nests boxes; spacing above and below does
+   the separating instead. Parts that make a block work (answer options, the prompt's code box,
+   the tab bar, callout tints, flip card faces) keep their surfaces. Kept last so it wins over
+   each block's own frame rules, light and dark. */
+.lesson-content :is(.lesson-step__body, .lesson-step-card__body, .lesson-tabs__panels, .lesson-accordion__body, .lesson-timeline__body, .lesson-carousel__body, .lesson-callout__body) :is(.lesson-check, .lesson-prompt, .lesson-tabs, .lesson-carousel, .lesson-stepper) { margin: 16px 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.lesson-content :is(.lesson-step__body, .lesson-step-card__body, .lesson-tabs__panels, .lesson-accordion__body, .lesson-timeline__body, .lesson-carousel__body, .lesson-callout__body) .lesson-tabs .lesson-tabs__bar { margin: 0; }
+.lesson-content :is(.lesson-step__body, .lesson-step-card__body, .lesson-tabs__panels, .lesson-accordion__body, .lesson-timeline__body, .lesson-carousel__body, .lesson-callout__body) .lesson-tabs .lesson-tabs__panels { padding: 6px 0 0; }
 `}</style>
   );
 }
