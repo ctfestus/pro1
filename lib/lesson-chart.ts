@@ -6,8 +6,9 @@ import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type
 /** stacked: with two or more series, columns and bars stack instead of standing side by side.
  *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex.
  *  also: more highlighted items beside spec.focus. moreNotes: up to two more notes beside spec.note.
- *  hideAxis: the value axis is left out. subtitle: the line under the title; left out it shows the unit, empty hides it. */
-export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string; also?: string[]; moreNotes?: LessonChartNote[]; hideAxis?: boolean; subtitle?: string }
+ *  hideAxis: the value axis is left out. subtitle: the line under the title; left out it shows the unit, empty hides it.
+ *  pieLabel: a pie or donut's labels name the category with its share or value, around the pie (left out: the share). */
+export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string; also?: string[]; moreNotes?: LessonChartNote[]; hideAxis?: boolean; subtitle?: string; pieLabel?: 'catPct' | 'catVal' }
 export interface LessonChartNote { note: string; on: string }
 export const MAX_NOTES = 3;
 export interface LessonChartData {
@@ -65,7 +66,7 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
       const o = (n && typeof n === 'object' ? n : {}) as Record<string, unknown>;
       return { note: str(o.note, 140), on: str(o.on, 80) };
     }) : [];
-    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}), ...(also.length ? { also } : {}), ...(moreNotes.length ? { moreNotes } : {}), ...(p.hideAxis === true ? { hideAxis: true } : {}), ...(typeof p.subtitle === 'string' ? { subtitle: str(p.subtitle, 120) } : {}) };
+    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}), ...(also.length ? { also } : {}), ...(moreNotes.length ? { moreNotes } : {}), ...(p.hideAxis === true ? { hideAxis: true } : {}), ...(typeof p.subtitle === 'string' ? { subtitle: str(p.subtitle, 120) } : {}), ...(p.pieLabel === 'catPct' || p.pieLabel === 'catVal' ? { pieLabel: p.pieLabel } : {}) };
   };
   const first = panel(charts[0]);
   const table = normalizeTable(d.table);

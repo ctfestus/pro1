@@ -39,7 +39,7 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -57,7 +57,7 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, sub
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -184,6 +184,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   };
 
   const axis = !NO_AXIS.includes(spec.type);
+  // A pie or donut whose labels name each slice needs no legend: the labels sit around it.
+  const round = spec.type === 'pie' || spec.type === 'donut', named = round && spec.labels && !!d.charts[at].pieLabel;
   const pinnable = REF_TYPES.includes(spec.type);
   // Items an axis cut above them leaves without a bar.
   const hidden = axis && spec.axisMin > 0 ? t.rows.filter(r => r.values.some(v => v < spec.axisMin)).map(r => r.label) : [];
@@ -412,7 +414,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
             <div className="lesson-ch__group">
               <p className="lesson-ch__label">Show</p>
               <div className="lesson-ch__checks">
-                {SHOW.filter(([k]) => (k === 'markers' ? spec.type === 'line' || spec.type === 'area' : k === 'grid' || k === 'axisTitles' ? axis : true)).map(([k, l]) => (
+                {SHOW.filter(([k]) => (k === 'markers' ? spec.type === 'line' || spec.type === 'area' : k === 'grid' || k === 'axisTitles' ? axis : k === 'legend' ? !named : true)).map(([k, l]) => (
                   <label key={k} className="lesson-ch__check">
                     <input type="checkbox" checked={!!spec[k]} onChange={e => setSpec({ [k]: e.target.checked })} /> {l}
                   </label>
@@ -423,6 +425,15 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   </label>
                 )}
               </div>
+              {round && spec.labels && (
+                <label className="lesson-ch__field"><span>Label shows</span>
+                  <select value={d.charts[at].pieLabel ?? ''} onChange={e => { const v = e.target.value; setPanel(c => ({ ...c, pieLabel: v === 'catPct' || v === 'catVal' ? v : undefined })); }}>
+                    <option value="">Percent</option>
+                    <option value="catPct">Category and percent</option>
+                    <option value="catVal">Category and value</option>
+                  </select>
+                </label>
+              )}
             </div>
 
             {pinnable && (

@@ -56,7 +56,7 @@ const inkOn = (bg: string) => {
 const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle, pieLabel }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -80,6 +80,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   hideAxis?: boolean;
   /** The line under the title: the unit when left out, else this text (empty hides it) (the lesson Chart block). */
   subtitle?: string;
+  /** What a pie or donut's data labels say: the share inside each slice (the default), or the category with its
+   *  share or value around the pie, joined to its slice by a line (the lesson Chart block). */
+  pieLabel?: 'pct' | 'catPct' | 'catVal';
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -165,15 +168,42 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const H = OH - pad * 2 - (legBottom ? 22 : 0);
     if (!rows.length) return;
     if (s.type === 'pie' || s.type === 'donut') {
-      const tot = rows.reduce((a, r) => a + r.v, 0) || 1, D = Math.max(20, Math.min(H - top - 14, W * (s.legend ? 0.48 : 0.8)));
-      const cx = s.legend ? W * 0.28 : W / 2, cy = top + 6 + D / 2, hole = s.type === 'donut' ? 0.6 : 0;
+      // Category labels go around the pie, so the pie is centred and leaves room on both sides for them; the legend
+      // would only repeat the names.
+      const around = s.labels && (pieLabel === 'catPct' || pieLabel === 'catVal'), side = s.legend && !around;
+      const tot = rows.reduce((a, r) => a + r.v, 0) || 1;
+      const said = (r: { l: string; v: number }) => `${r.l} ${pieLabel === 'catVal' ? num(r.v) : `${Math.round(r.v / tot * 100)}%`}`;
+      const room = around ? Math.min(W * 0.3, Math.max(...rows.map(r => textWidth(said(r), fs))) + 4) : 0;
+      const D = Math.max(20, around ? Math.min(H - top - 30, W - 2 * (room + 26)) : Math.min(H - top - 14, W * (side ? 0.48 : 0.8)));
+      const cx = side ? W * 0.28 : W / 2, cy = top + (around ? 14 : 6) + D / 2, hole = s.type === 'donut' ? 0.6 : 0;
       let a = 0;
       const st = rows.map(r => { const b = a + r.v / tot * 360, x = `${colour(r)} ${a.toFixed(2)}deg ${b.toFixed(2)}deg`; a = b; return x; });
       box(cx - D / 2, cy - D / 2, D, D, { borderRadius: '50%', background: `conic-gradient(${st.join(', ')})` });
       let run = 0;
       pie = { cx, cy, r: D / 2, hole, ends: rows.map(r => (run += r.v / tot * 360)), tips: rows.map(r => [...tipOf(r), ['Share', `${Math.round(r.v / tot * 100)}%`]]), labels: rows.map(r => r.l) };
       if (hole) box(cx - D * hole / 2, cy - D * hole / 2, D * hole, D * hole, { borderRadius: '50%', background: bg });
-      if (s.labels) {
+      if (around) {
+        // Each label beside its slice on that slice's side, moved down (then back up) so none overlap, with a
+        // line from the slice's edge out to it.
+        const R = D / 2, lh = fs + 5;
+        let acc = 0;
+        const ls = rows.map(r => {
+          const mid = (acc + r.v / tot / 2) * 2 * Math.PI; acc += r.v / tot;
+          return { r, mid, right: Math.sin(mid) >= 0, y: cy - (R + 12) * Math.cos(mid) - lh / 2 };
+        });
+        [true, false].forEach(right => {
+          const one = ls.filter(l => l.right === right).sort((p, q) => p.y - q.y);
+          one.forEach((l, i) => { l.y = Math.max(l.y, i ? one[i - 1].y + lh : top); });
+          for (let i = one.length - 1; i >= 0; i--) one[i].y = Math.min(one[i].y, i === one.length - 1 ? H - lh : one[i + 1].y - lh);
+        });
+        ls.forEach(({ r, mid, right, y }) => {
+          const sx = cx + R * Math.sin(mid), sy = cy - R * Math.cos(mid), ey = y + lh / 2, ex = cx + (R + 10) * Math.sin(mid), tx = right ? cx + R + 18 : cx - R - 18;
+          const dx = ex - sx, dy = ey - sy;
+          box(sx, sy, Math.hypot(dx, dy), 0, { borderTop: `1px solid ${k.axis}`, transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 0' });
+          box(Math.min(ex, tx), ey, Math.abs(tx - ex), 0, { borderTop: `1px solid ${k.axis}` });
+          text(right ? tx + 4 : tx - 4, y + 1, said(r), { ...(right ? {} : { transform: 'translateX(-100%)' }), maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
+        });
+      } else if (s.labels) {
         let acc = 0;
         rows.forEach(r => {
           const share = r.v / tot, mid = (acc + share / 2) * 2 * Math.PI; acc += share;
@@ -182,7 +212,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
           text(cx + rr * Math.sin(mid), cy - rr * Math.cos(mid) - 7, `${Math.round(share * 100)}%`, { color: inkOn(colour(r)), fontWeight: 700, transform: 'translateX(-50%)', ...(inkOn(colour(r)) === '#ffffff' ? { textShadow: '0 0 3px rgba(0,0,0,0.55)' } : {}) });
         });
       }
-      if (s.legend) rows.forEach((r, i) => {
+      if (side) rows.forEach((r, i) => {
         const y = top + 6 + i * (fs + 7); if (y > H - 14) return;
         box(W * 0.58, y + 2, 9, 9, { borderRadius: 2, background: colour(r) });
         text(W * 0.58 + 15, y, r.l, hi(r.l));
