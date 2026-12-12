@@ -177,7 +177,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       const around = s.labels && (pieLabel === 'catPct' || pieLabel === 'catVal'), side = s.legend && !around;
       const tot = rows.reduce((a, r) => a + r.v, 0) || 1;
       const valOf = (r: { v: number }) => (pieLabel === 'catVal' ? num(r.v) : `${Math.round(r.v / tot * 100)}%`);
-      const lh = fs + 6, gap = 14, wOf = (r: { l: string; v: number }) => Math.min(W * 0.32, textWidth(`${r.l} `, fs) + textWidth(valOf(r), fs) * 1.08 + 2);
+      const lh = fs + 6, gap = 16, wOf = (r: { l: string; v: number }) => Math.min(W * 0.32, textWidth(`${r.l} `, fs) + textWidth(valOf(r), fs) * 1.08 + 2);
       let acc0 = 0;
       const mids = rows.map(r => { const m = (acc0 + r.v / tot / 2) * 2 * Math.PI; acc0 += r.v / tot; return m; });
       const roomL = around ? Math.max(0, ...rows.map((r, i) => (Math.sin(mids[i]) < 0 ? wOf(r) : 0))) : 0;
@@ -192,23 +192,29 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       pie = { cx, cy, r: D / 2, hole, ends: rows.map(r => (run += r.v / tot * 360)), tips: rows.map(r => [...tipOf(r), ['Share', `${Math.round(r.v / tot * 100)}%`]]), labels: rows.map(r => r.l) };
       if (hole) box(cx - D * hole / 2, cy - D * hole / 2, D * hole, D * hole, { borderRadius: '50%', background: bg });
       if (around) {
-        // Labels follow the curve just outside the pie, each beside its own slice. Labels that would overlap move
-        // apart up or down (and so along the curve), keeping their slices' order; a short soft line joins each one
-        // to the middle of its slice's edge.
-        const R = D / 2, Ro = R + gap;
-        const ls = rows.map((r, i) => ({ r, mid: mids[i], right: Math.sin(mids[i]) >= 0, y: cy - Ro * Math.cos(mids[i]) - lh / 2 }));
+        // As in Excel and Power BI: a label sits just outside its own slice with no line. Only a label that had to
+        // move away (crowded small slices) gets a leader, made of straight parts: out from the middle of the slice's
+        // edge to a bend, then a short level line into the label.
+        const R = D / 2, near = R + 6, far = R + gap + 8;
+        const ls = rows.map((r, i) => { const y0 = cy - near * Math.cos(mids[i]) - lh / 2; return { r, mid: mids[i], right: Math.sin(mids[i]) >= 0, y0, y: y0 }; });
         [true, false].forEach(right => {
           const one = ls.filter(l => l.right === right).sort((p, q) => p.y - q.y);
           one.forEach((l, i) => { l.y = Math.max(l.y, i ? one[i - 1].y + lh : top); });
           for (let i = one.length - 1; i >= 0; i--) one[i].y = Math.min(one[i].y, i === one.length - 1 ? H - lh : one[i + 1].y - lh);
         });
-        const soft = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.18)';
-        ls.forEach(({ r, mid, right, y }) => {
-          const ey = y + lh / 2, dy = ey - cy, ax = cx + (right ? 1 : -1) * Math.sqrt(Math.max(0, Ro * Ro - dy * dy));
-          const sx = cx + R * Math.sin(mid), sy = cy - R * Math.cos(mid), tx = ax + (right ? 4 : -4);
-          box(sx, sy, Math.hypot(ax - sx, ey - sy), 0, { borderTop: `1px solid ${soft}`, transform: `rotate(${Math.atan2(ey - sy, ax - sx)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
+        const soft = dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)', dir = (right: boolean) => (right ? 1 : -1);
+        const line = (x0: number, y0: number, x1: number, y1: number) =>
+          box(x0, y0, Math.hypot(x1 - x0, y1 - y0), 0, { borderTop: `1px solid ${soft}`, transform: `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
+        ls.forEach(({ r, mid, right, y0, y }) => {
+          const moved = Math.abs(y - y0) > 2, ey = y + lh / 2, dy = ey - cy, rr = moved ? far : near;
+          const ax = cx + dir(right) * Math.sqrt(Math.max(0, rr * rr - dy * dy));
+          if (moved) {
+            const bend = ax - dir(right) * 8;
+            line(cx + R * Math.sin(mid), cy - R * Math.cos(mid), bend, ey);
+            line(bend, ey, ax, ey);
+          }
           // The name in the body ink, the number after it in bold.
-          const nameW = Math.min(textWidth(`${r.l} `, fs), wOf(r) - textWidth(valOf(r), fs) * 1.08);
+          const tx = ax + dir(right) * 3, nameW = Math.min(textWidth(`${r.l} `, fs), wOf(r) - textWidth(valOf(r), fs) * 1.08);
           const x0 = right ? tx : tx - wOf(r);
           text(x0, y + 3, r.l, { maxWidth: Math.max(0, nameW - 3), overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
           text(x0 + nameW, y + 3, valOf(r), { color: k.head, fontWeight: 700 });
