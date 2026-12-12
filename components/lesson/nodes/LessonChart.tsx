@@ -39,7 +39,7 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -57,7 +57,7 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes }, table, dark
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -411,6 +411,12 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                     <input type="checkbox" checked={!!spec[k]} onChange={e => setSpec({ [k]: e.target.checked })} /> {l}
                   </label>
                 ))}
+                {/* With the values on the marks, the value axis can go (it comes back when the labels are turned off). */}
+                {axis && spec.type !== 'scatter' && spec.labels && (
+                  <label className="lesson-ch__check">
+                    <input type="checkbox" checked={!d.charts[at].hideAxis} onChange={e => setPanel(c => ({ ...c, hideAxis: !e.target.checked }))} /> {spec.type === 'bar' ? 'X-axis' : 'Y-axis'}
+                  </label>
+                )}
               </div>
             </div>
 
