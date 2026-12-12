@@ -42,7 +42,7 @@ describe('course validation', () => {
       { id: 's2', isSection: true, sectionTitle: 'Summarising' }, { id: 'l', lessonOnly: true, lesson: { title: '' } },
       mc({ id: 'b', options: ['Region', 'Revenue', ''], correctAnswer: '' }),
     ] }).map(i => i.message);
-    expect(issues).toEqual(['Module 2: a lesson has no title', 'Module 2: Q2 has no correct answer']);
+    expect(issues).toEqual(['Module 2: a lesson has no title', 'Module 2: Quiz question has no correct answer']);
   });
 
   it('flags a downloads page with no files, an unnamed item or a missing file', () => {
