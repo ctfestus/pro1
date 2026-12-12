@@ -172,14 +172,19 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const H = OH - pad * 2 - (legBottom ? 22 : 0);
     if (!rows.length) return;
     if (s.type === 'pie' || s.type === 'donut') {
-      // Category labels go around the pie, so the pie is centred and leaves room on both sides for them; the legend
-      // would only repeat the names.
+      // Category labels go around the pie and the legend, which would only repeat the names, is left out. Each side
+      // keeps just the room its own labels need, so the pie takes the rest and sits in the middle of the group.
       const around = s.labels && (pieLabel === 'catPct' || pieLabel === 'catVal'), side = s.legend && !around;
       const tot = rows.reduce((a, r) => a + r.v, 0) || 1;
-      const said = (r: { l: string; v: number }) => `${r.l} ${pieLabel === 'catVal' ? num(r.v) : `${Math.round(r.v / tot * 100)}%`}`;
-      const room = around ? Math.min(W * 0.3, Math.max(...rows.map(r => textWidth(said(r), fs))) + 4) : 0;
-      const D = Math.max(20, around ? Math.min(H - top - 30, W - 2 * (room + 26)) : Math.min(H - top - 14, W * (side ? 0.48 : 0.8)));
-      const cx = side ? W * 0.28 : W / 2, cy = top + (around ? 14 : 6) + D / 2, hole = s.type === 'donut' ? 0.6 : 0;
+      const valOf = (r: { v: number }) => (pieLabel === 'catVal' ? num(r.v) : `${Math.round(r.v / tot * 100)}%`);
+      const lh = fs + 6, gap = 14, wOf = (r: { l: string; v: number }) => Math.min(W * 0.32, textWidth(`${r.l} `, fs) + textWidth(valOf(r), fs) * 1.08 + 2);
+      let acc0 = 0;
+      const mids = rows.map(r => { const m = (acc0 + r.v / tot / 2) * 2 * Math.PI; acc0 += r.v / tot; return m; });
+      const roomL = around ? Math.max(0, ...rows.map((r, i) => (Math.sin(mids[i]) < 0 ? wOf(r) : 0))) : 0;
+      const roomR = around ? Math.max(0, ...rows.map((r, i) => (Math.sin(mids[i]) >= 0 ? wOf(r) : 0))) : 0;
+      const D = Math.max(20, around ? Math.min(H - top - 2 * lh - 8, W - roomL - roomR - 2 * (gap + 6)) : Math.min(H - top - 14, W * (side ? 0.48 : 0.8)));
+      const cx = side ? W * 0.28 : around ? (W - (roomL + roomR + D + 2 * (gap + 6))) / 2 + roomL + gap + 6 + D / 2 : W / 2;
+      const cy = top + (around ? lh + 4 : 6) + D / 2, hole = s.type === 'donut' ? 0.6 : 0;
       let a = 0;
       const st = rows.map(r => { const b = a + r.v / tot * 360, x = `${colour(r)} ${a.toFixed(2)}deg ${b.toFixed(2)}deg`; a = b; return x; });
       box(cx - D / 2, cy - D / 2, D, D, { borderRadius: '50%', background: `conic-gradient(${st.join(', ')})` });
@@ -187,29 +192,26 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       pie = { cx, cy, r: D / 2, hole, ends: rows.map(r => (run += r.v / tot * 360)), tips: rows.map(r => [...tipOf(r), ['Share', `${Math.round(r.v / tot * 100)}%`]]), labels: rows.map(r => r.l) };
       if (hole) box(cx - D * hole / 2, cy - D * hole / 2, D * hole, D * hole, { borderRadius: '50%', background: bg });
       if (around) {
-        // Each label beside its slice on that slice's side, moved down (then back up) so none overlap, with a
-        // line from the slice's edge out to it.
-        const R = D / 2, lh = fs + 5;
-        let acc = 0;
-        const ls = rows.map(r => {
-          const mid = (acc + r.v / tot / 2) * 2 * Math.PI; acc += r.v / tot;
-          return { r, mid, right: Math.sin(mid) >= 0, y: cy - (R + 8) * Math.cos(mid) - lh / 2 };
-        });
+        // Labels follow the curve just outside the pie, each beside its own slice. Labels that would overlap move
+        // apart up or down (and so along the curve), keeping their slices' order; a short soft line joins each one
+        // to the middle of its slice's edge.
+        const R = D / 2, Ro = R + gap;
+        const ls = rows.map((r, i) => ({ r, mid: mids[i], right: Math.sin(mids[i]) >= 0, y: cy - Ro * Math.cos(mids[i]) - lh / 2 }));
         [true, false].forEach(right => {
           const one = ls.filter(l => l.right === right).sort((p, q) => p.y - q.y);
           one.forEach((l, i) => { l.y = Math.max(l.y, i ? one[i - 1].y + lh : top); });
           for (let i = one.length - 1; i >= 0; i--) one[i].y = Math.min(one[i].y, i === one.length - 1 ? H - lh : one[i + 1].y - lh);
         });
-        // The leader: a short stub straight out from the middle of the slice's edge, then one line to its label in
-        // a column beside the pie. Labels keep their slices' order, so no two leaders cross.
-        const seg = (x0: number, y0: number, x1: number, y1: number) =>
-          box(x0, y0, Math.hypot(x1 - x0, y1 - y0), 0, { borderTop: `1px solid ${k.faint}`, transform: `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
+        const soft = dark ? 'rgba(255,255,255,0.22)' : 'rgba(0,0,0,0.18)';
         ls.forEach(({ r, mid, right, y }) => {
-          const sn = Math.sin(mid), cs = Math.cos(mid), ey = y + lh / 2, col = right ? cx + R + 20 : cx - R - 20;
-          const ox = cx + (R + 8) * sn, oy = cy - (R + 8) * cs;
-          seg(cx + R * sn, cy - R * cs, ox, oy);
-          seg(ox, oy, col, ey);
-          text(right ? col + 4 : col - 4, y + 1, said(r), { ...(right ? {} : { transform: 'translateX(-100%)' }), maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
+          const ey = y + lh / 2, dy = ey - cy, ax = cx + (right ? 1 : -1) * Math.sqrt(Math.max(0, Ro * Ro - dy * dy));
+          const sx = cx + R * Math.sin(mid), sy = cy - R * Math.cos(mid), tx = ax + (right ? 4 : -4);
+          box(sx, sy, Math.hypot(ax - sx, ey - sy), 0, { borderTop: `1px solid ${soft}`, transform: `rotate(${Math.atan2(ey - sy, ax - sx)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
+          // The name in the body ink, the number after it in bold.
+          const nameW = Math.min(textWidth(`${r.l} `, fs), wOf(r) - textWidth(valOf(r), fs) * 1.08);
+          const x0 = right ? tx : tx - wOf(r);
+          text(x0, y + 3, r.l, { maxWidth: Math.max(0, nameW - 3), overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
+          text(x0 + nameW, y + 3, valOf(r), { color: k.head, fontWeight: 700 });
         });
       } else if (s.labels) {
         let acc = 0;
