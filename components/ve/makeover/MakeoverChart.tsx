@@ -70,7 +70,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   lead?: string[];
   /** Axis steps fit the span shown, so an axis cut at 45 runs 45 to 65 in fives (the lesson Chart block). */
   fitAxis?: boolean;
-  /** With Highlight one, the colour of the other items (the lesson Chart block): 'light' is a pale version of
+  /** With Highlight, the colour of the other items (the lesson Chart block): 'light' is a pale version of
    *  the highlight colour, a hex is that colour, and none is the standard grey. */
   rest?: string;
   /** More items in the highlight colour beside spec.focus, and more notes beside spec.note (the lesson Chart block). */

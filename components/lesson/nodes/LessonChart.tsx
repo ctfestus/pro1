@@ -28,13 +28,13 @@ import {
 const COURSE_TINTS = (Object.entries(THEME_ACCENT_COLORS) as [string, string][]).map(([k, v]) => [v, k[0].toUpperCase() + k.slice(1)] as const);
 const tintOf = (hex: string) => COURSE_TINTS.find(([v]) => v.toLowerCase() === hex.toLowerCase())?.[0];
 
-const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'One colour'], ['focus', 'Highlight one'], ['rainbow', 'Many colours']];
+const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']];
 const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
 
 const noop = () => {};
 const PIE_LIKE: MakeoverSpec['type'][] = ['pie', 'donut', 'treemap'];
 
-// Many colours and extra series: the chart's own colour first, then the course colours that stay apart side by side.
+// Multi and extra series: the chart's own colour first, then the course colours that stay apart side by side.
 const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT_COLORS.forest, THEME_ACCENT_COLORS.rose];
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
