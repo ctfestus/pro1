@@ -162,7 +162,7 @@ function MenuItemCard({ item, onClick, strong, muted, inset }: { item: { id: str
           ? <img src={item.imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]" />
           : <GraduationCap className="h-5 w-5" style={{ color: muted }} />}
       </span>
-      <span className="mt-2 block px-0.5 text-[13px] font-semibold leading-snug line-clamp-2" style={{ color: strong }}>{item.title}</span>
+      <span className="mt-2 px-0.5 text-[13px] font-semibold leading-snug line-clamp-2" style={{ color: strong }}>{item.title}</span>
     </Link>
   );
 }
