@@ -3,8 +3,9 @@
 
 import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
-/** stacked: with two or more series, columns and bars stack instead of standing side by side. */
-export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean }
+/** stacked: with two or more series, columns and bars stack instead of standing side by side.
+ *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex. */
+export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string }
 export interface LessonChartData {
   layout: 'one' | 'two';
   table: MakeoverTable;
@@ -54,7 +55,8 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     // A lesson chart takes any colour: empty follows the course accent, otherwise a hex the author picked.
     const tint = (p.spec as { tint?: unknown } | undefined)?.tint;
     const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '' };
-    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true };
+    const rest = typeof p.rest === 'string' && (p.rest === 'light' || /^#[0-9a-f]{6}$/i.test(p.rest)) ? p.rest : '';
+    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}) };
   };
   const first = panel(charts[0]);
   const table = normalizeTable(d.table);

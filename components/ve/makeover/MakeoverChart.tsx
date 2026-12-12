@@ -47,9 +47,16 @@ function leadFirst(lead: string[], base: string[]): string[] {
   for (const c of lead) if (/^#[0-9a-f]{6}$/i.test(c) && !out.some(o => near(o, c))) out.push(c);
   return [...out, ...base.filter(c => !out.some(o => near(o, c)))];
 }
+// Text on a fill: white on a dark colour, near-black on a light one (a light grey or a pale colour).
+const inkOn = (bg: string) => {
+  if (!/^#[0-9a-f]{6}$/i.test(bg)) return '#ffffff';
+  const [R, G, B] = rgb(bg).map(v => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * R + 0.7152 * G + 0.0722 * B > 0.4 ? '#111111' : '#ffffff';
+};
+const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -63,6 +70,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   lead?: string[];
   /** Axis steps fit the span shown, so an axis cut at 45 runs 45 to 65 in fives (the lesson Chart block). */
   fitAxis?: boolean;
+  /** With Highlight one, the colour of the other items (the lesson Chart block): 'light' is a pale version of
+   *  the highlight colour, a hex is that colour, and none is the standard grey. */
+  rest?: string;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -81,7 +91,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   // Axis steps can be fractions (0.2 for values under 1): show them as they are, without the float noise of adding them up.
   const tick = (t: number) => num(Number(t.toPrecision(12)));
   const fillOf = (l: string) => { const f = s.fills?.[l]; return f === undefined ? undefined : f === 'grey' ? k.grey : f || k.blue; };
-  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : k.grey) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
+  const others = rest === 'light' && /^#[0-9a-f]{6}$/i.test(main) ? mix(main, k.card, 0.62) : rest && /^#[0-9a-f]{6}$/i.test(rest) ? rest : k.grey;
+  const colour = (r: { l: string; i: number }) => fillOf(r.l) ?? (s.colours === 'focus' ? (r.l === s.focus ? main : others) : s.colours === 'rainbow' ? cat[r.i % cat.length] : main);
   const small = W < 460, fs = (small ? 10 : 11.5) * (FS[s.fontSize] || 1);
   // Label room is measured, so large text and long names fit: the widest axis number, or the widest item name
   // (bold when highlighted, hence the margin), up to a share of the chart.
@@ -158,7 +169,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
           const share = r.v / tot, mid = (acc + share / 2) * 2 * Math.PI; acc += share;
           if (share < 0.06) return;
           const rr = D / 2 * (hole ? (1 + hole) / 2 : 0.66);
-          text(cx + rr * Math.sin(mid), cy - rr * Math.cos(mid) - 7, `${Math.round(share * 100)}%`, { color: '#ffffff', fontWeight: 700, transform: 'translateX(-50%)', textShadow: '0 0 3px rgba(0,0,0,0.55)' });
+          text(cx + rr * Math.sin(mid), cy - rr * Math.cos(mid) - 7, `${Math.round(share * 100)}%`, { color: inkOn(colour(r)), fontWeight: 700, transform: 'translateX(-50%)', ...(inkOn(colour(r)) === '#ffffff' ? { textShadow: '0 0 3px rgba(0,0,0,0.55)' } : {}) });
         });
       }
       if (s.legend) rows.forEach((r, i) => {
@@ -175,7 +186,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         const y = top + 4 + i * (bh + gap), bw = Math.max(4, area * r.v / mx), x = lw + (area - bw) / 2;
         box(x, y, bw, bh, { background: colour(r) }, tipOf(r), r.l);
         text(lw - 8, y + bh / 2 - half, r.l, { transform: 'translateX(-100%)', ...nameStyle(lw - 12), ...hi(r.l) });
-        if (s.labels) text(lw + area / 2, y + bh / 2 - half, num(r.v), { transform: 'translateX(-50%)', color: bw > 40 ? '#ffffff' : k.text, fontWeight: 600 });
+        if (s.labels) text(lw + area / 2, y + bh / 2 - half, num(r.v), { transform: 'translateX(-50%)', color: bw > 40 ? inkOn(colour(r)) : k.text, fontWeight: 600 });
       });
       return;
     }
@@ -186,8 +197,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         if (list.length === 1) {
           const r = list[0];
           box(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2), { background: colour(r) }, tipOf(r), r.l);
-          if (w > 54 && h > 22) text(x + 7, y + 5, r.l, { color: '#ffffff', fontWeight: 600, maxWidth: w - 14, overflow: 'hidden', textOverflow: 'ellipsis' });
-          if (s.labels && w > 40 && h > 40) text(x + 7, y + 5 + fs + 4, num(r.v), { color: '#ffffff' });
+          if (w > 54 && h > 22) text(x + 7, y + 5, r.l, { color: inkOn(colour(r)), fontWeight: 600, maxWidth: w - 14, overflow: 'hidden', textOverflow: 'ellipsis' });
+          if (s.labels && w > 40 && h > 40) text(x + 7, y + 5 + fs + 4, num(r.v), { color: inkOn(colour(r)) });
           return;
         }
         const tot = list.reduce((a, r) => a + r.v, 0);
@@ -358,17 +369,17 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       const pts = rows.map((r, i) => [pl + slot * i + slot / 2, pt + ph * (1 - frac(r.v))]);
       if (s.type === 'area') {
         const poly = [[pts[0][0], pt + ph], ...pts, [pts[pts.length - 1][0], pt + ph]].map(([x, y]) => `${(x - pl).toFixed(1)}px ${(y - pt).toFixed(1)}px`).join(', ');
-        box(pl, pt, pw, ph, { background: s.colours === 'focus' ? k.grey : main, opacity: s.colours === 'focus' ? 0.5 : 0.28, clipPath: `polygon(${poly})` });
+        box(pl, pt, pw, ph, { background: s.colours === 'focus' ? others : main, opacity: s.colours === 'focus' ? 0.5 : 0.28, clipPath: `polygon(${poly})` });
       }
       pts.slice(1).forEach((q, i) => {
         const a = pts[i], dx = q[0] - a[0], dy = q[1] - a[1];
         const lw = LW[s.lineW] || 2.2;
-        box(a[0], a[1] - lw / 2, Math.hypot(dx, dy), lw, { background: s.colours === 'one' || (s.type === 'area' && s.colours !== 'focus') ? main : k.grey, transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%' });
+        box(a[0], a[1] - lw / 2, Math.hypot(dx, dy), lw, { background: s.colours === 'one' || (s.type === 'area' && s.colours !== 'focus') ? main : others, transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 50%' });
       });
       rows.forEach((r, i) => {
         const [x, y] = pts[i], on = s.colours === 'focus' && r.l === s.focus, d = on ? 10 : 7;
         const f = fillOf(r.l);
-        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? cat[r.i % cat.length] : on || s.colours === 'one' ? main : k.grey) });
+        if (s.markers || on || f) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: f ?? (s.colours === 'rainbow' ? cat[r.i % cat.length] : on || s.colours === 'one' ? main : others) });
         box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipOf(r), r.l);
         anchors[r.l] = { x, y: y - (s.labels || on ? 18 : 4), side: 'up' };
         if (s.labels || on) text(x, y - 18, num(r.v), { transform: 'translateX(-50%)', ...hi(r.l) });
@@ -384,7 +395,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         const yTop = pt + ph * (1 - frac(b)), yBot = pt + ph * (1 - frac(a));
         box(c0, yTop, thick, Math.max(1, yBot - yTop), { background: r.total ? (dark ? '#8b93a1' : '#5b6472') : colour(r) }, r.total ? [['Total', num(mx)]] : tipOf(r), r.total ? undefined : r.l);
         if (!r.total && i < rows.length) box(c0 + thick, yTop, slot - thick, 1, { background: k.axis });
-        if (s.labels) { const inn = s.labelPos === 'inside' && yBot - yTop > fs + 8; text(c0 + thick / 2, inn ? yTop + 4 : yTop - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: '#ffffff', fontWeight: 600 } : {}) }); }
+        if (s.labels) { const inn = s.labelPos === 'inside' && yBot - yTop > fs + 8; text(c0 + thick / 2, inn ? yTop + 4 : yTop - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: inkOn(r.total ? (dark ? '#8b93a1' : '#5b6472') : colour(r)), fontWeight: 600 } : {}) }); }
         xLabel(c0 + thick / 2, pt + ph + 7, r.l, r.total ? { color: k.head, fontWeight: 700 } : undefined);
         if (!r.total) cum += r.v;
       });
@@ -396,13 +407,13 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         const end = pl + pw * frac(r.v);
         box(pl, c0, end - pl, thick, { background: colour(r), borderRadius: '0 4px 4px 0' }, tipOf(r), r.l);
         anchors[r.l] = { x: end + (s.labels && s.labelPos !== 'inside' ? 8 + num(r.v).length * fs * 0.6 : 4), y: c0 + thick / 2, side: 'right' };
-        if (s.labels) { const inn = s.labelPos === 'inside' && end - pl > 36; text(inn ? end - 5 : end + 5, c0 + thick / 2 - half, num(r.v), inn ? { transform: 'translateX(-100%)', color: '#ffffff', fontWeight: 600 } : undefined); }
+        if (s.labels) { const inn = s.labelPos === 'inside' && end - pl > 36; text(inn ? end - 5 : end + 5, c0 + thick / 2 - half, num(r.v), inn ? { transform: 'translateX(-100%)', color: inkOn(colour(r)), fontWeight: 600 } : undefined); }
         text(pl - 8, c0 + thick / 2 - half, r.l, { transform: 'translateX(-100%)', ...nameStyle(pl - at - 12), ...hi(r.l) });
       } else {
         const y = pt + ph * (1 - frac(r.v));
         box(c0, y, thick, pt + ph - y, { background: colour(r), borderRadius: '4px 4px 0 0' }, tipOf(r), r.l);
         anchors[r.l] = { x: c0 + thick / 2, y: y - (s.labels && s.labelPos !== 'inside' ? 18 : 4), side: 'up' };
-        if (s.labels) { const inn = s.labelPos === 'inside' && pt + ph - y > fs + 8; text(c0 + thick / 2, inn ? y + 4 : y - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: '#ffffff', fontWeight: 600 } : {}) }); }
+        if (s.labels) { const inn = s.labelPos === 'inside' && pt + ph - y > fs + 8; text(c0 + thick / 2, inn ? y + 4 : y - 16, num(r.v), { transform: 'translateX(-50%)', ...(inn ? { color: inkOn(colour(r)), fontWeight: 600 } : {}) }); }
         xLabel(c0 + thick / 2, pt + ph + 7, r.l);
       }
     });
@@ -413,7 +424,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     if (!t) return;
     const a = s.noteOn ? anchors[s.noteOn] : undefined, r = a && rows.find(x => x.l === s.noteOn);
     // Neutral ink, so the note reads on any colour; the item's colour goes on the leader line.
-    const lead = r && colour(r) !== k.grey ? colour(r) : k.faint;
+    const lead = r && colour(r) !== others ? colour(r) : k.faint;
     const style: React.CSSProperties = { position: 'absolute', ...font, whiteSpace: 'normal', overflowWrap: 'anywhere', lineHeight: `${noteLH}px`, fontSize: fs + 1, fontWeight: 600, color: k.head, zIndex: 4 };
     const tip: Tip = [['Note', t]];
     if (a && a.side === 'right') { S.push({ text: t, tip, style: { ...style, width: 'max-content', maxWidth: noteW, left: a.x + 8, top: a.y, transform: 'translateY(-50%)', textAlign: 'left' } }); return; }
