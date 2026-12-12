@@ -4,8 +4,11 @@
 import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
 /** stacked: with two or more series, columns and bars stack instead of standing side by side.
- *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex. */
-export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string }
+ *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex.
+ *  also: more highlighted items beside spec.focus. moreNotes: up to two more notes beside spec.note. */
+export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string; also?: string[]; moreNotes?: LessonChartNote[] }
+export interface LessonChartNote { note: string; on: string }
+export const MAX_NOTES = 3;
 export interface LessonChartData {
   layout: 'one' | 'two';
   table: MakeoverTable;
@@ -56,7 +59,12 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     const tint = (p.spec as { tint?: unknown } | undefined)?.tint;
     const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '' };
     const rest = typeof p.rest === 'string' && (p.rest === 'light' || /^#[0-9a-f]{6}$/i.test(p.rest)) ? p.rest : '';
-    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}) };
+    const also = Array.isArray(p.also) ? p.also.filter((l): l is string => typeof l === 'string' && !!l).map(l => l.slice(0, 80)).slice(0, 50) : [];
+    const moreNotes = Array.isArray(p.moreNotes) ? p.moreNotes.slice(0, MAX_NOTES - 1).map(n => {
+      const o = (n && typeof n === 'object' ? n : {}) as Record<string, unknown>;
+      return { note: str(o.note, 140), on: str(o.on, 80) };
+    }) : [];
+    return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}), ...(also.length ? { also } : {}), ...(moreNotes.length ? { moreNotes } : {}) };
   };
   const first = panel(charts[0]);
   const table = normalizeTable(d.table);

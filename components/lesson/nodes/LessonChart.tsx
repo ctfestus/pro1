@@ -19,24 +19,27 @@ import {
   CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, SHOW, SORT_L, TYPE_L, dataOf, tableFromCells,
   type MakeoverSpec, type MakeoverTable,
 } from '@/lib/chart-makeover';
-import { CHART_HEIGHT, HEIGHT_RANGE, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart, type LessonChartData } from '@/lib/lesson-chart';
+import {
+  CHART_HEIGHT, HEIGHT_RANGE, MAX_NOTES, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart,
+  type LessonChartData, type LessonChartNote, type LessonChartPanel,
+} from '@/lib/lesson-chart';
 
 // The course editor's accent colours. Empty follows the course accent; anything else not listed is a custom colour.
 const COURSE_TINTS = (Object.entries(THEME_ACCENT_COLORS) as [string, string][]).map(([k, v]) => [v, k[0].toUpperCase() + k.slice(1)] as const);
 const tintOf = (hex: string) => COURSE_TINTS.find(([v]) => v.toLowerCase() === hex.toLowerCase())?.[0];
 
-const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'One colour'], ['focus', 'Highlight one'], ['rainbow', 'Many colours']];
+const COLOURS: [MakeoverSpec['colours'], string][] = [['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']];
 const SIZES: [MakeoverSpec['fontSize'], string][] = [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']];
 
 const noop = () => {};
 const PIE_LIKE: MakeoverSpec['type'][] = ['pie', 'donut', 'treemap'];
 
-// Many colours and extra series: the chart's own colour first, then the course colours that stay apart side by side.
+// Multi and extra series: the chart's own colour first, then the course colours that stay apart side by side.
 const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT_COLORS.forest, THEME_ACCENT_COLORS.rose];
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ spec, table, stacked, rest, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; stacked: boolean; rest?: string; dark: boolean; height: number }) {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -54,7 +57,7 @@ function FitChart({ spec, table, stacked, rest, dark, height }: { spec: Makeover
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -115,6 +118,18 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const setCaption = (i: number, caption: string) => save({ ...d, charts: d.charts.map((c, k) => (k === i ? { ...c, caption: caption.slice(0, 80) } : c)) as LessonChartData['charts'] });
   const setStacked = (stacked: boolean) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, stacked } : c)) as LessonChartData['charts'] });
   const setRest = (rest: string) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, rest } : c)) as LessonChartData['charts'] });
+  // Highlighted items and notes: the first stays in the spec (as a makeover chart has it), the rest on the panel.
+  const setPanel = (f: (c: LessonChartPanel) => LessonChartPanel) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? f(c) : c)) as LessonChartData['charts'] });
+  const lit = [spec.focus, ...(d.charts[at].also ?? [])].filter(Boolean);
+  const setLit = (list: string[]) => {
+    const inOrder = d.table.rows.map(r => r.label).filter(l => list.includes(l));
+    setPanel(c => ({ ...c, also: inOrder.slice(1), spec: { ...c.spec, focus: inOrder[0] ?? '' } }));
+  };
+  const notes: LessonChartNote[] = [{ note: spec.note, on: spec.noteOn }, ...(d.charts[at].moreNotes ?? [])];
+  const setNotes = (list: LessonChartNote[]) => {
+    const [first = { note: '', on: '' }, ...more] = list;
+    setPanel(c => ({ ...c, moreNotes: more, spec: { ...c.spec, note: first.note, noteOn: first.on } }));
+  };
   const setLayout = (layout: LessonChartData['layout']) => { save({ ...d, layout }); if (layout === 'one') setSel(0); };
   // Pie, donut and treemap read only with a colour per item and their labels; a pie names its slices in the legend.
   const setType = (type: MakeoverSpec['type']) => setSpec({ type, ...(PIE_LIKE.includes(type) && spec.colours === 'one' ? { colours: 'rainbow', labels: true, legend: type !== 'treemap' || spec.legend } : {}) });
@@ -129,7 +144,11 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
     const labels = new Set(table.rows.map(r => r.label));
     const fix = (l: string) => { const n = renamed.get(l) ?? l; return labels.has(n) ? n : ''; };
     const legend = table.columns.length > 1 && base.table.columns.length < 2;
-    save({ ...base, table, charts: base.charts.map(c => ({ ...c, spec: { ...c.spec, ...patch, focus: fix(c.spec.focus) || table.rows[0].label, noteOn: fix(c.spec.noteOn), ...(legend ? { legend: true } : {}) } })) as LessonChartData['charts'] });
+    save({ ...base, table, charts: base.charts.map(c => {
+      const lit = [...new Set([c.spec.focus, ...(c.also ?? [])].map(fix).filter(Boolean))];
+      return { ...c, also: lit.slice(1), moreNotes: c.moreNotes?.map(n => ({ ...n, on: fix(n.on) })),
+        spec: { ...c.spec, ...patch, focus: lit[0] || table.rows[0].label, noteOn: fix(c.spec.noteOn), ...(legend ? { legend: true } : {}) } };
+    }) as LessonChartData['charts'] });
   };
   const setCells = (next: Cells) => {
     const was = sheet ?? [];
@@ -237,7 +256,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
-                <FitChart spec={c.spec} table={t} stacked={c.stacked} rest={c.rest} dark={dark} height={height} />
+                <FitChart panel={c} table={t} dark={dark} height={height} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
@@ -303,11 +322,20 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   onClick={() => setSpec({ colours: k, ...(k === 'focus' && !spec.focus ? { focus: items[0] ?? '' } : {}) })}>{l}</button>)}
               </div>
               {spec.colours === 'focus' && (
-                <label className="lesson-ch__field"><span>Highlighted item</span>
-                  <select value={spec.focus} onChange={e => setSpec({ focus: e.target.value })}>
-                    {items.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </label>
+                <div className="lesson-ch__field" role="group" aria-label="Highlighted items"><span>Highlighted items</span>
+                  <div className="lesson-ch__checks">
+                    {items.map(l => {
+                      const on = lit.includes(l);
+                      return (
+                        <label key={l} className="lesson-ch__check" title={l}>
+                          {/* The last ticked item stays: with none, the whole chart would be grey. */}
+                          <input type="checkbox" checked={on} disabled={on && lit.length === 1} onChange={e => setLit(e.target.checked ? [...lit, l] : lit.filter(x => x !== l))} />
+                          <span>{l}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
               )}
               {spec.colours === 'focus' && cols.length === 1 && <p className="lesson-ch__label">Highlight colour</p>}
               {spec.colours !== 'rainbow' && (
@@ -345,15 +373,33 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
 
             <div className="lesson-ch__group">
               <p className="lesson-ch__label">Annotation</p>
-              <textarea rows={2} value={spec.note} placeholder="For example: Up 12% on Q2" aria-label="Annotation"
-                onChange={e => setSpec({ note: e.target.value.slice(0, 140), ...(!spec.noteOn && pinnable ? { noteOn: spec.focus || items[0] || '' } : {}) })} />
-              {spec.note.trim() && pinnable && (
-                <label className="lesson-ch__field"><span>Pinned to</span>
-                  <select value={spec.noteOn} onChange={e => setSpec({ noteOn: e.target.value })}>
-                    <option value="">Free on the chart</option>
-                    {items.map(l => <option key={l} value={l}>{l}</option>)}
-                  </select>
-                </label>
+              {notes.map((n, i) => {
+                const put = (patch: Partial<LessonChartNote>) => setNotes(notes.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+                return (
+                  <div key={i} className="lesson-ch__note">
+                    {notes.length > 1 && (
+                      <div className="lesson-ch__note-head">
+                        <span>Note {i + 1}</span>
+                        <button type="button" aria-label={`Remove note ${i + 1}`} title="Remove note" onClick={() => setNotes(notes.filter((_, j) => j !== i))}><X size={12} weight="bold" /></button>
+                      </div>
+                    )}
+                    <textarea rows={2} value={n.note} placeholder="For example: Up 12% on Q2" aria-label={`Annotation ${i + 1}`}
+                      onChange={e => put({ note: e.target.value.slice(0, 140), ...(!n.on && pinnable ? { on: lit[i] || items[0] || '' } : {}) })} />
+                    {n.note.trim() && pinnable && (
+                      <label className="lesson-ch__field"><span>Pinned to</span>
+                        <select value={n.on} onChange={e => put({ on: e.target.value })}>
+                          <option value="">Free on the chart</option>
+                          {items.map(l => <option key={l} value={l}>{l}</option>)}
+                        </select>
+                      </label>
+                    )}
+                  </div>
+                );
+              })}
+              {pinnable && notes.length < MAX_NOTES && notes[notes.length - 1].note.trim() && (
+                <button type="button" className="lesson-ch__tool lesson-ch__add" onClick={() => setNotes([...notes, { note: '', on: [...lit, ...items].find(l => !notes.some(x => x.on === l)) ?? '' }])}>
+                  <Plus weight="bold" width={12} height={12} aria-hidden="true" /> Add a note
+                </button>
               )}
             </div>
 

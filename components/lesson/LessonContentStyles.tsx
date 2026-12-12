@@ -1824,6 +1824,14 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 .lesson-content .lesson-ch__check { display: flex; align-items: center; gap: 6px; color: var(--lb-text); font-size: 13px; cursor: pointer; }
 .lesson-content .lesson-ch__check input { accent-color: #3e93ff; margin: 0; }
+.lesson-content .lesson-ch__check { min-width: 0; }
+.lesson-content .lesson-ch__check span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-content .lesson-ch__note { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.lesson-content .lesson-ch__note + .lesson-ch__note { padding-top: 8px; border-top: 1px dashed var(--lb-line); }
+.lesson-content .lesson-ch__note-head { display: flex; align-items: center; justify-content: space-between; color: var(--lb-faint); font-size: 12px; }
+.lesson-content .lesson-ch__note-head button { display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; color: var(--lb-faint); background: transparent; cursor: pointer; }
+.lesson-content .lesson-ch__note-head button:hover { color: var(--lb-text); background: var(--lb-line2); }
+.lesson-content .lesson-ch__add { justify-self: start; }
 .lesson-content .lesson-ch__warn { margin: 0; color: var(--lb-text); font-size: 12px; }
 .lesson-content .lesson-ch__icon { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; color: var(--lb-sub); background: transparent; cursor: pointer; }
 .lesson-content .lesson-ch__icon:hover { background: var(--lb-chip); }
