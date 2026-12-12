@@ -2665,7 +2665,7 @@ export function CourseTaker({
 
                                 {/* Text */}
                                 <span className="flex-1 min-w-0">
-                                  <span className={`block text-[14px] leading-snug line-clamp-2 ${isCurrent ? 'font-semibold' : 'font-normal'}`}
+                                  <span className={`text-[14px] leading-snug line-clamp-2 ${isCurrent ? 'font-semibold' : 'font-normal'}`}
                                     style={{ color: isDark ? '#ACB8C5' : isCurrent ? '#111' : '#1f2937' }}>
                                     {title}
                                   </span>
