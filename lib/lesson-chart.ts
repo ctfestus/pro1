@@ -6,7 +6,7 @@ import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type
 /** stacked: with two or more series, columns and bars stack instead of standing side by side.
  *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex.
  *  also: more highlighted items beside spec.focus. moreNotes: up to two more notes beside spec.note.
- *  hideAxis: the value axis is left out while data labels are on. */
+ *  hideAxis: the value axis is left out. */
 export interface LessonChartPanel { caption: string; spec: MakeoverSpec; stacked: boolean; rest?: string; also?: string[]; moreNotes?: LessonChartNote[]; hideAxis?: boolean }
 export interface LessonChartNote { note: string; on: string }
 export const MAX_NOTES = 3;

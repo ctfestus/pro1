@@ -411,8 +411,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                     <input type="checkbox" checked={!!spec[k]} onChange={e => setSpec({ [k]: e.target.checked })} /> {l}
                   </label>
                 ))}
-                {/* With the values on the marks, the value axis can go (it comes back when the labels are turned off). */}
-                {axis && spec.type !== 'scatter' && spec.labels && (
+                {axis && spec.type !== 'scatter' && (
                   <label className="lesson-ch__check">
                     <input type="checkbox" checked={!d.charts[at].hideAxis} onChange={e => setPanel(c => ({ ...c, hideAxis: !e.target.checked }))} /> {spec.type === 'bar' ? 'X-axis' : 'Y-axis'}
                   </label>

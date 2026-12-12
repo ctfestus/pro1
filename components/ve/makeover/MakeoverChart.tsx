@@ -76,7 +76,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   /** More items in the highlight colour beside spec.focus, and more notes beside spec.note (the lesson Chart block). */
   also?: string[];
   moreNotes?: { note: string; on: string }[];
-  /** Leave out the value axis numbers (and its title) while data labels show the values (the lesson Chart block). */
+  /** Leave out the value axis numbers and its title (the lesson Chart block). */
   hideAxis?: boolean;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
@@ -270,8 +270,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
     const max = fitAxis ? min + Math.max(1, Math.ceil((mx - min) / step)) * step : Math.max(min + step, Math.ceil(mx / step) * step);
     // A bar chart keeps room on its right for the value beside the longest bar and for the last axis number.
     const valueRoom = s.labels && s.labelPos !== 'inside' ? Math.max(...rows.map(r => textWidth(num(r.v), fs)), textWidth(num(mx), fs)) + 10 : 0;
-    // The values are on the marks, so the value axis can go: its numbers, its title and the room they took.
-    const noVals = !!hideAxis && s.labels;
+    // The value axis can go: its numbers, its title and the room they took.
+    const noVals = !!hideAxis;
     const pl = bar ? Math.max(small ? 78 : 100, nameRoom(W * 0.42) + 14) + at : noVals ? 8 : Math.max(small ? 34 : 42, tickRoom(min, max, step) + 12) + at;
     const pr = bar ? Math.max(34, valueRoom, textWidth(tick(max), fs) / 2 + 4) + (barNoteW ? barNoteW + 8 : 0) : 12, pt = top + (bar ? 0 : 14);
     const pw = W - pl - pr;
