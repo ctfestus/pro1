@@ -195,6 +195,26 @@ function kindIcon(kind: string): React.ComponentType<{ className?: string; weigh
     : ListChecks;
 }
 
+// Questions next to each other in a module form one quiz: the outline lists the quiz once, and
+// the player steps through its questions with dots and ends on its results. Each question is still
+// its own slide, saved and scored on its own, so progress and XP are counted exactly as before.
+interface QuizRun { members: number[]; name: string }
+function quizRunsFor(questions: any[]): (QuizRun | null)[] {
+  const at: (QuizRun | null)[] = questions.map(() => null);
+  let inModule: QuizRun[] = [];
+  const nameModule = () => inModule.forEach((r, i) => { r.name = inModule.length > 1 ? `Quiz ${i + 1}` : 'Quiz'; });
+  let run: QuizRun | null = null;
+  questions.forEach((q, idx) => {
+    if (q?.isSection) { nameModule(); inModule = []; run = null; return; }
+    if (slideKind(q) !== 'Question') { run = null; return; }
+    if (!run) { run = { members: [], name: 'Quiz' }; inModule.push(run); }
+    run.members.push(idx);
+    at[idx] = run;
+  });
+  nameModule();
+  return at;
+}
+
 // Minutes a reading takes at about 200 words a minute; 0 when it has no text.
 function readingMinutes(lesson: any): number {
   const text = lesson?.doc ? lessonPlainText(lesson.doc, Infinity) : String(lesson?.body ?? '').replace(/<[^>]*>/g, ' ');
@@ -371,7 +391,7 @@ export function CourseTaker({
   const [lockedToast, setLockedToast] = useState<string | null>(null);
   const questions = useMemo(() => config.questions || [], [config.questions]);
   // Question number (Q1, Q2, ...) for every scored slide, in course order; 0 for the rest. The
-  // outline, the eyebrow and the unfinished-items buttons all use it, so "Q3" means one thing.
+  // unfinished-items buttons use it.
   const questionNoAt = useMemo(() => {
     let n = 0;
     return questions.map((q: any) => (isScorableSlide(q) ? ++n : 0));
@@ -381,17 +401,25 @@ export function CourseTaker({
     let n = 0;
     return questions.map((q: any) => { if (q?.isSection) n += 1; return n; });
   }, [questions]);
-  // The line over an item's title: its module, then what it is (Q3, Project, Video). A reading
-  // shows how long it takes instead, since the outline already says it is a reading.
-  const stepEyebrow = (q: any, idx: number) => {
+  const quizRunAt = useMemo(() => quizRunsFor(questions), [questions]);
+  // The quiz whose results are showing, by the slide they were opened from. Any move to another
+  // slide closes them, since the index no longer matches.
+  const [quizResultsAt, setQuizResultsAt] = useState<number | null>(null);
+  // The line over an item's title: its module, then what it is (Quiz, Project, Video). A reading
+  // shows how long it takes instead, since the outline already says it is a reading. A question
+  // in a quiz of several also says which one it is.
+  const stepEyebrow = (q: any, idx: number, extra?: string) => {
     const kind = slideKind(q);
-    const Icon = kind === 'Reading' ? Clock : kindIcon(kind);
+    const run = quizRunAt[idx];
+    const Icon = kind === 'Reading' ? Clock : run ? ListChecks : kindIcon(kind);
     const minutes = kind === 'Reading' ? readingMinutes(q?.lesson) : 0;
-    const what = kind === 'Reading' ? (minutes ? `${minutes} min` : '') : kind === 'Question' && questionNoAt[idx] > 0 ? `Q${questionNoAt[idx]}` : kind;
+    const what = kind === 'Reading' ? (minutes ? `${minutes} min` : '') : run ? run.name : kind;
+    const after = extra ?? (run && run.members.length > 1 ? `Question ${run.members.indexOf(idx) + 1}` : '');
     return (
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold mb-1.5" style={{ color: accent }}>
         {moduleNoAt[idx] > 0 && <span>Module {moduleNoAt[idx]}</span>}
         {what && <span className="inline-flex items-center gap-1"><Icon weight="duotone" className="w-3.5 h-3.5" />{what}</span>}
+        {after && <span style={{ color: txtFaint }}>{after}</span>}
       </p>
     );
   };
@@ -1899,8 +1927,12 @@ export function CourseTaker({
     if (deltaX < 0) {
       // Swipe left -> next
       if (isChecking) {
-        // Feedback already shown -- advance
-        handleNext();
+        // Feedback already shown -- advance, through the quiz and its results when in one
+        const run = quizRunAt[currentQuestionIndex];
+        if (run && quizHasResults(run)) {
+          if (run.members.every(m => !!answers[questions[m].id])) setQuizResultsAt(currentQuestionIndex);
+          else nextInQuiz(run);
+        } else handleNext();
       } else if (!isChecking && isAnswered() && showAnswers === 'none') {
         // Direct mode -- submit and advance
         handleNextDirect();
@@ -1908,6 +1940,7 @@ export function CourseTaker({
     } else {
       // Swipe right -> previous (only when not locked in feedback)
       if (!isChecking && currentQuestionIndex > 0) {
+        setQuizResultsAt(null);
         setCurrentQuestionIndex(prev => prev - 1);
       }
     }
@@ -2029,6 +2062,119 @@ export function CourseTaker({
   };
 
 
+
+  // Move to a slide from inside a quiz (its dots, Next question, its results). Moving to the slide
+  // already showing only closes the results, so an answered question keeps its checked state.
+  const openSlide = (idx: number) => {
+    setQuizResultsAt(null);
+    if (idx === currentQuestionIndex) return;
+    setLessonOpen(false);
+    setCurrentQuestionIndex(idx);
+    setSelectedOption(null);
+    setFillBlankAnswer('');
+    setIsChecking(false);
+    setIsCorrect(null);
+  };
+  const quizDone = (run: QuizRun) => run.members.every(m => getSlideProgressStatus(questions[m]).completed);
+  // Results need the right answers, so they only show where the course reveals them per question.
+  const quizHasResults = (run: QuizRun) => showAnswers === 'per_question' && run.members.length > 1;
+  // From the outline: a finished quiz opens on its results, any other on its first open question.
+  const openQuiz = (run: QuizRun) => {
+    if (quizDone(run) && quizHasResults(run)) {
+      openSlide(run.members[0]);
+      setQuizResultsAt(run.members[0]);
+      return;
+    }
+    const next = run.members.find(m => !getSlideProgressStatus(questions[m]).completed && !isSlideLocked(m));
+    openSlide(next ?? run.members[0]);
+  };
+  // Next question inside a quiz: the next one not yet answered, coming round to any skipped earlier.
+  const nextInQuiz = (run: QuizRun) => {
+    const pos = run.members.indexOf(currentQuestionIndex);
+    const order = [...run.members.slice(pos + 1), ...run.members.slice(0, pos)];
+    const next = order.find(m => !answers[questions[m].id] && !isSlideLocked(m));
+    openSlide(next ?? run.members[Math.min(pos + 1, run.members.length - 1)]);
+  };
+  // Continue from a quiz's results: on to what follows the quiz, or the finish.
+  const leaveQuiz = (run: QuizRun) => {
+    const after = run.members[run.members.length - 1] + 1;
+    if (after < totalSlides) openSlide(after);
+    else if (reviewMode) {
+      // As Next does on the last slide in review mode: start again from the top.
+      answersRef.current = {};
+      setAnswers({});
+      openSlide(0);
+    } else { setQuizResultsAt(null); doFinish(score); }
+  };
+
+  // A finished quiz: the score as a small ring, then each question marked right or missed, with
+  // Review to open it again (answers stay locked, so reviewing earns nothing twice).
+  const quizResultsCard = (run: QuizRun) => {
+    const rightAt = run.members.map(m => isAnswerCorrect(questions[m], answers[questions[m].id]));
+    const right = rightAt.filter(Boolean).length;
+    const n = run.members.length;
+    const pct = Math.round((right / n) * 100);
+    const message = right === n ? 'Every answer right. Well done.'
+      : pct >= 60 ? 'Good work. Look over the ones you missed before you move on.'
+      : 'Look over the ones you missed, then go back to the lessons in this module.';
+    const R = 22, CIRC = 2 * Math.PI * R;
+    const last = run.members[run.members.length - 1] >= totalSlides - 1;
+    return (
+      <div className="rounded-xl overflow-clip" style={{ background: cardBgSolid }}>
+        <div className="px-4 sm:px-8 pt-5 sm:pt-8 pb-5 sm:pb-6">
+          {stepEyebrow(questions[run.members[0]], run.members[0], 'Results')}
+          <div className="flex items-center gap-4 mt-3 mb-5 sm:mb-6">
+            <span className="relative w-14 h-14 flex-shrink-0">
+              <svg viewBox="0 0 56 56" className="w-14 h-14 -rotate-90" aria-hidden>
+                <circle cx="28" cy="28" r={R} fill="none" strokeWidth="5" stroke={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.07)'} />
+                {pct > 0 && (
+                  <circle cx="28" cy="28" r={R} fill="none" strokeWidth="5" stroke={accent} strokeLinecap="round"
+                    strokeDasharray={`${(pct / 100) * CIRC} ${CIRC}`} className="transition-all duration-700" />
+                )}
+              </svg>
+              <span className="absolute inset-0 grid place-items-center text-[13px] font-bold tabular-nums" style={{ color: txt }}>{pct}%</span>
+            </span>
+            <div className="min-w-0">
+              <h2 className={`text-lg sm:text-xl font-semibold leading-snug ${textColor}`}>You got {right} of {n} right</h2>
+              <p className="text-[14px] mt-0.5" style={{ color: txtMuted }}>{message}</p>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {run.members.map((m, pos) => (
+              <button key={m} type="button" onClick={() => openSlide(m)}
+                className={`w-full flex items-start gap-3 text-left rounded-xl px-3.5 py-3 transition-colors ${isDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.04]'}`}
+                style={{ background: isDark ? 'rgba(255,255,255,0.035)' : '#f7f7f8' }}>
+                {rightAt[pos]
+                  ? <CheckCircle weight="fill" className="mt-0.5 w-5 h-5 flex-shrink-0" style={{ color: rightInk }} />
+                  : <XCircle weight="fill" className="mt-0.5 w-5 h-5 flex-shrink-0" style={{ color: wrongInk }} />}
+                <span className="flex-1 min-w-0">
+                  <span className="block text-[12px] font-semibold" style={{ color: txtFaint }}>
+                    Question {pos + 1}, {rightAt[pos] ? 'right' : 'missed'}
+                  </span>
+                  <span className="text-[14px] leading-snug line-clamp-2" style={{ color: txt }}>{questionLabel(questions[m])}</span>
+                </span>
+                <span className="self-center text-[13px] font-semibold flex-shrink-0" style={{ color: txtFaint }}>Review</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className={`px-4 sm:px-8 py-3 sm:py-4 flex items-center gap-2 sm:justify-end ${PIN_ON_PHONES}`}
+          style={{ background: cardBgSolid, borderTop: `1px solid ${isDark ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.045)'}` }}>
+          <button type="button" onClick={() => openSlide(run.members[0])}
+            className="px-4 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95"
+            style={{ background: isDark ? 'rgba(255,255,255,0.06)' : '#f4f5f7', color: txt }}>
+            Review answers
+          </button>
+          <button type="button" onClick={() => leaveQuiz(run)}
+            className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95"
+            style={{ background: accent, color: 'white' }}>
+            {last ? 'Finish Course' : 'Continue'}
+            <CaretRight weight="bold" className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    );
+  };
 
   const handleNextDirect = () => {
     setLessonOpen(false);
@@ -2617,22 +2763,27 @@ export function CourseTaker({
                       {!isCollapsed && (
                         <div className="px-2 pb-3 space-y-0.5">
                           {group.slides.map(({ q, idx }) => {
-                            const progressStatus = getSlideProgressStatus(q);
-                            const isDoneQ = progressStatus.completed;
-                            const isCurrent = idx === currentQuestionIndex;
+                            // A quiz is one entry, listed at its first question.
+                            const run = quizRunAt[idx];
+                            if (run && run.members[0] !== idx) return null;
+                            const doneCount = run ? run.members.filter(m => getSlideProgressStatus(questions[m]).completed).length : 0;
+                            const isDoneQ = run ? doneCount === run.members.length : getSlideProgressStatus(q).completed;
+                            const partPct = run && !isDoneQ ? (doneCount / run.members.length) * 100 : 0;
+                            const isCurrent = run ? run.members.includes(currentQuestionIndex) : idx === currentQuestionIndex;
                             const locked = isSlideLocked(idx);
 
-                            const title = slideTitle(q);
+                            const title = run ? run.name : slideTitle(q);
 
-                            const kind = slideKind(q);
-                            const KindIcon = kindIcon(kind);
+                            const kind = run ? 'Quiz' : slideKind(q);
+                            const KindIcon = run ? ListChecks : kindIcon(kind);
 
                             return (
                               <button
                                 key={q.id}
                                 onClick={() => {
                                   if (locked) { notifyLocked(); return; }
-                                  setCurrentQuestionIndex(idx);
+                                  if (run) openQuiz(run);
+                                  else { setQuizResultsAt(null); setCurrentQuestionIndex(idx); }
                                   if (typeof window !== 'undefined' && window.innerWidth < 640) setSidebarOpen(false);
                                 }}
                                 className={`w-full flex items-start gap-3 text-left rounded-xl px-2.5 py-2.5 transition-colors ${isCurrent ? '' : locked ? '' : isDark ? 'hover:bg-white/[0.06]' : 'hover:bg-black/[0.04]'}`}
@@ -2644,16 +2795,25 @@ export function CourseTaker({
                               >
                                 {/* Status circle */}
                                 <span
-                                  className="mt-0.5 w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
+                                  className="relative mt-0.5 w-6 h-6 rounded-full flex items-center justify-center flex-shrink-0"
                                   style={{
                                     background: isDoneQ ? accent : isDark ? 'rgba(255,255,255,0.06)' : '#eef1f5',
                                     border: isDoneQ
                                       ? 'none'
-                                      : isCurrent
+                                      : isCurrent && !partPct
                                         ? `2px solid ${accent}`
                                         : `2px solid ${isDark ? 'rgba(255,255,255,0.12)' : '#dce1e8'}`,
                                   }}
                                 >
+                                  {/* A quiz under way fills its ring as questions are answered. */}
+                                  {partPct > 0 && (
+                                    <span aria-hidden className="absolute -inset-[2px] rounded-full"
+                                      style={{
+                                        background: `conic-gradient(${accent} ${partPct}%, transparent 0)`,
+                                        WebkitMask: 'radial-gradient(circle, transparent 9.5px, #000 10px)',
+                                        mask: 'radial-gradient(circle, transparent 9.5px, #000 10px)',
+                                      }} />
+                                  )}
                                   {isDoneQ ? (
                                     <Check weight="bold" className="w-3.5 h-3.5 text-white" />
                                   ) : locked ? (
@@ -2672,7 +2832,7 @@ export function CourseTaker({
                                   <span className="flex items-center gap-1.5 mt-0.5 text-[12px]"
                                     style={{ color: txtFaint }}>
                                     <KindIcon weight="duotone" className="w-3 h-3 flex-shrink-0" />
-                                    {kind === 'Question' && questionNoAt[idx] > 0 ? `Q${questionNoAt[idx]}` : kind}
+                                    {kind}
                                   </span>
                                 </span>
                               </button>
@@ -3200,7 +3360,9 @@ export function CourseTaker({
 
                       </div>
                     );
-                  })() : <div
+                  })() : quizResultsAt === currentQuestionIndex && quizRunAt[currentQuestionIndex]
+                    ? quizResultsCard(quizRunAt[currentQuestionIndex]!)
+                    : <div
                     className="rounded-xl overflow-clip"
                     style={{
                       background: isDark ? '#1E1F26' : '#ffffff',
@@ -3208,6 +3370,34 @@ export function CourseTaker({
                   >
                   <div className="px-4 sm:px-8 pt-5 sm:pt-8 pb-5 sm:pb-8">
                   {stepEyebrow(currentQuestion, currentQuestionIndex)}
+                  {(() => {
+                    // Where the learner is in the quiz: the current question is the larger dot,
+                    // answered ones are lighter. Right and wrong wait for the results.
+                    const run = quizRunAt[currentQuestionIndex];
+                    if (!run || run.members.length < 2) return null;
+                    return (
+                      <div role="group" aria-label="Quiz questions" className="flex flex-wrap gap-1 -ml-1 mb-3 sm:mb-4">
+                        {run.members.map((m, pos) => {
+                          const now = m === currentQuestionIndex;
+                          const answered = !!answers[questions[m].id];
+                          return (
+                            <button key={m} type="button"
+                              onClick={() => { if (isSlideLocked(m)) { notifyLocked(); return; } openSlide(m); }}
+                              aria-label={`Question ${pos + 1}${answered ? ', answered' : ''}`}
+                              aria-current={now ? 'step' : undefined}
+                              className="w-6 h-6 rounded-full grid place-items-center focus-visible:outline-none focus-visible:ring-2"
+                              style={{ '--tw-ring-color': `${accent}55` } as React.CSSProperties}>
+                              <span className="rounded-full transition-all duration-200"
+                                style={{
+                                  width: now ? 10 : 8, height: now ? 10 : 8,
+                                  background: now ? accent : answered ? `${accent}8C` : (isDark ? 'rgba(255,255,255,0.16)' : '#dce1e8'),
+                                }} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                   <h2 className={`text-lg sm:text-2xl font-semibold leading-snug mb-5 sm:mb-8 ${textColor}`}>
                     {questionType === 'fill_blank' && /_{3,}/.test(currentQuestion.question)
                       ? currentQuestion.question.split(/_{3,}/).map((part: string, partIdx: number, parts: string[]) => (
@@ -3587,6 +3777,13 @@ export function CourseTaker({
 
                     const hasLesson = (currentQuestion?.lesson?.doc || currentQuestion?.lesson?.body || currentQuestion?.lesson?.videoUrl || currentQuestion?.lesson?.imageUrl || currentQuestion?.lesson?.pdfUrl || currentQuestion?.lesson?.audioUrl) && (config as any).lessonTiming !== 'before';
                     const isLastSlide = currentQuestionIndex >= totalSlides - 1;
+                    // Inside a quiz with results, the button steps through the quiz and then opens them.
+                    const run = quizRunAt[currentQuestionIndex];
+                    const quizStep = run && quizHasResults(run)
+                      ? run.members.every(m => !!answers[questions[m].id])
+                        ? { label: 'See results', go: () => setQuizResultsAt(currentQuestionIndex) }
+                        : { label: 'Next question', go: () => nextInQuiz(run) }
+                      : null;
                     if (showAnswers === 'per_question') {
                       // Nothing to say until there is an answer: choice questions check on click, so only
                       // fill-in and ordering questions need a Check button before then.
@@ -3634,10 +3831,10 @@ export function CourseTaker({
                                 {isCorrect ? 'Review lesson' : 'Why?'}
                               </button>
                             )}
-                            <button onClick={handleNext}
+                            <button onClick={quizStep ? quizStep.go : handleNext}
                               className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95"
                               style={{ background: accent, color: 'white' }}>
-                              {isLastSlide ? 'Finish' : 'Continue'}
+                              {quizStep ? quizStep.label : isLastSlide ? 'Finish' : 'Continue'}
                               <CaretRight weight="bold" className="w-4 h-4" />
                             </button>
                           </div>
