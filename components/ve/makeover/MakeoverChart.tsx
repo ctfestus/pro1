@@ -192,11 +192,18 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       pie = { cx, cy, r: D / 2, hole, ends: rows.map(r => (run += r.v / tot * 360)), tips: rows.map(r => [...tipOf(r), ['Share', `${Math.round(r.v / tot * 100)}%`]]), labels: rows.map(r => r.l) };
       if (hole) box(cx - D * hole / 2, cy - D * hole / 2, D * hole, D * hole, { borderRadius: '50%', background: bg });
       if (around) {
-        // As in Excel and Power BI: a label sits just outside its own slice with no line. Only a label that had to
-        // move away (crowded small slices) gets a leader, made of straight parts: out from the middle of the slice's
-        // edge to a bend, then a short level line into the label.
+        // As in Excel and Power BI: a label sits just outside its own slice with no line, beside it on the sides,
+        // centred above it at the top and below it at the bottom. Only a label that had to move away (crowded small
+        // slices) gets a leader, in straight parts: out from the middle of the slice's edge to a bend, then a short
+        // level line into the label.
         const R = D / 2, near = R + 6, far = R + gap + 8;
-        const ls = rows.map((r, i) => { const y0 = cy - near * Math.cos(mids[i]) - lh / 2; return { r, mid: mids[i], right: Math.sin(mids[i]) >= 0, y0, y: y0 }; });
+        const ls = rows.map((r, i) => {
+          const sn = Math.sin(mids[i]), cs = Math.cos(mids[i]), w = wOf(r);
+          // How far the label hangs off its point: 1 all to the right, 0 centred, -1 all to the left.
+          const t = Math.max(-1, Math.min(1, sn * 1.6)), ax = cx + near * sn;
+          const y0 = cy - near * cs - lh / 2 - (lh / 2) * cs;
+          return { r, sn, mid: mids[i], right: sn >= 0, w, x0: ax - w * (1 - t) / 2, y0, y: y0 };
+        });
         [true, false].forEach(right => {
           const one = ls.filter(l => l.right === right).sort((p, q) => p.y - q.y);
           one.forEach((l, i) => { l.y = Math.max(l.y, i ? one[i - 1].y + lh : top); });
@@ -205,17 +212,17 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         const soft = dark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)', dir = (right: boolean) => (right ? 1 : -1);
         const line = (x0: number, y0: number, x1: number, y1: number) =>
           box(x0, y0, Math.hypot(x1 - x0, y1 - y0), 0, { borderTop: `1px solid ${soft}`, transform: `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
-        ls.forEach(({ r, mid, right, y0, y }) => {
-          const moved = Math.abs(y - y0) > 2, ey = y + lh / 2, dy = ey - cy, rr = moved ? far : near;
-          const ax = cx + dir(right) * Math.sqrt(Math.max(0, rr * rr - dy * dy));
-          if (moved) {
-            const bend = ax - dir(right) * 8;
+        ls.forEach(({ r, mid, right, w, x0: nx, y0, y }) => {
+          let x0 = nx;
+          if (Math.abs(y - y0) > 2) {
+            // Moved: beside the pie on its side, with the leader.
+            const ey = y + lh / 2, dy = ey - cy, ax = cx + dir(right) * Math.sqrt(Math.max(0, far * far - dy * dy)), bend = ax - dir(right) * 8;
             line(cx + R * Math.sin(mid), cy - R * Math.cos(mid), bend, ey);
             line(bend, ey, ax, ey);
+            x0 = right ? ax + 3 : ax - 3 - w;
           }
           // The name in the body ink, the number after it in bold.
-          const tx = ax + dir(right) * 3, nameW = Math.min(textWidth(`${r.l} `, fs), wOf(r) - textWidth(valOf(r), fs) * 1.08);
-          const x0 = right ? tx : tx - wOf(r);
+          const nameW = Math.min(textWidth(`${r.l} `, fs), w - textWidth(valOf(r), fs) * 1.08);
           text(x0, y + 3, r.l, { maxWidth: Math.max(0, nameW - 3), overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
           text(x0 + nameW, y + 3, valOf(r), { color: k.head, fontWeight: 700 });
         });
