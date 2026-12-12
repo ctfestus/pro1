@@ -36,7 +36,7 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ spec, table, stacked, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; stacked: boolean; dark: boolean; height: number }) {
+function FitChart({ spec, table, stacked, rest, dark, height }: { spec: MakeoverSpec; table: MakeoverTable; stacked: boolean; rest?: string; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -54,7 +54,7 @@ function FitChart({ spec, table, stacked, dark, height }: { spec: MakeoverSpec; 
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -110,9 +110,11 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const at = Math.min(sel, shown.length - 1);
   const spec = d.charts[at].spec;
   const custom = spec.tint !== '' && !tintOf(spec.tint);
+  const rest = d.charts[at].rest ?? '', restCustom = rest.startsWith('#') && !tintOf(rest);
   const setSpec = (patch: Partial<MakeoverSpec>) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, spec: { ...c.spec, ...patch } } : c)) as LessonChartData['charts'] });
   const setCaption = (i: number, caption: string) => save({ ...d, charts: d.charts.map((c, k) => (k === i ? { ...c, caption: caption.slice(0, 80) } : c)) as LessonChartData['charts'] });
   const setStacked = (stacked: boolean) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, stacked } : c)) as LessonChartData['charts'] });
+  const setRest = (rest: string) => save({ ...d, charts: d.charts.map((c, i) => (i === at ? { ...c, rest } : c)) as LessonChartData['charts'] });
   const setLayout = (layout: LessonChartData['layout']) => { save({ ...d, layout }); if (layout === 'one') setSel(0); };
   // Pie, donut and treemap read only with a colour per item and their labels; a pie names its slices in the legend.
   const setType = (type: MakeoverSpec['type']) => setSpec({ type, ...(PIE_LIKE.includes(type) && spec.colours === 'one' ? { colours: 'rainbow', labels: true, legend: type !== 'treemap' || spec.legend } : {}) });
@@ -235,7 +237,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
-                <FitChart spec={c.spec} table={t} stacked={c.stacked} dark={dark} height={height} />
+                <FitChart spec={c.spec} table={t} stacked={c.stacked} rest={c.rest} dark={dark} height={height} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
@@ -307,6 +309,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   </select>
                 </label>
               )}
+              {spec.colours === 'focus' && cols.length === 1 && <p className="lesson-ch__label">Highlight colour</p>}
               {spec.colours !== 'rainbow' && (
                 <div className="lesson-ch__swatches" role="group" aria-label="Colour">
                     {[['', 'Course accent'] as const, ...COURSE_TINTS].map(([v, name]) => (
@@ -320,6 +323,24 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                     </label>
                 </div>
               )}
+              {spec.colours === 'focus' && cols.length === 1 && (<>
+                <p className="lesson-ch__label">Other items</p>
+                <div className="lesson-ch__swatches" role="group" aria-label="Other items colour">
+                  <button type="button" aria-label="Grey" title="Grey" data-on={rest === ''} aria-pressed={rest === ''}
+                    style={{ background: dark ? '#4b515d' : '#c9ced6' }} onClick={() => setRest('')} />
+                  <button type="button" aria-label="Light" title="Light" data-on={rest === 'light'} aria-pressed={rest === 'light'}
+                    style={{ background: `color-mix(in srgb, ${spec.tint || 'var(--lesson-accent-base)'} 38%, var(--lb-card))` }} onClick={() => setRest('light')} />
+                  {COURSE_TINTS.map(([v, name]) => (
+                    <button key={name} type="button" aria-label={name} title={name} data-on={rest === v} aria-pressed={rest === v}
+                      style={{ background: v }} onClick={() => setRest(v)} />
+                  ))}
+                  <label className="lesson-ch__custom" title="Custom colour" data-on={restCustom}
+                    style={{ background: restCustom ? rest : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)' }}>
+                    {!restCustom && <span className="lesson-ch__custom-dot"><Plus size={10} weight="bold" /></span>}
+                    <input type="color" aria-label="Choose a custom colour for the other items" value={rest.startsWith('#') ? rest : PICK} onChange={e => setRest(tintOf(e.target.value) ?? e.target.value)} />
+                  </label>
+                </div>
+              </>)}
             </div>
 
             <div className="lesson-ch__group">
