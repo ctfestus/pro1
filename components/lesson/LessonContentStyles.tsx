@@ -1791,6 +1791,16 @@ ${fileLink} { width: 0.68em; height: 0.68em; transform: translateY(0.02em); -web
 .lesson-content .lesson-ch__caption--input { padding: 6px 8px; margin-left: -8px; width: calc(100% + 8px); border-radius: 6px; outline: none; }
 .lesson-content .lesson-ch__caption--input:hover, .lesson-content .lesson-ch__caption--input:focus { background: var(--lb-chip); }
 .lesson-content .lesson-ch__plot { position: relative; width: 100%; }
+.lesson-content .lesson-ch__table { overflow: auto; }
+/* The data table is the compare question's ChartTable: undo the lesson's own table cells (grid, tinted header, padding). */
+.lesson-content .lesson-ch__table table { width: auto; font-size: 14px; border-collapse: collapse; overflow: visible; }
+.lesson-content .lesson-ch__table th, .lesson-content .lesson-ch__table td { min-width: 0; padding: 6px 8px; border-width: 0; background: transparent; text-align: right; vertical-align: middle; transition: none; }
+.lesson-content .lesson-ch__table th { padding-top: 8px; padding-bottom: 8px; }
+.lesson-content .lesson-ch__table th:first-child, .lesson-content .lesson-ch__table td:first-child { padding-right: 28px; text-align: left; }
+.lesson-content .lesson-ch__table tr:first-child > th { border-top-width: 0; }
+.lesson-content .lesson-ch__table tbody tr:hover > td { background-color: transparent; }
+.lesson-content .lesson-ch__table-title { margin: 0 0 2px; font-family: var(--platform-heading-font, Lato), var(--platform-body-font, Inter), sans-serif; font-size: 16px; font-weight: 900; line-height: 21px; color: var(--lb-text); }
+.lesson-content .lesson-ch__table-sub { margin: 0 0 8px; font-size: 12px; color: var(--lb-faint); }
 .lesson-content .lesson-ch__takeaway { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 0; padding: 0; border: 0; color: var(--lb-text); background: transparent; font: inherit; font-size: 15px; line-height: 1.5; }
 .lesson-content .lesson-ch__takeaway--input { resize: none; overflow: hidden; padding: 8px 10px; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--lb-line); background: var(--lb-card); outline: none; }
 .lesson-content .lesson-ch__takeaway--input:focus { box-shadow: inset 0 0 0 2px #3e93ff; }

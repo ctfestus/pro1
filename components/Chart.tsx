@@ -134,18 +134,18 @@ export function Chart({ chart, rows, series, unit, dark, surface, hover, onHover
 
 /** The question's data as a table, for "which chart is honest" questions: one value column per
  *  series. Hovering a row lights up that region in every chart. */
-export function ChartTable({ rows, series, unit, dark, hover, onHover }: { rows: ChartRow[]; series?: string[]; unit?: string; dark: boolean; hover: string | null; onHover: (region: string | null) => void }) {
+export function ChartTable({ rows, series, unit, dark, hover, onHover, labelName = 'Label', valueName = 'Value' }: { rows: ChartRow[]; series?: string[]; unit?: string; dark: boolean; hover: string | null; onHover: (region: string | null) => void; labelName?: string; valueName?: string }) {
   const line = dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.07)';
   const faint = dark ? '#94A3B8' : '#767676';
   const head = dark ? '#f8fafc' : '#111111';
   const n = seriesCount(series);
-  const heads = n > 1 ? series!.map(s => (unit ? `${s} (${unit})` : s)) : [unit ? `Value (${unit})` : 'Value'];
+  const heads = n > 1 ? series!.map(s => (unit ? `${s} (${unit})` : s)) : [unit ? `${valueName} (${unit})` : valueName];
   return (
     <div className="inline-block max-w-full overflow-x-auto rounded-2xl px-2.5 pb-2.5 pt-1.5" style={{ background: dark ? '#1E1F26' : '#ffffff' }} onMouseLeave={() => onHover(null)}>
       <table className="border-collapse text-[14px]">
         <thead>
           <tr>
-            <th className="py-2 pl-2 pr-7 text-left text-[12px] font-semibold" style={{ color: faint, borderBottom: `1px solid ${line}` }}>Label</th>
+            <th className="py-2 pl-2 pr-7 text-left text-[12px] font-semibold" style={{ color: faint, borderBottom: `1px solid ${line}` }}>{labelName}</th>
             {heads.map(h => (
               <th key={h} className="px-2 py-2 text-right text-[12px] font-semibold" style={{ color: faint, borderBottom: `1px solid ${line}` }}>{h}</th>
             ))}

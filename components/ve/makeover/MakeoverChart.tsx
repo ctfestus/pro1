@@ -56,7 +56,7 @@ const inkOn = (bg: string) => {
 const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle, pieLabel }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle, pieLabel, lit, onLit }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -83,6 +83,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   /** What a pie or donut's data labels say: the share inside each slice (the default), or the category with its
    *  share or value around the pie, joined to its slice by a line (the lesson Chart block). */
   pieLabel?: 'pct' | 'catPct' | 'catVal';
+  /** An item lit from outside (a table row hovered in the lesson Chart block): the other items' marks fade.
+   *  onLit hands up the item under the pointer, so a table beside the chart can light it too. */
+  lit?: string | null;
+  onLit?: (item: string | null) => void;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -189,19 +193,23 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         let acc = 0;
         const ls = rows.map(r => {
           const mid = (acc + r.v / tot / 2) * 2 * Math.PI; acc += r.v / tot;
-          return { r, mid, right: Math.sin(mid) >= 0, y: cy - (R + 12) * Math.cos(mid) - lh / 2 };
+          return { r, mid, right: Math.sin(mid) >= 0, y: cy - (R + 8) * Math.cos(mid) - lh / 2 };
         });
         [true, false].forEach(right => {
           const one = ls.filter(l => l.right === right).sort((p, q) => p.y - q.y);
           one.forEach((l, i) => { l.y = Math.max(l.y, i ? one[i - 1].y + lh : top); });
           for (let i = one.length - 1; i >= 0; i--) one[i].y = Math.min(one[i].y, i === one.length - 1 ? H - lh : one[i + 1].y - lh);
         });
+        // The leader: a short stub straight out from the middle of the slice's edge, then one line to its label in
+        // a column beside the pie. Labels keep their slices' order, so no two leaders cross.
+        const seg = (x0: number, y0: number, x1: number, y1: number) =>
+          box(x0, y0, Math.hypot(x1 - x0, y1 - y0), 0, { borderTop: `1px solid ${k.faint}`, transform: `rotate(${Math.atan2(y1 - y0, x1 - x0)}rad)`, transformOrigin: '0 0', pointerEvents: 'none' });
         ls.forEach(({ r, mid, right, y }) => {
-          const sx = cx + R * Math.sin(mid), sy = cy - R * Math.cos(mid), ey = y + lh / 2, ex = cx + (R + 10) * Math.sin(mid), tx = right ? cx + R + 18 : cx - R - 18;
-          const dx = ex - sx, dy = ey - sy;
-          box(sx, sy, Math.hypot(dx, dy), 0, { borderTop: `1px solid ${k.axis}`, transform: `rotate(${Math.atan2(dy, dx)}rad)`, transformOrigin: '0 0' });
-          box(Math.min(ex, tx), ey, Math.abs(tx - ex), 0, { borderTop: `1px solid ${k.axis}` });
-          text(right ? tx + 4 : tx - 4, y + 1, said(r), { ...(right ? {} : { transform: 'translateX(-100%)' }), maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
+          const sn = Math.sin(mid), cs = Math.cos(mid), ey = y + lh / 2, col = right ? cx + R + 20 : cx - R - 20;
+          const ox = cx + (R + 8) * sn, oy = cy - (R + 8) * cs;
+          seg(cx + R * sn, cy - R * cs, ox, oy);
+          seg(ox, oy, col, ey);
+          text(right ? col + 4 : col - 4, y + 1, said(r), { ...(right ? {} : { transform: 'translateX(-100%)' }), maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text, ...hi(r.l) });
         });
       } else if (s.labels) {
         let acc = 0;
@@ -524,9 +532,11 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
             );
           }
           const pickable = !!onPick && x.item !== undefined;
-          const style = pickable ? { ...x.style, cursor: 'pointer', ...(x.item === picked ? { boxShadow: `0 0 0 2px ${bg}, 0 0 0 4px #3E93FF` } : {}) } : x.style;
+          const dim = lit && x.item !== undefined && x.item !== lit ? { opacity: Number(x.style.opacity ?? 1) * 0.3 } : {};
+          const style = { ...(pickable ? { ...x.style, cursor: 'pointer', ...(x.item === picked ? { boxShadow: `0 0 0 2px ${bg}, 0 0 0 4px #3E93FF` } : {}) } : x.style), ...dim };
           return x.tip
-            ? <div key={i} style={style} onMouseMove={e => showTip(e, x.tip!)} onMouseLeave={() => setHover(null)}
+            ? <div key={i} style={style} onMouseMove={e => showTip(e, x.tip!)} onMouseEnter={x.item !== undefined && onLit ? () => onLit(x.item!) : undefined}
+                onMouseLeave={() => { setHover(null); if (x.item !== undefined) onLit?.(null); }}
                 onClick={pickable ? e => onPick(x.item!, e) : undefined}>{x.text}</div>
             : <div key={i} style={style}>{x.text}</div>;
         })}

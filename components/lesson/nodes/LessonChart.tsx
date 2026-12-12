@@ -12,6 +12,7 @@ import { THEME_ACCENT_COLORS } from '@/lib/theme-types';
 import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
 import { MakeoverChart } from '@/components/ve/makeover/MakeoverChart';
+import { ChartTable } from '@/components/Chart';
 import { DataTab, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { tableFileCells } from '@/lib/chart-file';
 import { PICK, storyTheme } from '@/components/ve/chart-story/shared';
@@ -39,7 +40,11 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height, lit, onLit }: {
+  panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number;
+  /** The item hovered in either chart of the block: a table row lights its marks in the chart beside it, and back. */
+  lit: string | null; onLit: (item: string | null) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -55,9 +60,21 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, sub
   }, []);
   const s = spec.tint || !accent ? spec : { ...spec, tint: accent };
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
+  // A table is the "which chart is honest" question's data table: a column per series, rows lit on hover.
+  if (s.type === 'table') {
+    const sub = subtitle ?? table.columns[0]?.unit ?? '';
+    return (
+      <div ref={ref} className="lesson-ch__plot lesson-ch__table" style={{ height }}>
+        {s.title.trim() && <p className="lesson-ch__table-title">{s.title}</p>}
+        {s.title.trim() && sub && <p className="lesson-ch__table-sub">{sub}</p>}
+        <ChartTable rows={table.rows.map(r => ({ label: r.label, value: r.values[0] ?? 0, values: r.values }))} series={table.columns.length > 1 ? table.columns.map(c => c.name) : undefined}
+          unit={table.columns[0]?.unit} labelName={table.cat || 'Label'} valueName={table.columns[0]?.name || 'Value'} dark={dark} hover={lit} onHover={onLit} />
+      </div>
+    );
+  }
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel} lit={lit} onLit={onLit}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -69,6 +86,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const dark = useLessonRuntime()?.dark ?? false;
   const [active, setActive] = useState(false);
   const [preview, setPreview] = useState(false);
+  const [hovered, setHovered] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
   const [dataOpen, setDataOpen] = useState(false);
   // The sheet as typed while the data window is open: empty cells stay empty until they are filled.
@@ -258,7 +276,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
-                <FitChart panel={c} table={t} dark={dark} height={height} />
+                <FitChart panel={c} table={t} dark={dark} height={height} lit={hovered} onLit={setHovered} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
