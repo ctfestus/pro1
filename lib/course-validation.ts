@@ -5,6 +5,7 @@
 // Drafts may be incomplete; these checks decide only whether a course is ready to publish.
 
 import { compareCardFilled } from '@/lib/compare';
+import { itemNamesFor } from '@/lib/course-quizzes';
 import { chartSettings, fixPasses, parseFixRules, splitLabels } from '@/lib/chart-questions';
 
 export interface CourseIssue {
@@ -32,8 +33,11 @@ export function questionNumbers(questions: any[]): number[] {
   return (questions || []).map(q => (isNumberedQuestion(q) ? ++n : 0));
 }
 
-/** Issues for one outline item. `qNo` is its Q-number (0 when it is not a question). */
-export function itemIssues(q: any, qNo = 0): CourseIssue[] {
+/**
+ * Issues for one outline item. `qNo` names it in the messages: a Q-number (0 when it is not a
+ * question), or a name such as "Quiz 1, Q2" or "Project 1".
+ */
+export function itemIssues(q: any, qNo: number | string = 0): CourseIssue[] {
   const id = String(q?.id ?? '');
   const out: CourseIssue[] = [];
   const add = (flag: string, message: string) => out.push({ id, flag, message });
@@ -56,7 +60,7 @@ export function itemIssues(q: any, qNo = 0): CourseIssue[] {
   if (q?.isLinkedInShare) return out;
 
   const type = q?.type ?? 'multiple_choice';
-  const name = qNo > 0 ? `Q${qNo}` : 'A question';
+  const name = typeof qNo === 'string' ? (qNo || 'A question') : qNo > 0 ? `Q${qNo}` : 'A question';
   if (!nonEmpty(q?.question)) add('No question text', `${name} has no question text`);
   const negative = (r: any) => Number(r?.value) < 0 || (Array.isArray(r?.values) && r.values.some((v: unknown) => Number(v) < 0));
   // Charts with several series: 2-4 named series, and no pie or donut (they show one series).
@@ -126,12 +130,13 @@ export function courseIssues(config: any): CourseIssue[] {
   }
   const questions: any[] = Array.isArray(config?.questions) ? config.questions : [];
   if (!questions.some(q => !q?.isSection)) out.push({ id: '', flag: 'No content', message: 'Add at least one lesson or question' });
-  const nums = questionNumbers(questions);
+  // Items are named as the editor and the player show them: by quiz, project or lab.
+  const names = itemNamesFor(questions);
   let moduleNo = 0;
   questions.forEach((q, i) => {
     if (q?.isSection) moduleNo += 1;
     // One line per item (its most important issue); fixing it reveals the next, as on its row.
-    const first = itemIssues(q, nums[i])[0];
+    const first = itemIssues(q, names[i])[0];
     if (!first) return;
     const where = moduleNo > 0 && !q?.isSection ? `Module ${moduleNo}: ` : '';
     out.push({ ...first, message: where ? `${where}${first.message.replace(/^A /, 'a ')}` : first.message });

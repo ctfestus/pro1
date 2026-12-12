@@ -22,6 +22,7 @@ import { useTheme } from '@/components/ThemeProvider';
 import type { QuestionType, DownloadItem, CourseQuestion } from '@/lib/course-schema';
 import { linkedInSharePointsFor } from '@/lib/course-schema';
 import { REVIEW_TYPES, isAnswerRight } from '@/lib/answer-rules';
+import { quizRunsFor, projectNamesFor, type QuizRun } from '@/lib/course-quizzes';
 import { courseProgressCounts, answeredScorableCount, completedLessonCount, courseContentCounts } from '@/lib/course-progress';
 import { preflightLinkedInPostUrl } from '@/lib/linkedin-post-url';
 import { saveMyLinkedInProfileUrl, shareClaimErrorMessage } from '@/lib/linkedin-profile';
@@ -193,26 +194,6 @@ function kindIcon(kind: string): React.ComponentType<{ className?: string; weigh
     : kind === 'Interactive' ? CursorClick : kind === 'Video' ? PlayCircle
     : kind === 'Reading' ? FileText : kind === 'Project' || kind === 'Lab' ? Flask
     : ListChecks;
-}
-
-// Questions next to each other in a module form one quiz: the outline lists the quiz once, and
-// the player steps through its questions with dots and ends on its results. Each question is still
-// its own slide, saved and scored on its own, so progress and XP are counted exactly as before.
-interface QuizRun { members: number[]; name: string }
-function quizRunsFor(questions: any[]): (QuizRun | null)[] {
-  const at: (QuizRun | null)[] = questions.map(() => null);
-  let inModule: QuizRun[] = [];
-  const nameModule = () => inModule.forEach((r, i) => { r.name = inModule.length > 1 ? `Quiz ${i + 1}` : 'Quiz'; });
-  let run: QuizRun | null = null;
-  questions.forEach((q, idx) => {
-    if (q?.isSection) { nameModule(); inModule = []; run = null; return; }
-    if (slideKind(q) !== 'Question') { run = null; return; }
-    if (!run) { run = { members: [], name: 'Quiz' }; inModule.push(run); }
-    run.members.push(idx);
-    at[idx] = run;
-  });
-  nameModule();
-  return at;
 }
 
 // Minutes a reading takes at about 200 words a minute; 0 when it has no text.
@@ -404,11 +385,7 @@ export function CourseTaker({
   const quizRunAt = useMemo(() => quizRunsFor(questions), [questions]);
   // Projects are named by kind too, not by their brief: Project, or Project 1, 2 ... in course
   // order when there are several. '' for every other slide.
-  const projectNameAt = useMemo(() => {
-    const total = questions.filter((q: any) => slideKind(q) === 'Project').length;
-    let n = 0;
-    return questions.map((q: any) => slideKind(q) !== 'Project' ? '' : total > 1 ? `Project ${++n}` : 'Project');
-  }, [questions]);
+  const projectNameAt = useMemo(() => projectNamesFor(questions), [questions]);
   // The quiz whose results are showing, by the slide they were opened from. Any move to another
   // slide closes them, since the index no longer matches.
   const [quizResultsAt, setQuizResultsAt] = useState<number | null>(null);

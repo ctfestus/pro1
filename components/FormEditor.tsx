@@ -27,7 +27,9 @@ import type {
   FieldType, FormField, QuestionType, DownloadItem, CourseQuestion,
   PointsSystem, FormConfig,
 } from '@/lib/course-schema';
-import { questionNumbers, itemIssues, courseIssues } from '@/lib/course-validation';
+import { itemIssues, courseIssues } from '@/lib/course-validation';
+import { quizRunsFor, projectNamesFor, itemNamesFor } from '@/lib/course-quizzes';
+import { ListChecks } from '@phosphor-icons/react';
 import { groupOutline, moveModule, moduleIds } from '@/lib/course-outline';
 import { pointsSystemFromCourseRow, newLinkedInShareSlide, DEFAULT_LINKEDIN_SHARE_POINTS, MAX_LINKEDIN_SHARE_POINTS, COURSE_DIFFICULTIES, normalizeCoverVideo } from '@/lib/course-schema';
 import { CoverVideoField } from '@/components/CoverVideoField';
@@ -614,6 +616,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const [activeQuestionId, setActiveQuestionId] = useState<string | null>(null);
   // Modules folded to their heading in the outline (editor view only, not saved).
   const [collapsedModules, setCollapsedModules] = useState<Set<string>>(new Set());
+  // Quiz blocks folded to their heading, by the id of the quiz's first question.
+  const [collapsedQuizzes, setCollapsedQuizzes] = useState<Set<string>>(new Set());
   const [expandedQuestions, setExpandedQuestions] = useState<Set<string>>(new Set());
   const [closedLessons, setClosedLessons] = useState<Set<string>>(new Set());
   const [availableForms, setAvailableForms] = useState<{ id: string; title: string; slug: string; kind: 'Course' | 'Event' }[]>([]);
@@ -1207,7 +1211,13 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     }
     const oldIdx = formConfig.questions.findIndex(q => q.id === active.id);
     const newIdx = formConfig.questions.findIndex(q => q.id === over.id);
-    updateConfig({ questions: arrayMove(formConfig.questions, oldIdx, newIdx) });
+    const moved = arrayMove(formConfig.questions, oldIdx, newIdx);
+    updateConfig({ questions: moved });
+    // Quizzes are drawn from the order of the rows, so a drop can split one or join two: say so.
+    const quizCount = (qs: CourseQuestion[]) => new Set(quizRunsFor(qs).filter(Boolean)).size;
+    const before = quizCount(formConfig.questions), after = quizCount(moved);
+    if (after > before && quizRunsFor(formConfig.questions)[oldIdx]) showToast('The quiz split in two', 'info');
+    else if (after < before) showToast('Two quizzes joined into one', 'info');
   };
 
   const toggleQuestion = (id: string) => setExpandedQuestions(prev => {
@@ -1437,7 +1447,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   /** Ask before deleting an outline item; the dialog says exactly what goes. */
   const askDelete = (q: CourseQuestion) => {
     const qs = formConfig?.questions ?? [];
-    const nums = questionNumbers(qs);
+    const names = itemNamesFor(qs);
     const idx = qs.findIndex(x => x.id === q.id);
     const plain = (t?: string) => (t ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
     if (q.isSection) {
@@ -1455,7 +1465,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       setPendingDelete({ ids: [q.id], confirm: 'Delete', title: `Delete "${(q.isDownloads ? q.downloadsTitle : q.linkedInShareTitle) || (q.isDownloads ? 'Downloads' : 'LinkedIn share')}"?`, body: 'It will be removed from the course.' });
     } else {
       const text = plain(q.question);
-      setPendingDelete({ ids: [q.id], confirm: 'Delete', title: `Delete Q${nums[idx] || ''}?`.replace('Q?', 'this question?'),
+      const named = /, Q\d+$|^Project/.test(names[idx]) ? names[idx] : '';
+      setPendingDelete({ ids: [q.id], confirm: 'Delete', title: named ? `Delete ${named}?` : 'Delete this question?',
         body: text ? `"${text.length > 80 ? `${text.slice(0, 80)}...` : text}" and its answers will be removed from the course.` : 'It will be removed from the course.' });
     }
   };
@@ -1786,12 +1797,16 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   ];
   const activeStudioMode = studioModes.find(mode => mode.sections.includes(activeSection)) ?? studioModes[0];
   const inStep = (sectionId: string) => activeStudioMode.sections.includes(sectionId);
-  // Learner numbering (Q1, Q2 ...) for the outline, and what still blocks publishing.
-  const qNumbers = questionNumbers(formConfig.questions ?? []);
+  // Quizzes and projects, named as learners see them in the player's outline, and what still
+  // blocks publishing.
+  const quizRuns = quizRunsFor(formConfig.questions ?? []);
+  const projectNames = projectNamesFor(formConfig.questions ?? []);
+  const itemNames = itemNamesFor(formConfig.questions ?? []);
   const outlineGroups = groupOutline(formConfig.questions ?? []);
+  const inFoldedQuiz = (idx: number) => { const run = quizRuns[idx]; return !!run && collapsedQuizzes.has(formConfig.questions![run.members[0]].id); };
   const visibleOutlineIds = outlineGroups.flatMap(g => [
     ...(g.section ? [g.section.id] : []),
-    ...(g.section && collapsedModules.has(g.section.id) ? [] : g.items.map(i => i.id)),
+    ...(g.section && collapsedModules.has(g.section.id) ? [] : g.items.filter(i => !inFoldedQuiz(formConfig.questions!.indexOf(i))).map(i => i.id)),
   ]);
   const publishIssues = formConfig.isCourse ? courseIssues(formConfig) : [];
   const contentCount = (formConfig.questions ?? []).filter(q => !q.isSection).length;
@@ -2711,8 +2726,11 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                   // Each row renders as before; the module groups below place it under its module.
                   const renderItem = (q: CourseQuestion, qIdx: number) => {
                     const qType: QuestionType = q.type ?? 'multiple_choice';
-                    const qNo = qNumbers[qIdx];
                     const isExpanded = expandedQuestions.has(q.id);
+                    // In front of a question: its place in its quiz (Q1, Q2 ...), as learners see it.
+                    // A project shows its name instead; a lone question in a quiz needs no number.
+                    const run = quizRuns[qIdx];
+                    const rowPrefix = run ? (run.members.length > 1 ? `Q${run.members.indexOf(qIdx) + 1}` : '') : projectNames[qIdx];
 
                     const insertDivider = (
                       <div key={`insert-${q.id}`} className="group relative flex items-center justify-center gap-2 h-1.5 hover:h-6 transition-all">
@@ -2746,7 +2764,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                         </button>
                         <div className="flex items-center gap-2">
                           {(() => {
-                            const issue = itemIssues(q, qNo)[0];
+                            const issue = itemIssues(q, itemNames[qIdx])[0];
                             return issue ? <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: 'rgba(217,119,6,0.12)', color: '#b45309' }}>{issue.flag}</span> : null;
                           })()}
                           <span className="text-[11px] font-semibold rounded-lg px-2 py-1" style={{ background: FE.card, border: `1px solid ${FE.inputBorder}`, color: FE.muted }}>{kind}</span>
@@ -3092,12 +3110,12 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                             <span className="text-sm truncate block" style={{ color: (q.lessonOnly ? q.lesson?.title : q.question) ? FE.text : FE.faint }}>
                               {q.lessonOnly
                                 ? (q.lesson?.title || 'No title yet')
-                                : <><span className="font-semibold mr-1" style={{ color: FE.faint }}>Q{qNo}</span>{q.question?.replace(/<[^>]*>/g, ' ') || 'No question text yet'}</>}
+                                : <>{rowPrefix && <span className="font-semibold mr-1" style={{ color: FE.faint }}>{rowPrefix}</span>}{q.question?.replace(/<[^>]*>/g, ' ') || 'No question text yet'}</>}
                             </span>
                           </button>
                           <div className="flex items-center gap-2">
                             {(() => {
-                              const issue = itemIssues(q, qNo)[0];
+                              const issue = itemIssues(q, itemNames[qIdx])[0];
                               return issue ? (
                                 <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: 'rgba(217,119,6,0.12)', color: '#b45309' }}>{issue.flag}</span>
                               ) : null;
@@ -3951,7 +3969,43 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                           <>
                             {group.items.length > 0 && (
                               <div className="px-3 pb-1 space-y-2">
-                                {group.items.map(item => renderItem(item, all.indexOf(item)))}
+                                {(() => {
+                                  // Questions next to each other sit in one Quiz block, as learners see
+                                  // them; everything else renders as its own row.
+                                  const blocks: { run: typeof quizRuns[number]; items: CourseQuestion[] }[] = [];
+                                  group.items.forEach(item => {
+                                    const run = quizRuns[all.indexOf(item)];
+                                    const last = blocks[blocks.length - 1];
+                                    if (run && last?.run === run) last.items.push(item);
+                                    else blocks.push({ run, items: [item] });
+                                  });
+                                  return blocks.map(({ run, items }) => {
+                                    if (!run) return renderItem(items[0], all.indexOf(items[0]));
+                                    const key = items[0].id;
+                                    const folded = collapsedQuizzes.has(key);
+                                    const lastQuizIdx = all.indexOf(items[items.length - 1]);
+                                    return (
+                                      <div key={`quiz-${key}`} className="rounded-[14px] px-2 pt-1 pb-2"
+                                        style={{ background: `color-mix(in srgb, ${accentColor} ${FE === FE_DARK ? 9 : 7}%, ${FE === FE_DARK ? FE.page : '#ffffff'})` }}>
+                                        <div className="flex items-center gap-2 py-2 pl-1.5 pr-2">
+                                          <ListChecks weight="duotone" className="w-[18px] h-[18px] flex-shrink-0" style={{ color: accentColor }} />
+                                          <span className="text-sm font-semibold" style={{ color: FE.text }}>{run.name}</span>
+                                          <span className="flex-1 min-w-0 truncate text-xs" style={{ color: FE.faint }}>Learners see these as one quiz</span>
+                                          <button type="button" onClick={() => setPickerCtx({ mode: 'insert', afterIndex: lastQuizIdx })}
+                                            className={btnSmClass} style={{ ...btnStyle('sec', DC), boxShadow: 'none' }}>
+                                            <Plus className="w-3.5 h-3.5" /> Question
+                                          </button>
+                                          <button type="button" aria-label={folded ? 'Expand quiz' : 'Collapse quiz'} aria-expanded={!folded}
+                                            onClick={() => setCollapsedQuizzes(prev => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; })}
+                                            className="p-1 transition-colors" style={{ color: FE.faint }}>
+                                            {folded ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                                          </button>
+                                        </div>
+                                        {!folded && <div className="space-y-1.5">{items.map(item => renderItem(item, all.indexOf(item)))}</div>}
+                                      </div>
+                                    );
+                                  });
+                                })()}
                               </div>
                             )}
                             {group.section && (
