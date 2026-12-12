@@ -39,7 +39,7 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle }, table, dark, height }: { panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [accent, setAccent] = useState('');
@@ -57,7 +57,7 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis }, t
   const data = dataOf({ id: 'c', kind: 'chart', w: 6, table: table.id }, table, s.type);
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -299,6 +299,12 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
             <label className="lesson-ch__field"><span>Chart title</span>
               <input value={spec.title} placeholder="No title" onChange={e => setSpec({ title: e.target.value.slice(0, 120) })} />
             </label>
+            {/* The line under the title starts as the unit; cleared, it is hidden. */}
+            {spec.title.trim() && (
+              <label className="lesson-ch__field"><span>Subtitle</span>
+                <input value={d.charts[at].subtitle ?? cols[0]?.unit ?? ''} placeholder="No subtitle" onChange={e => setPanel(c => ({ ...c, subtitle: e.target.value.slice(0, 120) }))} />
+              </label>
+            )}
             {axis && (
               <label className="lesson-ch__field"><span>Axis starts at</span>
                 <input type="number" value={spec.axisMin} onChange={e => setSpec({ axisMin: Number(e.target.value) || 0 })} />

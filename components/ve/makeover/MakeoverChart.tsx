@@ -56,7 +56,7 @@ const inkOn = (bg: string) => {
 const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -78,6 +78,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   moreNotes?: { note: string; on: string }[];
   /** Leave out the value axis numbers and its title (the lesson Chart block). */
   hideAxis?: boolean;
+  /** The line under the title: the unit when left out, else this text (empty hides it) (the lesson Chart block). */
+  subtitle?: string;
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
@@ -110,7 +112,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   };
   const nameRoom = (cap: number) => Math.min(cap, Math.max(0, ...rows.map(r => textWidth(r.l, fs) * 1.08)));
   const nameStyle = (room: number): React.CSSProperties => ({ maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis' });
-  const hasTitle = !!(s.title || '').trim(), titleH = hasTitle ? (small ? 38 : 46) : 0;
+  const hasTitle = !!(s.title || '').trim(), titleH = !hasTitle ? 0 : subtitle === '' ? (small ? 24 : 28) : (small ? 38 : 46);
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
   const hi = (l: string): React.CSSProperties => (isOn(l) ? { color: k.head, fontWeight: 700 } : {});
   const S: Shape[] = [];
@@ -465,7 +467,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
         {hasTitle && (
           <>
             <div style={{ position: 'absolute', left: 0, top: 0, right: 0, fontFamily: HEAD, fontWeight: 900, fontSize: small ? 13.5 : 16, lineHeight: `${small ? 18 : 21}px`, color: k.head, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.title}</div>
-            <div style={{ position: 'absolute', left: 0, top: small ? 18 : 23, fontSize: small ? 11 : 12, color: k.faint }}>{data.unit}</div>
+            <div style={{ position: 'absolute', left: 0, top: small ? 18 : 23, right: 0, fontSize: small ? 11 : 12, color: k.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{subtitle ?? data.unit}</div>
           </>
         )}
         {showLegend && (
