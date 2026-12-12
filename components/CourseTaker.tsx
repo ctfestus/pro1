@@ -402,6 +402,13 @@ export function CourseTaker({
     return questions.map((q: any) => { if (q?.isSection) n += 1; return n; });
   }, [questions]);
   const quizRunAt = useMemo(() => quizRunsFor(questions), [questions]);
+  // Projects are named by kind too, not by their brief: Project, or Project 1, 2 ... in course
+  // order when there are several. '' for every other slide.
+  const projectNameAt = useMemo(() => {
+    const total = questions.filter((q: any) => slideKind(q) === 'Project').length;
+    let n = 0;
+    return questions.map((q: any) => slideKind(q) !== 'Project' ? '' : total > 1 ? `Project ${++n}` : 'Project');
+  }, [questions]);
   // The quiz whose results are showing, by the slide they were opened from. Any move to another
   // slide closes them, since the index no longer matches.
   const [quizResultsAt, setQuizResultsAt] = useState<number | null>(null);
@@ -413,7 +420,7 @@ export function CourseTaker({
     const run = quizRunAt[idx];
     const Icon = kind === 'Reading' ? Clock : run ? ListChecks : kindIcon(kind);
     const minutes = kind === 'Reading' ? readingMinutes(q?.lesson) : 0;
-    const what = kind === 'Reading' ? (minutes ? `${minutes} min` : '') : run ? run.name : kind;
+    const what = kind === 'Reading' ? (minutes ? `${minutes} min` : '') : run ? run.name : projectNameAt[idx] || kind;
     const after = extra ?? (run && run.members.length > 1 ? `Question ${run.members.indexOf(idx) + 1}` : '');
     return (
       <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] font-semibold mb-1.5" style={{ color: accent }}>
@@ -2772,10 +2779,13 @@ export function CourseTaker({
                             const isCurrent = run ? run.members.includes(currentQuestionIndex) : idx === currentQuestionIndex;
                             const locked = isSlideLocked(idx);
 
-                            const title = run ? run.name : slideTitle(q);
+                            // Quizzes and projects are named by kind, so the tag under the name would
+                            // only repeat it.
+                            const title = run ? run.name : projectNameAt[idx] || slideTitle(q);
+                            const namedByKind = !!run || !!projectNameAt[idx];
 
-                            const kind = run ? 'Quiz' : slideKind(q);
-                            const KindIcon = run ? ListChecks : kindIcon(kind);
+                            const kind = slideKind(q);
+                            const KindIcon = kindIcon(kind);
 
                             return (
                               <button
@@ -2829,11 +2839,13 @@ export function CourseTaker({
                                     style={{ color: isDark ? '#ACB8C5' : isCurrent ? '#111' : '#1f2937' }}>
                                     {title}
                                   </span>
-                                  <span className="flex items-center gap-1.5 mt-0.5 text-[12px]"
-                                    style={{ color: txtFaint }}>
-                                    <KindIcon weight="duotone" className="w-3 h-3 flex-shrink-0" />
-                                    {kind}
-                                  </span>
+                                  {!namedByKind && (
+                                    <span className="flex items-center gap-1.5 mt-0.5 text-[12px]"
+                                      style={{ color: txtFaint }}>
+                                      <KindIcon weight="duotone" className="w-3 h-3 flex-shrink-0" />
+                                      {kind}
+                                    </span>
+                                  )}
                                 </span>
                               </button>
                             );
