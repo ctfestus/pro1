@@ -63,11 +63,12 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, sub
   // A table is the "which chart is honest" question's data table: a column per series, rows lit on hover.
   if (s.type === 'table') {
     const sub = subtitle ?? table.columns[0]?.unit ?? '';
+    const rows = s.sort === 'data' ? table.rows : table.rows.slice().sort((p, q) => ((p.values[0] ?? 0) - (q.values[0] ?? 0)) * (s.sort === 'desc' ? -1 : 1));
     return (
       <div ref={ref} className="lesson-ch__plot lesson-ch__table" style={{ height }}>
         {s.title.trim() && <p className="lesson-ch__table-title">{s.title}</p>}
         {s.title.trim() && sub && <p className="lesson-ch__table-sub">{sub}</p>}
-        <ChartTable rows={table.rows.map(r => ({ label: r.label, value: r.values[0] ?? 0, values: r.values }))} series={table.columns.length > 1 ? table.columns.map(c => c.name) : undefined}
+        <ChartTable rows={rows.map(r => ({ label: r.label, value: r.values[0] ?? 0, values: r.values }))} series={table.columns.length > 1 ? table.columns.map(c => c.name) : undefined}
           unit={table.columns[0]?.unit} labelName={table.cat || 'Label'} valueName={table.columns[0]?.name || 'Value'} dark={dark} hover={lit} onHover={onLit} />
       </div>
     );
@@ -341,6 +342,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
               </select>
             </label>
 
+            {/* A table shows its rows and numbers only: colours, notes and chart settings do not apply to it. */}
+            {spec.type !== 'table' && (<>
             <div className="lesson-ch__group">
               <p className="lesson-ch__label">Colours</p>
               <div className="lesson-ch__seg lesson-ch__seg--3" role="group" aria-label="Colours">
@@ -485,6 +488,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                 {SIZES.map(([k, l]) => <button key={k} type="button" data-on={spec.fontSize === k} aria-pressed={spec.fontSize === k} onClick={() => setSpec({ fontSize: k })}>{l}</button>)}
               </div>
             </div>
+            </>)}
           </aside>
         )}
       </div>
