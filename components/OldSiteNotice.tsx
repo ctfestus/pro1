@@ -35,7 +35,7 @@ export default function OldSiteNotice() {
 
   if (!open) return null;
 
-  const text = { margin: '8px 0 0', fontSize: 14, lineHeight: 1.5, color: C.muted };
+  const text = { margin: '4px 0 0', fontSize: 14, lineHeight: 1.5, color: C.muted };
 
   const close = () => {
     sessionStorage.setItem(KEY, 'closed');
@@ -52,13 +52,17 @@ export default function OldSiteNotice() {
         transform: 'translateX(-50%)',
         top: 'calc(env(safe-area-inset-top, 0px) + 12px)',
         zIndex: 70,
-        width: 'min(460px, calc(100vw - 20px))',
-        padding: '16px 18px',
+        width: 'min(920px, calc(100vw - 20px))',
+        padding: '16px 52px 16px 20px',
         borderRadius: 16,
         background: C.card,
         color: C.text,
         boxShadow: '0 12px 40px rgba(0,0,0,0.18)',
         boxSizing: 'border-box',
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: '12px 24px',
       }}
     >
       <button
@@ -66,7 +70,7 @@ export default function OldSiteNotice() {
         onClick={close}
         aria-label="Close"
         style={{
-          position: 'absolute', top: 10, right: 10, width: 30, height: 30, borderRadius: 8,
+          position: 'absolute', top: 10, right: 10, width: 32, height: 32, borderRadius: 8,
           border: 'none', background: 'transparent', color: C.muted, cursor: 'pointer',
           display: 'grid', placeItems: 'center',
         }}
@@ -74,30 +78,32 @@ export default function OldSiteNotice() {
         <X size={18} />
       </button>
 
-      <div style={{ fontSize: 16, fontWeight: 700, paddingRight: 30, fontFamily: 'var(--platform-heading-font)' }}>
-        We Have Moved to a New Platform!
+      <div style={{ flex: '1 1 420px' }}>
+        <div style={{ fontSize: 17, fontWeight: 700, fontFamily: 'var(--platform-heading-font)' }}>
+          We Have Moved to a New Platform!
+        </div>
+        <p style={text}>
+          You are on our new platform <strong style={{ color: C.text }}>festman.app</strong>. Accounts
+          from our old platform (festman.io) were not transferred.
+        </p>
+        <p style={text}>
+          <strong style={{ color: C.text }}>Already a student?</strong> Sign up using the same email
+          address you used on festman.io.
+        </p>
+        <p style={text}>
+          <strong style={{ color: C.text }}>Purchased a course?</strong> Contact our team on{' '}
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" style={{ color: BLUE, fontWeight: 600 }}>
+            WhatsApp 0541239290
+          </a>{' '}
+          to restore your course access.
+        </p>
       </div>
-      <p style={text}>
-        You are on our new platform <strong style={{ color: C.text }}>festman.app</strong>. Accounts from
-        our old platform (festman.io) were not transferred.
-      </p>
-      <p style={text}>
-        <strong style={{ color: C.text }}>Already a student?</strong> Sign up using the same email address
-        you used on festman.io.
-      </p>
-      <p style={text}>
-        <strong style={{ color: C.text }}>Purchased a course?</strong> Contact our team on{' '}
-        <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" style={{ color: BLUE, fontWeight: 600 }}>
-          WhatsApp 0541239290
-        </a>{' '}
-        to restore your course access.
-      </p>
 
       <Link
         href="/auth?mode=signup"
         onClick={close}
         style={{
-          display: 'inline-block', marginTop: 14, padding: '9px 18px', borderRadius: 10,
+          flex: 'none', padding: '11px 24px', borderRadius: 10,
           background: BLUE, color: 'white', fontSize: 14, fontWeight: 700, textDecoration: 'none',
         }}
       >
