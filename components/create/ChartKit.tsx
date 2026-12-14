@@ -156,7 +156,7 @@ export function ChartTypeChips({ value, onChange, types = CHART_TYPES.map(t => t
 }
 
 /** The chart's switches: stack the series (several series only, not for lines), largest first,
- *  axis from zero (not for pie or donut), value labels. */
+ *  axis from zero and gridlines (not for pie or donut), value labels. */
 export function ChartSwitches({ chart, onChange, surface, multi }: { chart: ChartSpec; onChange: (patch: Partial<ChartSpec>) => void; surface: string; multi?: boolean }) {
   const C = useC();
   const round = isRound(chart.type);
@@ -166,6 +166,7 @@ export function ChartSwitches({ chart, onChange, surface, multi }: { chart: Char
     { label: 'Largest first', on: !!chart.sorted, patch: v => ({ sorted: v || undefined }) },
     { label: round ? 'Axis starts at zero (not for pie or donut)' : 'Axis starts at zero', on: !round && chart.zero !== false, off: round, patch: v => ({ zero: v }) },
     { label: 'Value labels', on: !!chart.labels, patch: v => ({ labels: v || undefined }) },
+    { label: round ? 'Gridlines and axis line (not for pie or donut)' : 'Gridlines and axis line', on: !round && chart.grid !== false, off: round, patch: v => ({ grid: v ? undefined : false }) },
   ];
   return (
     <div className="rounded-lg px-3 py-1" style={{ background: surface }}>

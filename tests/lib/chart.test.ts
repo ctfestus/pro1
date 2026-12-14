@@ -52,6 +52,24 @@ describe('chart cards', () => {
     expect(stacked.marks.filter(m => m.box).map(m => m.region)).toEqual(['Jan', 'Feb', 'Mar']);
   });
 
+  it('drops gridlines and the axis line when gridlines are off, rounding bars at both ends', () => {
+    const lines = (l: ReturnType<typeof chartLayout>) => l.marks.filter(m => m.bg === ink.axis || m.bg === ink.grid);
+    const bars = (l: ReturnType<typeof chartLayout>) => l.marks.filter(m => m.region && !m.box && !m.hit).map(m => m.radius);
+    expect(lines(chartLayout({ type: 'column' }, DATA, ink, null)).length).toBeGreaterThan(1);
+    expect(bars(chartLayout({ type: 'column' }, DATA, ink, null))[0]).toBe('4px 4px 0 0');
+    const col = chartLayout({ type: 'column', grid: false }, DATA, ink, null);
+    expect(lines(col)).toEqual([]);
+    expect(new Set(bars(col))).toEqual(new Set(['4px']));
+    expect(lines(chartLayout({ type: 'bar', grid: false }, DATA, ink, null))).toEqual([]);
+    expect(lines(chartLayout({ type: 'line', grid: false }, DATA, ink, null))).toEqual([]);
+    // Stacked: the first part is round at the base, the last at the outer end, the seams stay square.
+    const stack = chartLayout({ type: 'bar', stacked: true, grid: false }, SALES, ink, null, SERIES);
+    expect(lines(stack)).toEqual([]);
+    expect(stack.marks.filter(m => m.part).slice(0, 2).map(m => m.radius)).toEqual(['4px 0px 0px 4px', '0px 4px 4px 0px']);
+    expect(chartLayout({ type: 'column', stacked: true }, SALES, ink, null, SERIES).marks.filter(m => m.part).slice(0, 2).map(m => m.radius))
+      .toEqual(['0px 0px 0px 0px', '4px 4px 0px 0px']);
+  });
+
   it('sorts several series by their total and never stacks lines', () => {
     const sorted = chartLayout({ type: 'column', sorted: true, stacked: true }, SALES, ink, null, SERIES);
     expect(sorted.marks.filter(m => m.box).map(m => m.region)).toEqual(['Feb', 'Jan', 'Mar']);
