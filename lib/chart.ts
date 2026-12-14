@@ -119,6 +119,8 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
   if (chart.sorted) d = [...d].sort((a, b) => b.value - a.value);
   if (!d.length) return { marks, texts, paths, tips };
   const labels = !!chart.labels;
+  // Gridlines off takes the axis line with them, and bars are then rounded at both ends.
+  const grid = chart.grid !== false;
 
   if (isRound(chart.type)) {
     // One SVG wedge per slice, clockwise from 12 o'clock, outlined in the card colour so every
@@ -160,12 +162,12 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
     d.forEach((r, i) => {
       const y = top + i * row;
       const w = Math.max(2, (r.value - sc.lo) / span * w0);
-      marks.push({ x: x0, y, w, h: bh, bg: ink.series, radius: '0 4px 4px 0', region: r.label });
+      marks.push({ x: x0, y, w, h: bh, bg: ink.series, radius: grid ? '0 4px 4px 0' : '4px', region: r.label });
       texts.push({ x: x0 - 8, y: y + bh / 2, s: r.label, anchor: 'right', color: ink.text, size: 11, region: r.label });
       if (labels) texts.push({ x: x0 + w + 6, y: y + bh / 2, s: fmt(r.value), anchor: 'left', color: ink.head, size: 11, bold: true, region: r.label });
       tips[r.label] = { x: x0 + w / 2, y, rows: [{ value: r.value }] };
     });
-    marks.push({ x: x0, y: top - 4, w: '1px', h: row * d.length + 4, bg: ink.axis });
+    if (grid) marks.push({ x: x0, y: top - 4, w: '1px', h: row * d.length + 4, bg: ink.axis });
     if (sc.lo) texts.push({ x: x0, y: top + row * d.length + 8, s: `Axis starts at ${fmt(sc.lo)}`, anchor: 'left', color: ink.faint, size: 10 });
     return { marks, texts, paths, tips };
   }
@@ -174,7 +176,7 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
   const x0 = 44, x1 = 312, y0 = 184, y1 = 14;
   const Y = (v: number) => y0 - (v - sc.lo) / span * (y0 - y1);
   for (const v of sc.ticks) {
-    marks.push({ x: x0, y: Y(v), w: x1 - x0, h: '1px', bg: v === sc.lo ? ink.axis : ink.grid });
+    if (grid) marks.push({ x: x0, y: Y(v), w: x1 - x0, h: '1px', bg: v === sc.lo ? ink.axis : ink.grid });
     texts.push({ x: x0 - 6, y: Y(v), s: tickLabel(v), anchor: 'right', color: ink.faint, size: 10 });
   }
   const step = (x1 - x0) / d.length;
@@ -185,7 +187,7 @@ export function chartLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, h
     const bw = step * 0.58;
     d.forEach((r, i) => {
       const top = Math.min(y0 - 1, Y(r.value));
-      marks.push({ x: cx(i) - bw / 2, y: top, w: bw, h: y0 - top, bg: ink.series, radius: '4px 4px 0 0', region: r.label });
+      marks.push({ x: cx(i) - bw / 2, y: top, w: bw, h: y0 - top, bg: ink.series, radius: grid ? '4px 4px 0 0' : '4px', region: r.label });
       if (labels) texts.push({ x: cx(i), y: top - 8, s: fmt(r.value), anchor: 'center', color: ink.head, size: 10, bold: true, region: r.label });
       tips[r.label] = { x: cx(i), y: top - (labels ? 14 : 2), rows: [{ value: r.value }] };
     });
@@ -228,6 +230,12 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
   if (!d.length) return { marks, texts, paths, tips };
   const labels = !!chart.labels;
   const stacked = !!chart.stacked && chart.type !== 'line';
+  const grid = chart.grid !== false;
+  // Bar corners, round (r) or square: the outer end always, the base end only with no axis line to sit on.
+  const ends = (r: number, base: boolean, outer: boolean, across: boolean) => {
+    const o = outer ? r : 0, b = base && !grid ? r : 0;
+    return across ? `${b}px ${o}px ${o}px ${b}px` : `${o}px ${o}px ${b}px ${b}px`;
+  };
   const sc = chartScale(stacked ? d.map(r => r.total) : d.flatMap(r => r.vals), chart.zero !== false);
   const frac = (v: number) => Math.max(0, Math.min(1, (v - sc.lo) / (sc.hi - sc.lo || 1)));
   const tip = (r: (typeof d)[number], x: number, y: number) => {
@@ -240,7 +248,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
     const x0 = 74, span = 214, top = 8, row = Math.min(44, 186 / d.length);
     const X = (v: number) => x0 + frac(v) * span;
     for (const v of sc.ticks) {
-      marks.push({ x: X(v), y: top, w: '1px', h: row * d.length, bg: v === sc.lo ? ink.axis : ink.grid });
+      if (grid) marks.push({ x: X(v), y: top, w: '1px', h: row * d.length, bg: v === sc.lo ? ink.axis : ink.grid });
       texts.push({ x: X(v), y: top + row * d.length + 9, s: tickLabel(v), anchor: 'center', color: ink.faint, size: 10 });
     }
     d.forEach((r, j) => {
@@ -252,7 +260,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
         let acc = 0;
         ser.forEach((s, k) => {
           const a = X(acc), b = X(acc + r.vals[k]);
-          marks.push({ x: a, y, w: Math.max(0, b - a - (k < n - 1 ? 1 : 0)), h: gh, bg: s.color, radius: k === n - 1 ? '0 4px 4px 0' : '0', region: r.label, part: true });
+          marks.push({ x: a, y, w: Math.max(0, b - a - (k < n - 1 ? 1 : 0)), h: gh, bg: s.color, radius: ends(4, k === 0, k === n - 1, true), region: r.label, part: true });
           if (labels && b - a > 20) texts.push({ x: (a + b) / 2, y: y + gh / 2, s: fmt(r.vals[k]), anchor: 'center', color: '#ffffff', size: 9.5, bold: true, region: r.label });
           acc += r.vals[k];
         });
@@ -262,7 +270,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
         const bh = gh / n;
         ser.forEach((s, k) => {
           const w = Math.max(1, X(r.vals[k]) - x0);
-          marks.push({ x: x0, y: y + k * bh, w, h: bh - 1, bg: s.color, radius: '0 3px 3px 0', region: r.label, part: true });
+          marks.push({ x: x0, y: y + k * bh, w, h: bh - 1, bg: s.color, radius: ends(3, true, true, true), region: r.label, part: true });
           if (labels) texts.push({ x: x0 + w + 4, y: y + k * bh + bh / 2, s: fmt(r.vals[k]), anchor: 'left', color: ink.head, size: 9, bold: true, region: r.label });
           end = Math.max(end, x0 + w);
         });
@@ -270,7 +278,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
       box(r.label, x0 - 3, y - 3, end - x0 + 6, gh + 6);
       tip(r, (x0 + end) / 2, y);
     });
-    marks.push({ x: x0, y: top, w: '1px', h: row * d.length, bg: ink.axis });
+    if (grid) marks.push({ x: x0, y: top, w: '1px', h: row * d.length, bg: ink.axis });
     return { marks, texts, paths, legend, tips };
   }
 
@@ -278,7 +286,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
   const x0 = 40, x1 = 314, y0 = 186, y1 = 12;
   const Y = (v: number) => y0 - frac(v) * (y0 - y1);
   for (const v of sc.ticks) {
-    marks.push({ x: x0, y: Y(v), w: x1 - x0, h: '1px', bg: v === sc.lo ? ink.axis : ink.grid });
+    if (grid) marks.push({ x: x0, y: Y(v), w: x1 - x0, h: '1px', bg: v === sc.lo ? ink.axis : ink.grid });
     texts.push({ x: x0 - 6, y: Y(v), s: tickLabel(v), anchor: 'right', color: ink.faint, size: 10 });
   }
   const step = (x1 - x0) / d.length;
@@ -296,7 +304,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
         let acc = 0;
         ser.forEach((s, k) => {
           const a = Y(acc), b = Y(acc + r.vals[k]);
-          marks.push({ x: gx, y: b, w: gw, h: Math.max(0, a - b - (k > 0 ? 1 : 0)), bg: s.color, radius: k === n - 1 ? '4px 4px 0 0' : '0', region: r.label, part: true });
+          marks.push({ x: gx, y: b, w: gw, h: Math.max(0, a - b - (k > 0 ? 1 : 0)), bg: s.color, radius: ends(4, k === 0, k === n - 1, false), region: r.label, part: true });
           if (labels && a - b > 14) texts.push({ x: cx(j), y: (a + b) / 2, s: fmt(r.vals[k]), anchor: 'center', color: '#ffffff', size: 9.5, bold: true, region: r.label });
           acc += r.vals[k];
         });
@@ -306,7 +314,7 @@ function multiLayout(chart: ChartSpec, data: ChartRow[], ink: ChartInk, hover: s
         const bw = gw / n;
         ser.forEach((s, k) => {
           const top = Math.min(y0 - 1, Y(r.vals[k]));
-          marks.push({ x: gx + k * bw, y: top, w: bw - 1, h: y0 - top, bg: s.color, radius: '3px 3px 0 0', region: r.label, part: true });
+          marks.push({ x: gx + k * bw, y: top, w: bw - 1, h: y0 - top, bg: s.color, radius: ends(3, true, true, false), region: r.label, part: true });
           if (labels) texts.push({ x: gx + k * bw + bw / 2, y: top - 7, s: fmt(r.vals[k]), anchor: 'center', color: ink.head, size: 9, bold: true, region: r.label });
           topY = Math.min(topY, top);
         });
