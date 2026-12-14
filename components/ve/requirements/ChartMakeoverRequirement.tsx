@@ -111,7 +111,9 @@ export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<Requiremen
     return { pass: json.passed === true, feedback: [json.feedback, json.improvement].filter((s: unknown) => typeof s === 'string' && s).join(' ') };
   }
 
-  const doneText = saved ? `${saved.passed ? 'Passed' : 'Not passed yet'}, ${saved.score}%` : null;
+  // A task once passed stays complete, even when a later, weaker attempt is the one shown.
+  const completed = !!entry?.completed;
+  const doneText = saved ? (completed ? `Completed, latest attempt ${saved.score}%` : `Not passed yet, ${saved.score}%`) : null;
   const description = `Fix the ${m.mode === 'dash' ? 'dashboard' : 'chart'} ${first} sent, so it answers the question at a glance.`;
 
   const overlay = open && typeof document !== 'undefined' ? createPortal(

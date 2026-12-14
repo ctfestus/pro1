@@ -95,6 +95,22 @@ describe('chart makeover checks', () => {
     expect(typeCheck().pass).toBe(true);
   });
 
+  it('marks a highlight by what the chart shows, not only the Highlight setting', () => {
+    const m = oneChart();
+    const colour = (p: Partial<typeof m.one.spec>) => {
+      const lv: LearnerVersion = { ...emptyLearnerVersion(), specs: { c0: { ...goodSpec(m, m.one), ...p } } };
+      return fixChecks(m, lv).find(c => c.key === 'c0:colour')!.pass;
+    };
+    expect(colour({})).toBe(true);
+    // A second item filled red: two items in colour, so not "the only item in colour".
+    expect(colour({ fills: { Ashanti: '#D64554' } })).toBe(false);
+    // The highlighted item filled grey: nothing stands out.
+    expect(colour({ fills: { 'Greater Accra': 'grey' } })).toBe(false);
+    // A different hue on the highlighted item still highlights it; the hue is the main colour's check.
+    expect(colour({ fills: { 'Greater Accra': '#E8730C' } })).toBe(true);
+    expect(colour({ focus: 'Ashanti' })).toBe(false);
+  });
+
   it('switching a check off leaves it out of the score', () => {
     const m = oneChart();
     const before = markedChecks(m).length;

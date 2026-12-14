@@ -111,7 +111,8 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
   const idx = Math.max(0, stepDefs.findIndex(d => d[0] === step));
 
   async function submit() {
-    if (busy) return;
+    // A submitted attempt is only looked at: nothing typed here may produce a new score.
+    if (busy || readOnly) return;
     setError('');
     let head: MakeoverCheck[] = [], feedback: string | undefined;
     if (m.headline === 'pick') head = [{ text: 'Picked the right headline', pass: pick === m.right, key: HEADLINE_KEY }];
@@ -132,6 +133,12 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
       }
     }
     const all = [...checks, ...head];
+    // With the headline the only check, a review that could not run leaves nothing to mark: an empty
+    // score would read as 100%. Stay on the headline so the learner can try again.
+    if (!all.length) {
+      setError('The headline review could not run, so there is nothing to mark yet. Please try again in a moment.');
+      return;
+    }
     const score = scoreOf(all);
     const attempt: MakeoverAttempt = { version: lv, pick, write: write.trim(), score, passed: score >= passMark, checks: all, ...(feedback ? { headlineFeedback: feedback } : {}) };
     setResult(attempt);
@@ -201,7 +208,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
           <div style={footRow}>
             {readOnly ? <span /> : <button type="button" onClick={() => { if (window.confirm(`Start again from the ${what} you were sent? Your changes will be lost.`)) reset(); }} style={secondaryBtn}>Start again</button>}
             {m.headline === 'off'
-              ? <button type="button" data-tour="next" onClick={submit} disabled={busy} style={primary}>Submit</button>
+              ? (readOnly ? <span /> : <button type="button" data-tour="next" onClick={submit} disabled={busy} style={primary}>Submit</button>)
               : <button type="button" data-tour="next" onClick={() => setStep('head')} style={primary}>Next: the headline</button>}
           </div>
         </>
@@ -219,8 +226,8 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
               {m.heads.map((text, i) => {
                 const on = pick === i;
                 return (
-                  <button key={i} type="button" role="radio" aria-checked={on} onClick={() => setPick(i)}
-                    style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', background: T.card, border: `2px solid ${on ? gold : 'transparent'}`, borderRadius: 10, padding: 12, cursor: 'pointer', fontSize: 14, color: T.head, fontFamily: 'inherit' }}>
+                  <button key={i} type="button" role="radio" aria-checked={on} disabled={readOnly} onClick={() => setPick(i)}
+                    style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', background: T.card, border: `2px solid ${on ? gold : 'transparent'}`, borderRadius: 10, padding: 12, cursor: readOnly ? 'default' : 'pointer', fontSize: 14, color: T.head, fontFamily: 'inherit' }}>
                     <span style={{ width: 20, height: 20, borderRadius: '50%', border: `2px solid ${on ? gold : T.faint}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxSizing: 'border-box' }}>
                       <span style={{ width: 10, height: 10, borderRadius: '50%', background: on ? stepOn : 'transparent' }} />
                     </span>
@@ -233,16 +240,16 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
           {m.headline === 'write' && (
             <>
               <label style={{ fontSize: 13, fontWeight: 700, color: T.head }} htmlFor="mk-head">Your headline</label>
-              <textarea id="mk-head" rows={2} value={write} maxLength={300} onChange={e => setWrite(e.target.value)} placeholder="Say the one thing the chart shows"
+              <textarea id="mk-head" rows={2} value={write} maxLength={300} readOnly={readOnly} onChange={e => setWrite(e.target.value)} placeholder="Say the one thing the chart shows"
                 style={{ borderRadius: 8, border: `1px solid ${T.line}`, background: T.input, color: T.head, fontSize: 14, lineHeight: '21px', padding: '10px 12px', resize: 'vertical', fontFamily: 'inherit' }} />
-              <div style={hint}>The AI review compares your headline with the point the manager wants made.</div>
+              {!readOnly && <div style={hint}>The AI review compares your headline with the point the manager wants made.</div>}
             </>
           )}
           {error && <p role="alert" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: dark ? '#f1707b' : '#C4314B' }}>{error}</p>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <button type="button" onClick={() => setStep('fix')} style={secondaryBtn}>Back</button>
-            <button type="button" onClick={submit} disabled={busy || (m.headline === 'pick' ? pick < 0 : !write.trim())}
-              style={{ ...primary, opacity: busy || (m.headline === 'pick' ? pick < 0 : !write.trim()) ? 0.5 : 1 }}>{busy ? 'Checking your headline' : 'Submit'}</button>
+            {!readOnly && <button type="button" onClick={submit} disabled={busy || (m.headline === 'pick' ? pick < 0 : !write.trim())}
+              style={{ ...primary, opacity: busy || (m.headline === 'pick' ? pick < 0 : !write.trim()) ? 0.5 : 1 }}>{busy ? 'Checking your headline' : 'Submit'}</button>}
           </div>
         </div>
       )}
