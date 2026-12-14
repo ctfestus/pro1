@@ -51,6 +51,15 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // The old domain, once connected to this project instead of Vercel's domain redirect, lands
+      // on the same path here flagged for the welcome card (components/OldSiteNotice.tsx).
+      // Temporary, so browsers do not cache it and the flag can be dropped later.
+      {
+        source: '/:path*',
+        has: [{ type: 'host', value: '(www\\.)?festman\\.io' }],
+        destination: 'https://www.festman.app/:path*?from=old-site',
+        permanent: false,
+      },
       { source: '/favicon.ico', destination: 'https://jbdfdxqvdaztmlzaxxtk.supabase.co/storage/v1/object/public/Assets/brand_assets/powered%20by%20FestMan%20(1).png', permanent: false },
     ];
   },
