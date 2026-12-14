@@ -619,7 +619,13 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
   if (c.key === 'type') return a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type);
   if (c.key === 'sort') return a.sort === b.sort;
   if (c.key === 'axis') return Number(a.axisMin) === Number(b.axisMin);
-  if (c.key === 'colour') return a.colours === b.colours && (b.colours !== 'focus' || a.focus === b.focus);
+  if (c.key === 'colour') {
+    if (a.colours !== b.colours || (b.colours === 'focus' && a.focus !== b.focus)) return false;
+    if (b.colours !== 'focus') return true;
+    // A colour set on a single item draws over Highlight, so judge the picture: each item must be in
+    // colour or grey as in the good version. Which hue is the main colour's own check.
+    return (tableOf(m, t.table)?.rows || []).every((r, i) => (itemColour(a, r.label, i) === 'grey') === (itemColour(b, r.label, i) === 'grey'));
+  }
   if (c.key === 'title') return nz(a.title) === nz(b.title);
   if (c.key === 'fills') {
     // Each item coloured on either side must show the same colour, however the learner got there.
