@@ -40,8 +40,10 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height, lit, onLit }: {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height, lit, onLit, onPick }: {
   panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number;
+  /** While authoring: a click on an item picks it for Colour one item. */
+  onPick?: (item: string) => void;
   /** The item hovered in either chart of the block: a table row lights its marks in the chart beside it, and back. */
   lit: string | null; onLit: (item: string | null) => void;
 }) {
@@ -75,7 +77,7 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, sub
   }
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel} lit={lit} onLit={onLit}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel} lit={lit} onLit={onLit} onPick={onPick}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -89,6 +91,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const [preview, setPreview] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
   const [sel, setSel] = useState(0);
+  const [fillPick, setFillPick] = useState('');
   const [dataOpen, setDataOpen] = useState(false);
   // The sheet as typed while the data window is open: empty cells stay empty until they are filled.
   const [sheet, setSheet] = useState<Cells | null>(null);
@@ -240,6 +243,10 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
     if (!dh && !dw) return;
     e.preventDefault(); saveSize(height + dh, width + dw);
   };
+  const fillItem = items.includes(fillPick) ? fillPick : items[0] ?? '';
+  const fill = spec.fills[fillItem] ?? '';
+  const fillCustom = !!fill && fill !== 'grey' && !tintOf(fill);
+  const setFill = (v: string) => { const f = { ...spec.fills }; if (v) f[fillItem] = v; else delete f[fillItem]; setSpec({ fills: f }); };
   const markWord = spec.type === 'line' || spec.type === 'area' || spec.type === 'scatter' ? 'point' : spec.type === 'pie' || spec.type === 'donut' ? 'slice' : spec.type === 'treemap' ? 'tile' : 'bar';
 
   return (
@@ -277,7 +284,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   ? <input className="lesson-ch__caption lesson-ch__caption--input" value={c.caption} placeholder={i === 0 ? 'Caption, for example Axis starts at 45' : 'Caption, for example Axis starts at zero'}
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
-                <FitChart panel={c} table={t} dark={dark} height={height} lit={hovered} onLit={setHovered} />
+                <FitChart panel={c} table={t} dark={dark} height={height} lit={hovered} onLit={setHovered}
+                  onPick={authoring && t.columns.length === 1 && c.spec.type !== 'table' ? l => { setSel(i); setFillPick(l); } : undefined} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
@@ -398,6 +406,34 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   </label>
                 </div>
               </>)}
+              {/* Colour one item, over the Colours setting. With several series each series keeps its colour. */}
+              {cols.length === 1 && (<>
+                <p className="lesson-ch__label">Colour one item</p>
+                <label className="lesson-ch__field"><span>Item</span>
+                  <select value={fillItem} onChange={e => setFillPick(e.target.value)}>
+                    {items.map(l => <option key={l} value={l}>{l}</option>)}
+                  </select>
+                </label>
+                <div className="lesson-ch__swatches" role="group" aria-label={`Colour for ${fillItem}`}>
+                  <button type="button" aria-label="Chart colour" title="Chart colour" data-on={!fill} aria-pressed={!fill} data-course
+                    style={{ background: spec.tint || 'var(--lesson-accent-base)' }} onClick={() => setFill('')} />
+                  {COURSE_TINTS.map(([v, name]) => (
+                    <button key={name} type="button" aria-label={name} title={name} data-on={fill === v} aria-pressed={fill === v}
+                      style={{ background: v }} onClick={() => setFill(v)} />
+                  ))}
+                  <button type="button" aria-label="Grey" title="Grey" data-on={fill === 'grey'} aria-pressed={fill === 'grey'}
+                    style={{ background: dark ? '#4b515d' : '#c9ced6' }} onClick={() => setFill('grey')} />
+                  <label className="lesson-ch__custom" title="Custom colour" data-on={fillCustom}
+                    style={{ background: fillCustom ? fill : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)' }}>
+                    {!fillCustom && <span className="lesson-ch__custom-dot"><Plus size={10} weight="bold" /></span>}
+                    <input type="color" aria-label={`Choose a custom colour for ${fillItem}`} value={fillCustom ? fill : PICK} onChange={e => setFill(tintOf(e.target.value) ?? e.target.value)} />
+                  </label>
+                </div>
+                <p className="lesson-ch__label">Or click a {markWord} on the chart to pick it.</p>
+                {Object.keys(spec.fills).length > 0 && (
+                  <button type="button" className="lesson-ch__tool" onClick={() => setSpec({ fills: {} })}>Clear item colours</button>
+                )}
+              </>)}
             </div>
 
             <div className="lesson-ch__group">
@@ -454,6 +490,27 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                     <option value="catVal">Category and value</option>
                   </select>
                 </label>
+              )}
+              {spec.labels && (spec.type === 'column' || spec.type === 'bar' || spec.type === 'waterfall') && (
+                <div className="lesson-ch__field"><span>Labels sit</span>
+                  <div className="lesson-ch__seg" role="group" aria-label="Labels sit">
+                    {(['outside', 'inside'] as const).map(k => <button key={k} type="button" data-on={spec.labelPos === k} aria-pressed={spec.labelPos === k} onClick={() => setSpec({ labelPos: k })}>{k === 'outside' ? 'Outside' : 'Inside'}</button>)}
+                  </div>
+                </div>
+              )}
+              {spec.legend && !round && (
+                <div className="lesson-ch__field"><span>Legend</span>
+                  <div className="lesson-ch__seg" role="group" aria-label="Legend position">
+                    {(['top', 'bottom'] as const).map(k => <button key={k} type="button" data-on={spec.legendPos === k} aria-pressed={spec.legendPos === k} onClick={() => setSpec({ legendPos: k })}>{k === 'top' ? 'Top' : 'Bottom'}</button>)}
+                  </div>
+                </div>
+              )}
+              {(spec.type === 'line' || spec.type === 'area') && (
+                <div className="lesson-ch__field"><span>Line width</span>
+                  <div className="lesson-ch__seg lesson-ch__seg--3" role="group" aria-label="Line width">
+                    {(['thin', 'medium', 'thick'] as const).map(k => <button key={k} type="button" data-on={spec.lineW === k} aria-pressed={spec.lineW === k} onClick={() => setSpec({ lineW: k })}>{k[0].toUpperCase() + k.slice(1)}</button>)}
+                  </div>
+                </div>
               )}
             </div>
 

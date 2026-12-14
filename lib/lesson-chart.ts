@@ -59,7 +59,11 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     const p = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
     // A lesson chart takes any colour: empty follows the course accent, otherwise a hex the author picked.
     const tint = (p.spec as { tint?: unknown } | undefined)?.tint;
-    const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '' };
+    // Likewise a colour set on one item: grey or any hex (the makeover keeps only its own standard colours).
+    const rawFills = (p.spec as { fills?: unknown } | undefined)?.fills;
+    const fills = Object.fromEntries(Object.entries(rawFills && typeof rawFills === 'object' ? rawFills as Record<string, unknown> : {})
+      .filter((e): e is [string, string] => !!e[0] && e[0].length <= 80 && typeof e[1] === 'string' && (e[1] === 'grey' || /^#[0-9a-f]{6}$/i.test(e[1]))).slice(0, 50));
+    const spec = { ...normalizeSpec(p.spec), tint: typeof tint === 'string' && /^#[0-9a-f]{6}$/i.test(tint) ? tint : '', fills };
     const rest = typeof p.rest === 'string' && (p.rest === 'light' || /^#[0-9a-f]{6}$/i.test(p.rest)) ? p.rest : '';
     const also = Array.isArray(p.also) ? p.also.filter((l): l is string => typeof l === 'string' && !!l).map(l => l.slice(0, 80)).slice(0, 50) : [];
     const moreNotes = Array.isArray(p.moreNotes) ? p.moreNotes.slice(0, MAX_NOTES - 1).map(n => {
