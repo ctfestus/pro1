@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { CaretDown, SortDescending } from '@phosphor-icons/react';
 import {
-  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, canStack, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
@@ -222,8 +222,8 @@ const GALLERY: [string, string][] = [['sbar', 'Stacked bar chart'], ['scol', 'St
 
 /** Two or more number fields on a column, bar, line or area chart, drawn as series. */
 const multiOf = (m: ChartMakeover, t: MakeoverVisual, spec: MakeoverSpec) => {
-  const sr = seriesOf(t, tableOf(m, t.table), spec.type);
-  return sr ? { ...sr, stacked: spec.stacked } : undefined;
+  const tbl = tableOf(m, t.table), sr = seriesOf(t, tbl, spec.type);
+  return sr ? { ...sr, stacked: spec.stacked && canStack(tbl, sr.names) } : undefined;
 };
 /** The gallery's stacked items draw the bar or column type, stacked. */
 const galType = (key: string) => (key === 'sbar' ? 'bar' : key === 'scol' ? 'column' : key);
@@ -340,7 +340,6 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const clearDrag = () => { setDragKind(''); setOver(''); };
   const pick = (id: string) => { setSel(id); setMenu(''); };
 
-  const setTable = (t: MakeoverVisual, key: string) => { setM?.(x => upTile(x, t.id, v => ({ ...v, table: key, cols: undefined }))); if (m.mode === 'dash') setSel(t.id); clearDrag(); };
   const isNumField = (key: string, name: string) => !!m.tables.find(x => x.id === key)?.columns.some(c => c.name === name);
   // Ticking the card's own field again clears it; a drop always sets it.
   const setCardField = (t: MakeoverVisual, key: string, name: string, keep?: boolean) => {
@@ -351,13 +350,36 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     }));
     setSel(t.id); clearDrag();
   };
+  // Ticking a field and dropping it on a chart do the same: a number field joins the series (up to three),
+  // a field from another table moves the chart to that table. Ticking a field again takes it off; a drop never does.
+  const setChartField = (t: MakeoverVisual, key: string, name: string, keep?: boolean) => {
+    const spec = V.spec(t), tbl = m.tables.find(x => x.id === key);
+    const scatter = spec.type === 'scatter', value = isNumField(key, name);
+    const upd = (p: Partial<MakeoverVisual>) => setM?.(x => upTile(x, t.id, v => ({ ...v, ...p })));
+    if (t.table !== key) upd({ table: key, cols: value && !scatter && tbl && name !== tbl.columns[0]?.name ? [tbl.cat, name] : undefined });
+    else {
+      const cur = colsOf(t, tableOf(m, t.table), spec.type);
+      if (keep && cur.includes(name)) { clearDrag(); return; }
+      let next = cur.includes(name) ? cur.filter(n => n !== name) : [...cur, name];
+      // Column, bar, line and area charts take up to three values, each a series (the oldest makes way for a fourth);
+      // other charts one at a time, except a scatter, which plots one number against another.
+      if (!cur.includes(name) && value && !scatter) {
+        const vals = next.filter(n => isNumField(key, n));
+        if (!SERIES_TYPES.includes(spec.type)) next = next.filter(n => n === name || !isNumField(key, n));
+        else if (vals.length > MAX_SERIES) next = next.filter(n => n !== vals[0]);
+      }
+      upd({ cols: next });
+    }
+    if (m.mode === 'dash') setSel(t.id);
+    clearDrag();
+  };
   // Overlapping visuals draw in list order: the front is the end of the list.
   const toEdge = (id: string, front: boolean) => { const rest = V.ids().filter(x => x !== id); V.setIds(front ? [...rest, id] : [id, ...rest]); setMenu(''); };
   const accepts = (kind: string) => !!dragRef.current && dragRef.current.kind === kind;
   const overStyle = (id: string): React.CSSProperties => (drag && over === id ? { outline: `2px dashed ${dark ? '#F2C811' : '#C9A300'}`, outlineOffset: 3 } : {});
   const dropOnVisual = (t: MakeoverVisual) => {
     const d = dragRef.current; dragRef.current = null;
-    if (d && d.kind === 'field' && canData && t.kind === 'chart') { setTable(t, d.table); return; }
+    if (d && d.kind === 'field' && canData && t.kind === 'chart') { setChartField(t, d.table, d.name, true); return; }
     if (d && d.kind === 'field' && canData && t.kind === 'kpi') { setCardField(t, d.table, d.name, true); return; }
     clearDrag();
   };
@@ -575,22 +597,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const tick = (key: string, name: string) => {
     if (!dataEditable || !selT) return;
     if (selKpi) { setCardField(selT, key, name); return; }
-    if (!selSpec) return;
-    const tbl = m.tables.find(x => x.id === key);
-    const scatter = selSpec.type === 'scatter', value = isNumField(key, name);
-    const upd = (p: Partial<MakeoverVisual>) => setM?.(x => upTile(x, selT.id, v => ({ ...v, ...p })));
-    // A field from another table moves the visual to that table.
-    if (selT.table !== key) { upd({ table: key, cols: value && !scatter && tbl && name !== tbl.columns[0]?.name ? [tbl.cat, name] : undefined }); return; }
-    const cur = colsOf(selT, selTbl, selSpec.type);
-    let next = cur.includes(name) ? cur.filter(n => n !== name) : [...cur, name];
-    // Column, bar, line and area charts take up to three values, each a series (the oldest makes way for a fourth);
-    // other charts one at a time, except a scatter, which plots one number against another.
-    if (!cur.includes(name) && value && !scatter) {
-      const vals = next.filter(n => isNumField(key, n));
-      if (!SERIES_TYPES.includes(selSpec.type)) next = next.filter(n => n === name || !isNumField(key, n));
-      else if (vals.length > MAX_SERIES) next = next.filter(n => n !== vals[0]);
-    }
-    upd({ cols: next });
+    if (selSpec) setChartField(selT, key, name);
   };
 
   // ---- Toolbar ----
@@ -658,7 +665,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
         const tbl = m.tables.find(x => x.id === d.table), b = areaRef.current?.getBoundingClientRect(), w = colsW(3, area), h = 242;
         const at = b ? clampRect({ x: (e.clientX - b.left) / scale - w / 2, y: (e.clientY - b.top) / scale - h / 2, w, h }, area, { w, h }) : spot(w, h);
         addVisual({ id: newId('c'), kind: 'chart', w: 3, table: d.table, spec: { ...MESSY, title: `${tbl?.columns[0]?.name || 'Value'} by ${(tbl?.cat || 'category').toLowerCase()}` }, pos: at }, 'build');
-      } else setM?.(x => ({ ...x, one: { ...x.one, table: d.table, cols: undefined } }));
+      } else setChartField(m.one, d.table, d.name, true);
       clearDrag(); return;
     }
     clearDrag();
@@ -667,13 +674,15 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // With nothing selected, a visual type picked in the pane adds a new visual, as in Power BI, where
   // adding is allowed. A single chart page shows the types greyed out until its chart is selected.
   const adding = !selT && canInsert, idleOne = !selT && m.mode === 'one';
+  // Fields in different units cannot be stacked: their total would mean nothing.
+  const colSeries = selT && selSpec ? seriesOf(selT, selTbl, 'column') : null, noStack = !!colSeries && !canStack(selTbl, colSeries.names);
   const gallery = () => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
                   {GALLERY.map(([key, name]) => {
                     const kpiItem = key === 'card' || key === 'kpiV';
                     const type = galType(key) as MakeoverSpec['type'], barCol = type === 'bar' || type === 'column', stacked = key !== type;
                     const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === type && (!barCol || !!selSpec.stacked === stacked));
-                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit);
+                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit && !(stacked && noStack));
                     return (
                       <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
                         onClick={() => {
@@ -691,7 +700,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 </div>
   );
   const vizOpen = !collapsed.viz, dataOpen = !collapsed.data;
-  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : '';
+  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : noStack ? 'A stacked chart adds its series into one total, so they must share a unit. These fields do not, so show them clustered.' : '';
 
   return (
     <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', height: 'max(560px, calc(100vh - 40px))', background: P.pane, ...(dark ? { border: `1px solid ${P.line}` } : { boxShadow: '0 8px 32px rgba(0,0,0,0.10), 0 1px 3px rgba(0,0,0,0.06)' }), borderRadius: 8, overflow: 'hidden', fontFamily: PBFONT, color: P.text }}>
@@ -946,7 +955,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                     <div style={{ fontSize: 14, fontWeight: 600, color: P.text }}>{label}</div>
                     {field ? (
                       <div onDragOver={e => { if (!(accepts('field') && dataEditable)) return; e.preventDefault(); if (over !== 'well') setOver('well'); }}
-                        onDrop={e => { const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null; if (d.kind === 'field' && dataEditable && selT) { if (selKpi) setCardField(selT, d.table, d.name, true); else setTable(selT, d.table); } else clearDrag(); }}
+                        onDrop={e => { const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null; if (d.kind === 'field' && dataEditable && selT) { if (selKpi) setCardField(selT, d.table, d.name, true); else setChartField(selT, d.table, d.name, true); } else clearDrag(); }}
                         style={{ border: `1px dashed ${drag === 'field' && dataEditable ? P.accLine : P.wellBorder}`, background: over === 'well' && drag ? P.accSoft : P.card, borderRadius: 4, padding: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
                         {(Array.isArray(field) ? field : [field]).map(f => (
                           <span key={f} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, padding: '0 10px', borderRadius: 3, background: P.pane, border: `1px solid ${P.line}`, color: P.text, fontSize: 13.5 }}>

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  CHART_INK, canStack,
   baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
   growthOf, headlineReview, markedChecks, missingRefs, normalizeLearnerVersion, normalizeMakeover, parseAmt, renameInMakeover, scoreOf, seriesOf, tableFromCells, tableOf, targetOf, unitMoney,
   type ChartMakeover, type LearnerVersion,
@@ -342,6 +343,21 @@ describe('chart makeover series', () => {
     expect(markedChecks(m).map(x => x.c.key)).toEqual(['type']);
     m.one = { ...m.one, cols: undefined };
     expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Colours: a colour per item to one colour']);
+  });
+
+  it('passes a series colour picked by hand that matches the one drawn, and fails a chart type that draws no series', () => {
+    const m = twoSeries();
+    // Orders keeps the default palette colour in the good version; the same colour picked with the custom swatch looks the same.
+    expect(mine(m, { stacked: false, seriesFills: { Sales: 'grey', Orders: CHART_INK.light.cat[1].toUpperCase() } })).toEqual([true, true]);
+    expect(mine(m, { stacked: false, seriesFills: { Sales: 'grey', Orders: CHART_INK.dark.cat[1] } })).toEqual([true, true]);
+    // A pie draws no series, so it cannot show the series colours, whatever is stored.
+    expect(mine(m, { type: 'pie', seriesFills: { Sales: 'grey' } })[1]).toBe(false);
+  });
+
+  it('stacks only fields in the same unit', () => {
+    const m = twoSeries(), tbl = tableOf(m, m.one.table)!;
+    expect(canStack(tbl, ['Sales', 'Orders'])).toBe(false);
+    expect(canStack({ ...tbl, columns: [{ name: 'Sales', unit: 'GHS thousand' }, { name: 'Orders', unit: 'ghs thousand ' }] }, ['Sales', 'Orders'])).toBe(true);
   });
 
   it('moves series colours to a renamed column', () => {

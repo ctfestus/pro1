@@ -435,6 +435,9 @@ export function seriesOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, type
   return { names: picked.map(c => c.name), vals: tbl.rows.map(r => picked.map(c => r.values[c.k] ?? 0)) };
 }
 
+/** Stacking adds the series into one total, so they must share a unit: GHS thousand and a count cannot be added. */
+export const canStack = (tbl: MakeoverTable | undefined, names: string[]) => new Set(names.map(n => (tbl?.columns.find(c => c.name === n)?.unit ?? '').trim().toLowerCase())).size < 2;
+
 /** A unit's currency (a three-letter code at its start) and scale (thousand or million). */
 export function unitMoney(unit: string): { cur: string; scale: number } {
   const cur = /^([A-Z]{3})\b/.exec(unit.trim())?.[1] ?? '';
@@ -519,8 +522,18 @@ const refDesc = (s: MakeoverSpec) => (s.refLine === 'none' ? 'none' : s.refLine 
 
 /** The visual type as the gallery names it: with series, columns and bars are stacked or clustered. */
 const typeName = (s: MakeoverSpec, series: string[]) => (series.length > 1 && (s.type === 'column' || s.type === 'bar') ? `${s.stacked ? 'Stacked' : 'Clustered'} ${s.type}` : TYPE_L[s.type]);
-/** A series' colour as a token: its own, else the main colour for the first and the palette for the others. */
-const seriesColour = (s: MakeoverSpec, name: string, j: number) => s.seriesFills?.[name] ?? (j === 0 ? s.tint : `palette ${j}`);
+/** The chart colours, light then dark: the blue, the grey and the palette a chart draws with. */
+export const CHART_INK = {
+  light: { blue: '#257de0', grey: '#c9ced6', cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] },
+  dark: { blue: '#338ced', grey: '#4b515d', cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] },
+};
+/** The colour a series is drawn in: its own, else the main colour for the first and the palette for the others. */
+const seriesHex = (s: MakeoverSpec, name: string, j: number, ink: typeof CHART_INK.light) => {
+  const f = s.seriesFills?.[name];
+  return (f === undefined ? (j === 0 ? s.tint || ink.blue : ink.cat[j % ink.cat.length]) : f === 'grey' ? ink.grey : f || ink.blue).toLowerCase();
+};
+/** Two series look the same when they draw the same colour, however each was set: a custom pick of the default counts. */
+const sameSeriesColour = (a: MakeoverSpec, b: MakeoverSpec, name: string, j: number) => [CHART_INK.light, CHART_INK.dark].some(ink => seriesHex(a, name, j, ink) === seriesHex(b, name, j, ink));
 const seriesDesc = (s: MakeoverSpec, series: string[]) => andList(series.filter(n => s.seriesFills?.[n] !== undefined).map(n => `${n} ${fillName(s.seriesFills[n]).toLowerCase()}`)) || 'default';
 /** With series, items keep their series colours: only Highlight changes the picture, so Multi reads as Mono
  *  and colours on single items are not drawn. */
@@ -543,7 +556,7 @@ export function chartChanges(bad: MakeoverSpec, good: MakeoverSpec, series: stri
   if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
   if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.', ...(fillsOf(g).some(([, f]) => isCustomColour(f)) ? { offByDefault: true } : {}) });
   // A custom main colour cannot be matched by eye, so its check starts switched off.
-  if (series.length > 1 && series.some((n, j) => seriesColour(b, n, j) !== seriesColour(g, n, j))) {
+  if (series.length > 1 && series.some((n, j) => !sameSeriesColour(b, g, n, j))) {
     out.push({ key: 'series', text: `Series colours: ${seriesDesc(b, series)} to ${seriesDesc(g, series)}`,
       check: seriesDesc(g, series) === 'default' ? 'Learners must use the default series colours.' : `Learners must colour ${seriesDesc(g, series)}.`,
       ...(series.some(n => isCustomColour(g.seriesFills?.[n] || '')) ? { offByDefault: true } : {}) });
@@ -670,7 +683,8 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
   // With series, stacked or clustered is part of the type, as the gallery shows it.
   const stackable = (x: MakeoverSpec) => series.length > 1 && (x.type === 'column' || x.type === 'bar');
   if (c.key === 'type') return (a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type)) && (!stackable(a) || !stackable(b) || a.stacked === b.stacked);
-  if (c.key === 'series') return series.every((n, j) => seriesColour(a, n, j) === seriesColour(b, n, j));
+  // A chart type that draws no series (a pie, say) cannot show the series colours.
+  if (c.key === 'series') return SERIES_TYPES.includes(a.type) && series.every((n, j) => sameSeriesColour(a, b, n, j));
   if (c.key === 'sort') return a.sort === b.sort;
   if (c.key === 'axis') return Number(a.axisMin) === Number(b.axisMin);
   if (c.key === 'colour') {

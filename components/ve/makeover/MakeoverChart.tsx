@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type React from 'react';
-import { fmtNum, type MakeoverSpec, type VisualData } from '@/lib/chart-makeover';
+import { CHART_INK, fmtNum, type MakeoverSpec, type VisualData } from '@/lib/chart-makeover';
 
 // One chart of a chart makeover, drawn as positioned boxes so every type (column to treemap) looks
 // the same in the editor, the learner's workspace and the before and after. Border and Background
@@ -90,14 +90,15 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
-    ? { card: '#1E1F26', head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', grid: 'rgba(255,255,255,0.10)', axis: 'rgba(255,255,255,0.28)', plotBg: '#24262d', frame: 'rgba(255,255,255,0.35)', grey: '#4b515d', blue: '#338ced',
-        cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] }
-    : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', grey: '#c9ced6', blue: '#257de0',
-        cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] };
+    ? { card: '#1E1F26', head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', grid: 'rgba(255,255,255,0.10)', axis: 'rgba(255,255,255,0.28)', plotBg: '#24262d', frame: 'rgba(255,255,255,0.35)', ...CHART_INK.dark }
+    : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', ...CHART_INK.light };
   const cat = lead?.length ? leadFirst(lead, k.cat) : k.cat;
   let rows = data.rows;
-  if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
-  if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
+  // A stacked chart sorts by the total it shows; other charts by their first value.
+  const stackSort = !!multi && multi.names.length > 1 && multi.stacked && (s.type === 'column' || s.type === 'bar');
+  const sv = (r: (typeof rows)[number]) => (stackSort ? (multi!.vals[r.i] ?? []).reduce((a, v) => a + v, 0) : r.v);
+  if (s.sort === 'desc') rows = rows.slice().sort((a, b) => sv(b) - sv(a));
+  if (s.sort === 'asc') rows = rows.slice().sort((a, b) => sv(a) - sv(b));
   const bg = s.background ? k.plotBg : k.card;
   // A column in % shows the sign on every number (labels, axis, tooltips); other units stay a caption.
   const pct = /^\s*(%|percent|percentage)\s*$/i.test(data.unit);
