@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { CaretDown, SortDescending } from '@phosphor-icons/react';
 import {
-  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, canStack, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
-  PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
+  HEAD_ROOM, PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, pageOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
 } from '@/lib/makeover-layout';
 import { GalleryIcon, PaneTabIcon, ToolIcon } from './GalleryIcon';
 import { MakeoverChart } from './MakeoverChart';
@@ -81,7 +82,8 @@ const upTile = (m: ChartMakeover, id: string, f: (t: MakeoverVisual) => Makeover
 export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion, setM?: SetM, setLv?: SetL): Version {
   const tileIds = () => m.tiles.map(t => t.id);
   const base = (t: MakeoverVisual) => baseCard(t, tableOf(m, t.table));
-  // A single chart is sized in sixths of the page, centred; a dashboard visual in grid columns.
+  // A single chart fills its page, under any text boxes, so only those move; a dashboard visual is sized in grid columns.
+  const fixed = (t: MakeoverVisual) => m.mode === 'one' && t.kind === 'chart';
   const sizeOf = (t: MakeoverVisual) => (m.mode === 'one' ? { w: t.w || 4, h: t.h || ONE_H } : badSize(t));
   if (which === 'bad') return {
     name: 'Bad version', canLayout: true, ids: tileIds, size: sizeOf, spec: t => t.spec || MESSY, card: base, text: t => textOf(t), removed: () => false,
@@ -89,7 +91,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     setCard: (t, p) => setM?.(x => upTile(x, t.id, v => ({ ...v, ...p }))),
     toggleRemoved: noop,
     setIds: ids => setM?.(x => ({ ...x, tiles: ids.map(id => x.tiles.find(t => t.id === id)).filter((t): t is MakeoverVisual => !!t) })),
-    pos: t => t.pos, canMove: () => true,
+    pos: t => (fixed(t) ? undefined : t.pos), canMove: t => !fixed(t),
     setPos: r => setM?.(x => ({ ...x, one: r[x.one.id] ? { ...x.one, pos: r[x.one.id] } : x.one, tiles: x.tiles.map(t => (r[t.id] ? { ...t, pos: r[t.id] } : t)) })),
     title: m.dashTitle, setTitle: s => setM?.(x => ({ ...x, dashTitle: s })),
     added: [], addText: t => setM?.(x => ({ ...x, tiles: [...x.tiles, t] })), dropAdded: noop,
@@ -102,7 +104,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     toggleRemoved: t => setM?.(x => ({ ...x, good: { ...x.good, removed: { ...x.good.removed, [t.id]: !x.good.removed[t.id] } } })),
     setIds: noop,
     // The good version keeps the bad version's layout; only the text boxes added to it move.
-    pos: t => t.pos, canMove: t => goodAdded.some(a => a.id === t.id),
+    pos: t => (fixed(t) ? undefined : t.pos), canMove: t => goodAdded.some(a => a.id === t.id),
     setPos: r => setM?.(x => ({ ...x, good: { ...x.good, added: (x.good.added || []).map(t => (r[t.id] ? { ...t, pos: r[t.id] } : t)) } })),
     title: m.good.title ?? m.dashTitle, setTitle: s => setM?.(x => ({ ...x, good: { ...x.good, title: s } })),
     added: goodAdded, addText: t => setM?.(x => ({ ...x, good: { ...x.good, added: [...(x.good.added || []), t] } })),
@@ -118,7 +120,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     setCard: (t, p) => setLv?.(x => ({ ...x, cards: { ...x.cards, [t.id]: { ...(x.cards[t.id] || {}), ...p } } })),
     toggleRemoved: t => setLv?.(x => ({ ...x, removed: { ...x.removed, [t.id]: !x.removed[t.id] } })),
     setIds: ids => setLv?.(x => ({ ...x, order: ids })),
-    pos: t => l.pos?.[t.id] ?? t.pos, canMove: () => true,
+    pos: t => (fixed(t) ? undefined : l.pos?.[t.id] ?? t.pos), canMove: t => !fixed(t),
     setPos: r => setLv?.(x => ({ ...x, pos: { ...(x.pos || {}), ...r } })),
     title: l.title ?? m.dashTitle, setTitle: s => setLv?.(x => ({ ...x, title: s })),
     added: l.added || [], addText: t => setLv?.(x => ({ ...x, added: [...(x.added || []), t] })),
@@ -151,7 +153,7 @@ function StaticVisual({ m, ver, t, r, dark, T }: { m: ChartMakeover; ver: Versio
   return (
     <div style={box}>
       <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, background: T.card, overflow: 'hidden', opacity: rm ? 0.35 : 1 }}>
-        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} />}
+        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} multi={multiOf(m, t, spec)} />}
       </div>
     </div>
   );
@@ -191,7 +193,7 @@ export function MakeoverThumbs({ m, which, lv, dark, hideRemoved }: { m: ChartMa
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 320, maxWidth: '100%' }}>
         {texts.map(x => <div key={x.id} style={textStyle(x.size, T.head, 0.8)}>{x.words}</div>)}
-        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} />}
+        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} multi={multiOf(m, t, spec)} />}
       </div>
     );
   }
@@ -212,8 +214,19 @@ const HANDLES: [string, React.CSSProperties][] = [
   ['sw', { left: -12, bottom: -12, cursor: 'nesw-resize' }], ['w', { left: -12, top: 'calc(50% - 12px)', cursor: 'ew-resize' }],
 ];
 
-const GALLERY: [string, string][] = [['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
+/** The sort orders, as the Sort button names them. */
+const SORTS = [['desc', 'Largest first'], ['asc', 'Smallest first'], ['data', 'As in the data']] as const;
+
+const GALLERY: [string, string][] = [['sbar', 'Stacked bar chart'], ['scol', 'Stacked column chart'], ['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
   ['funnel', 'Funnel'], ['scatter', 'Scatter chart'], ['pie', 'Pie chart'], ['donut', 'Donut chart'], ['treemap', 'Treemap'], ['table', 'Table'], ['card', 'Card'], ['kpiV', 'KPI']];
+
+/** Two or more number fields on a column, bar, line or area chart, drawn as series. */
+const multiOf = (m: ChartMakeover, t: MakeoverVisual, spec: MakeoverSpec) => {
+  const tbl = tableOf(m, t.table), sr = seriesOf(t, tbl, spec.type);
+  return sr ? { ...sr, stacked: spec.stacked && canStack(tbl, sr.names) } : undefined;
+};
+/** The gallery's stacked items draw the bar or column type, stacked. */
+const galType = (key: string) => (key === 'sbar' ? 'bar' : key === 'scol' ? 'column' : key);
 
 interface Section {
   key: string; title: string;
@@ -226,6 +239,8 @@ interface Section {
   select?: [string, (v: string) => void, string[], string?, string?];
   /** A row of colour swatches: the chosen value and its setter. */
   swatch?: [string, (v: string) => void];
+  /** A row of swatches, Grey included, for each series: its name, its colour (undefined: the default) and the setter. */
+  rows?: [string, string | undefined, (v: string) => void][];
   /** A line of help under the fields. */
   hint?: string;
 }
@@ -313,7 +328,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     return () => ro.disconnect();
   }, []);
   // Fit the page to the canvas, but never so small that the chart cannot be read: below that the canvas scrolls.
-  const scale = Math.max(0.7, Math.min(canvasBox.w / PAGE_W, canvasBox.h / PAGE_H));
+  const page = pageOf(m.mode), scale = Math.max(0.7, Math.min(1.25, canvasBox.w / page.w, canvasBox.h / page.h));
   const area = areaOf(m.mode);
   const areaRef = useRef<HTMLDivElement>(null);
 
@@ -325,7 +340,6 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const clearDrag = () => { setDragKind(''); setOver(''); };
   const pick = (id: string) => { setSel(id); setMenu(''); };
 
-  const setTable = (t: MakeoverVisual, key: string) => { setM?.(x => upTile(x, t.id, v => ({ ...v, table: key, cols: undefined }))); if (m.mode === 'dash') setSel(t.id); clearDrag(); };
   const isNumField = (key: string, name: string) => !!m.tables.find(x => x.id === key)?.columns.some(c => c.name === name);
   // Ticking the card's own field again clears it; a drop always sets it.
   const setCardField = (t: MakeoverVisual, key: string, name: string, keep?: boolean) => {
@@ -336,13 +350,36 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     }));
     setSel(t.id); clearDrag();
   };
+  // Ticking a field and dropping it on a chart do the same: a number field joins the series (up to three),
+  // a field from another table moves the chart to that table. Ticking a field again takes it off; a drop never does.
+  const setChartField = (t: MakeoverVisual, key: string, name: string, keep?: boolean) => {
+    const spec = V.spec(t), tbl = m.tables.find(x => x.id === key);
+    const scatter = spec.type === 'scatter', value = isNumField(key, name);
+    const upd = (p: Partial<MakeoverVisual>) => setM?.(x => upTile(x, t.id, v => ({ ...v, ...p })));
+    if (t.table !== key) upd({ table: key, cols: value && !scatter && tbl && name !== tbl.columns[0]?.name ? [tbl.cat, name] : undefined });
+    else {
+      const cur = colsOf(t, tableOf(m, t.table), spec.type);
+      if (keep && cur.includes(name)) { clearDrag(); return; }
+      let next = cur.includes(name) ? cur.filter(n => n !== name) : [...cur, name];
+      // Column, bar, line and area charts take up to three values, each a series (the oldest makes way for a fourth);
+      // other charts one at a time, except a scatter, which plots one number against another.
+      if (!cur.includes(name) && value && !scatter) {
+        const vals = next.filter(n => isNumField(key, n));
+        if (!SERIES_TYPES.includes(spec.type)) next = next.filter(n => n === name || !isNumField(key, n));
+        else if (vals.length > MAX_SERIES) next = next.filter(n => n !== vals[0]);
+      }
+      upd({ cols: next });
+    }
+    if (m.mode === 'dash') setSel(t.id);
+    clearDrag();
+  };
   // Overlapping visuals draw in list order: the front is the end of the list.
   const toEdge = (id: string, front: boolean) => { const rest = V.ids().filter(x => x !== id); V.setIds(front ? [...rest, id] : [id, ...rest]); setMenu(''); };
   const accepts = (kind: string) => !!dragRef.current && dragRef.current.kind === kind;
   const overStyle = (id: string): React.CSSProperties => (drag && over === id ? { outline: `2px dashed ${dark ? '#F2C811' : '#C9A300'}`, outlineOffset: 3 } : {});
   const dropOnVisual = (t: MakeoverVisual) => {
     const d = dragRef.current; dragRef.current = null;
-    if (d && d.kind === 'field' && canData && t.kind === 'chart') { setTable(t, d.table); return; }
+    if (d && d.kind === 'field' && canData && t.kind === 'chart') { setChartField(t, d.table, d.name, true); return; }
     if (d && d.kind === 'field' && canData && t.kind === 'kpi') { setCardField(t, d.table, d.name, true); return; }
     clearDrag();
   };
@@ -473,14 +510,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const cat = selSpec && selTbl && selCols.includes(selTbl.cat) ? selTbl.cat : '';
   const pickedNums = nums.filter(n => selCols.includes(n));
   const val = sumOf(pickedNums[0]);
-  const wellDefs: [string, string][] = selSpec
+  // A chart with series lists each value in its well, as in Power BI.
+  const selSeries = selSpec && selT ? seriesOf(selT, selTbl, selSpec.type) : null;
+  const vals = selSeries ? selSeries.names.map(n => `Sum of ${n}`) : val;
+  const wellDefs: [string, string | string[]][] = selSpec
     ? (selSpec.type === 'pie' || selSpec.type === 'donut' ? [['Legend', cat], ['Values', val]]
       : selSpec.type === 'funnel' || selSpec.type === 'treemap' ? [['Category', cat], ['Values', val]]
       : selSpec.type === 'table' ? [['Columns', cat], ['Columns', val]]
       : selSpec.type === 'waterfall' ? [['Category', cat], ['Y-axis', val]]
       : selSpec.type === 'scatter' ? [['Values', cat], ['X-axis', sumOf(pickedNums[1])], ['Y-axis', val]]
-      : selSpec.type === 'bar' ? [['Y-axis', cat], ['X-axis', val]]
-      : [['X-axis', cat], ['Y-axis', val]])
+      : selSpec.type === 'bar' ? [['Y-axis', cat], ['X-axis', vals]]
+      : [['X-axis', cat], ['Y-axis', vals]])
     : selKpi && selT ? [['Fields', selT.field ? `${AGG_L[selT.field && isNumField(selT.table, selT.field) ? selT.agg || 'sum' : 'count']} of ${selT.field}` : '']] : [];
   // Every Format section starts closed, as in Power BI.
   const isOpen = (k: string) => !!fmtOpen[k];
@@ -498,7 +538,12 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     const largest = () => [...dataOf(selT, selTbl, s.type).rows].sort((a, b) => b.v - a.v)[0]?.l || '';
     // The item menu opens the same colour and note box as a click on the chart, for keyboard users.
     const openItem = (v: string) => { const r = document.activeElement?.getBoundingClientRect(); if (v && r) setNotePick({ id: selT.id, item: v, x: r.left - 290, y: r.top }); };
-    sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+    // With series each keeps its own colour, set in a row of its own; Highlight still fades the other items.
+    if (selSeries) sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight']] as const).map(([v, l]) => [(s.colours === 'focus') === (v === 'focus'), l, () => ap({ colours: v, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+      select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)] : undefined,
+      rows: selSeries.names.map((n, j) => [n, s.seriesFills?.[n] ?? (j === 0 ? s.tint : undefined), v => ap({ seriesFills: { ...(s.seriesFills || {}), [n]: v } })]),
+      hint: 'Multi gives each item its own colour, so it is there for one series. Colour one item works the same way.' });
+    else sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
       select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)]
         : s.type === 'table' ? undefined : ['', openItem, (selTbl?.rows || []).map(r => r.label), 'Colour one item', 'Choose an item'],
       swatch: s.colours === 'rainbow' ? undefined : [s.tint, v => ap({ tint: v, fills: {} })],
@@ -552,17 +597,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const tick = (key: string, name: string) => {
     if (!dataEditable || !selT) return;
     if (selKpi) { setCardField(selT, key, name); return; }
-    if (!selSpec) return;
-    const tbl = m.tables.find(x => x.id === key);
-    const scatter = selSpec.type === 'scatter', value = isNumField(key, name);
-    const upd = (p: Partial<MakeoverVisual>) => setM?.(x => upTile(x, selT.id, v => ({ ...v, ...p })));
-    // A field from another table moves the visual to that table.
-    if (selT.table !== key) { upd({ table: key, cols: value && !scatter && tbl && name !== tbl.columns[0]?.name ? [tbl.cat, name] : undefined }); return; }
-    const cur = colsOf(selT, selTbl, selSpec.type);
-    let next = cur.includes(name) ? cur.filter(n => n !== name) : [...cur, name];
-    // One value at a time, except a scatter, which plots one number against another.
-    if (!cur.includes(name) && value && !scatter) next = next.filter(n => n === name || !isNumField(key, n));
-    upd({ cols: next });
+    if (selSpec) setChartField(selT, key, name);
   };
 
   // ---- Toolbar ----
@@ -571,14 +606,15 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // A new visual goes to the first free spot on the page; every other visual keeps its place.
   const spot = (w: number, h: number) => freeSpot(Object.values(rects), w, h, area);
   const addVisual = (t: MakeoverVisual, tab: 'build' | 'format') => { placeAll(); setM?.(x => ({ ...x, tiles: [...x.tiles, t] })); setSel(t.id); setTab(tab); };
-  const addChart = (type?: MakeoverSpec['type']) => addVisual({ id: newId('c'), kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart', ...(type ? { type } : {}) }, pos: spot(colsW(3, area), 242) }, 'build');
+  const addChart = (type?: MakeoverSpec['type'], stacked = false) => addVisual({ id: newId('c'), kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart', stacked, ...(type ? { type } : {}) }, pos: spot(colsW(3, area), 242) }, 'build');
   // Everyone can add a text box, on a dashboard or a single chart page. Text boxes are not marked.
   const canAddText = surface === 'bad' ? m.tiles.length < 12 : V.added.length < MAX_ADDED;
   const addText = () => {
     if (!canAddText) return;
     const id = newId('x');
     placeAll();
-    V.addText({ id, kind: 'text', w: 3, table: '', label: '', pos: spot(colsW(3, area), 48) });
+    // On a single chart page a new text box goes over the chart, which makes room for it.
+    V.addText({ id, kind: 'text', w: 3, table: '', label: '', ...(m.mode === 'one' ? {} : { pos: spot(colsW(3, area), 48) }) });
     setSel(id); setTab('format');
   };
   const addKpi = (kpi?: boolean) => addVisual({ id: newId('k'), kind: 'kpi', w: 2, table: firstTable, field: '', agg: 'sum', label: '', ...(kpi ? { cmp: 'growth' as const } : {}), pos: spot(colsW(2, area), 84) }, 'build');
@@ -609,9 +645,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     { target: 'page', title: 'Your report page', text: m.mode === 'one'
       ? 'This is the chart you were sent. Click it to select it, and click a bar or point to colour it or add a note to it.'
       : 'This is the dashboard you were sent. Click a visual to select it, drag it to move it and drag its corner to resize it. Click a bar or point to colour it or add a note to it.' },
-    { target: 'more', title: 'More options', text: m.mode === 'one'
-      ? 'Open More options to sort the chart by value, largest or smallest first, or back to the order in the data.'
-      : 'Open More options on the selected visual to sort it by value, largest or smallest first, or to remove it from the page.' },
+    { target: 'more', title: 'Sort and More options', text: m.mode === 'one'
+      ? 'Use Sort above the chart to order it by value, largest or smallest first, or back to the order in the data. More options, beside it, holds the rest.'
+      : 'Select a visual to see Sort and More options above it. Sort orders a chart by value; More options moves the visual to the front or back, or removes it.' },
     { target: 'viz', title: 'Visualizations', text: 'Build visual changes the chart type and the fields the selected visual shows. Pick a type from the gallery.' },
     { target: 'format', title: 'Format visual', text: 'Colours, labels, legend, titles and number format live here. Each section opens when you click its name.' },
     { target: 'data', title: 'Data', text: 'These are the tables behind the visuals. Look here to check a number. The data itself is fixed.' },
@@ -629,7 +665,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
         const tbl = m.tables.find(x => x.id === d.table), b = areaRef.current?.getBoundingClientRect(), w = colsW(3, area), h = 242;
         const at = b ? clampRect({ x: (e.clientX - b.left) / scale - w / 2, y: (e.clientY - b.top) / scale - h / 2, w, h }, area, { w, h }) : spot(w, h);
         addVisual({ id: newId('c'), kind: 'chart', w: 3, table: d.table, spec: { ...MESSY, title: `${tbl?.columns[0]?.name || 'Value'} by ${(tbl?.cat || 'category').toLowerCase()}` }, pos: at }, 'build');
-      } else setM?.(x => ({ ...x, one: { ...x.one, table: d.table, cols: undefined } }));
+      } else setChartField(m.one, d.table, d.name, true);
       clearDrag(); return;
     }
     clearDrag();
@@ -638,20 +674,23 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // With nothing selected, a visual type picked in the pane adds a new visual, as in Power BI, where
   // adding is allowed. A single chart page shows the types greyed out until its chart is selected.
   const adding = !selT && canInsert, idleOne = !selT && m.mode === 'one';
+  // Fields in different units cannot be stacked: their total would mean nothing.
+  const colSeries = selT && selSpec ? seriesOf(selT, selTbl, 'column') : null, noStack = !!colSeries && !canStack(selTbl, colSeries.names);
   const gallery = () => (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
                   {GALLERY.map(([key, name]) => {
                     const kpiItem = key === 'card' || key === 'kpiV';
-                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === key);
-                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit);
+                    const type = galType(key) as MakeoverSpec['type'], barCol = type === 'bar' || type === 'column', stacked = key !== type;
+                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === type && (!barCol || !!selSpec.stacked === stacked));
+                    const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit && !(stacked && noStack));
                     return (
                       <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
                         onClick={() => {
-                          if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(key as MakeoverSpec['type']); return; }
+                          if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(type, stacked); return; }
                           if (!enabled || !selT) return;
                           if (key === 'card') V.setCard(selT, { cmp: 'none' });
                           else if (key === 'kpiV') { if (selKpi && selKpi.cmp === 'none') V.setCard(selT, { cmp: 'growth' }); }
-                          else V.setSpec(selT, { type: key as MakeoverSpec['type'] });
+                          else V.setSpec(selT, { type, ...(barCol ? { stacked } : {}) });
                         }}
                         style={{ ...btn, height: 32, borderRadius: 2, padding: 0, color: P.text, background: 'transparent', border: `1.5px solid ${on ? (dark ? '#f8fafc' : '#000000') : 'transparent'}`, opacity: enabled || on ? 1 : 0.35, cursor: enabled ? 'pointer' : 'default', transition: 'background-color .15s ease' }}>
                         <GalleryIcon type={key} gap={P.pane} size={28} />
@@ -661,7 +700,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 </div>
   );
   const vizOpen = !collapsed.viz, dataOpen = !collapsed.data;
-  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : '';
+  const galHint = selRemoved ? 'This visual is removed. Put it back from its More options menu to change it.' : selT?.kind === 'text' ? 'A text box has no data. Type in it on the page, and set its size in Format visual.' : selKpi ? 'Number cards stay cards. Pick KPI to show growth or a target, then set it in Format visual.' : noStack ? 'A stacked chart adds its series into one total, so they must share a unit. These fields do not, so show them clustered.' : '';
 
   return (
     <div ref={rootRef} style={{ display: 'flex', flexDirection: 'column', height: 'max(560px, calc(100vh - 40px))', background: P.pane, ...(dark ? { border: `1px solid ${P.line}` } : { boxShadow: '0 8px 32px rgba(0,0,0,0.10), 0 1px 3px rgba(0,0,0,0.06)' }), borderRadius: 8, overflow: 'hidden', fontFamily: PBFONT, color: P.text }}>
@@ -754,9 +793,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
            {/* Scrolls when the page is kept larger than the canvas; the padding leaves room for the page's shadow. */}
            {/* A click on empty space, on the page or around it, clears the selection, as in Power BI. */}
            <div ref={canvasRef} onClick={e => { if (!(e.target as HTMLElement).closest('button, textarea, input, select, label, [data-menu]')) { setSel(''); setMenu(''); } }} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'auto', padding: 14 }}>
-            <div style={{ flex: 'none', width: PAGE_W * scale, height: PAGE_H * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
+            <div style={{ flex: 'none', width: page.w * scale, height: page.h * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
             <div onDragOver={e => { if (!(accepts('field') && canData)) return; e.preventDefault(); if (over !== 'page') setOver('page'); }} onDrop={pageDrop}
-              style={{ width: PAGE_W, height: PAGE_H, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: PAGE_PAD, ...overStyle('page') }}>
+              style={{ width: page.w, height: page.h, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: PAGE_PAD, ...overStyle('page') }}>
               {m.mode === 'dash' && (
                 <label className="mk-title" title="Click to rename the dashboard"
                   style={{ display: 'flex', alignItems: 'center', gap: 6, border: `1.5px dashed ${P.wellBorder}`, borderRadius: 4, padding: '0 10px', height: TITLE_H - 10, boxSizing: 'border-box', marginBottom: 10, cursor: 'text', color: P.text }}>
@@ -775,13 +814,22 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   const txt = t.kind === 'text' ? V.text(t) : null;
                   const movable = V.canMove(t);
                   const items: { label: string; on: boolean; go: () => void }[] = [];
-                  if (spec) ([['desc', 'Sort by value, largest first'], ['asc', 'Sort by value, smallest first'], ['data', 'Sort as in the data']] as const).forEach(([v, l]) => items.push({ label: l, on: spec.sort === v, go: () => { V.setSpec(t, { sort: v }); setMenu(''); } }));
+                  // A chart's sort has its own labelled button over the visual, so learners cannot miss it; More options keeps the rest.
+                  const sorts = spec ? SORTS.map(([v, l]) => ({ label: l, on: spec.sort === v, go: () => { V.setSpec(t, { sort: v }); setMenu(''); } })) : [];
                   if (V.canLayout && m.mode === 'dash') { items.push({ label: 'Bring to front', on: false, go: () => toEdge(t.id, true) }); items.push({ label: 'Send to back', on: false, go: () => toEdge(t.id, false) }); }
                   if (txt) items.push({ label: surface === 'learn' && !V.added.some(a => a.id === t.id) ? (rm ? 'Put this text box back' : 'Remove this text box') : 'Delete text box', on: false, go: () => { if (rm) { V.toggleRemoved(t); setMenu(''); } else deleteText(t); } });
                   else if (surface === 'bad' && m.mode === 'dash' && m.tiles.length > 1) items.push({ label: 'Delete visual', on: false, go: () => { const rest = m.tiles.filter(x => x.id !== t.id); setM?.(x => ({ ...x, tiles: x.tiles.filter(y => y.id !== t.id) })); setSel(rest[0].id); setMenu(''); } });
                   else if (surface === 'good' && m.mode === 'dash') items.push({ label: 'Delete visual', on: false, go: () => { const next = m.tiles.find(x => x.id !== t.id && !m.good.removed[x.id]); V.toggleRemoved(t); if (next) setSel(next.id); setMenu(''); } });
                   else if (surface === 'learn' && m.mode === 'dash') items.push({ label: rm ? 'Put this visual back' : 'Remove this visual', on: false, go: () => { V.toggleRemoved(t); setMenu(''); } });
-                  const menuOpen = menu === t.id && items.length > 0;
+                  const menuOpen = menu === t.id && items.length > 0, sortOpen = menu === `sort:${t.id}` && sorts.length > 0;
+                  const menuBox: React.CSSProperties = { position: 'absolute', top: -2, zIndex: 8, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' };
+                  const menuItem = (mi: { label: string; on: boolean; go: () => void }) => (
+                    <button key={mi.label} type="button" role="menuitem" onClick={mi.go}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
+                      <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
+                    </button>
+                  );
+                  const headBtn: React.CSSProperties = { ...btn, height: 30, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' };
                   return (
                     <div key={t.id} onPointerDown={e => startMove(e, t)}
                       onClickCapture={e => { if (draggedRef.current) { e.stopPropagation(); e.preventDefault(); } }}
@@ -799,7 +847,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                       {!txt && <button type="button" data-vid={t.id} onClick={() => pick(t.id)} aria-label={`Select ${visualName(m, t)}`}
                         style={k ? cardBox(k, T, dark, selected, rm) : { display: 'block', width: '100%', height: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, cursor: 'inherit', background: T.card, border: '1px solid transparent', boxShadow: selected ? `0 0 18px rgba(0,0,0,${dark ? 0.55 : 0.16})` : 'none', overflow: 'hidden', textAlign: 'left', fontFamily: 'inherit' }}>
                         {k && <CardFace k={k} T={T} dark={dark} />}
-                        {spec && dat?.ok && <span style={{ display: 'block', opacity: rm ? 0.35 : 1 }}><MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)}
+                        {spec && dat?.ok && <span style={{ display: 'block', opacity: rm ? 0.35 : 1 }}><MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} multi={multiOf(m, t, spec)}
                           onPick={!rm && spec.type !== 'table' ? (item, e) => setNotePick({ id: t.id, item, x: e.clientX, y: e.clientY }) : undefined}
                           picked={notePick?.id === t.id ? notePick.item : undefined} /></span>}
                         {spec && dat && !dat.ok && (
@@ -830,22 +878,31 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                           {r.w} by {r.h}
                         </span>
                       )}
-                      {selected && items.length > 0 && (
-                        <div data-nodrag style={{ position: 'absolute', top: -13, right: 20, zIndex: 7, display: 'flex', gap: 2 }}>
-                          <button type="button" data-tour="more" onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" aria-expanded={menuOpen}
-                            style={{ ...btn, width: 26, height: 26, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, padding: 0 }}>
-                            <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><circle cx="64" cy="128" r="16" fill="currentColor" /><circle cx="128" cy="128" r="16" fill="currentColor" /><circle cx="192" cy="128" r="16" fill="currentColor" /></svg>
-                          </button>
+                      {selected && (sorts.length > 0 || items.length > 0) && (
+                        <div data-nodrag style={{ position: 'absolute', top: -HEAD_ROOM, right: 0, zIndex: 7, display: 'flex', gap: 4 }}>
+                          {sorts.length > 0 && (
+                            <button type="button" data-tour="more" onClick={() => setMenu(v => (v === `sort:${t.id}` ? '' : `sort:${t.id}`))} aria-haspopup="menu" aria-expanded={sortOpen}
+                              style={{ ...headBtn, gap: 6, padding: '0 10px', fontSize: 13, fontWeight: 600 }}>
+                              <SortDescending size={16} aria-hidden="true" />Sort: {SORTS.find(([v]) => v === spec?.sort)?.[1]}<CaretDown size={10} weight="bold" aria-hidden="true" />
+                            </button>
+                          )}
+                          {items.length > 0 && (
+                            <button type="button" {...(sorts.length ? {} : { 'data-tour': 'more' })} onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" title="More options" aria-haspopup="menu" aria-expanded={menuOpen}
+                              style={{ ...headBtn, width: 30, padding: 0 }}>
+                              <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><circle cx="64" cy="128" r="16" fill="currentColor" /><circle cx="128" cy="128" r="16" fill="currentColor" /><circle cx="192" cy="128" r="16" fill="currentColor" /></svg>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {sortOpen && (
+                        <div data-menu data-nodrag role="menu" aria-label="Sort" style={{ ...menuBox, right: items.length ? 34 : 0 }}>
+                          <span style={{ padding: '6px 10px 2px', fontSize: 12, fontWeight: 600, color: T.faint }}>Sort by value</span>
+                          {sorts.map(menuItem)}
                         </div>
                       )}
                       {menuOpen && (
-                        <div data-menu data-nodrag style={{ position: 'absolute', top: 18, right: 6, zIndex: 8, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
-                          {items.map(mi => (
-                            <button key={mi.label} type="button" onClick={mi.go}
-                              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
-                              <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
-                            </button>
-                          ))}
+                        <div data-menu data-nodrag role="menu" aria-label="More options" style={{ ...menuBox, right: 0 }}>
+                          {items.map(menuItem)}
                         </div>
                       )}
                     </div>
@@ -898,11 +955,13 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                     <div style={{ fontSize: 14, fontWeight: 600, color: P.text }}>{label}</div>
                     {field ? (
                       <div onDragOver={e => { if (!(accepts('field') && dataEditable)) return; e.preventDefault(); if (over !== 'well') setOver('well'); }}
-                        onDrop={e => { const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null; if (d.kind === 'field' && dataEditable && selT) { if (selKpi) setCardField(selT, d.table, d.name, true); else setTable(selT, d.table); } else clearDrag(); }}
-                        style={{ border: `1px dashed ${drag === 'field' && dataEditable ? P.accLine : P.wellBorder}`, background: over === 'well' && drag ? P.accSoft : P.card, borderRadius: 4, padding: 4 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, padding: '0 10px', borderRadius: 3, background: P.pane, border: `1px solid ${P.line}`, color: P.text, fontSize: 13.5 }}>
-                          {field}<svg width="12" height="12" viewBox="0 0 256 256" aria-hidden="true"><path d="M48 96l80 80 80-80" fill="none" stroke="currentColor" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                        </span>
+                        onDrop={e => { const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null; if (d.kind === 'field' && dataEditable && selT) { if (selKpi) setCardField(selT, d.table, d.name, true); else setChartField(selT, d.table, d.name, true); } else clearDrag(); }}
+                        style={{ border: `1px dashed ${drag === 'field' && dataEditable ? P.accLine : P.wellBorder}`, background: over === 'well' && drag ? P.accSoft : P.card, borderRadius: 4, padding: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        {(Array.isArray(field) ? field : [field]).map(f => (
+                          <span key={f} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, padding: '0 10px', borderRadius: 3, background: P.pane, border: `1px solid ${P.line}`, color: P.text, fontSize: 13.5 }}>
+                            {f}<svg width="12" height="12" viewBox="0 0 256 256" aria-hidden="true"><path d="M48 96l80 80 80-80" fill="none" stroke="currentColor" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          </span>
+                        ))}
                       </div>
                     ) : (
                       <div style={{ border: `1px dashed ${P.wellBorder}`, background: P.card, borderRadius: 4, padding: '0 12px', minHeight: 36, display: 'flex', alignItems: 'center', fontSize: 14, color: P.sub }}>Add data fields here</div>
@@ -916,7 +975,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                     </select>
                   </label>
                 )}
-                {selSpec && <div style={hint}>To sort, open More options on the visual.</div>}
+                {selSpec && SERIES_TYPES.includes(selSpec.type) && (selSeries || dataEditable) && <div style={hint}>{selSeries ? 'Each value is a series. The legend names them.' : 'Tick another number field in Data to add a series.'}</div>}
+                {selSpec && <div style={hint}>To sort, use Sort above the selected chart.</div>}
               </>
             )}
             {selT && tab === 'format' && (
@@ -924,7 +984,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 {sections.length === 0 && <div style={hint}>This visual is removed. Put it back from its More options menu to format it.</div>}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {sections.map(sec => {
-                    const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch), open = hasBody && isOpen(sec.key);
+                    const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch || sec.rows), open = hasBody && isOpen(sec.key);
                     return (
                       <div key={sec.key} style={{ borderBottom: `1px solid ${P.line}`, padding: '2px 0' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -971,6 +1031,22 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                                 </select>
                               </label>
                             )}
+                            {sec.rows && (
+                              <div style={fieldLabel}>Series colours
+                                {sec.rows.map(([name, cur, set]) => (
+                                  <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                    <span>{name}</span>
+                                    <div role="group" aria-label={`Colour of ${name}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                      {FILLS.map(([v, nm]) => (
+                                        <button key={nm} type="button" aria-label={nm} aria-pressed={cur === v} title={nm} onClick={() => set(v)}
+                                          style={swatchBtn(v === 'grey' ? (dark ? '#4b515d' : '#c9ced6') : v || (dark ? '#338ced' : '#257de0'), cur === v, P.pane)} />
+                                      ))}
+                                      <CustomSwatch value={cur ?? ''} onPick={set} surface={P.pane} label={`Choose a custom colour for ${name}`} />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                             {sec.hint && <p style={{ margin: 0, fontSize: 12.5, lineHeight: '17px', color: P.sub }}>{sec.hint}</p>}
                           </div>
                         )}
@@ -984,10 +1060,10 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
         )}
 
         {!dataOpen && (
-          <div style={collapsedPane}><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: false }))} aria-label="Open the Data pane" style={collapsedBtn}>{chevrons('out')}<ToolIcon name="table" gap={P.pane} size={22} /><span style={{ writingMode: 'vertical-rl' }}>Data</span></button></div>
+          <div style={{ ...collapsedPane, boxShadow: 'none', borderLeft: `1px solid ${P.line}` }}><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: false }))} aria-label="Open the Data pane" style={collapsedBtn}>{chevrons('out')}<ToolIcon name="table" gap={P.pane} size={22} /><span style={{ writingMode: 'vertical-rl' }}>Data</span></button></div>
         )}
         {dataOpen && (
-          <div data-tour="data" style={{ flex: '0 0 210px', minWidth: 0, overflowY: 'auto', boxSizing: 'border-box', ...paneEdge, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, background: P.pane }}>
+          <div data-tour="data" style={{ flex: '0 0 210px', minWidth: 0, overflowY: 'auto', boxSizing: 'border-box', borderLeft: `1px solid ${P.line}`, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, background: P.pane }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><div style={paneHead}>Data</div><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: true }))} aria-label="Collapse the Data pane" title="Collapse" style={collapseBtn}>{chevrons('in')}</button></div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34, padding: '0 10px', border: `1px solid ${P.sub}`, borderRadius: 4, background: P.card, color: P.sub }}>
               <ToolIcon name="search" gap={P.pane} size={16} />
@@ -1039,7 +1115,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
               ));
             })()}
             <div style={hint}>
-              {surface === 'bad' ? 'Tick a field or drag it onto a visual.' : surface === 'learn' ? 'The data is fixed. You change how it is shown, not the numbers.' : 'The data is fixed. Learners change how it is shown, not the numbers.'}
+              {surface === 'bad' ? 'Tick a field or drag it onto a visual. Column, bar, line and area charts show up to three number fields, each as a series.' : surface === 'learn' ? 'The data is fixed. You change how it is shown, not the numbers.' : 'The data is fixed. Learners change how it is shown, not the numbers.'}
             </div>
           </div>
         )}
@@ -1047,7 +1123,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
       {notePick && (() => {
         const t = visuals.find(x => x.id === notePick.id), sp = t?.kind === 'chart' ? V.spec(t) : null;
         if (!t || !sp) return null;
-        const item = notePick.item, fill = sp.fills?.[item], pinnable = REF_TYPES.includes(sp.type);
+        // With series an item keeps its series colours, so the box offers only the note.
+        const item = notePick.item, fill = sp.fills?.[item], pinnable = REF_TYPES.includes(sp.type), series = !!multiOf(m, t, sp);
         const mine = sp.noteOn === item, elsewhere = !mine && sp.note.trim() ? sp.noteOn : null;
         const setFill = (v: string) => { const fills = { ...(sp.fills || {}) }; if (fill === v) delete fills[item]; else fills[item] = v; V.setSpec(t, { fills }); };
         const sw = (v: string) => (v === 'grey' ? (dark ? '#4b515d' : '#c9ced6') : v || (dark ? '#338ced' : '#257de0'));
@@ -1056,17 +1133,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
           <div ref={noteRef} role="dialog" aria-label={item} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setNotePick(null); } }}
             style={{ position: 'fixed', zIndex: 120, left: Math.max(8, Math.min(notePick.x + 12, window.innerWidth - 280)), top: Math.max(8, Math.min(notePick.y + 12, window.innerHeight - (pinnable ? 250 : 140))),
               width: 268, boxSizing: 'border-box', padding: 12, borderRadius: 6, background: P.card, color: P.text, boxShadow: `0 6px 24px rgba(0,0,0,${dark ? 0.6 : 0.2})`, display: 'flex', flexDirection: 'column', gap: 8, fontFamily: PBFONT }}>
-            <p style={head}>Colour of {item}</p>
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {!series && <p style={head}>Colour of {item}</p>}
+            {!series && <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {FILLS.map(([v, name]) => (
                 <button key={name} type="button" aria-label={name} title={name} aria-pressed={fill === v} onClick={() => setFill(v)}
                   style={swatchBtn(sw(v), fill === v, P.card)} />
               ))}
               <CustomSwatch value={fill ?? ''} onPick={v => V.setSpec(t, { fills: { ...(sp.fills || {}), [item]: v } })} surface={P.card} label={`Choose a custom colour for ${item}`} />
-            </span>
+            </span>}
             {pinnable && (
               <>
-                <p style={{ ...head, marginTop: 4 }}>Note on {item}</p>
+                <p style={{ ...head, marginTop: series ? 0 : 4 }}>Note on {item}</p>
                 <input aria-label={`Note on ${item}`} value={mine ? sp.note : ''} placeholder="Up 12% on Q2" maxLength={140}
                   onChange={e => V.setSpec(t, { note: e.target.value, noteOn: item })}
                   onKeyDown={e => { if (e.key === 'Enter') setNotePick(null); }} style={pInput} />

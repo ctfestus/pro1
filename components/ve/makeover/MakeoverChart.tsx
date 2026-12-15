@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type React from 'react';
-import { fmtNum, type MakeoverSpec, type VisualData } from '@/lib/chart-makeover';
+import { CHART_INK, fmtNum, type MakeoverSpec, type VisualData } from '@/lib/chart-makeover';
 
 // One chart of a chart makeover, drawn as positioned boxes so every type (column to treemap) looks
 // the same in the editor, the learner's workspace and the before and after. Border and Background
@@ -90,14 +90,15 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
 }) {
   const pad = s.frame || s.background ? (OW < 460 ? 8 : 12) : 0, W = OW - pad * 2, H = OH - pad * 2;
   const k = dark
-    ? { card: '#1E1F26', head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', grid: 'rgba(255,255,255,0.10)', axis: 'rgba(255,255,255,0.28)', plotBg: '#24262d', frame: 'rgba(255,255,255,0.35)', grey: '#4b515d', blue: '#338ced',
-        cat: ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#b07a52', '#7d9b2f', '#5aa3f0', '#eb6263', '#2bb3c0', '#c9a227'] }
-    : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', grey: '#c9ced6', blue: '#257de0',
-        cat: ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#9a6a46', '#6f8a1f', '#5b9bd5', '#d94f4f', '#2bb3c0', '#b58900'] };
+    ? { card: '#1E1F26', head: '#f8fafc', text: '#ACB8C5', faint: '#94A3B8', grid: 'rgba(255,255,255,0.10)', axis: 'rgba(255,255,255,0.28)', plotBg: '#24262d', frame: 'rgba(255,255,255,0.35)', ...CHART_INK.dark }
+    : { card: '#ffffff', head: '#111111', text: '#333333', faint: '#767676', grid: 'rgba(0,0,0,0.10)', axis: 'rgba(0,0,0,0.3)', plotBg: '#eef1f5', frame: 'rgba(0,0,0,0.35)', ...CHART_INK.light };
   const cat = lead?.length ? leadFirst(lead, k.cat) : k.cat;
   let rows = data.rows;
-  if (s.sort === 'desc') rows = rows.slice().sort((a, b) => b.v - a.v);
-  if (s.sort === 'asc') rows = rows.slice().sort((a, b) => a.v - b.v);
+  // A stacked chart sorts by the total it shows; other charts by their first value.
+  const stackSort = !!multi && multi.names.length > 1 && multi.stacked && (s.type === 'column' || s.type === 'bar');
+  const sv = (r: (typeof rows)[number]) => (stackSort ? (multi!.vals[r.i] ?? []).reduce((a, v) => a + v, 0) : r.v);
+  if (s.sort === 'desc') rows = rows.slice().sort((a, b) => sv(b) - sv(a));
+  if (s.sort === 'asc') rows = rows.slice().sort((a, b) => sv(a) - sv(b));
   const bg = s.background ? k.plotBg : k.card;
   // A column in % shows the sign on every number (labels, axis, tooltips); other units stay a caption.
   const pct = /^\s*(%|percent|percentage)\s*$/i.test(data.unit);
@@ -164,7 +165,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
 
   const stack = !!ms && ms.stacked && (s.type === 'column' || s.type === 'bar');
   const valsOf = (r: { i: number }) => ms?.vals[r.i] ?? [];
-  const seriesInk = (j: number) => (j === 0 ? main : cat[j % cat.length]);
+  // A series keeps a colour set on it (Virtual Experience); otherwise the first takes the main colour and the rest the palette.
+  const seriesInk = (j: number) => { const f = ms ? s.seriesFills?.[ms.names[j]] : undefined; return f === undefined ? (j === 0 ? main : cat[j % cat.length]) : f === 'grey' ? k.grey : f || k.blue; };
   // A highlighted item keeps its series colours; the others fade, so the eye goes to it.
   const faded = (l: string) => s.colours === 'focus' && focused.size > 0 && !focused.has(l);
 
@@ -403,8 +405,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
             const [x, y] = pts[i], on = isOn(r.l), d = on ? 10 : 7;
             if (s.markers || on) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: seriesInk(j), boxShadow: `0 0 0 2px ${bg}`, opacity: faded(r.l) ? 0.35 : 1 });
             box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipFor(r, j), r.l);
-            if (s.labels || on) text(x, y - 18, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
-            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (s.labels || on ? 18 : 4));
+            // The top series' value sits above its point and the others below theirs, so close values do not overprint.
+            const above = (valsOf(r)[j] ?? 0) >= Math.max(...valsOf(r).slice(0, ms.names.length));
+            if (s.labels || on) text(x, above ? y - 18 : y + 6, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
+            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (above && (s.labels || on) ? 18 : 4));
             anchors[r.l] = { x, y: top, side: 'up' };
           });
         });

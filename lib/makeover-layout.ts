@@ -9,11 +9,16 @@ export const PAGE_W = 1280, PAGE_H = 720, PAGE_PAD = 12;
 /** The dashboard title takes this much of the page's top, its margin included. */
 export const TITLE_H = 48;
 export const GAP = 10, SNAP = 8;
+/** The selected visual's header (Sort and More options) sits this far above it; a single chart page keeps the strip free. */
+export const HEAD_ROOM = 36;
 /** How close, in page pixels, an edge or centre must come to another before it lines up with it. */
 export const GUIDE_NEAR = 6;
 
 export interface Area { w: number; h: number }
-export const areaOf = (mode: 'one' | 'dash'): Area => ({ w: PAGE_W - 2 * PAGE_PAD, h: PAGE_H - 2 * PAGE_PAD - (mode === 'dash' ? TITLE_H : 0) });
+/** A single chart page is only as big as its chart needs, so the chart fills it and shows near full size;
+ *  a dashboard page is a full report page. */
+export const pageOf = (mode: 'one' | 'dash'): Area => (mode === 'one' ? { w: 900, h: 560 } : { w: PAGE_W, h: PAGE_H });
+export const areaOf = (mode: 'one' | 'dash'): Area => { const p = pageOf(mode); return { w: p.w - 2 * PAGE_PAD, h: p.h - 2 * PAGE_PAD - (mode === 'dash' ? TITLE_H : 0) }; };
 
 /** What flowLayout needs to know of a visual: its kind, its grid columns (2-6) and, for a chart, its height. */
 export interface FlowItem { id: string; kind: 'chart' | 'kpi' | 'text'; cols: number; h: number; textSize?: TextSize }
@@ -29,17 +34,17 @@ export const colsW = (n: number, area: Area) => Math.round(n * (area.w - 5 * GAP
 
 /**
  * Where the old grid put each visual. A dashboard fills rows of six columns, left to right. A single
- * chart page stacks its text boxes over the chart, the whole block in the middle of the page.
+ * chart page stacks its text boxes over the chart, which fills the rest of the page.
  */
 export function flowLayout(items: FlowItem[], mode: 'one' | 'dash', area: Area): Record<string, Rect> {
   const out: Record<string, Rect> = {};
   if (mode === 'one') {
-    const chart = items.find(t => t.kind === 'chart');
-    const w = Math.min(area.w, Math.round((chart?.cols || 4) * area.w / 6));
-    const total = items.reduce((s, t) => s + heightOf(t), 0) + GAP * Math.max(0, items.length - 1);
-    let y = Math.max(0, Math.round((area.h - total) / 2));
-    const x = Math.round((area.w - w) / 2);
-    items.forEach(t => { const h = heightOf(t); out[t.id] = { x, y, w, h }; y += h + GAP; });
+    const texts = items.filter(t => t.kind !== 'chart').reduce((s, t) => s + heightOf(t) + GAP, 0) + HEAD_ROOM;
+    let y = HEAD_ROOM;
+    items.forEach(t => {
+      const h = t.kind === 'chart' ? Math.max(minSize('chart').h, area.h - texts) : heightOf(t);
+      out[t.id] = { x: 0, y, w: area.w, h }; y += h + GAP;
+    });
     return out;
   }
   let col = 0, rowY = 0, rowH = 0;
