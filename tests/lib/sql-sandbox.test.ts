@@ -52,4 +52,25 @@ describe('runInSandbox', () => {
     expect(run.result?.rows).toHaveLength(5000);
     expect(run.result?.totalRows).toBe(200000);
   });
+
+  it('refuses a result that is far too big', async () => {
+    const [[run]] = await runInSandbox([{ tables: orders("(1, '2026-03-05', 10)"), queries: ['SELECT range AS n FROM range(3000000)'] }]);
+    expect(run.error).toBe('Your query returned too much data.');
+  });
+
+  it('accepts a query that ends in a comment', async () => {
+    const [runs] = await runInSandbox([{ tables: orders("(1, '2026-03-05', 10)"), queries: [`${MARCH} -- March only`, `${MARCH}; -- done`] }]);
+    expect(runs.map(x => x.result?.rows)).toEqual([[[10]], [[10]]]);
+  });
+
+  it('runs overlapping checks separately', async () => {
+    const out = await Promise.all([1, 2, 3].map(n => runInSandbox([{ tables: orders(`(1, '2026-03-05', ${n})`), queries: [MARCH] }])));
+    expect(out.map(o => o[0][0].result?.rows)).toEqual([[[1]], [[2]], [[3]]]);
+  });
+
+  it('leaves nothing behind for the next check', async () => {
+    await runInSandbox([{ tables: orders("(1, '2026-03-05', 10)"), queries: [MARCH] }]);
+    const [[run]] = await runInSandbox([{ tables: [{ tableName: 'other', seedSql: 'CREATE TABLE other (n INTEGER);' }], queries: ['SELECT * FROM orders'] }]);
+    expect(run.error).toMatch(/orders/);
+  });
 });

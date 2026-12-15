@@ -13,6 +13,7 @@ import { executeQuery, loadSQLTables, type SQLResult, type SQLTableConfig } from
 export const SANDBOX_TIMEOUT_MS = 5_000;
 export const SANDBOX_MAX_QUERY_CHARS = 20_000;
 export const SANDBOX_MAX_ROWS = 5_000;
+const MAX_RESULT_BYTES = 5_000_000;
 export const SANDBOX_TIMEOUT_MESSAGE = 'Your query took too long. Check your joins.';
 
 export class SandboxTimeoutError extends Error {
@@ -23,7 +24,7 @@ export class SandboxTimeoutError extends Error {
 const WORKER_SOURCE = `
 const { parentPort, workerData } = require('worker_threads');
 const path = require('path');
-const { dist } = workerData;
+const { dist, maxBytes } = workerData;
 const duckdb = require(path.join(dist, 'duckdb-node-blocking.cjs'));
 const ready = (async () => {
   const db = await duckdb.createDuckDB({
@@ -49,7 +50,9 @@ parentPort.on('message', async ({ id, sql }) => {
       conn.query("SET lock_configuration = true");
       parentPort.postMessage({ id });
     } else {
-      parentPort.postMessage({ id, bytes: conn.useUnsafe((bindings, handle) => bindings.runQuery(handle, sql)) });
+      const bytes = conn.useUnsafe((bindings, handle) => bindings.runQuery(handle, sql));
+      if (bytes.length > maxBytes) throw new Error('Your query returned too much data.');
+      parentPort.postMessage({ id, bytes });
     }
   } catch (err) {
     parentPort.postMessage({ id, error: String((err && err.message) || err) });
@@ -59,65 +62,123 @@ parentPort.on('message', async ({ id, sql }) => {
 
 export interface SandboxRun { result?: SQLResult; error?: string }
 
+// Starting DuckDB takes far longer than running a query, so it has its own limit and never uses up
+// the time a student's query is given.
+const START_TIMEOUT_MS = 15_000;
+
+class SqlWorker {
+  stopped: Error | null = null;
+  private worker: Worker;
+  private nextId = 0;
+  private waiting = new Map<number, { resolve: (bytes?: Uint8Array) => void; reject: (err: Error) => void }>();
+
+  constructor() {
+    const dist = path.join(process.cwd(), 'node_modules', '@duckdb', 'duckdb-wasm', 'dist');
+    // env is empty so nothing running in the worker can see the server's secrets.
+    this.worker = new Worker(WORKER_SOURCE, { eval: true, env: {}, workerData: { dist, maxBytes: MAX_RESULT_BYTES } });
+    this.worker.on('message', ({ id, bytes, error }: { id: number; bytes?: Uint8Array; error?: string }) => {
+      const w = this.waiting.get(id);
+      this.waiting.delete(id);
+      if (error !== undefined) w?.reject(new Error(error));
+      else w?.resolve(bytes);
+    });
+    this.worker.on('error', err => this.stop(err instanceof Error ? err : new Error(String(err))));
+    this.worker.on('exit', () => this.stop(new Error('The SQL worker stopped.')));
+  }
+
+  /** Runs one statement; `null` opens an empty database. Stops the worker when time runs out. */
+  async send(sql: string | null, limitMs: number, timeoutError: () => Error): Promise<Uint8Array | undefined> {
+    if (this.stopped) throw this.stopped;
+    const id = this.nextId++;
+    const timer = setTimeout(() => this.stop(timeoutError()), limitMs);
+    try {
+      return await new Promise((resolve, reject) => {
+        this.waiting.set(id, { resolve, reject });
+        this.worker.postMessage({ id, sql });
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  stop(err: Error) {
+    if (this.stopped) return;
+    this.stopped = err;
+    for (const w of this.waiting.values()) w.reject(err);
+    this.waiting.clear();
+    void this.worker.terminate();
+  }
+
+  /** An idle worker must not keep the process alive; a busy one must. */
+  setIdle(idle: boolean) {
+    if (idle) this.worker.unref();
+    else this.worker.ref();
+  }
+}
+
+// One worker is kept between checks. Checks that overlap start their own, which is stopped after.
+let idleWorker: SqlWorker | null = null;
+
+function takeWorker(): SqlWorker {
+  const kept = idleWorker;
+  idleWorker = null;
+  if (!kept || kept.stopped) return new SqlWorker();
+  kept.setIdle(false);
+  return kept;
+}
+
+function returnWorker(worker: SqlWorker) {
+  if (worker.stopped) return;
+  if (idleWorker) { worker.stop(new Error('Not needed.')); return; }
+  worker.setIdle(true);
+  idleWorker = worker;
+}
+
 /**
  * Runs queries against one or more datasets, each in its own empty database.
- * A query that fails gives an `error` in its place. Throws SandboxTimeoutError when the whole job
- * runs past the time limit, and a plain error when a dataset cannot be loaded.
+ * A query that fails gives an `error` in its place. Throws SandboxTimeoutError when the statements
+ * together run past the time limit, and a plain error when a dataset cannot be loaded. Only time
+ * spent in DuckDB counts, not starting it or downloading a table's file.
  */
 export async function runInSandbox(
   jobs: { tables: SQLTableConfig[]; queries: string[] }[],
   timeoutMs = SANDBOX_TIMEOUT_MS,
 ): Promise<SandboxRun[][]> {
-  const dist = path.join(process.cwd(), 'node_modules', '@duckdb', 'duckdb-wasm', 'dist');
-  // env is empty so nothing running in the worker can see the server's secrets.
-  const worker = new Worker(WORKER_SOURCE, { eval: true, env: {}, workerData: { dist } });
-
-  let nextId = 0;
-  const waiting = new Map<number, { resolve: (bytes?: Uint8Array) => void; reject: (err: Error) => void }>();
-  let stopped: Error | null = null;
-  const stop = (err: Error) => {
-    stopped = err;
-    for (const w of waiting.values()) w.reject(err);
-    waiting.clear();
+  const worker = takeWorker();
+  let left = timeoutMs;
+  const conn = {
+    query: async (sql: string) => {
+      const start = performance.now();
+      const bytes = await worker.send(sql, Math.max(0, left), () => new SandboxTimeoutError());
+      left -= performance.now() - start;
+      return tableFromIPC(bytes as Uint8Array);
+    },
   };
-  worker.on('message', ({ id, bytes, error }: { id: number; bytes?: Uint8Array; error?: string }) => {
-    const w = waiting.get(id);
-    waiting.delete(id);
-    if (error !== undefined) w?.reject(new Error(error));
-    else w?.resolve(bytes);
-  });
-  worker.on('error', err => stop(err instanceof Error ? err : new Error(String(err))));
-  worker.on('exit', () => stop(stopped ?? new Error('The SQL worker stopped.')));
-
-  const send = (sql: string | null) => new Promise<Uint8Array | undefined>((resolve, reject) => {
-    if (stopped) { reject(stopped); return; }
-    const id = nextId++;
-    waiting.set(id, { resolve, reject });
-    worker.postMessage({ id, sql });
-  });
-  const conn = { query: async (sql: string) => tableFromIPC(await send(sql) as Uint8Array) };
-
-  const timer = setTimeout(() => stop(new SandboxTimeoutError()), timeoutMs);
   try {
     const out: SandboxRun[][] = [];
     for (const job of jobs) {
-      await send(null);
+      await worker.send(null, START_TIMEOUT_MS, () => new Error('The SQL engine did not start in time.'));
       await loadSQLTables(conn, job.tables);
       const runs: SandboxRun[] = [];
       for (const query of job.queries) {
         try {
           if (query.length > SANDBOX_MAX_QUERY_CHARS) throw new Error('Your query is too long.');
-          runs.push({ result: await executeQuery(conn, query, false, { limit: SANDBOX_MAX_ROWS }) });
+          // Run as written: the engine's row limit wraps the query in brackets, which breaks one
+          // that ends in a comment.
+          const result = await executeQuery(conn, query, false, { limit: null });
+          const totalRows = result.rows.length;
+          runs.push({ result: { ...result, rows: result.rows.slice(0, SANDBOX_MAX_ROWS), totalRows, capped: totalRows > SANDBOX_MAX_ROWS } });
         } catch (err) {
-          if (stopped) throw stopped;
+          if (worker.stopped) throw worker.stopped;
           runs.push({ error: err instanceof Error ? err.message : String(err) });
         }
       }
+      // Table details are looked up with errors ignored, so a stop during loading shows up here.
+      if (worker.stopped) throw worker.stopped;
       out.push(runs);
     }
     return out;
   } finally {
-    clearTimeout(timer);
-    await worker.terminate();
+    returnWorker(worker);
   }
 }

@@ -669,6 +669,16 @@ CREATE TABLE public.assignment_answer_keys (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 
+-- ── course_answer_keys (migration 260) ────────────────────────
+-- Private answers for "Check the AI" exercises, kept out of the student-readable courses.questions.
+CREATE TABLE public.course_answer_keys (
+  course_id   uuid        NOT NULL REFERENCES public.courses(id) ON DELETE CASCADE,
+  question_id text        NOT NULL,
+  key         jsonb       NOT NULL,  -- AnswerCheckKey in lib/answer-check.ts
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (course_id, question_id)
+);
+
 -- ── communities ───────────────────────────────────────────────
 CREATE TABLE public.communities (
   id            uuid        PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -1216,6 +1226,7 @@ ALTER TABLE public.assignment_submissions     ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assignment_submission_files ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assignment_group_workspaces ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.assignment_answer_keys      ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.course_answer_keys          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.communities                ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.announcements              ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.schedules                  ENABLE ROW LEVEL SECURITY;
@@ -1313,6 +1324,8 @@ CREATE TRIGGER trg_assignment_submissions_updated_at
   BEFORE UPDATE ON public.assignment_submissions FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_assignment_answer_keys_updated_at
   BEFORE UPDATE ON public.assignment_answer_keys FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+CREATE TRIGGER trg_course_answer_keys_updated_at
+  BEFORE UPDATE ON public.course_answer_keys FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 CREATE TRIGGER trg_assignment_group_workspaces_updated_at
   BEFORE UPDATE ON public.assignment_group_workspaces FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
@@ -2496,6 +2509,13 @@ CREATE POLICY "assignment_answer_keys: instructor manage"
   ON public.assignment_answer_keys FOR ALL
   USING      (EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_id AND (a.created_by = (SELECT auth.uid()) OR (SELECT public.is_admin()))))
   WITH CHECK (EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_id AND (a.created_by = (SELECT auth.uid()) OR (SELECT public.is_admin()))));
+
+-- ── course_answer_keys (migration 260) ────────────────────────
+-- Owning instructor or admin only. No student policy, so RLS denies students all access.
+CREATE POLICY "course_answer_keys: instructor manage"
+  ON public.course_answer_keys FOR ALL
+  USING      ((SELECT public.is_instructor_or_admin()) AND EXISTS (SELECT 1 FROM public.courses c WHERE c.id = course_id AND (c.user_id = (SELECT auth.uid()) OR (SELECT public.is_admin()))))
+  WITH CHECK ((SELECT public.is_instructor_or_admin()) AND EXISTS (SELECT 1 FROM public.courses c WHERE c.id = course_id AND (c.user_id = (SELECT auth.uid()) OR (SELECT public.is_admin()))));
 
 -- ── groups (migration 093) ────────────────────────────────────
 ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
