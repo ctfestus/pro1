@@ -537,11 +537,11 @@ const sameSeriesColour = (a: MakeoverSpec, b: MakeoverSpec, name: string, j: num
 const seriesDesc = (s: MakeoverSpec, series: string[]) => andList(series.filter(n => s.seriesFills?.[n] !== undefined).map(n => `${n} ${fillName(s.seriesFills[n]).toLowerCase()}`)) || 'default';
 /** With series, items keep their series colours: only Highlight changes the picture, so Multi reads as Mono
  *  and colours on single items are not drawn. */
-const asDrawn = (s: MakeoverSpec, series: string[]): MakeoverSpec => (series.length > 1 ? { ...s, colours: s.colours === 'focus' ? 'focus' : 'one', fills: {} } : s);
+const asDrawn = (s: MakeoverSpec, series: string[], stackOk = true): MakeoverSpec => (series.length > 1 ? { ...s, colours: s.colours === 'focus' ? 'focus' : 'one', fills: {}, stacked: s.stacked && stackOk } : s);
 
 /** What changed from the bad to the good version. `series` names the number fields a chart with two or more draws. */
-export function chartChanges(bad: MakeoverSpec, good: MakeoverSpec, series: string[] = []): Change[] {
-  const out: Change[] = [], b = asDrawn(bad, series), g = asDrawn(good, series);
+export function chartChanges(bad: MakeoverSpec, good: MakeoverSpec, series: string[] = [], stackOk = true): Change[] {
+  const out: Change[] = [], b = asDrawn(bad, series, stackOk), g = asDrawn(good, series, stackOk);
   const bn = typeName(b, series), gn = typeName(g, series);
   if (bn !== gn) out.push({ key: 'type', text: `Visual type: ${bn} to ${gn}`, check: `Learners must use a ${gn.toLowerCase()} chart.`, alsoFor: g.type });
   if (b.sort !== g.sort) out.push({ key: 'sort', text: `Sort: ${SORT_L[b.sort]} to ${SORT_L[g.sort]}`, check: `Learners must sort ${SORT_L[g.sort]}.` });
@@ -641,13 +641,15 @@ export function missingRefs(m: ChartMakeover): string[] {
 
 /** The series a chart draws in the good version, which learners cannot change: the fields are the author's. */
 const seriesNames = (m: ChartMakeover, t: MakeoverVisual) => seriesOf(t, tableOf(m, t.table), goodSpec(m, t).type)?.names ?? [];
+/** Whether the chart's series can be drawn stacked: fields in different units always draw clustered. */
+const stackOkOf = (m: ChartMakeover, t: MakeoverVisual) => canStack(tableOf(m, t.table), seriesNames(m, t));
 
 export function changeGroups(m: ChartMakeover): ChangeGroup[] {
-  if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one), seriesNames(m, m.one)) }];
+  if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one), seriesNames(m, m.one), stackOkOf(m, m.one)) }];
   return m.tiles.filter(t => t.kind !== 'text').map(t => {
     if (m.good.removed[t.id]) return { id: t.id, name: visualName(m, t), items: [{ key: 'removed', text: 'Deleted from the good version', check: 'Learners must remove this visual.' }] };
     const items = t.kind === 'chart'
-      ? chartChanges(t.spec || MESSY, goodSpec(m, t), seriesNames(m, t))
+      ? chartChanges(t.spec || MESSY, goodSpec(m, t), seriesNames(m, t), stackOkOf(m, t))
       : cardChanges(baseCard(t, tableOf(m, t.table)), goodCard(m, t));
     return { id: t.id, name: visualName(m, t), items };
   }).filter(g => g.items.length);
@@ -679,7 +681,7 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
     if (c.key === 'style') return a.style === b.style;
     return nz(a.value) === nz(b.value) && nz(a.label) === nz(b.label);
   }
-  const series = seriesNames(m, t), a = asDrawn(learnSpec(l, t), series), b = asDrawn(goodSpec(m, t), series);
+  const series = seriesNames(m, t), ok = stackOkOf(m, t), a = asDrawn(learnSpec(l, t), series, ok), b = asDrawn(goodSpec(m, t), series, ok);
   // With series, stacked or clustered is part of the type, as the gallery shows it.
   const stackable = (x: MakeoverSpec) => series.length > 1 && (x.type === 'column' || x.type === 'bar');
   if (c.key === 'type') return (a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type)) && (!stackable(a) || !stackable(b) || a.stacked === b.stacked);

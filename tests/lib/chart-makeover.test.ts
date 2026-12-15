@@ -310,9 +310,11 @@ describe('text boxes', () => {
 });
 
 describe('chart makeover series', () => {
-  /** The example's one chart showing Sales and Orders as two series: stacked when sent, clustered in the good version. */
+  /** The example's one chart showing Sales and Orders as two series in one unit, so they can stack: stacked when sent,
+   *  clustered in the good version. */
   function twoSeries(): ChartMakeover {
     const m = exampleMakeover();
+    m.tables = m.tables.map(t => (t.id === m.one.table ? { ...t, columns: t.columns.map(c => ({ ...c, unit: 'GHS thousand' })) } : t));
     const tbl = tableOf(m, m.one.table)!;
     m.one = { ...m.one, cols: [tbl.cat, 'Sales', 'Orders'], spec: { ...m.one.spec!, type: 'column', stacked: true, colours: 'rainbow', fills: {} } };
     m.good.specs = { c0: { ...m.one.spec!, stacked: false, colours: 'one', seriesFills: { Sales: 'grey' } } };
@@ -355,9 +357,19 @@ describe('chart makeover series', () => {
   });
 
   it('stacks only fields in the same unit', () => {
-    const m = twoSeries(), tbl = tableOf(m, m.one.table)!;
+    const m = exampleMakeover(), tbl = tableOf(m, m.one.table)!;
     expect(canStack(tbl, ['Sales', 'Orders'])).toBe(false);
     expect(canStack({ ...tbl, columns: [{ name: 'Sales', unit: 'GHS thousand' }, { name: 'Orders', unit: 'ghs thousand ' }] }, ['Sales', 'Orders'])).toBe(true);
+  });
+
+  it('grades fields in different units as clustered, as they are drawn, whatever the stacked setting says', () => {
+    // The example's own units: Sales in GHS thousand, Orders a count. A stacked setting still draws clustered.
+    const m = twoSeries(), ex = exampleMakeover();
+    m.tables = ex.tables;
+    expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Series colours: default to Sales grey']);
+    m.good.specs.c0 = { ...m.good.specs.c0, type: 'bar' };
+    expect(mine(m, { type: 'bar', stacked: true })[0]).toBe(true);
+    expect(mine(m, { type: 'bar', stacked: false })[0]).toBe(true);
   });
 
   it('moves series colours to a renamed column', () => {

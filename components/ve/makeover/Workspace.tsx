@@ -681,7 +681,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   {GALLERY.map(([key, name]) => {
                     const kpiItem = key === 'card' || key === 'kpiV';
                     const type = galType(key) as MakeoverSpec['type'], barCol = type === 'bar' || type === 'column', stacked = key !== type;
-                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === type && (!barCol || !!selSpec.stacked === stacked));
+                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === type && (!barCol || (!!selSpec.stacked && !noStack) === stacked));
                     const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit && !(stacked && noStack));
                     return (
                       <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
