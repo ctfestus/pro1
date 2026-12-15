@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
@@ -64,6 +64,16 @@ const textStyle = (size: keyof typeof TEXT_PX, color: string, scale = 1): React.
 const swatchBtn = (bg: string, on: boolean, surface: string): React.CSSProperties => ({
   width: 24, height: 24, padding: 0, borderRadius: 6, border: 0, cursor: 'pointer', background: bg, boxShadow: on ? `0 0 0 2px ${surface}, 0 0 0 4px #3E93FF` : 'none',
 });
+/** The last swatch in a colour row: any colour, from the system colour picker. Shows the colour once one is picked. */
+function CustomSwatch({ value, onPick, surface, label }: { value: string; onPick: (v: string) => void; surface: string; label: string }) {
+  const on = isCustomColour(value);
+  return (
+    <label title="Custom colour" style={{ ...swatchBtn(on ? value : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)', on, surface), position: 'relative', display: 'inline-block' }}>
+      <input type="color" aria-label={label} value={on ? value : '#7c3aed'} onChange={e => onPick(e.target.value)}
+        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, border: 0, padding: 0, cursor: 'pointer' }} />
+    </label>
+  );
+}
 const upTile = (m: ChartMakeover, id: string, f: (t: MakeoverVisual) => MakeoverVisual): ChartMakeover =>
   (m.mode === 'one' && id === m.one.id ? { ...m, one: f(m.one) } : { ...m, tiles: m.tiles.map(t => (t.id === id ? f(t) : t)) });
 
@@ -482,17 +492,20 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   }
   if (canEdit && selT && selSpec) {
     const s = selSpec, ap = (p: Partial<MakeoverSpec>) => V.setSpec(selT, p), round = NO_AXIS.includes(s.type);
-    if (!round) sections.push({ key: 'axis', title: 'Value axis', text: ['Starts at', String(s.axisMin), v => ap({ axisMin: Number(v) || 0 })] });
+    if (!round) sections.push({ key: 'axis', title: 'Value axis', text: ['Starts at', String(s.axisMin), v => ap({ axisMin: Number(v) || 0 })],
+      ...(s.type !== 'scatter' ? { sw: !s.hideAxis, swGo: () => ap({ hideAxis: !s.hideAxis }) } : {}) });
     // Highlight starts on the largest item, so the choice shows at once.
     const largest = () => [...dataOf(selT, selTbl, s.type).rows].sort((a, b) => b.v - a.v)[0]?.l || '';
     // The item menu opens the same colour and note box as a click on the chart, for keyboard users.
     const openItem = (v: string) => { const r = document.activeElement?.getBoundingClientRect(); if (v && r) setNotePick({ id: selT.id, item: v, x: r.left - 290, y: r.top }); };
-    sections.push({ key: 'colours', title: 'Colours', seg: ([['rainbow', 'Per item'], ['one', 'One colour'], ['focus', 'Highlight']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+    sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
       select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)]
         : s.type === 'table' ? undefined : ['', openItem, (selTbl?.rows || []).map(r => r.label), 'Colour one item', 'Choose an item'],
       swatch: s.colours === 'rainbow' ? undefined : [s.tint, v => ap({ tint: v, fills: {} })],
       hint: Object.keys(s.fills || {}).length ? 'Choosing here clears the colours set on single items.' : 'To colour one item, click it on the chart.' });
-    sections.push({ key: 'title', title: 'Title', text: ['Title text', s.title || '', v => ap({ title: v }), 'No title'] });
+    // The subtitle starts as the unit; cleared, the line is hidden.
+    sections.push({ key: 'title', title: 'Title', text: ['Title text', s.title || '', v => ap({ title: v }), 'No title'],
+      ...(s.type !== 'table' ? { text2: ['Subtitle', s.subtitle ?? (selTbl?.columns[0]?.unit || ''), v => ap({ subtitle: v }), 'No subtitle'] as Section['text2'], hint: 'The subtitle starts as the unit. Clear it to hide the line.' } : {}) });
     const lineLike = s.type === 'line' || s.type === 'area', barLike = s.type === 'bar' || s.type === 'column' || s.type === 'waterfall';
     const segOf = <V extends string>(cur: V, opts: [V, string][], k: keyof MakeoverSpec) => opts.map(([v, l]) => [cur === v, l, () => ap({ [k]: v })] as [boolean, string, () => void]);
     SHOW.forEach(([k, l]) => {
@@ -501,7 +514,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
       if (k === 'axisTitles' && round) return;
       if (k === 'markers' && !lineLike) return;
       const seg = k === 'legend' && !round ? segOf(s.legendPos, [['top', 'Top'], ['bottom', 'Bottom']], 'legendPos')
-        : k === 'labels' && barLike ? segOf(s.labelPos, [['outside', 'Outside the bars'], ['inside', 'Inside the bars']], 'labelPos') : undefined;
+        : k === 'labels' && barLike ? segOf(s.labelPos, [['outside', 'Outside the bars'], ['inside', 'Inside the bars']], 'labelPos')
+        : k === 'labels' && (s.type === 'pie' || s.type === 'donut') ? segOf(s.pieLabel, [['pct', 'Percent'], ['catPct', 'Category and percent'], ['catVal', 'Category and value']], 'pieLabel') : undefined;
       sections.push({ key: k, title: l, sw: !!s[k], swGo: () => ap({ [k]: !s[k] }), seg });
     });
     sections.push({ key: 'fmt', title: 'Number format', seg: segOf(s.fmt, Object.entries(FMT_L) as [MakeoverSpec['fmt'], string][], 'fmt') });
@@ -945,6 +959,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                                     return <button key={name} type="button" aria-label={name} aria-pressed={on} title={name} onClick={() => sec.swatch?.[1](v)}
                                       style={swatchBtn(v || (dark ? '#338ced' : '#257de0'), on, P.pane)} />;
                                   })}
+                                  <CustomSwatch value={sec.swatch[0]} onPick={v => sec.swatch?.[1](v)} surface={P.pane} label="Choose a custom colour" />
                                 </div>
                               </div>
                             )}
@@ -1047,6 +1062,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 <button key={name} type="button" aria-label={name} title={name} aria-pressed={fill === v} onClick={() => setFill(v)}
                   style={swatchBtn(sw(v), fill === v, P.card)} />
               ))}
+              <CustomSwatch value={fill ?? ''} onPick={v => V.setSpec(t, { fills: { ...(sp.fills || {}), [item]: v } })} surface={P.card} label={`Choose a custom colour for ${item}`} />
             </span>
             {pinnable && (
               <>

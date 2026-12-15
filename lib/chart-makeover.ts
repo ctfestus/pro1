@@ -38,8 +38,14 @@ export interface MakeoverSpec {
   markers: boolean;
   /** The colour for One colour and for the highlighted item; empty is the default blue. */
   tint: string;
-  /** Colours set on single items (by label) with a click on the chart, over the Colours setting: a FILLS value. */
+  /** Colours set on single items (by label) with a click on the chart, over the Colours setting: a FILLS value or a custom hex. */
   fills: Record<string, string>;
+  /** The line under the title: left out it shows the unit, empty hides it. */
+  subtitle?: string;
+  /** The value axis numbers are left out (not scatter). */
+  hideAxis: boolean;
+  /** What a pie or donut's data labels say: the share inside each slice, or the category with its share or value around it. */
+  pieLabel: 'pct' | 'catPct' | 'catVal';
   /** A text annotation on the chart, pinned beside one item (noteOn) or, with no item, free on the chart. */
   note: string;
   noteOn: string;
@@ -172,10 +178,12 @@ export const SHOW: [keyof MakeoverSpec & ('legend' | 'grid' | 'labels' | 'frame'
 export const FMT_L: Record<MakeoverNumFmt, string> = { plain: 'Plain (1840)', comma: 'With commas (1,840)', short: 'Short (1.8K)' };
 /** The colours an instructor or learner can pick for One colour and Highlight. Empty is the default blue. */
 export const TINTS: [string, string][] = [['', 'Blue'], ['#0F9D8A', 'Teal'], ['#E8730C', 'Orange'], ['#2E8B3E', 'Green'], ['#D64554', 'Red'], ['#4B5563', 'Charcoal'], ['#C79A00', 'Gold']];
-export const tintName = (t: string) => (TINTS.find(([v]) => v === t) || TINTS[0])[1];
+/** A colour picked with the custom colour swatch: any hex that is not one of the standard colours. */
+export const isCustomColour = (c: string) => /^#[0-9a-f]{6}$/i.test(c) && !TINTS.some(([v]) => v.toLowerCase() === c.toLowerCase());
+export const tintName = (t: string) => (isCustomColour(t) ? 'Custom colour' : (TINTS.find(([v]) => v === t) || TINTS[0])[1]);
 /** The colours one item can take: the same standard colours as Format > Colours, plus grey to push an item back. Shared hues, so the same colour reached either way counts as the same. */
 export const FILLS: [string, string][] = [...TINTS, ['grey', 'Grey']];
-const fillName = (f: string) => (FILLS.find(([v]) => v === f) || FILLS[0])[1];
+const fillName = (f: string) => (isCustomColour(f) ? 'Custom colour' : (FILLS.find(([v]) => v === f) || FILLS[0])[1]);
 /** What colour an item shows, as a token: its own fill, else what the Colours setting gives it (i is its place in the data). */
 export function itemColour(s: MakeoverSpec, label: string, i: number): string {
   const f = s.fills?.[label];
@@ -183,9 +191,9 @@ export function itemColour(s: MakeoverSpec, label: string, i: number): string {
   return s.colours === 'one' ? s.tint : s.colours === 'focus' ? (label === s.focus ? s.tint : 'grey') : `cat${i}`;
 }
 /** The format settings a chart starts with: how every chart looked before they existed. */
-export const FORMAT_DEFAULTS: Pick<MakeoverSpec, 'fmt' | 'labelPos' | 'legendPos' | 'axisTitles' | 'fontSize' | 'lineW' | 'markers' | 'tint' | 'fills' | 'note' | 'noteOn' | 'refLine' | 'refValue' | 'refLabel'> = {
+export const FORMAT_DEFAULTS: Pick<MakeoverSpec, 'fmt' | 'labelPos' | 'legendPos' | 'axisTitles' | 'fontSize' | 'lineW' | 'markers' | 'tint' | 'fills' | 'note' | 'noteOn' | 'refLine' | 'refValue' | 'refLabel' | 'hideAxis' | 'pieLabel'> = {
   fmt: 'plain', labelPos: 'outside', legendPos: 'top', axisTitles: false, fontSize: 'medium', lineW: 'medium', markers: true, tint: '', fills: {},
-  note: '', noteOn: '', refLine: 'none', refValue: 0, refLabel: '',
+  note: '', noteOn: '', refLine: 'none', refValue: 0, refLabel: '', hideAxis: false, pieLabel: 'pct',
 };
 /** The chart types a reference line and a pinned note can be drawn on; on the others a note sits free. */
 export const REF_TYPES: MakeoverChartType[] = ['column', 'bar', 'line', 'area', 'scatter'];
@@ -275,8 +283,9 @@ export function normalizeSpec(v: unknown): MakeoverSpec {
     fmt: oneOf(s.fmt, ['plain', 'comma', 'short'] as const, 'plain'), labelPos: oneOf(s.labelPos, ['outside', 'inside'] as const, 'outside'),
     legendPos: oneOf(s.legendPos, ['top', 'bottom'] as const, 'top'), axisTitles: bool(s.axisTitles),
     fontSize: oneOf(s.fontSize, ['small', 'medium', 'large'] as const, 'medium'), lineW: oneOf(s.lineW, ['thin', 'medium', 'thick'] as const, 'medium'),
-    markers: s.markers === undefined ? true : bool(s.markers), tint: oneOf(s.tint, TINTS.map(([v]) => v), ''),
-    fills: Object.fromEntries(Object.entries(obj(s.fills)).filter(([l, f]) => l && l.length <= 120 && FILLS.some(([v]) => v === f)).slice(0, 60)),
+    markers: s.markers === undefined ? true : bool(s.markers), tint: typeof s.tint === 'string' && isCustomColour(s.tint) ? s.tint : oneOf(s.tint, TINTS.map(([v]) => v), ''),
+    fills: Object.fromEntries(Object.entries(obj(s.fills)).filter(([l, f]) => l && l.length <= 120 && (FILLS.some(([v]) => v === f) || (typeof f === 'string' && isCustomColour(f)))).slice(0, 60)),
+    ...(typeof s.subtitle === 'string' ? { subtitle: str(s.subtitle, 120) } : {}), hideAxis: bool(s.hideAxis), pieLabel: oneOf(s.pieLabel, ['pct', 'catPct', 'catVal'] as const, 'pct'),
     note: str(s.note, 140), noteOn: str(s.noteOn, 120), refLine: oneOf(s.refLine, ['none', 'average', 'value'] as const, 'none'), refValue: num(s.refValue), refLabel: str(s.refLabel, 40),
   };
 }
@@ -500,7 +509,8 @@ export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
   if (b.fontSize !== g.fontSize) out.push({ key: 'fontSize', text: `Text size: ${b.fontSize} to ${g.fontSize}`, check: `Learners must use ${g.fontSize} text.` });
   if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
   if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.' });
-  if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.` });
+  // A custom main colour cannot be matched by eye, so its check starts switched off.
+  if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.`, ...(isCustomColour(g.tint) ? { offByDefault: true } : {}) });
   // Likewise the item a note was pinned to counts only while there is a note.
   if (nz(b.note) !== nz(g.note) || (!!g.note.trim() && b.noteOn !== g.noteOn)) out.push({ key: 'note', text: `Note: ${b.note.trim() ? `"${b.note.trim()}"` : 'none'} to ${g.note.trim() ? `"${g.note.trim()}"${g.noteOn ? ` on ${g.noteOn}` : ''}` : 'none'}`, check: g.note.trim() ? `Learners must add a note${g.noteOn ? ` on ${g.noteOn}` : ' to the chart'}.` : 'Learners must remove the note.' });
   if (b.refLine !== g.refLine || (g.refLine === 'value' && b.refValue !== g.refValue)) out.push({ key: 'ref', text: `Reference line: ${refDesc(b)} to ${refDesc(g)}`, check: g.refLine === 'none' ? 'Learners must remove the reference line.' : g.refLine === 'average' ? 'Learners must add an average line.' : `Learners must add a reference line at ${g.refValue}.` });

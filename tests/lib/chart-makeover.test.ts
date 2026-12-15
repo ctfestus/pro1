@@ -65,8 +65,26 @@ describe('chart makeover format settings', () => {
     expect(mine({ fills: { 'Greater Accra': '#D64554', Volta: 'grey' } })).toBe(false);
   });
 
-  it('keeps only known colours on single items from saved work', () => {
-    expect(normalizeSpec({ type: 'bar', fills: { Volta: 'grey', Ashanti: '#123456', '': 'grey' } }).fills).toEqual({ Volta: 'grey' });
+  it('keeps standard and custom colours on single items from saved work, and drops anything else', () => {
+    expect(normalizeSpec({ type: 'bar', fills: { Volta: 'grey', Ashanti: '#123456', Central: 'red', '': 'grey' } }).fills).toEqual({ Volta: 'grey', Ashanti: '#123456' });
+    expect(normalizeSpec({ tint: '#7c3aed' }).tint).toBe('#7c3aed');
+    expect(normalizeSpec({ tint: 'purple' }).tint).toBe('');
+  });
+
+  it('reads the subtitle, value axis and pie label settings, defaulting for older saved charts', () => {
+    expect(normalizeSpec({ type: 'column' })).toMatchObject({ hideAxis: false, pieLabel: 'pct' });
+    expect(normalizeSpec({ type: 'column' }).subtitle).toBeUndefined();
+    expect(normalizeSpec({ type: 'pie', subtitle: '', hideAxis: true, pieLabel: 'catVal' })).toMatchObject({ subtitle: '', hideAxis: true, pieLabel: 'catVal' });
+    expect(normalizeSpec({ pieLabel: 'everything' }).pieLabel).toBe('pct');
+  });
+
+  it('starts the main colour check off when the good version uses a custom colour', () => {
+    const m = exampleMakeover();
+    m.good.specs = { c0: { ...m.one.spec!, tint: '#0F9D8A' } };
+    expect(markedChecks(m).map(x => x.c.key)).toEqual(['tint']);
+    m.good.specs = { c0: { ...m.one.spec!, tint: '#7c3aed' } };
+    expect(markedChecks(m)).toEqual([]);
+    expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Main colour: Blue to Custom colour']);
   });
 });
 
