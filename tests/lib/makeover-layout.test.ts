@@ -15,12 +15,14 @@ describe('flowLayout', () => {
     expect(r.c2.x).toBe(colsW(3, dash) + GAP);
   });
 
-  it('stacks text boxes over a single chart, in the middle of the page', () => {
+  it('stacks text boxes over a single chart, which fills the rest of its page', () => {
     const one = areaOf('one');
+    expect(one.w).toBeLessThan(dash.w);
     const r = flowLayout([{ id: 'x1', kind: 'text', cols: 4, h: 460 }, { id: 'c0', kind: 'chart', cols: 4, h: 460 }], 'one', one);
     expect(r.c0.y).toBe(r.x1.y + r.x1.h + GAP);
-    expect(r.c0.x).toBe(Math.round((one.w - r.c0.w) / 2));
+    expect(r.c0).toMatchObject({ x: 0, w: one.w, h: one.h - r.x1.h - GAP });
     expect(r.x1.w).toBe(r.c0.w);
+    expect(flowLayout([{ id: 'c0', kind: 'chart', cols: 4, h: 460 }], 'one', one).c0).toEqual({ x: 0, y: 0, ...one });
   });
 });
 

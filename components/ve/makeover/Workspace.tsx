@@ -7,7 +7,7 @@ import {
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
-  PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
+  PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, pageOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
 } from '@/lib/makeover-layout';
 import { GalleryIcon, PaneTabIcon, ToolIcon } from './GalleryIcon';
 import { MakeoverChart } from './MakeoverChart';
@@ -81,7 +81,8 @@ const upTile = (m: ChartMakeover, id: string, f: (t: MakeoverVisual) => Makeover
 export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion, setM?: SetM, setLv?: SetL): Version {
   const tileIds = () => m.tiles.map(t => t.id);
   const base = (t: MakeoverVisual) => baseCard(t, tableOf(m, t.table));
-  // A single chart is sized in sixths of the page, centred; a dashboard visual in grid columns.
+  // A single chart fills its page, under any text boxes, so only those move; a dashboard visual is sized in grid columns.
+  const fixed = (t: MakeoverVisual) => m.mode === 'one' && t.kind === 'chart';
   const sizeOf = (t: MakeoverVisual) => (m.mode === 'one' ? { w: t.w || 4, h: t.h || ONE_H } : badSize(t));
   if (which === 'bad') return {
     name: 'Bad version', canLayout: true, ids: tileIds, size: sizeOf, spec: t => t.spec || MESSY, card: base, text: t => textOf(t), removed: () => false,
@@ -89,7 +90,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     setCard: (t, p) => setM?.(x => upTile(x, t.id, v => ({ ...v, ...p }))),
     toggleRemoved: noop,
     setIds: ids => setM?.(x => ({ ...x, tiles: ids.map(id => x.tiles.find(t => t.id === id)).filter((t): t is MakeoverVisual => !!t) })),
-    pos: t => t.pos, canMove: () => true,
+    pos: t => (fixed(t) ? undefined : t.pos), canMove: t => !fixed(t),
     setPos: r => setM?.(x => ({ ...x, one: r[x.one.id] ? { ...x.one, pos: r[x.one.id] } : x.one, tiles: x.tiles.map(t => (r[t.id] ? { ...t, pos: r[t.id] } : t)) })),
     title: m.dashTitle, setTitle: s => setM?.(x => ({ ...x, dashTitle: s })),
     added: [], addText: t => setM?.(x => ({ ...x, tiles: [...x.tiles, t] })), dropAdded: noop,
@@ -102,7 +103,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     toggleRemoved: t => setM?.(x => ({ ...x, good: { ...x.good, removed: { ...x.good.removed, [t.id]: !x.good.removed[t.id] } } })),
     setIds: noop,
     // The good version keeps the bad version's layout; only the text boxes added to it move.
-    pos: t => t.pos, canMove: t => goodAdded.some(a => a.id === t.id),
+    pos: t => (fixed(t) ? undefined : t.pos), canMove: t => goodAdded.some(a => a.id === t.id),
     setPos: r => setM?.(x => ({ ...x, good: { ...x.good, added: (x.good.added || []).map(t => (r[t.id] ? { ...t, pos: r[t.id] } : t)) } })),
     title: m.good.title ?? m.dashTitle, setTitle: s => setM?.(x => ({ ...x, good: { ...x.good, title: s } })),
     added: goodAdded, addText: t => setM?.(x => ({ ...x, good: { ...x.good, added: [...(x.good.added || []), t] } })),
@@ -118,7 +119,7 @@ export function versionOf(m: ChartMakeover, which: Surface, lv?: LearnerVersion,
     setCard: (t, p) => setLv?.(x => ({ ...x, cards: { ...x.cards, [t.id]: { ...(x.cards[t.id] || {}), ...p } } })),
     toggleRemoved: t => setLv?.(x => ({ ...x, removed: { ...x.removed, [t.id]: !x.removed[t.id] } })),
     setIds: ids => setLv?.(x => ({ ...x, order: ids })),
-    pos: t => l.pos?.[t.id] ?? t.pos, canMove: () => true,
+    pos: t => (fixed(t) ? undefined : l.pos?.[t.id] ?? t.pos), canMove: t => !fixed(t),
     setPos: r => setLv?.(x => ({ ...x, pos: { ...(x.pos || {}), ...r } })),
     title: l.title ?? m.dashTitle, setTitle: s => setLv?.(x => ({ ...x, title: s })),
     added: l.added || [], addText: t => setLv?.(x => ({ ...x, added: [...(x.added || []), t] })),
@@ -323,7 +324,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     return () => ro.disconnect();
   }, []);
   // Fit the page to the canvas, but never so small that the chart cannot be read: below that the canvas scrolls.
-  const scale = Math.max(0.7, Math.min(canvasBox.w / PAGE_W, canvasBox.h / PAGE_H));
+  const page = pageOf(m.mode), scale = Math.max(0.7, Math.min(1.25, canvasBox.w / page.w, canvasBox.h / page.h));
   const area = areaOf(m.mode);
   const areaRef = useRef<HTMLDivElement>(null);
 
@@ -601,7 +602,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     if (!canAddText) return;
     const id = newId('x');
     placeAll();
-    V.addText({ id, kind: 'text', w: 3, table: '', label: '', pos: spot(colsW(3, area), 48) });
+    // On a single chart page a new text box goes over the chart, which makes room for it.
+    V.addText({ id, kind: 'text', w: 3, table: '', label: '', ...(m.mode === 'one' ? {} : { pos: spot(colsW(3, area), 48) }) });
     setSel(id); setTab('format');
   };
   const addKpi = (kpi?: boolean) => addVisual({ id: newId('k'), kind: 'kpi', w: 2, table: firstTable, field: '', agg: 'sum', label: '', ...(kpi ? { cmp: 'growth' as const } : {}), pos: spot(colsW(2, area), 84) }, 'build');
@@ -778,9 +780,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
            {/* Scrolls when the page is kept larger than the canvas; the padding leaves room for the page's shadow. */}
            {/* A click on empty space, on the page or around it, clears the selection, as in Power BI. */}
            <div ref={canvasRef} onClick={e => { if (!(e.target as HTMLElement).closest('button, textarea, input, select, label, [data-menu]')) { setSel(''); setMenu(''); } }} style={{ flex: 1, minWidth: 0, minHeight: 0, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', overflow: 'auto', padding: 14 }}>
-            <div style={{ flex: 'none', width: PAGE_W * scale, height: PAGE_H * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
+            <div style={{ flex: 'none', width: page.w * scale, height: page.h * scale, boxShadow: dark ? '0 2px 6px rgba(0,0,0,0.5)' : '0 0 28px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.05)' }}>
             <div onDragOver={e => { if (!(accepts('field') && canData)) return; e.preventDefault(); if (over !== 'page') setOver('page'); }} onDrop={pageDrop}
-              style={{ width: PAGE_W, height: PAGE_H, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: PAGE_PAD, ...overStyle('page') }}>
+              style={{ width: page.w, height: page.h, boxSizing: 'border-box', transform: `scale(${scale})`, transformOrigin: '0 0', overflow: 'hidden', background: P.page, padding: PAGE_PAD, ...overStyle('page') }}>
               {m.mode === 'dash' && (
                 <label className="mk-title" title="Click to rename the dashboard"
                   style={{ display: 'flex', alignItems: 'center', gap: 6, border: `1.5px dashed ${P.wellBorder}`, borderRadius: 4, padding: '0 10px', height: TITLE_H - 10, boxSizing: 'border-box', marginBottom: 10, cursor: 'text', color: P.text }}>
