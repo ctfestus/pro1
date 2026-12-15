@@ -1029,10 +1029,10 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
         )}
 
         {!dataOpen && (
-          <div style={collapsedPane}><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: false }))} aria-label="Open the Data pane" style={collapsedBtn}>{chevrons('out')}<ToolIcon name="table" gap={P.pane} size={22} /><span style={{ writingMode: 'vertical-rl' }}>Data</span></button></div>
+          <div style={{ ...collapsedPane, boxShadow: 'none', borderLeft: `1px solid ${P.line}` }}><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: false }))} aria-label="Open the Data pane" style={collapsedBtn}>{chevrons('out')}<ToolIcon name="table" gap={P.pane} size={22} /><span style={{ writingMode: 'vertical-rl' }}>Data</span></button></div>
         )}
         {dataOpen && (
-          <div data-tour="data" style={{ flex: '0 0 210px', minWidth: 0, overflowY: 'auto', boxSizing: 'border-box', ...paneEdge, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, background: P.pane }}>
+          <div data-tour="data" style={{ flex: '0 0 210px', minWidth: 0, overflowY: 'auto', boxSizing: 'border-box', borderLeft: `1px solid ${P.line}`, padding: 12, display: 'flex', flexDirection: 'column', gap: 8, background: P.pane }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}><div style={paneHead}>Data</div><button type="button" onClick={() => setCollapsed(c => ({ ...c, data: true }))} aria-label="Collapse the Data pane" title="Collapse" style={collapseBtn}>{chevrons('in')}</button></div>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 34, padding: '0 10px', border: `1px solid ${P.sub}`, borderRadius: 4, background: P.card, color: P.sub }}>
               <ToolIcon name="search" gap={P.pane} size={16} />
