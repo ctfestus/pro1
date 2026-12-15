@@ -56,7 +56,7 @@ const inkOn = (bg: string) => {
 const mix = (a: string, b: string, t: number) => '#' + rgb(a).map((v, i) => Math.round(v + (rgb(b)[i] - v) * t).toString(16).padStart(2, '0')).join('');
 const FS = { small: 0.87, medium: 1, large: 1.2 }, LW = { thin: 1.4, medium: 2.2, thick: 3.6 };
 
-export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis, subtitle, pieLabel, lit, onLit }: {
+export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPick, picked, multi, lead, fitAxis, rest, also, moreNotes, hideAxis: hideAxisP, subtitle: subtitleP, pieLabel: pieLabelP, lit, onLit }: {
   spec: MakeoverSpec; data: VisualData; dark: boolean; width: number; height: number;
   /** Two or more series (the lesson Chart block): their names, each row's values by its index i, and whether
    *  columns and bars stack. Drawn by column, bar, line and area charts; the other types show the first series. */
@@ -119,6 +119,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   };
   const nameRoom = (cap: number) => Math.min(cap, Math.max(0, ...rows.map(r => textWidth(r.l, fs) * 1.08)));
   const nameStyle = (room: number): React.CSSProperties => ({ maxWidth: room, overflow: 'hidden', textOverflow: 'ellipsis' });
+  // The lesson Chart block passes these per chart; elsewhere they are the visual's own settings.
+  const hideAxis = hideAxisP ?? s.hideAxis, subtitle = subtitleP ?? s.subtitle, pieLabel = pieLabelP ?? s.pieLabel;
   const hasTitle = !!(s.title || '').trim(), titleH = !hasTitle ? 0 : subtitle === '' ? (small ? 24 : 28) : (small ? 38 : 46);
   const font: React.CSSProperties = { fontFamily: BODY, fontSize: fs, lineHeight: `${fs + 3}px`, color: k.text, whiteSpace: 'nowrap' };
   const hi = (l: string): React.CSSProperties => (isOn(l) ? { color: k.head, fontWeight: 700 } : {});
