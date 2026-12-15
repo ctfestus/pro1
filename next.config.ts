@@ -29,21 +29,6 @@ const appHeaders = [
 const nextConfig: NextConfig = {
   outputFileTracingRoot: process.cwd(),
   serverExternalPackages: ['@duckdb/duckdb-wasm'],
-  // lib/sql-sandbox loads DuckDB inside a worker started from a string, which file tracing cannot
-  // see. Without this the route deploys without the engine.
-  outputFileTracingIncludes: {
-    '/api/sql-sandbox-check': [
-      './node_modules/@duckdb/duckdb-wasm/package.json',
-      './node_modules/@duckdb/duckdb-wasm/dist/duckdb-node-blocking.cjs',
-      './node_modules/@duckdb/duckdb-wasm/dist/duckdb-mvp.wasm',
-      './node_modules/@duckdb/duckdb-wasm/dist/duckdb-eh.wasm',
-      './node_modules/apache-arrow/**/*.js',
-      './node_modules/apache-arrow/package.json',
-      './node_modules/flatbuffers/**/*.js',
-      './node_modules/flatbuffers/package.json',
-      './node_modules/tslib/**/*',
-    ],
-  },
   // Expose the (non-secret) Cloudinary cloud name to the browser bundle under its own name, so
   // covers stored as bare public_ids resolve client-side using the SAME CLOUDINARY_CLOUD_NAME the
   // server uses -- no separate NEXT_PUBLIC_ variable to set or keep in sync.
