@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 
 import {
   baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
-  growthOf, headlineReview, markedChecks, missingRefs, normalizeLearnerVersion, normalizeMakeover, parseAmt, scoreOf, tableFromCells, tableOf, targetOf, unitMoney,
+  growthOf, headlineReview, markedChecks, missingRefs, normalizeLearnerVersion, normalizeMakeover, parseAmt, renameInMakeover, scoreOf, seriesOf, tableFromCells, tableOf, targetOf, unitMoney,
   type ChartMakeover, type LearnerVersion,
 } from '@/lib/chart-makeover';
 import { validateVirtualExperienceForPublish } from '@/lib/virtual-experience-validation';
@@ -305,5 +305,49 @@ describe('text boxes', () => {
     const added = { ...a, version: { ...a.version, added: [{ id: 'x1', kind: 'text' as const, w: 6, table: '', label: 'Note' }] } };
     expect(managerReply(m, a).opening).toMatch(/still reads much like/);
     expect(managerReply(m, added).opening).toMatch(/moving in the right direction/);
+  });
+});
+
+describe('chart makeover series', () => {
+  /** The example's one chart showing Sales and Orders as two series: stacked when sent, clustered in the good version. */
+  function twoSeries(): ChartMakeover {
+    const m = exampleMakeover();
+    const tbl = tableOf(m, m.one.table)!;
+    m.one = { ...m.one, cols: [tbl.cat, 'Sales', 'Orders'], spec: { ...m.one.spec!, type: 'column', stacked: true, colours: 'rainbow', fills: {} } };
+    m.good.specs = { c0: { ...m.one.spec!, stacked: false, colours: 'one', seriesFills: { Sales: 'grey' } } };
+    return m;
+  }
+  const mine = (m: ChartMakeover, p: Partial<NonNullable<ChartMakeover['one']['spec']>>) => fixChecks(m, { ...emptyLearnerVersion(), specs: { c0: { ...m.one.spec!, ...p } } }).map(c => c.pass);
+
+  it('draws two or more number fields as series on column, bar, line and area charts only', () => {
+    const m = twoSeries(), tbl = tableOf(m, m.one.table);
+    expect(seriesOf(m.one, tbl, 'column')?.names).toEqual(['Sales', 'Orders']);
+    expect(seriesOf(m.one, tbl, 'column')?.vals[0]).toEqual(tbl!.rows[0].values.slice(0, 2));
+    expect(seriesOf(m.one, tbl, 'pie')).toBeNull();
+    expect(seriesOf({ ...m.one, cols: [tbl!.cat, 'Sales'] }, tbl, 'column')).toBeNull();
+  });
+
+  it('checks stacked or clustered as the visual type and the series colours, not colours the chart does not draw', () => {
+    const m = twoSeries();
+    expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Visual type: Stacked column to Clustered column', 'Series colours: default to Sales grey']);
+    expect(mine(m, {})).toEqual([false, false]);
+    expect(mine(m, { stacked: false })).toEqual([true, false]);
+    expect(mine(m, { stacked: false, seriesFills: { Sales: 'grey' } })).toEqual([true, true]);
+    expect(mine(m, { stacked: false, seriesFills: { Sales: 'grey', Orders: '' } })).toEqual([true, false]);
+  });
+
+  it('keeps the old type check on a chart with one series and starts a custom series colour unchecked', () => {
+    const m = twoSeries();
+    m.good.specs.c0 = { ...m.good.specs.c0, seriesFills: { Sales: '#7c3aed' } };
+    expect(markedChecks(m).map(x => x.c.key)).toEqual(['type']);
+    m.one = { ...m.one, cols: undefined };
+    expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Colours: a colour per item to one colour']);
+  });
+
+  it('moves series colours to a renamed column', () => {
+    const m = twoSeries();
+    const r = renameInMakeover(m, tableOf(m, m.one.table)!.id, 'column', 'Sales', 'Revenue');
+    expect(r.one.cols).toContain('Revenue');
+    expect(r.good.specs.c0.seriesFills).toEqual({ Revenue: 'grey' });
   });
 });

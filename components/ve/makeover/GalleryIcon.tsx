@@ -15,6 +15,12 @@ export function GalleryIcon({ type, gap, size = 24 }: { type: string; gap: strin
   const axis = <path d="M3.5 3v17.5H21" fill="none" {...ln} />;
   let body: React.ReactNode = null;
   switch (type) {
+    case 'sbar':
+      body = <>{axis}<rect x="3.5" y="5" width="7" height="4" {...blue} /><rect x="10.5" y="5" width="6" height="4" {...grey} /><rect x="3.5" y="13" width="5" height="4" {...blue} /><rect x="8.5" y="13" width="4" height="4" {...grey} /></>;
+      break;
+    case 'scol':
+      body = <>{axis}<rect x="6" y="12" width="4" height="8.5" {...blue} /><rect x="6" y="6" width="4" height="6" {...grey} /><rect x="14" y="14" width="4" height="6.5" {...blue} /><rect x="14" y="9" width="4" height="5" {...grey} /></>;
+      break;
     case 'bar':
       body = <>{axis}<rect x="3.5" y="4.5" width="9" height="3" {...blue} /><rect x="3.5" y="7.5" width="13" height="3" {...grey} /><rect x="3.5" y="12.5" width="6" height="3" {...blue} /><rect x="3.5" y="15.5" width="10" height="3" {...grey} /></>;
       break;

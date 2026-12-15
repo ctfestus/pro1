@@ -40,6 +40,11 @@ export interface MakeoverSpec {
   tint: string;
   /** Colours set on single items (by label) with a click on the chart, over the Colours setting: a FILLS value or a custom hex. */
   fills: Record<string, string>;
+  /** With two or more series (number fields), columns and bars stack instead of standing side by side. */
+  stacked: boolean;
+  /** Colours set on series, by field name: a FILLS value or a custom hex. A series without one takes the
+   *  main colour (the first) or the next colour of the palette. */
+  seriesFills: Record<string, string>;
   /** The line under the title: left out it shows the unit, empty hides it. */
   subtitle?: string;
   /** The value axis numbers are left out (not scatter). */
@@ -191,9 +196,9 @@ export function itemColour(s: MakeoverSpec, label: string, i: number): string {
   return s.colours === 'one' ? s.tint : s.colours === 'focus' ? (label === s.focus ? s.tint : 'grey') : `cat${i}`;
 }
 /** The format settings a chart starts with: how every chart looked before they existed. */
-export const FORMAT_DEFAULTS: Pick<MakeoverSpec, 'fmt' | 'labelPos' | 'legendPos' | 'axisTitles' | 'fontSize' | 'lineW' | 'markers' | 'tint' | 'fills' | 'note' | 'noteOn' | 'refLine' | 'refValue' | 'refLabel' | 'hideAxis' | 'pieLabel'> = {
+export const FORMAT_DEFAULTS: Pick<MakeoverSpec, 'fmt' | 'labelPos' | 'legendPos' | 'axisTitles' | 'fontSize' | 'lineW' | 'markers' | 'tint' | 'fills' | 'note' | 'noteOn' | 'refLine' | 'refValue' | 'refLabel' | 'hideAxis' | 'pieLabel' | 'stacked' | 'seriesFills'> = {
   fmt: 'plain', labelPos: 'outside', legendPos: 'top', axisTitles: false, fontSize: 'medium', lineW: 'medium', markers: true, tint: '', fills: {},
-  note: '', noteOn: '', refLine: 'none', refValue: 0, refLabel: '', hideAxis: false, pieLabel: 'pct',
+  note: '', noteOn: '', refLine: 'none', refValue: 0, refLabel: '', hideAxis: false, pieLabel: 'pct', stacked: false, seriesFills: {},
 };
 /** The chart types a reference line and a pinned note can be drawn on; on the others a note sits free. */
 export const REF_TYPES: MakeoverChartType[] = ['column', 'bar', 'line', 'area', 'scatter'];
@@ -274,6 +279,10 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 const obj = (v: unknown): Record<string, any> => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, any> : {});
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => (list.includes(v as T) ? v as T : d);
 
+/** Colours by name, keeping only standard ones and custom hexes. */
+const colourMap = (v: unknown, max: number, count: number): Record<string, string> =>
+  Object.fromEntries(Object.entries(obj(v)).filter(([l, f]) => l && l.length <= max && (FILLS.some(([c]) => c === f) || (typeof f === 'string' && isCustomColour(f)))).slice(0, count));
+
 export function normalizeSpec(v: unknown): MakeoverSpec {
   const s = obj(v);
   return {
@@ -284,7 +293,7 @@ export function normalizeSpec(v: unknown): MakeoverSpec {
     legendPos: oneOf(s.legendPos, ['top', 'bottom'] as const, 'top'), axisTitles: bool(s.axisTitles),
     fontSize: oneOf(s.fontSize, ['small', 'medium', 'large'] as const, 'medium'), lineW: oneOf(s.lineW, ['thin', 'medium', 'thick'] as const, 'medium'),
     markers: s.markers === undefined ? true : bool(s.markers), tint: typeof s.tint === 'string' && isCustomColour(s.tint) ? s.tint : oneOf(s.tint, TINTS.map(([v]) => v), ''),
-    fills: Object.fromEntries(Object.entries(obj(s.fills)).filter(([l, f]) => l && l.length <= 120 && (FILLS.some(([v]) => v === f) || (typeof f === 'string' && isCustomColour(f)))).slice(0, 60)),
+    fills: colourMap(s.fills, 120, 60), stacked: bool(s.stacked), seriesFills: colourMap(s.seriesFills, 60, 12),
     ...(typeof s.subtitle === 'string' ? { subtitle: str(s.subtitle, 120) } : {}), hideAxis: bool(s.hideAxis), pieLabel: oneOf(s.pieLabel, ['pct', 'catPct', 'catVal'] as const, 'pct'),
     note: str(s.note, 140), noteOn: str(s.noteOn, 120), refLine: oneOf(s.refLine, ['none', 'average', 'value'] as const, 'none'), refValue: num(s.refValue), refLabel: str(s.refLabel, 40),
   };
@@ -413,6 +422,19 @@ export function dataOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, type: 
 
 // ---- Number cards ----
 
+/** Chart types that draw each ticked number field as its own series. */
+export const SERIES_TYPES: MakeoverChartType[] = ['column', 'bar', 'line', 'area'];
+export const MAX_SERIES = 3;
+
+/** The series a visual draws: its number fields, when it shows two or more on a column, bar, line or area chart. */
+export function seriesOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, type: MakeoverChartType): { names: string[]; vals: number[][] } | null {
+  if (!tbl || !SERIES_TYPES.includes(type)) return null;
+  const cols = colsOf(t, tbl, type);
+  const picked = tbl.columns.map((c, k) => ({ name: c.name, k })).filter(c => cols.includes(c.name)).slice(0, MAX_SERIES);
+  if (picked.length < 2) return null;
+  return { names: picked.map(c => c.name), vals: tbl.rows.map(r => picked.map(c => r.values[c.k] ?? 0)) };
+}
+
 /** A unit's currency (a three-letter code at its start) and scale (thousand or million). */
 export function unitMoney(unit: string): { cur: string; scale: number } {
   const cur = /^([A-Z]{3})\b/.exec(unit.trim())?.[1] ?? '';
@@ -495,9 +517,20 @@ const fillsOf = (s: MakeoverSpec) => Object.entries(s.fills || {}).sort(([a], [b
 const fillDesc = (s: MakeoverSpec) => (fillsOf(s).length ? andList(fillsOf(s).map(([l, f]) => `${l} ${fillName(f).toLowerCase()}`)) : 'none');
 const refDesc = (s: MakeoverSpec) => (s.refLine === 'none' ? 'none' : s.refLine === 'average' ? 'average' : `at ${s.refValue}`);
 
-export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
-  const out: Change[] = [];
-  if (b.type !== g.type) out.push({ key: 'type', text: `Visual type: ${TYPE_L[b.type]} to ${TYPE_L[g.type]}`, check: `Learners must use a ${TYPE_L[g.type]} chart.`, alsoFor: g.type });
+/** The visual type as the gallery names it: with series, columns and bars are stacked or clustered. */
+const typeName = (s: MakeoverSpec, series: string[]) => (series.length > 1 && (s.type === 'column' || s.type === 'bar') ? `${s.stacked ? 'Stacked' : 'Clustered'} ${s.type}` : TYPE_L[s.type]);
+/** A series' colour as a token: its own, else the main colour for the first and the palette for the others. */
+const seriesColour = (s: MakeoverSpec, name: string, j: number) => s.seriesFills?.[name] ?? (j === 0 ? s.tint : `palette ${j}`);
+const seriesDesc = (s: MakeoverSpec, series: string[]) => andList(series.filter(n => s.seriesFills?.[n] !== undefined).map(n => `${n} ${fillName(s.seriesFills[n]).toLowerCase()}`)) || 'default';
+/** With series, items keep their series colours: only Highlight changes the picture, so Multi reads as Mono
+ *  and colours on single items are not drawn. */
+const asDrawn = (s: MakeoverSpec, series: string[]): MakeoverSpec => (series.length > 1 ? { ...s, colours: s.colours === 'focus' ? 'focus' : 'one', fills: {} } : s);
+
+/** What changed from the bad to the good version. `series` names the number fields a chart with two or more draws. */
+export function chartChanges(bad: MakeoverSpec, good: MakeoverSpec, series: string[] = []): Change[] {
+  const out: Change[] = [], b = asDrawn(bad, series), g = asDrawn(good, series);
+  const bn = typeName(b, series), gn = typeName(g, series);
+  if (bn !== gn) out.push({ key: 'type', text: `Visual type: ${bn} to ${gn}`, check: `Learners must use a ${gn.toLowerCase()} chart.`, alsoFor: g.type });
   if (b.sort !== g.sort) out.push({ key: 'sort', text: `Sort: ${SORT_L[b.sort]} to ${SORT_L[g.sort]}`, check: `Learners must sort ${SORT_L[g.sort]}.` });
   if (b.axisMin !== g.axisMin) out.push({ key: 'axis', text: `Value axis starts at: ${b.axisMin} to ${g.axisMin}`, check: g.axisMin === 0 ? 'Learners must start the axis at zero.' : `Learners must start the axis at ${g.axisMin}.` });
   // A highlighted item counts only in Highlight: a pick left over from trying it is not a change.
@@ -510,6 +543,11 @@ export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
   if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
   if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.', ...(fillsOf(g).some(([, f]) => isCustomColour(f)) ? { offByDefault: true } : {}) });
   // A custom main colour cannot be matched by eye, so its check starts switched off.
+  if (series.length > 1 && series.some((n, j) => seriesColour(b, n, j) !== seriesColour(g, n, j))) {
+    out.push({ key: 'series', text: `Series colours: ${seriesDesc(b, series)} to ${seriesDesc(g, series)}`,
+      check: seriesDesc(g, series) === 'default' ? 'Learners must use the default series colours.' : `Learners must colour ${seriesDesc(g, series)}.`,
+      ...(series.some(n => isCustomColour(g.seriesFills?.[n] || '')) ? { offByDefault: true } : {}) });
+  }
   if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.`, ...(isCustomColour(g.tint) ? { offByDefault: true } : {}) });
   // Likewise the item a note was pinned to counts only while there is a note.
   if (nz(b.note) !== nz(g.note) || (!!g.note.trim() && b.noteOn !== g.noteOn)) out.push({ key: 'note', text: `Note: ${b.note.trim() ? `"${b.note.trim()}"` : 'none'} to ${g.note.trim() ? `"${g.note.trim()}"${g.noteOn ? ` on ${g.noteOn}` : ''}` : 'none'}`, check: g.note.trim() ? `Learners must add a note${g.noteOn ? ` on ${g.noteOn}` : ' to the chart'}.` : 'Learners must remove the note.' });
@@ -553,7 +591,7 @@ export function renameInMakeover(m: ChartMakeover, tableId: string, kind: 'label
   if (from === to) return m;
   const on = (t: MakeoverVisual) => tableOf(m, t.table)?.id === tableId;
   const sw = (v: string) => (v === from ? to : v);
-  const reSpec = (s: MakeoverSpec): MakeoverSpec => (kind === 'column' ? s : {
+  const reSpec = (s: MakeoverSpec): MakeoverSpec => (kind === 'column' ? { ...s, seriesFills: Object.fromEntries(Object.entries(s.seriesFills || {}).map(([n, f]) => [sw(n), f])) } : {
     ...s, focus: sw(s.focus), noteOn: sw(s.noteOn),
     fills: Object.fromEntries(Object.entries(s.fills || {}).map(([l, f]) => [sw(l), f])),
   });
@@ -588,12 +626,15 @@ export function missingRefs(m: ChartMakeover): string[] {
   return [...new Set(out)];
 }
 
+/** The series a chart draws in the good version, which learners cannot change: the fields are the author's. */
+const seriesNames = (m: ChartMakeover, t: MakeoverVisual) => seriesOf(t, tableOf(m, t.table), goodSpec(m, t).type)?.names ?? [];
+
 export function changeGroups(m: ChartMakeover): ChangeGroup[] {
-  if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one)) }];
+  if (m.mode === 'one') return [{ id: 'c0', name: 'Chart', items: chartChanges(m.one.spec || MESSY, goodSpec(m, m.one), seriesNames(m, m.one)) }];
   return m.tiles.filter(t => t.kind !== 'text').map(t => {
     if (m.good.removed[t.id]) return { id: t.id, name: visualName(m, t), items: [{ key: 'removed', text: 'Deleted from the good version', check: 'Learners must remove this visual.' }] };
     const items = t.kind === 'chart'
-      ? chartChanges(t.spec || MESSY, goodSpec(m, t))
+      ? chartChanges(t.spec || MESSY, goodSpec(m, t), seriesNames(m, t))
       : cardChanges(baseCard(t, tableOf(m, t.table)), goodCard(m, t));
     return { id: t.id, name: visualName(m, t), items };
   }).filter(g => g.items.length);
@@ -625,8 +666,11 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
     if (c.key === 'style') return a.style === b.style;
     return nz(a.value) === nz(b.value) && nz(a.label) === nz(b.label);
   }
-  const a = learnSpec(l, t), b = goodSpec(m, t);
-  if (c.key === 'type') return a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type);
+  const series = seriesNames(m, t), a = asDrawn(learnSpec(l, t), series), b = asDrawn(goodSpec(m, t), series);
+  // With series, stacked or clustered is part of the type, as the gallery shows it.
+  const stackable = (x: MakeoverSpec) => series.length > 1 && (x.type === 'column' || x.type === 'bar');
+  if (c.key === 'type') return (a.type === b.type || (m.also[markKey(g, c)] || []).includes(a.type)) && (!stackable(a) || !stackable(b) || a.stacked === b.stacked);
+  if (c.key === 'series') return series.every((n, j) => seriesColour(a, n, j) === seriesColour(b, n, j));
   if (c.key === 'sort') return a.sort === b.sort;
   if (c.key === 'axis') return Number(a.axisMin) === Number(b.axisMin);
   if (c.key === 'colour') {
@@ -659,7 +703,7 @@ export interface ManagerReply { opening: string; works: string; headline: string
 
 /** What a check is about, as a manager would name it in praise ("I like the sort order"). */
 const PRAISE: Record<string, string> = {
-  type: 'the chart type', sort: 'the sort order', axis: 'the axis', colour: 'the colours', fills: 'the item colours', tint: 'the main colour', title: 'the title',
+  type: 'the chart type', sort: 'the sort order', axis: 'the axis', colour: 'the colours', fills: 'the item colours', series: 'the series colours', tint: 'the main colour', title: 'the title',
   fmt: 'the number format', labelPos: 'where the labels sit', legendPos: 'where the legend sits', fontSize: 'the text size', lineW: 'the line width',
   legend: 'the legend', grid: 'the gridlines', labels: 'the data labels', axisTitles: 'the axis titles', markers: 'the line markers',
   frame: 'the border', background: 'the background', note: 'the note', ref: 'the reference line', cmp: 'the comparison', style: 'the card style', text: 'the number and its label',

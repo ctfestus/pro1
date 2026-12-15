@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import {
-  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
@@ -151,7 +151,7 @@ function StaticVisual({ m, ver, t, r, dark, T }: { m: ChartMakeover; ver: Versio
   return (
     <div style={box}>
       <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, background: T.card, overflow: 'hidden', opacity: rm ? 0.35 : 1 }}>
-        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} />}
+        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} multi={multiOf(m, t, spec)} />}
       </div>
     </div>
   );
@@ -191,7 +191,7 @@ export function MakeoverThumbs({ m, which, lv, dark, hideRemoved }: { m: ChartMa
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, width: 320, maxWidth: '100%' }}>
         {texts.map(x => <div key={x.id} style={textStyle(x.size, T.head, 0.8)}>{x.words}</div>)}
-        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} />}
+        {dat.ok && <MakeoverChart spec={spec} data={dat} dark={dark} width={320} height={220} multi={multiOf(m, t, spec)} />}
       </div>
     );
   }
@@ -212,8 +212,16 @@ const HANDLES: [string, React.CSSProperties][] = [
   ['sw', { left: -12, bottom: -12, cursor: 'nesw-resize' }], ['w', { left: -12, top: 'calc(50% - 12px)', cursor: 'ew-resize' }],
 ];
 
-const GALLERY: [string, string][] = [['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
+const GALLERY: [string, string][] = [['sbar', 'Stacked bar chart'], ['scol', 'Stacked column chart'], ['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
   ['funnel', 'Funnel'], ['scatter', 'Scatter chart'], ['pie', 'Pie chart'], ['donut', 'Donut chart'], ['treemap', 'Treemap'], ['table', 'Table'], ['card', 'Card'], ['kpiV', 'KPI']];
+
+/** Two or more number fields on a column, bar, line or area chart, drawn as series. */
+const multiOf = (m: ChartMakeover, t: MakeoverVisual, spec: MakeoverSpec) => {
+  const sr = seriesOf(t, tableOf(m, t.table), spec.type);
+  return sr ? { ...sr, stacked: spec.stacked } : undefined;
+};
+/** The gallery's stacked items draw the bar or column type, stacked. */
+const galType = (key: string) => (key === 'sbar' ? 'bar' : key === 'scol' ? 'column' : key);
 
 interface Section {
   key: string; title: string;
@@ -226,6 +234,8 @@ interface Section {
   select?: [string, (v: string) => void, string[], string?, string?];
   /** A row of colour swatches: the chosen value and its setter. */
   swatch?: [string, (v: string) => void];
+  /** A row of swatches, Grey included, for each series: its name, its colour (undefined: the default) and the setter. */
+  rows?: [string, string | undefined, (v: string) => void][];
   /** A line of help under the fields. */
   hint?: string;
 }
@@ -473,14 +483,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const cat = selSpec && selTbl && selCols.includes(selTbl.cat) ? selTbl.cat : '';
   const pickedNums = nums.filter(n => selCols.includes(n));
   const val = sumOf(pickedNums[0]);
-  const wellDefs: [string, string][] = selSpec
+  // A chart with series lists each value in its well, as in Power BI.
+  const selSeries = selSpec && selT ? seriesOf(selT, selTbl, selSpec.type) : null;
+  const vals = selSeries ? selSeries.names.map(n => `Sum of ${n}`) : val;
+  const wellDefs: [string, string | string[]][] = selSpec
     ? (selSpec.type === 'pie' || selSpec.type === 'donut' ? [['Legend', cat], ['Values', val]]
       : selSpec.type === 'funnel' || selSpec.type === 'treemap' ? [['Category', cat], ['Values', val]]
       : selSpec.type === 'table' ? [['Columns', cat], ['Columns', val]]
       : selSpec.type === 'waterfall' ? [['Category', cat], ['Y-axis', val]]
       : selSpec.type === 'scatter' ? [['Values', cat], ['X-axis', sumOf(pickedNums[1])], ['Y-axis', val]]
-      : selSpec.type === 'bar' ? [['Y-axis', cat], ['X-axis', val]]
-      : [['X-axis', cat], ['Y-axis', val]])
+      : selSpec.type === 'bar' ? [['Y-axis', cat], ['X-axis', vals]]
+      : [['X-axis', cat], ['Y-axis', vals]])
     : selKpi && selT ? [['Fields', selT.field ? `${AGG_L[selT.field && isNumField(selT.table, selT.field) ? selT.agg || 'sum' : 'count']} of ${selT.field}` : '']] : [];
   // Every Format section starts closed, as in Power BI.
   const isOpen = (k: string) => !!fmtOpen[k];
@@ -498,7 +511,12 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     const largest = () => [...dataOf(selT, selTbl, s.type).rows].sort((a, b) => b.v - a.v)[0]?.l || '';
     // The item menu opens the same colour and note box as a click on the chart, for keyboard users.
     const openItem = (v: string) => { const r = document.activeElement?.getBoundingClientRect(); if (v && r) setNotePick({ id: selT.id, item: v, x: r.left - 290, y: r.top }); };
-    sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+    // With series each keeps its own colour, set in a row of its own; Highlight still fades the other items.
+    if (selSeries) sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight']] as const).map(([v, l]) => [(s.colours === 'focus') === (v === 'focus'), l, () => ap({ colours: v, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
+      select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)] : undefined,
+      rows: selSeries.names.map((n, j) => [n, s.seriesFills?.[n] ?? (j === 0 ? s.tint : undefined), v => ap({ seriesFills: { ...(s.seriesFills || {}), [n]: v } })]),
+      hint: 'Multi gives each item its own colour, so it is there for one series. Colour one item works the same way.' });
+    else sections.push({ key: 'colours', title: 'Colours', seg: ([['one', 'Mono'], ['focus', 'Highlight'], ['rainbow', 'Multi']] as const).map(([v, l]) => [s.colours === v, l, () => ap({ colours: v, fills: {}, ...(v === 'focus' && !s.focus ? { focus: largest() } : {}) })] as [boolean, string, () => void]),
       select: s.colours === 'focus' ? [s.focus, v => ap({ focus: v }), (selTbl?.rows || []).map(r => r.label)]
         : s.type === 'table' ? undefined : ['', openItem, (selTbl?.rows || []).map(r => r.label), 'Colour one item', 'Choose an item'],
       swatch: s.colours === 'rainbow' ? undefined : [s.tint, v => ap({ tint: v, fills: {} })],
@@ -560,8 +578,13 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     if (selT.table !== key) { upd({ table: key, cols: value && !scatter && tbl && name !== tbl.columns[0]?.name ? [tbl.cat, name] : undefined }); return; }
     const cur = colsOf(selT, selTbl, selSpec.type);
     let next = cur.includes(name) ? cur.filter(n => n !== name) : [...cur, name];
-    // One value at a time, except a scatter, which plots one number against another.
-    if (!cur.includes(name) && value && !scatter) next = next.filter(n => n === name || !isNumField(key, n));
+    // Column, bar, line and area charts take up to three values, each a series (the oldest makes way for a fourth);
+    // other charts one at a time, except a scatter, which plots one number against another.
+    if (!cur.includes(name) && value && !scatter) {
+      const vals = next.filter(n => isNumField(key, n));
+      if (!SERIES_TYPES.includes(selSpec.type)) next = next.filter(n => n === name || !isNumField(key, n));
+      else if (vals.length > MAX_SERIES) next = next.filter(n => n !== vals[0]);
+    }
     upd({ cols: next });
   };
 
@@ -571,7 +594,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   // A new visual goes to the first free spot on the page; every other visual keeps its place.
   const spot = (w: number, h: number) => freeSpot(Object.values(rects), w, h, area);
   const addVisual = (t: MakeoverVisual, tab: 'build' | 'format') => { placeAll(); setM?.(x => ({ ...x, tiles: [...x.tiles, t] })); setSel(t.id); setTab(tab); };
-  const addChart = (type?: MakeoverSpec['type']) => addVisual({ id: newId('c'), kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart', ...(type ? { type } : {}) }, pos: spot(colsW(3, area), 242) }, 'build');
+  const addChart = (type?: MakeoverSpec['type'], stacked = false) => addVisual({ id: newId('c'), kind: 'chart', w: 3, table: firstTable, spec: { ...MESSY, title: 'New chart', stacked, ...(type ? { type } : {}) }, pos: spot(colsW(3, area), 242) }, 'build');
   // Everyone can add a text box, on a dashboard or a single chart page. Text boxes are not marked.
   const canAddText = surface === 'bad' ? m.tiles.length < 12 : V.added.length < MAX_ADDED;
   const addText = () => {
@@ -642,16 +665,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 2, paddingBottom: 10, borderBottom: `1px solid ${P.line}` }}>
                   {GALLERY.map(([key, name]) => {
                     const kpiItem = key === 'card' || key === 'kpiV';
-                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === key);
+                    const type = galType(key) as MakeoverSpec['type'], barCol = type === 'bar' || type === 'column', stacked = key !== type;
+                    const on = !adding && (kpiItem ? !!selKpi && (key === 'kpiV') === (selKpi.cmp !== 'none') : !!selSpec && selSpec.type === type && (!barCol || !!selSpec.stacked === stacked));
                     const enabled = adding || ((kpiItem ? !!selKpi : !!selSpec) && canEdit);
                     return (
                       <button key={key} type="button" className="mk-gal" aria-pressed={on} aria-label={name} title={name} disabled={!enabled && !on}
                         onClick={() => {
-                          if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(key as MakeoverSpec['type']); return; }
+                          if (adding) { if (kpiItem) addKpi(key === 'kpiV'); else addChart(type, stacked); return; }
                           if (!enabled || !selT) return;
                           if (key === 'card') V.setCard(selT, { cmp: 'none' });
                           else if (key === 'kpiV') { if (selKpi && selKpi.cmp === 'none') V.setCard(selT, { cmp: 'growth' }); }
-                          else V.setSpec(selT, { type: key as MakeoverSpec['type'] });
+                          else V.setSpec(selT, { type, ...(barCol ? { stacked } : {}) });
                         }}
                         style={{ ...btn, height: 32, borderRadius: 2, padding: 0, color: P.text, background: 'transparent', border: `1.5px solid ${on ? (dark ? '#f8fafc' : '#000000') : 'transparent'}`, opacity: enabled || on ? 1 : 0.35, cursor: enabled ? 'pointer' : 'default', transition: 'background-color .15s ease' }}>
                         <GalleryIcon type={key} gap={P.pane} size={28} />
@@ -799,7 +823,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                       {!txt && <button type="button" data-vid={t.id} onClick={() => pick(t.id)} aria-label={`Select ${visualName(m, t)}`}
                         style={k ? cardBox(k, T, dark, selected, rm) : { display: 'block', width: '100%', height: '100%', boxSizing: 'border-box', padding: 10, borderRadius: 6, cursor: 'inherit', background: T.card, border: '1px solid transparent', boxShadow: selected ? `0 0 18px rgba(0,0,0,${dark ? 0.55 : 0.16})` : 'none', overflow: 'hidden', textAlign: 'left', fontFamily: 'inherit' }}>
                         {k && <CardFace k={k} T={T} dark={dark} />}
-                        {spec && dat?.ok && <span style={{ display: 'block', opacity: rm ? 0.35 : 1 }}><MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)}
+                        {spec && dat?.ok && <span style={{ display: 'block', opacity: rm ? 0.35 : 1 }}><MakeoverChart spec={spec} data={dat} dark={dark} width={chartW(r)} height={chartH(r)} multi={multiOf(m, t, spec)}
                           onPick={!rm && spec.type !== 'table' ? (item, e) => setNotePick({ id: t.id, item, x: e.clientX, y: e.clientY }) : undefined}
                           picked={notePick?.id === t.id ? notePick.item : undefined} /></span>}
                         {spec && dat && !dat.ok && (
@@ -899,10 +923,12 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                     {field ? (
                       <div onDragOver={e => { if (!(accepts('field') && dataEditable)) return; e.preventDefault(); if (over !== 'well') setOver('well'); }}
                         onDrop={e => { const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null; if (d.kind === 'field' && dataEditable && selT) { if (selKpi) setCardField(selT, d.table, d.name, true); else setTable(selT, d.table); } else clearDrag(); }}
-                        style={{ border: `1px dashed ${drag === 'field' && dataEditable ? P.accLine : P.wellBorder}`, background: over === 'well' && drag ? P.accSoft : P.card, borderRadius: 4, padding: 4 }}>
-                        <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, padding: '0 10px', borderRadius: 3, background: P.pane, border: `1px solid ${P.line}`, color: P.text, fontSize: 13.5 }}>
-                          {field}<svg width="12" height="12" viewBox="0 0 256 256" aria-hidden="true"><path d="M48 96l80 80 80-80" fill="none" stroke="currentColor" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" /></svg>
-                        </span>
+                        style={{ border: `1px dashed ${drag === 'field' && dataEditable ? P.accLine : P.wellBorder}`, background: over === 'well' && drag ? P.accSoft : P.card, borderRadius: 4, padding: 4, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                        {(Array.isArray(field) ? field : [field]).map(f => (
+                          <span key={f} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: 30, padding: '0 10px', borderRadius: 3, background: P.pane, border: `1px solid ${P.line}`, color: P.text, fontSize: 13.5 }}>
+                            {f}<svg width="12" height="12" viewBox="0 0 256 256" aria-hidden="true"><path d="M48 96l80 80 80-80" fill="none" stroke="currentColor" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          </span>
+                        ))}
                       </div>
                     ) : (
                       <div style={{ border: `1px dashed ${P.wellBorder}`, background: P.card, borderRadius: 4, padding: '0 12px', minHeight: 36, display: 'flex', alignItems: 'center', fontSize: 14, color: P.sub }}>Add data fields here</div>
@@ -916,6 +942,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                     </select>
                   </label>
                 )}
+                {selSpec && SERIES_TYPES.includes(selSpec.type) && (selSeries || dataEditable) && <div style={hint}>{selSeries ? 'Each value is a series. The legend names them.' : 'Tick another number field in Data to add a series.'}</div>}
                 {selSpec && <div style={hint}>To sort, open More options on the visual.</div>}
               </>
             )}
@@ -924,7 +951,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                 {sections.length === 0 && <div style={hint}>This visual is removed. Put it back from its More options menu to format it.</div>}
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {sections.map(sec => {
-                    const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch), open = hasBody && isOpen(sec.key);
+                    const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch || sec.rows), open = hasBody && isOpen(sec.key);
                     return (
                       <div key={sec.key} style={{ borderBottom: `1px solid ${P.line}`, padding: '2px 0' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -970,6 +997,22 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                                   {sec.select[2].map(l => <option key={l} value={l}>{l}</option>)}
                                 </select>
                               </label>
+                            )}
+                            {sec.rows && (
+                              <div style={fieldLabel}>Series colours
+                                {sec.rows.map(([name, cur, set]) => (
+                                  <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                                    <span>{name}</span>
+                                    <div role="group" aria-label={`Colour of ${name}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                                      {FILLS.map(([v, nm]) => (
+                                        <button key={nm} type="button" aria-label={nm} aria-pressed={cur === v} title={nm} onClick={() => set(v)}
+                                          style={swatchBtn(v === 'grey' ? (dark ? '#4b515d' : '#c9ced6') : v || (dark ? '#338ced' : '#257de0'), cur === v, P.pane)} />
+                                      ))}
+                                      <CustomSwatch value={cur ?? ''} onPick={set} surface={P.pane} label={`Choose a custom colour for ${name}`} />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
                             )}
                             {sec.hint && <p style={{ margin: 0, fontSize: 12.5, lineHeight: '17px', color: P.sub }}>{sec.hint}</p>}
                           </div>
@@ -1039,7 +1082,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
               ));
             })()}
             <div style={hint}>
-              {surface === 'bad' ? 'Tick a field or drag it onto a visual.' : surface === 'learn' ? 'The data is fixed. You change how it is shown, not the numbers.' : 'The data is fixed. Learners change how it is shown, not the numbers.'}
+              {surface === 'bad' ? 'Tick a field or drag it onto a visual. Column, bar, line and area charts show up to three number fields, each as a series.' : surface === 'learn' ? 'The data is fixed. You change how it is shown, not the numbers.' : 'The data is fixed. Learners change how it is shown, not the numbers.'}
             </div>
           </div>
         )}
@@ -1047,7 +1090,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
       {notePick && (() => {
         const t = visuals.find(x => x.id === notePick.id), sp = t?.kind === 'chart' ? V.spec(t) : null;
         if (!t || !sp) return null;
-        const item = notePick.item, fill = sp.fills?.[item], pinnable = REF_TYPES.includes(sp.type);
+        // With series an item keeps its series colours, so the box offers only the note.
+        const item = notePick.item, fill = sp.fills?.[item], pinnable = REF_TYPES.includes(sp.type), series = !!multiOf(m, t, sp);
         const mine = sp.noteOn === item, elsewhere = !mine && sp.note.trim() ? sp.noteOn : null;
         const setFill = (v: string) => { const fills = { ...(sp.fills || {}) }; if (fill === v) delete fills[item]; else fills[item] = v; V.setSpec(t, { fills }); };
         const sw = (v: string) => (v === 'grey' ? (dark ? '#4b515d' : '#c9ced6') : v || (dark ? '#338ced' : '#257de0'));
@@ -1056,17 +1100,17 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
           <div ref={noteRef} role="dialog" aria-label={item} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setNotePick(null); } }}
             style={{ position: 'fixed', zIndex: 120, left: Math.max(8, Math.min(notePick.x + 12, window.innerWidth - 280)), top: Math.max(8, Math.min(notePick.y + 12, window.innerHeight - (pinnable ? 250 : 140))),
               width: 268, boxSizing: 'border-box', padding: 12, borderRadius: 6, background: P.card, color: P.text, boxShadow: `0 6px 24px rgba(0,0,0,${dark ? 0.6 : 0.2})`, display: 'flex', flexDirection: 'column', gap: 8, fontFamily: PBFONT }}>
-            <p style={head}>Colour of {item}</p>
-            <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {!series && <p style={head}>Colour of {item}</p>}
+            {!series && <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
               {FILLS.map(([v, name]) => (
                 <button key={name} type="button" aria-label={name} title={name} aria-pressed={fill === v} onClick={() => setFill(v)}
                   style={swatchBtn(sw(v), fill === v, P.card)} />
               ))}
               <CustomSwatch value={fill ?? ''} onPick={v => V.setSpec(t, { fills: { ...(sp.fills || {}), [item]: v } })} surface={P.card} label={`Choose a custom colour for ${item}`} />
-            </span>
+            </span>}
             {pinnable && (
               <>
-                <p style={{ ...head, marginTop: 4 }}>Note on {item}</p>
+                <p style={{ ...head, marginTop: series ? 0 : 4 }}>Note on {item}</p>
                 <input aria-label={`Note on ${item}`} value={mine ? sp.note : ''} placeholder="Up 12% on Q2" maxLength={140}
                   onChange={e => V.setSpec(t, { note: e.target.value, noteOn: item })}
                   onKeyDown={e => { if (e.key === 'Enter') setNotePick(null); }} style={pInput} />

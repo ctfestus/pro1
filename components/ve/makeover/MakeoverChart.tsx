@@ -164,7 +164,8 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
 
   const stack = !!ms && ms.stacked && (s.type === 'column' || s.type === 'bar');
   const valsOf = (r: { i: number }) => ms?.vals[r.i] ?? [];
-  const seriesInk = (j: number) => (j === 0 ? main : cat[j % cat.length]);
+  // A series keeps a colour set on it (Virtual Experience); otherwise the first takes the main colour and the rest the palette.
+  const seriesInk = (j: number) => { const f = ms ? s.seriesFills?.[ms.names[j]] : undefined; return f === undefined ? (j === 0 ? main : cat[j % cat.length]) : f === 'grey' ? k.grey : f || k.blue; };
   // A highlighted item keeps its series colours; the others fade, so the eye goes to it.
   const faded = (l: string) => s.colours === 'focus' && focused.size > 0 && !focused.has(l);
 
@@ -403,8 +404,10 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
             const [x, y] = pts[i], on = isOn(r.l), d = on ? 10 : 7;
             if (s.markers || on) box(x - d / 2, y - d / 2, d, d, { borderRadius: '50%', background: seriesInk(j), boxShadow: `0 0 0 2px ${bg}`, opacity: faded(r.l) ? 0.35 : 1 });
             box(x - 11, y - 11, 22, 22, { borderRadius: '50%' }, tipFor(r, j), r.l);
-            if (s.labels || on) text(x, y - 18, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
-            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (s.labels || on ? 18 : 4));
+            // The top series' value sits above its point and the others below theirs, so close values do not overprint.
+            const above = (valsOf(r)[j] ?? 0) >= Math.max(...valsOf(r).slice(0, ms.names.length));
+            if (s.labels || on) text(x, above ? y - 18 : y + 6, num(valsOf(r)[j] ?? 0), { transform: 'translateX(-50%)', ...hi(r.l) });
+            const top = Math.min(anchors[r.l]?.y ?? Infinity, y - (above && (s.labels || on) ? 18 : 4));
             anchors[r.l] = { x, y: top, side: 'up' };
           });
         });
