@@ -40,7 +40,7 @@ export function TaskHeader({ t, icon, label, title, description, done, doneActio
   icon: React.ReactNode;
   label: string;
   title: string;
-  /** Plain-text instructions under the title. Rich instructions are rendered by the card itself. */
+  /** Plain-text instructions under the title; line breaks show as typed. Rich instructions are rendered by the card itself. */
   description?: string;
   /** What happened, shown as a green pill once the task is done: "Correct", "Saved", "Reviewed 86 / 100". */
   done?: string | null;
@@ -56,7 +56,7 @@ export function TaskHeader({ t, icon, label, title, description, done, doneActio
         <h3 className="mt-1 text-[16.5px] font-semibold leading-snug" style={{ color: t.text, fontFamily: 'var(--font-display), sans-serif', textWrap: 'balance' }}>
           {title}
         </h3>
-        {description && <p className="mt-0.5 text-[13.5px] leading-relaxed" style={{ color: t.muted }}>{description}</p>}
+        {description && <p className="mt-0.5 whitespace-pre-line text-[13.5px] leading-relaxed" style={{ color: t.muted }}>{description}</p>}
       </div>
       {done && (
         <span className="flex flex-shrink-0 items-center gap-2">
