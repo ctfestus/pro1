@@ -146,6 +146,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
     saveSheet({ ...sheet, cells: { ...sheet.cells, [focus]: cell } });
   };
   const setStyle = (style: ExcelCellStyle) => {
+    if (!picked) return;
     const cells = { ...sheet.cells };
     for (const id of selected) {
       const cell = { ...(cells[id] || { v: '' }) };
@@ -159,6 +160,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   // Highlight toggles a soft yellow fill on the selection: on unless every selected cell has it.
   const allHighlighted = [...selected].every((id) => sheet.cells[id]?.h);
   const toggleHighlight = () => {
+    if (!picked) return;
     const cells = { ...sheet.cells };
     for (const id of selected) {
       const cell = { ...(cells[id] || { v: '' }) };
@@ -177,7 +179,9 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
     const startRow = extend ? rowNumber(anchor) : r;
     setAnchor(`A${startRow}`); setFocus(`${colLetter(sheet.cols - 1)}${r}`); setPicked(true); setEditing(null);
   };
+  // Nothing is changed while no cell is visibly selected.
   const clearSelection = () => {
+    if (!picked) return;
     const cells = { ...sheet.cells };
     for (const id of selected) delete cells[id];
     saveSheet({ ...sheet, cells });
@@ -229,7 +233,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
       if (key === 'c' && picked) { event.preventDefault(); copySelection(); return; }
       if (key === 'a') { event.preventDefault(); setAnchor('A1'); setFocus(`${colLetter(sheet.cols - 1)}${sheet.rows}`); setPicked(true); return; }
     }
-    if (!authoring || editing || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!authoring || !picked || editing || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); clearSelection(); return; }
     if (event.key === 'Enter') { event.preventDefault(); setDraft(current?.v || ''); setEditing(focus); return; }
     if (event.key.length === 1) { event.preventDefault(); setDraft(event.key); setEditing(focus); }
