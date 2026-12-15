@@ -3,16 +3,35 @@
 import { useState } from 'react';
 import type React from 'react';
 import { Funnel, Plus } from '@phosphor-icons/react';
-import { FIRST_SERIES, LAST_SERIES, isFirstItem, isRoundStory, type StoryChart } from '@/lib/chart-story';
+import { FIRST_SERIES, LAST_SERIES, isFirstItem, isOneSeries, type StoryChart } from '@/lib/chart-story';
 import { PICK, inputStyle, markNoun, useCloseOutside, type StoryTheme } from './shared';
 
 // The buttons at the chart's top right, after Excel's: + opens the chart elements, the funnel picks
 // which series are on the chart.
 
-const ELEMENTS: { key: 'showTitle' | 'labels' | 'grid' | 'legend' | 'frame' | 'background'; label: string }[] = [
+export const ELEMENTS: { key: 'showTitle' | 'labels' | 'grid' | 'legend' | 'frame' | 'background'; label: string }[] = [
   { key: 'showTitle', label: 'Chart title' }, { key: 'labels', label: 'Data labels' }, { key: 'grid', label: 'Gridlines' },
   { key: 'legend', label: 'Legend' }, { key: 'frame', label: 'Border' }, { key: 'background', label: 'Background' },
 ];
+
+/** The series a learner can tick on or off, and what ticking each gives. A pie (and the other one-series
+ *  charts) shows the last shown, so ticking one swaps it in; the other charts show up to two. */
+export function seriesChoices(chart: StoryChart, series: string[]) {
+  const [s0, s1] = chart.show;
+  const round = isOneSeries(chart.type);
+  const shown = round ? [chart.show[chart.show.length - 1] ?? 0] : chart.show;
+  const hint = round ? `A ${chart.type} shows one series.`
+    : chart.type === 'scatter' ? `${series[s0] ?? ''} across, ${series[s1 ?? s0] ?? ''} up.`
+    : series.length > 2 ? 'Up to two at a time.' : '';
+  const choices = series.map((name, k) => {
+    const on = shown.includes(k);
+    return {
+      k, name, on, disabled: !on && !round && chart.show.length >= 2,
+      show: round ? [k] : on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b),
+    };
+  });
+  return { choices, hint };
+}
 
 export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
   /** Keeps the field ids unique when a lesson holds more than one chart task. */
@@ -33,13 +52,7 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
   const noteLabel = !sel || sel === FIRST_SERIES || sel === LAST_SERIES ? null : isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel;
   const canNote = !!noteLabel;
   const n = series.length;
-  const [s0, s1] = chart.show;
-  // A pie shows one series (the last shown), so ticking one swaps it in; the other charts show up to two.
-  const round = isRoundStory(chart.type);
-  const shown = round ? [chart.show[chart.show.length - 1] ?? 0] : chart.show;
-  const pickHint = round ? `A ${chart.type} shows one series.`
-    : chart.type === 'scatter' ? `${series[s0] ?? ''} across, ${series[s1 ?? s0] ?? ''} up.`
-    : n > 2 ? 'Up to two at a time.' : '';
+  const { choices, hint: pickHint } = seriesChoices(chart, series);
 
   const iconBtn = (on: boolean): React.CSSProperties => ({
     width: 34, height: 34, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, borderRadius: 8,
@@ -90,12 +103,7 @@ export function ChartTools({ idSuffix, t, chart, setChart, sel, series }: {
       {open === 'series' && (
         <div role="dialog" aria-label="Series on the chart" style={{ ...panel, top: 40, width: 230 }}>
           {head('On the chart')}
-          {series.map((s, k) => {
-            const on = shown.includes(k);
-            return tick(String(k), s, on,
-              () => setChart({ show: round ? [k] : on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b) }),
-              !on && !round && chart.show.length >= 2);
-          })}
+          {choices.map(c => tick(String(c.k), c.name, c.on, () => setChart({ show: c.show }), c.disabled))}
           {pickHint && <p style={{ margin: '6px 0 0', fontSize: 12.5, lineHeight: 1.45, color: t.muted }}>{pickHint}</p>}
         </div>
       )}

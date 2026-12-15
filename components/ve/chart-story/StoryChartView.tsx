@@ -1,11 +1,13 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { Chart } from '@/components/Chart';
+import { MakeoverChart, type ChartSpots } from '@/components/ve/makeover/MakeoverChart';
 import { CHART_H, CHART_W } from '@/lib/chart';
 import { REVIEW_TOPICS, STORY_ASPECT, STORY_CHART_TYPES, storyLayout, type ReviewTopic, type StoryChart, type StoryInk, type StoryPoint, type Spots } from '@/lib/chart-story';
 import type { ChartRow, ChartSpec } from '@/lib/course-schema';
+import { isPicked, regionOf, storyDrawing } from '@/lib/story-makeover';
 import { PICK, type StoryTheme } from './shared';
 
 const px = (x: number) => `${(x / CHART_W * 100).toFixed(3)}%`;
@@ -29,7 +31,7 @@ const CURSOR_CSS = `
 @media (prefers-reduced-motion: reduce){.ve-story-cursor{animation:none!important}}
 `;
 
-export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors, tools, onTitle }: {
+export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors, tools, onTitle, engine, labelName, unit, onBlank }: {
   t: StoryTheme;
   ink: StoryInk;
   chart: StoryChart;
@@ -52,8 +54,32 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   tools?: React.ReactNode;
   /** While building: the title is typed on the chart, as in Excel. */
   onTitle?: (title: string) => void;
+  /** 'makeover': drawn as the chart makeover draws charts (the VE chart task); else on lib/chart's grid (certification exams). */
+  engine?: 'makeover';
+  /** The makeover engine's tooltips: the label column's name and the unit. */
+  labelName?: string;
+  unit?: string;
+  /** The makeover engine: a click on the chart but not on a mark (clears the selection). */
+  onBlank?: () => void;
 }) {
   const story = useMemo(() => storyLayout(chart, rows, series, ink, sent ? null : sel), [chart, rows, series, ink, sent, sel]);
+  // The makeover engine draws at a size in px, so the box is measured.
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxW, setBoxW] = useState(0);
+  useLayoutEffect(() => {
+    const el = boxRef.current;
+    if (engine !== 'makeover' || !el) return;
+    // Read once before paint, so the chart draws on its first frame; then follow resizes.
+    const measure = () => setBoxW(Math.floor(el.clientWidth));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [engine]);
+  const boxH = Math.round(Math.max(240, Math.min(400, boxW * 0.56)));
+  const drawing = useMemo(() => (engine === 'makeover' ? storyDrawing(chart, hasData ? rows : [], series, ink, labelName, unit) : null), [engine, chart, rows, hasData, series, ink, labelName, unit]);
+  // A click that lands on a mark, so the click on the box around it does not clear the selection.
+  const markHit = useRef(false);
   const layout = useMemo(() => (hasData ? { ...story.layout, legend: undefined } : { marks: [], texts: [], paths: [], tips: {} }), [story, hasData]);
   const legend = hasData ? story.layout.legend : undefined;
   const label = useMemo(() => {
@@ -85,6 +111,77 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
     fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: note.color, textAlign: note.anchor === 'center' ? 'center' : note.anchor === 'right' ? 'right' : 'left',
   };
 
+  // The review's layer over the chart: the reviewers' cursors, the numbered pins and the open comment.
+  // `pos` says where a point's pin goes, in the chart's own units.
+  const layer = (pos: (i: number) => { l: string; t: string; low: boolean }) => (
+    <>
+      {cursors.length > 0 && <style>{CURSOR_CSS}</style>}
+      {cursors.map((c, i) => (
+        <div key={c.name} aria-hidden="true" className="ve-story-cursor"
+          style={{ position: 'absolute', left: '50%', top: '50%', zIndex: 5, animation: `ve-story-w${i + 1} ${CURSOR_TIMES[i]}s ease-in-out infinite` }}>
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style={{ display: 'block', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,.3))' }}>
+            <path d="M5.5 4.2 L27 12.6 Q28.6 13.3 27 14.1 L17.6 17.6 L14.1 27 Q13.3 28.6 12.6 27 L4.2 5.5 Q3.8 3.8 5.5 4.2 Z" fill={c.avatar} stroke="#ffffff" strokeWidth="2.4" strokeLinejoin="round" />
+          </svg>
+          <span style={{ position: 'absolute', left: 26, top: 26, padding: '5px 10px', borderRadius: '99px 99px 99px 4px', background: c.avatar, color: '#ffffff', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }}>{c.name}</span>
+        </div>
+      ))}
+      {done && points.map((p, i) => {
+        const { l, t: top } = pos(i), on = i === curIdx, same = !cur || p.topic === cur.topic;
+        return (
+          <button key={i} type="button" onClick={() => go(i)} aria-label={`Point ${i + 1}, ${TOPIC[p.topic]?.label ?? ''}`} aria-pressed={on}
+            style={{ position: 'absolute', left: l, top, transform: `translate(-50%,-50%) scale(${on ? 1.18 : 1})`, width: 26, height: 26, padding: 0, borderRadius: '50%', border: 0,
+              background: TOPIC[p.topic]?.color ?? PICK, color: '#ffffff', fontSize: 12, fontWeight: 700, lineHeight: '26px', textAlign: 'center',
+              boxShadow: `0 0 0 3px ${t.surface}${on ? ', 0 4px 10px rgba(0,0,0,.25)' : ''}`, opacity: on || same ? 1 : 0.55, zIndex: 4, cursor: 'pointer', pointerEvents: 'auto', transition: 'transform .2s, opacity .2s' }}>
+            {i + 1}
+          </button>
+        );
+      })}
+      {cur && (() => {
+        const { l, t: top, low } = pos(curIdx);
+        const topic = TOPIC[cur.topic];
+        return (
+          // Centred on the pin, but never past either edge of the chart; above the pin when it is low.
+          <div role="region" aria-label={`Point ${curIdx + 1} of ${points.length}`} aria-live="polite"
+            style={{ position: 'absolute', left: `clamp(0px, calc(${l} - 150px), calc(100% - min(300px, 100%)))`, top, transform: low ? 'translateY(calc(-100% - 22px))' : 'translateY(22px)',
+              zIndex: 6, width: 'min(300px, 100%)', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', borderRadius: 12, background: t.surface, boxShadow: '0 10px 30px rgba(0,0,0,.2)', pointerEvents: 'auto' }}>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: t.text }}>
+              <span aria-hidden="true" style={{ width: 22, height: 22, flex: 'none', borderRadius: '50%', background: topic?.color ?? PICK, color: '#ffffff', fontSize: 11, fontWeight: 800, lineHeight: '22px', textAlign: 'center' }}>{curIdx + 1}</span>
+              {topic?.label}
+              <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: cur.ok ? t.ok : t.bad }}>{cur.ok ? 'Good' : 'Fix this'}</span>
+            </span>
+            <span style={{ fontSize: 13, lineHeight: 1.5, color: t.body }}>{cur.text}</span>
+            <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span style={{ fontSize: 12, color: t.muted }}>{curIdx + 1} of {points.length}</span>
+              <span style={{ display: 'flex', gap: 6 }}>
+                {curIdx > 0 && <button type="button" onClick={() => go(curIdx - 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: t.subtle, color: t.text, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Back</button>}
+                <button type="button" onClick={() => go(curIdx + 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: PICK, color: '#ffffff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>{curIdx === points.length - 1 ? 'Done' : 'Next'}</button>
+              </span>
+            </span>
+          </div>
+        );
+      })()}
+    </>
+  );
+  // The VE chart task: drawn by the chart makeover's engine, with the pins at the spots it reports.
+  const atSpot = (sp: ChartSpots, i: number) => {
+    const p = sp[points[i].at] ?? sp.plot;
+    const k = points.slice(0, i).filter(x => x.at === points[i].at).length;
+    return { l: `${p[0] + k * 30}px`, t: `${p[1]}px`, low: p[1] / boxH > 0.45 };
+  };
+  if (engine === 'makeover') {
+    return (
+      <div ref={boxRef} data-keep-sel onClick={() => { if (!markHit.current) onBlank?.(); markHit.current = false; }}
+        style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, borderRadius: 6, boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : 'none' }}>
+        {boxW > 0 && drawing && (
+          <MakeoverChart spec={drawing.spec} data={drawing.data} dark={t.isDark} width={boxW} height={boxH} multi={drawing.multi} markFill={drawing.markFill} lead={ink.cat}
+            onPick={onPick ? (item, _e, j) => { markHit.current = true; onPick(regionOf(drawing.two, item, j)); } : undefined}
+            pickedMark={(item, j) => !sent && isPicked(sel, drawing.two, item, j)}
+            overlay={sp => <div style={{ position: 'absolute', inset: 0 }}>{layer(i => atSpot(sp, i))}</div>} />
+        )}
+      </div>
+    );
+  }
+
   return (
     <div style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, padding: 4, borderRadius: 14, background: t.surface,
       boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : `inset 0 0 0 1px ${t.line}` }}>
@@ -106,53 +203,7 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
           <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={hover} onHover={setHover}
             onPick={onPick} fade={false} layout={layout} label={label} aspect={STORY_ASPECT}
             overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />
-          <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-            {cursors.length > 0 && <style>{CURSOR_CSS}</style>}
-            {cursors.map((c, i) => (
-              <div key={c.name} aria-hidden="true" className="ve-story-cursor"
-                style={{ position: 'absolute', left: '50%', top: '50%', zIndex: 5, animation: `ve-story-w${i + 1} ${CURSOR_TIMES[i]}s ease-in-out infinite` }}>
-                <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" style={{ display: 'block', filter: 'drop-shadow(0 2px 4px rgba(0,0,0,.3))' }}>
-                  <path d="M5.5 4.2 L27 12.6 Q28.6 13.3 27 14.1 L17.6 17.6 L14.1 27 Q13.3 28.6 12.6 27 L4.2 5.5 Q3.8 3.8 5.5 4.2 Z" fill={c.avatar} stroke="#ffffff" strokeWidth="2.4" strokeLinejoin="round" />
-                </svg>
-                <span style={{ position: 'absolute', left: 26, top: 26, padding: '5px 10px', borderRadius: '99px 99px 99px 4px', background: c.avatar, color: '#ffffff', fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap', boxShadow: '0 2px 6px rgba(0,0,0,.2)' }}>{c.name}</span>
-              </div>
-            ))}
-            {done && points.map((p, i) => {
-              const { l, t: top } = at(i), on = i === curIdx, same = !cur || p.topic === cur.topic;
-              return (
-                <button key={i} type="button" onClick={() => go(i)} aria-label={`Point ${i + 1}, ${TOPIC[p.topic]?.label ?? ''}`} aria-pressed={on}
-                  style={{ position: 'absolute', left: l, top, transform: `translate(-50%,-50%) scale(${on ? 1.18 : 1})`, width: 26, height: 26, padding: 0, borderRadius: '50%', border: 0,
-                    background: TOPIC[p.topic]?.color ?? PICK, color: '#ffffff', fontSize: 12, fontWeight: 700, lineHeight: '26px', textAlign: 'center',
-                    boxShadow: `0 0 0 3px ${t.surface}${on ? ', 0 4px 10px rgba(0,0,0,.25)' : ''}`, opacity: on || same ? 1 : 0.55, zIndex: 4, cursor: 'pointer', pointerEvents: 'auto', transition: 'transform .2s, opacity .2s' }}>
-                  {i + 1}
-                </button>
-              );
-            })}
-            {cur && (() => {
-              const { l, t: top, low } = at(curIdx);
-              const topic = TOPIC[cur.topic];
-              return (
-                // Centred on the pin, but never past either edge of the chart; above the pin when it is low.
-                <div role="region" aria-label={`Point ${curIdx + 1} of ${points.length}`} aria-live="polite"
-                  style={{ position: 'absolute', left: `clamp(0px, calc(${l} - 150px), calc(100% - min(300px, 100%)))`, top, transform: low ? 'translateY(calc(-100% - 22px))' : 'translateY(22px)',
-                    zIndex: 6, width: 'min(300px, 100%)', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 14px', borderRadius: 12, background: t.surface, boxShadow: '0 10px 30px rgba(0,0,0,.2)', pointerEvents: 'auto' }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, fontWeight: 700, color: t.text }}>
-                    <span aria-hidden="true" style={{ width: 22, height: 22, flex: 'none', borderRadius: '50%', background: topic?.color ?? PICK, color: '#ffffff', fontSize: 11, fontWeight: 800, lineHeight: '22px', textAlign: 'center' }}>{curIdx + 1}</span>
-                    {topic?.label}
-                    <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: cur.ok ? t.ok : t.bad }}>{cur.ok ? 'Good' : 'Fix this'}</span>
-                  </span>
-                  <span style={{ fontSize: 13, lineHeight: 1.5, color: t.body }}>{cur.text}</span>
-                  <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: 12, color: t.muted }}>{curIdx + 1} of {points.length}</span>
-                    <span style={{ display: 'flex', gap: 6 }}>
-                      {curIdx > 0 && <button type="button" onClick={() => go(curIdx - 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: t.subtle, color: t.text, fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Back</button>}
-                      <button type="button" onClick={() => go(curIdx + 1)} style={{ height: 30, padding: '0 12px', borderRadius: 8, border: 0, background: PICK, color: '#ffffff', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>{curIdx === points.length - 1 ? 'Done' : 'Next'}</button>
-                    </span>
-                  </span>
-                </div>
-              );
-            })()}
-          </div>
+          <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>{layer(at)}</div>
         </div>
         {chart.legend && legend && (
           <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 16, fontSize: 12, color: t.muted }}>

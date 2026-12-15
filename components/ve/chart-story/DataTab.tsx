@@ -27,7 +27,7 @@ export function cellsFromTable(text: string, n: number): Cells | null {
   }), n);
 }
 
-export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded = false, setUploaded, onUpload, uploadError = '', onHeader }: {
+export function DataTab({ t, cells, setCells, series, labelName, setSel, source, uploaded = false, setUploaded, onUpload, uploadError = '', onHeader, lockedBy, corner }: {
   t: StoryTheme;
   cells: Cells;
   /** Left out, the sheet is read-only: the data comes with the question (certification exams). */
@@ -45,6 +45,10 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   uploadError?: string;
   /** Row 1 can be typed in (the lesson Chart block): column 0 is the label column's name, then each series. */
   onHeader?: (j: number, name: string) => void;
+  /** Row 1 comes with the task: a lock says who set the columns. */
+  lockedBy?: string;
+  /** Pinned to the bottom right of the last row with data, as Excel's Quick Analysis button is. */
+  corner?: React.ReactNode;
 }) {
   const n = series.length;
   const readOnly = !setCells;
@@ -178,6 +182,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
   ];
   const current = uploading || uploaded ? 'upload' : 'start';
   const shownValue = edit && edit.i === ci && edit.j === cj ? edit.v : cells[ci]?.[cj] ?? '';
+  const lastRow = cells.reduce((at, r, i) => (r.some(v => v?.trim()) ? i : at), -1);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 560 }}>
@@ -226,7 +231,10 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
           {Array.from({ length: n + 1 }, (_, j) => <span key={j} style={{ background: headBg(j >= c0 && j <= c1), ...(j < n ? { borderRight: line } : {}) }}>{COLS[j]}</span>)}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: grid, minHeight: 34, borderTop: line, fontSize: 12, fontWeight: 700, lineHeight: 1.25, color: t.text }}>
-          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.subtle, borderRight: line, color: t.muted, fontSize: 11, fontWeight: 400 }}>1</span>
+          <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: t.subtle, borderRight: line, color: t.muted, fontSize: 11, fontWeight: 400 }}
+            {...(lockedBy ? { title: `Columns set by ${lockedBy}` } : {})}>
+            {lockedBy ? <LockSimple weight="bold" size={12} aria-label={`Row 1, columns set by ${lockedBy}`} /> : '1'}
+          </span>
           {[labelName, ...series].map((name, j) => {
             const cellStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', justifyContent: j ? 'flex-end' : 'flex-start', padding: j ? '4px 8px' : '0 8px', textAlign: j ? 'right' : 'left', ...(j < n ? { borderRight: line } : {}) };
             return onHeader
@@ -238,7 +246,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
         <div ref={gridRef} tabIndex={0} role="grid" aria-label="Data sheet" aria-activedescendant={edit ? undefined : `${idBase}-${ci}-${cj}`} onKeyDown={onKey} onPaste={onPaste} onCopy={onCopy}
           style={{ outline: 'none', userSelect: 'none' }}>
           {cells.map((r, i) => (
-            <div key={i} role="row" style={{ display: 'grid', gridTemplateColumns: grid, height: 31, borderTop: line }}>
+            <div key={i} role="row" style={{ position: 'relative', display: 'grid', gridTemplateColumns: grid, height: 31, borderTop: line, ...(corner && i === lastRow ? { zIndex: 2 } : {}) }}>
               <span aria-hidden="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', borderRight: line, background: headBg(i >= r0 && i <= r1), color: t.muted, fontSize: 11 }}>{i + 2}</span>
               {Array.from({ length: n + 1 }, (_, j) => {
                 const name = `${COLS[j]}${i + 2}, ${j ? series[j - 1] : labelName}${j && r[0] ? `, ${r[0]}` : ''}`;
@@ -292,6 +300,9 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
                   </button>
                 );
               })}
+              {corner && i === lastRow && !uploading && (
+                <span style={{ position: 'absolute', right: 6, top: i === cells.length - 1 ? 1 : 'calc(100% - 8px)', zIndex: 3 }}>{corner}</span>
+              )}
             </div>
           ))}
         </div>
@@ -315,7 +326,7 @@ export function DataTab({ t, cells, setCells, series, labelName, setSel, source,
       {negative && <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: t.bad }}>Use values of zero or more.</p>}
       <p style={{ margin: 0, fontSize: 12, lineHeight: 1.5, color: t.muted }}>
         {readOnly ? 'The data comes with the question and cannot be changed. Click a row to select its marks on the chart.'
-          : 'Click a cell or drag across a range. Type to replace, or double-click to edit (on a phone, tap the cell again).'}
+          : `${lockedBy ? `Columns set by ${lockedBy}. ` : ''}Click a cell or drag across a range. Type to replace, or double-click to edit (on a phone, tap the cell again).`}
       </p>
     </div>
   );
