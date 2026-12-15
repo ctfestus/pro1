@@ -8,7 +8,7 @@ import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
 import { MAX_CHART_SERIES } from '@/lib/chart';
 import { DataTab, cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
-import { ChartTypeMenu, ReportFrame, menuBg, reportLook } from '@/components/ve/chart-story/VizPane';
+import { ChartTypeMenu, DataCard, ReportFrame, StepTabs, menuBg } from '@/components/ve/chart-story/VizPane';
 import { PBFONT, workspaceTheme } from '@/components/ve/makeover/shared';
 import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
 import { PICK, initialsOf, isStoryRow, storyTheme, useCloseOutside } from '@/components/ve/chart-story/shared';
@@ -230,46 +230,33 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   // then the chart with its ribbon.
   const withSheet = fromTask && !sent;
   const onData = withSheet && step === 'data';
-  const pb = workspaceTheme(isDark), look = reportLook(isDark);
-  const stepBtn = (k: 'data' | 'design', n: number, label: string) => (
-    <button type="button" role="tab" aria-selected={step === k} onClick={() => setStep(k)}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px 0 6px', borderRadius: 99, border: 0, background: step === k ? t.subtle : 'transparent', color: step === k ? t.text : t.muted, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
-      <span style={{ width: 22, height: 22, borderRadius: '50%', background: step === k ? PICK : t.subtle, color: step === k ? '#ffffff' : t.muted, fontSize: 12, lineHeight: '22px', textAlign: 'center' }}>{n}</span>{label}
-    </button>
-  );
+  const pb = workspaceTheme(isDark);
   const tool = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {withSheet && (
-        <div role="tablist" aria-label="Chart task steps" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {stepBtn('data', 1, 'Data')}
-          <span aria-hidden="true" style={{ width: 28, borderTop: `2px dashed ${t.line}` }} />
-          {stepBtn('design', 2, 'Design')}
-        </div>
+        <StepTabs t={t} step={step} setStep={setStep} label="Chart task steps" />
       )}
       {onData ? (
         // The sheet as Power BI's Enter data window, on the report canvas.
-        <div style={{ padding: 18, borderRadius: 8, background: look.canvas, ...(isDark ? {} : { boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)' }) }}>
-          <div style={{ maxWidth: 600, margin: '0 auto', boxSizing: 'border-box', padding: '18px 20px 20px', borderRadius: 6, background: t.surface, boxShadow: look.pageShadow }}>
-            <p style={{ margin: '0 0 12px', fontFamily: PBFONT, fontSize: 18, fontWeight: 600, color: pb.text }}>Enter data</p>
-            <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
-              source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} lockedBy={first}
-              corner={hasData ? (
-                <button type="button" onMouseDown={e => e.stopPropagation()}
-                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setVisAt(at => (at ? null : { x: r.right, y: r.bottom })); }}
-                  aria-haspopup="menu" aria-expanded={!!visAt}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 12.5, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,.18)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                  <ChartBar weight="bold" size={14} aria-hidden /> Visualize
-                </button>
-              ) : undefined} />
-          </div>
-        </div>
+        <DataCard t={t} title="Enter data">
+          <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
+            source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} lockedBy={first}
+            corner={hasData ? (
+              <button type="button" onMouseDown={e => e.stopPropagation()}
+                onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setVisAt(at => (at ? null : { x: r.right, y: r.bottom })); }}
+                aria-haspopup="menu" aria-expanded={!!visAt}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 12.5, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,.18)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                <ChartBar weight="bold" size={14} aria-hidden /> Visualize
+              </button>
+            ) : undefined} />
+        </DataCard>
       ) : (
         <ReportFrame t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} building={!sent}
           {...(withSheet ? { onData: () => setStep('data') } : {})}>
           <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
             onPick={sent ? undefined : r => setSel(s => nextSelection(s, r))} sent={sent} done={done} passed={passed}
             points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []}
-            engine="makeover" labelName={req.chartLabel} unit={req.chartUnit} onBlank={() => setSel(null)} />
+            labelName={req.chartLabel} unit={req.chartUnit} onBlank={() => setSel(null)} />
         </ReportFrame>
       )}
       {!onData && (<>

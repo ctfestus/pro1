@@ -1,19 +1,12 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type React from 'react';
-import { Chart } from '@/components/Chart';
 import { MakeoverChart, type ChartSpots } from '@/components/ve/makeover/MakeoverChart';
-import { CHART_H, CHART_W } from '@/lib/chart';
-import { REVIEW_TOPICS, STORY_ASPECT, STORY_CHART_TYPES, storyLayout, type ReviewTopic, type StoryChart, type StoryInk, type StoryPoint, type Spots } from '@/lib/chart-story';
-import type { ChartRow, ChartSpec } from '@/lib/course-schema';
+import { REVIEW_TOPICS, type ReviewTopic, type StoryChart, type StoryInk, type StoryPoint } from '@/lib/chart-story';
+import type { ChartRow } from '@/lib/course-schema';
 import { isPicked, regionOf, storyDrawing } from '@/lib/story-makeover';
 import { PICK, type StoryTheme } from './shared';
 
-const px = (x: number) => `${(x / CHART_W * 100).toFixed(3)}%`;
-const py = (y: number) => `${(y / CHART_H * 100).toFixed(3)}%`;
-// Only used by Chart for its empty state; the drawing comes from storyLayout.
-const SPEC: ChartSpec = { type: 'column' } as ChartSpec;
 const TOPIC = Object.fromEntries(REVIEW_TOPICS.map(r => [r.value, r])) as Record<ReviewTopic, (typeof REVIEW_TOPICS)[number]>;
 
 /** The reviewers whose cursors cross the chart while the review runs, after the manager. */
@@ -31,7 +24,7 @@ const CURSOR_CSS = `
 @media (prefers-reduced-motion: reduce){.ve-story-cursor{animation:none!important}}
 `;
 
-export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors, tools, onTitle, engine, labelName, unit, onBlank }: {
+export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPick, sent, done, passed, points, pin, setPin, cursors, labelName, unit, onBlank }: {
   t: StoryTheme;
   ink: StoryInk;
   chart: StoryChart;
@@ -50,69 +43,37 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
   setPin: (i: number) => void;
   /** Reviewing: the people whose cursors move over the chart. */
   cursors: { name: string; avatar: string }[];
-  /** While building: the chart's own buttons (elements and series) at its top right. */
-  tools?: React.ReactNode;
-  /** While building: the title is typed on the chart, as in Excel. */
-  onTitle?: (title: string) => void;
-  /** 'makeover': drawn as the chart makeover draws charts (the VE chart task); else on lib/chart's grid (certification exams). */
-  engine?: 'makeover';
-  /** The makeover engine's tooltips: the label column's name and the unit. */
+  /** The tooltips: the label column's name and the unit. */
   labelName?: string;
   unit?: string;
-  /** The makeover engine: a click on the chart but not on a mark (clears the selection). */
+  /** A click on the chart but not on a mark (clears the selection). */
   onBlank?: () => void;
 }) {
-  const story = useMemo(() => storyLayout(chart, rows, series, ink, sent ? null : sel), [chart, rows, series, ink, sent, sel]);
-  // The makeover engine draws at a size in px, so the box is measured.
+  // The chart makeover's engine draws at a size in px, so the box is measured.
   const boxRef = useRef<HTMLDivElement>(null);
   const [boxW, setBoxW] = useState(0);
   useLayoutEffect(() => {
     const el = boxRef.current;
-    if (engine !== 'makeover' || !el) return;
+    if (!el) return;
     // Read once before paint, so the chart draws on its first frame; then follow resizes.
     const measure = () => setBoxW(Math.floor(el.clientWidth));
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [engine]);
+  }, []);
   const boxH = Math.round(Math.max(240, Math.min(400, boxW * 0.56)));
-  const drawing = useMemo(() => (engine === 'makeover' ? storyDrawing(chart, hasData ? rows : [], series, ink, labelName, unit) : null), [engine, chart, rows, hasData, series, ink, labelName, unit]);
+  const drawing = useMemo(() => storyDrawing(chart, hasData ? rows : [], series, ink, labelName, unit), [chart, rows, hasData, series, ink, labelName, unit]);
   // A click that lands on a mark, so the click on the box around it does not clear the selection.
   const markHit = useRef(false);
-  const layout = useMemo(() => (hasData ? { ...story.layout, legend: undefined } : { marks: [], texts: [], paths: [], tips: {} }), [story, hasData]);
-  const legend = hasData ? story.layout.legend : undefined;
-  const label = useMemo(() => {
-    const type = STORY_CHART_TYPES.find(x => x.value === chart.type)?.label ?? 'Column';
-    const vals = rows.filter(r => r.label.trim()).map(r => `${r.label.trim()} ${(r.values ?? [r.value]).join(' and ')}`).join(', ');
-    return `${type} chart${chart.showTitle && chart.title.trim() ? `, ${chart.title.trim()}` : ''}: ${vals}`;
-  }, [chart, rows]);
 
-  // The legend is drawn below the chart, as in the approved design, so its pin goes there too.
-  const spots: Spots = { ...story.spots, title: [40, chart.showTitle ? -22 : -6] as [number, number], legend: [CHART_W / 2, CHART_H + 16] as [number, number] };
-  const at = (i: number) => {
-    const p = spots[points[i].at] ?? spots.plot;
-    // Two points on the same spot sit side by side.
-    const k = points.slice(0, i).filter(x => x.at === points[i].at).length;
-    return { l: k ? `calc(${px(p[0])} + ${k * 30}px)` : px(p[0]), t: py(p[1]), low: p[1] / CHART_H > 0.45 };
-  };
   // A pin of -1 means the learner closed the comments with Done; any pin or topic opens them again.
   const cur = done && points.length && pin >= 0 ? points[Math.min(pin, points.length - 1)] : null;
   const curIdx = cur ? points.indexOf(cur) : -1;
   const go = (i: number) => setPin(i >= points.length ? -1 : Math.max(0, i));
 
-  // The hovered mark, for its tooltip (Excel shows the value without fading the rest).
-  const [hover, setHover] = useState<string | null>(null);
-  const note = hasData ? story.note : null;
-  const noteStyle: React.CSSProperties | null = note && {
-    position: 'absolute', left: px(note.x), top: py(note.y), width: 'max-content', maxWidth: px(note.maxW),
-    // Bars: beside the bar. Pies: under the slice label. Others: above the mark.
-    transform: `translate(${note.anchor === 'right' ? '-100%' : note.anchor === 'center' ? '-50%' : '0'}, ${chart.type === 'bar' ? '-50%' : chart.type === 'pie' || chart.type === 'donut' ? '0' : '-100%'})`,
-    fontSize: 12.5, lineHeight: 1.35, fontWeight: 600, color: note.color, textAlign: note.anchor === 'center' ? 'center' : note.anchor === 'right' ? 'right' : 'left',
-  };
-
   // The review's layer over the chart: the reviewers' cursors, the numbered pins and the open comment.
-  // `pos` says where a point's pin goes, in the chart's own units.
+  // `pos` says where a point's pin goes, in px on the chart.
   const layer = (pos: (i: number) => { l: string; t: string; low: boolean }) => (
     <>
       {cursors.length > 0 && <style>{CURSOR_CSS}</style>}
@@ -162,59 +123,22 @@ export function StoryChartView({ t, ink, chart, rows, series, hasData, sel, onPi
       })()}
     </>
   );
-  // The VE chart task: drawn by the chart makeover's engine, with the pins at the spots it reports.
+  // Drawn by the chart makeover's engine, with the pins at the spots it reports.
   const atSpot = (sp: ChartSpots, i: number) => {
     const p = sp[points[i].at] ?? sp.plot;
+    // Two points on the same spot sit side by side.
     const k = points.slice(0, i).filter(x => x.at === points[i].at).length;
     return { l: `${p[0] + k * 30}px`, t: `${p[1]}px`, low: p[1] / boxH > 0.45 };
   };
-  if (engine === 'makeover') {
-    return (
-      <div ref={boxRef} data-keep-sel onClick={() => { if (!markHit.current) onBlank?.(); markHit.current = false; }}
-        style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, borderRadius: 6, boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : 'none' }}>
-        {boxW > 0 && drawing && (
-          <MakeoverChart spec={drawing.spec} data={drawing.data} dark={t.isDark} width={boxW} height={boxH} multi={drawing.multi} markFill={drawing.markFill} lead={ink.cat}
-            onPick={onPick ? (item, _e, j) => { markHit.current = true; onPick(regionOf(drawing.two, item, j)); } : undefined}
-            pickedMark={(item, j) => !sent && isPicked(sel, drawing.two, item, j)}
-            overlay={sp => <div style={{ position: 'absolute', inset: 0 }}>{layer(i => atSpot(sp, i))}</div>} />
-        )}
-      </div>
-    );
-  }
-
   return (
-    <div style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, padding: 4, borderRadius: 14, background: t.surface,
-      boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : `inset 0 0 0 1px ${t.line}` }}>
-      {tools}
-      <div style={{ padding: `16px ${tools ? 56 : 18}px ${done ? 44 : 12}px 18px`, borderRadius: 8, background: chart.background ? ink.plotBg : 'transparent', boxShadow: chart.frame ? `0 0 0 1.5px ${ink.frameInk}` : 'none' }}>
-        {chart.showTitle && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 24, marginBottom: 10 }}>
-            {onTitle ? (
-              <>
-                {/* A dashed box says the title can be typed in; solid blue while typing. */}
-                <style>{`.ve-story-title{outline:1px dashed ${t.isDark ? '#6b6b6b' : '#aab3c0'};outline-offset:-1px}.ve-story-title:hover{outline-color:${t.muted}}.ve-story-title:focus,.ve-story-title:focus-visible{outline:2px solid ${PICK}!important;outline-offset:-2px}`}</style>
-                <input className="ve-story-title" aria-label="Chart title" value={chart.title} maxLength={160} onChange={e => onTitle(e.target.value)}
-                  style={{ width: 'calc(100% + 12px)', minWidth: 0, boxSizing: 'border-box', margin: '0 -6px', padding: '3px 6px', border: 0, borderRadius: 6, background: 'transparent', fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text, cursor: 'text' }} />
-              </>
-            ) : <p style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: 1.3, color: t.text }}>{chart.title}</p>}
-          </div>
-        )}
-        <div style={{ position: 'relative' }}>
-          <Chart chart={SPEC} rows={rows} series={series.length > 1 ? series : undefined} dark={t.isDark} surface={t.surface} hover={hover} onHover={setHover}
-            onPick={onPick} fade={false} layout={layout} label={label} aspect={STORY_ASPECT}
-            overlay={note && noteStyle ? <div aria-hidden="true" style={noteStyle}>{note.text}</div> : undefined} />
-          <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>{layer(at)}</div>
-        </div>
-        {chart.legend && legend && (
-          <div aria-hidden="true" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 16, fontSize: 12, color: t.muted }}>
-            {legend.map((li, i) => (
-              <span key={`${i}-${li.name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginRight: 10 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 2, background: li.color }} />{li.name}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
+    <div ref={boxRef} data-keep-sel onClick={() => { if (!markHit.current) onBlank?.(); markHit.current = false; }}
+      style={{ flex: '1 1 0', width: '100%', minWidth: 0, position: 'sticky', top: 16, borderRadius: 6, boxShadow: done ? `0 0 0 3px ${passed ? t.ok : t.bad}` : 'none' }}>
+      {boxW > 0 && (
+        <MakeoverChart spec={drawing.spec} data={drawing.data} dark={t.isDark} width={boxW} height={boxH} multi={drawing.multi} markFill={drawing.markFill} lead={ink.cat}
+          onPick={onPick ? (item, _e, j) => { markHit.current = true; onPick(regionOf(drawing.two, item, j)); } : undefined}
+          pickedMark={(item, j) => !sent && isPicked(sel, drawing.two, item, j)}
+          overlay={sp => <div style={{ position: 'absolute', inset: 0 }}>{layer(i => atSpot(sp, i))}</div>} />
+      )}
     </div>
   );
 }

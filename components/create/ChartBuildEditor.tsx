@@ -118,7 +118,8 @@ export function ChartBuildEditor({ q, onUpdate }: Props) {
           <span className="text-xs font-semibold" style={{ color: C.faint }}>A full-marks chart</span>
           <div className="rounded-xl p-3" style={{ background: C.page }}>
             <StoryChartView t={t} ink={ink} chart={preview} rows={rows} series={series} hasData={labels.length > 0} sel={null}
-              sent={false} done={false} passed={false} points={[]} pin={0} setPin={() => {}} cursors={[]} />
+              sent={false} done={false} passed={false} points={[]} pin={0} setPin={() => {}} cursors={[]}
+              labelName={q.chartLabel} unit={q.chartUnit} />
           </div>
           <p className="text-xs" style={{ color: C.faint }}>Drawn from your settings below. Learners start from a plain column chart and build their own.</p>
         </div>

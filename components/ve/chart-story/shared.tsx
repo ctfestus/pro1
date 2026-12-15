@@ -48,11 +48,6 @@ export const PICK = '#3E93FF';
 
 export const labelStyle = (t: StoryTheme): React.CSSProperties => ({ display: 'block', marginBottom: 6, fontSize: 12, fontWeight: 600, color: t.muted });
 
-export const inputStyle = (t: StoryTheme): React.CSSProperties => ({
-  width: '100%', boxSizing: 'border-box', height: 34, padding: '0 10px', borderRadius: 8, border: `1px solid ${t.fieldLine}`,
-  background: t.surface, color: t.text, fontSize: 13.5,
-});
-
 /** A row of options, one picked: blue fill on the picked one. */
 export function Seg<V extends string>({ t, options, value, onPick, label }: {
   t: StoryTheme; options: { value: V; label: string }[]; value: V; onPick: (v: V) => void; label: string;
