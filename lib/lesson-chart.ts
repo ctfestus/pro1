@@ -49,6 +49,20 @@ export function starterLessonChart(): LessonChartData {
   };
 }
 
+/** The block with a new table: highlights, notes and item colours follow renamed items and leave removed ones;
+ *  a second series turns the legend on. `patch` changes both charts' settings. */
+export function withTable(base: LessonChartData, table: MakeoverTable, renamed = new Map<string, string>(), patch: Partial<MakeoverSpec> = {}): LessonChartData {
+  const labels = new Set(table.rows.map(r => r.label));
+  const fix = (l: string) => { const n = renamed.get(l) ?? l; return labels.has(n) ? n : ''; };
+  const legend = table.columns.length > 1 && base.table.columns.length < 2;
+  return { ...base, table, charts: base.charts.map(c => {
+    const lit = [...new Set([c.spec.focus, ...(c.also ?? [])].map(fix).filter(Boolean))];
+    return { ...c, also: lit.slice(1), moreNotes: c.moreNotes?.map(n => ({ ...n, on: fix(n.on) })),
+      spec: { ...c.spec, ...patch, focus: lit[0] || table.rows[0].label, noteOn: fix(c.spec.noteOn), ...(legend ? { legend: true } : {}),
+        fills: Object.fromEntries(Object.entries(c.spec.fills || {}).map(([l, f]) => [fix(l), f]).filter(([l]) => l)) } };
+  }) as LessonChartData['charts'] };
+}
+
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
 
 export function normalizeLessonChart(v: unknown): LessonChartData {

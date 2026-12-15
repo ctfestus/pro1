@@ -154,9 +154,9 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
   const text = (x: number, y: number, t: string, extra?: React.CSSProperties) => S.push({ text: t, style: { position: 'absolute', left: x, top: y, pointerEvents: 'none', ...font, ...extra } });
   const ms = multi && multi.names.length > 1 && ['column', 'bar', 'line', 'area'].includes(s.type) ? multi : null;
   const showLegend = !!s.legend && s.type !== 'pie' && s.type !== 'donut';
-  // Series names do not fit beside a title, so with a title their legend goes under the chart.
-  const legBottom = showLegend && (s.legendPos === 'bottom' || (!!ms && hasTitle));
-  const noteTop = titleH + (s.legend && !hasTitle && !legBottom ? 22 : 8), top = noteTop + noteBand;
+  // Series names do not fit beside a title, so a top legend of several series gets its own row under the title.
+  const legBottom = showLegend && s.legendPos === 'bottom', legRow = showLegend && !legBottom && !!ms && hasTitle;
+  const noteTop = titleH + ((s.legend && !hasTitle && !legBottom) || legRow ? 22 : 8), top = noteTop + noteBand;
   const valTitle = `${data.valueName || 'Value'}${data.unit && !hasTitle ? ` (${data.unit})` : ''}`, at = s.axisTitles ? fs + 8 : 0;
   const vText = (x: number, y: number, len: number, t: string) => S.push({ text: t, style: { position: 'absolute', left: x, top: y + len, width: len, textAlign: 'center', transform: 'rotate(-90deg)', transformOrigin: '0 0', pointerEvents: 'none', ...font, color: k.text, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' } });
 
@@ -411,6 +411,15 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
       }
       // Clustered bars share the width one bar would have, a little wider, so each stays thick enough to read.
       const group = slot * (stack ? 0.62 : 0.8), gap = stack ? 0 : 2, each = stack ? group : (group - gap * (m - 1)) / m;
+      // A part's own value: inside it when Inside is chosen and it fits (stacked parts centred, clustered at the end);
+      // otherwise a clustered bar's value sits outside its end, and a stacked part shows none (its total does).
+      const segLabel = (v: number, j: number, w: number, h: number, outX: number, outY: number, mid: number, endIn: number, l: string) => {
+        const t = num(v), fits = textWidth(t, fs) + 8 <= w && fs + 6 <= h, ink = { color: inkOn(seriesInk(j)), fontWeight: 600 };
+        if (s.labelPos === 'inside' && fits) {
+          if (bar) text(stack ? mid : endIn, outY, t, { transform: stack ? 'translateX(-50%)' : 'translateX(-100%)', ...ink });
+          else text(outX, stack ? mid : endIn, t, { transform: 'translateX(-50%)', ...ink });
+        } else if (!stack) text(outX, outY, t, bar ? { ...hi(l) } : { transform: 'translateX(-50%)', ...hi(l) });
+      };
       rows.forEach((r, i) => {
         const c0 = (bar ? pt : pl) + slot * i + (slot - group) / 2, vs = valsOf(r), op = faded(r.l) ? 0.3 : 1;
         let run = 0, edge = 0;
@@ -424,12 +433,12 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
             const x0 = pl + pw * frac(lo), x1 = pl + pw * frac(hi2);
             box(x0 + seam, c0 + off, Math.max(0, x1 - x0 - seam), each, { background: seriesInk(j), opacity: op, borderRadius: ends(j === 0 || !stack, last) }, tipFor(r, j), r.l);
             edge = Math.max(edge, x1);
-            if (s.labels && !stack) text(x1 + 5, c0 + off + each / 2 - 7, num(v), { ...hi(r.l) });
+            if (s.labels) segLabel(v, j, x1 - x0 - seam, each, x1 + 5, c0 + off + each / 2 - 7, (x0 + seam + x1) / 2, x1 - 5, r.l);
           } else {
             const y0 = pt + ph * (1 - frac(lo)), y1 = pt + ph * (1 - frac(hi2));
             box(c0 + off, y1, each, Math.max(0, y0 - y1 - seam), { background: seriesInk(j), opacity: op, borderRadius: ends(j === 0 || !stack, last) }, tipFor(r, j), r.l);
             edge = Math.min(edge || Infinity, y1);
-            if (s.labels && !stack) text(c0 + off + each / 2, y1 - 16, num(v), { transform: 'translateX(-50%)', ...hi(r.l) });
+            if (s.labels) segLabel(v, j, each, y0 - y1 - seam, c0 + off + each / 2, y1 - 16, (y0 - seam + y1) / 2 - half, y1 + 4, r.l);
           }
         });
         const total = vs.slice(0, m).reduce((a, v) => a + v, 0);
@@ -539,7 +548,7 @@ export function MakeoverChart({ spec: s, data, dark, width: OW, height: OH, onPi
           </>
         )}
         {showLegend && (
-          <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
+          <div style={{ position: 'absolute', ...(legBottom ? { left: 0, right: 0, bottom: 2, justifyContent: 'center' } : legRow ? { left: 0, top: titleH } : { right: 2, top: hasTitle ? 2 : 0 }), display: 'flex', alignItems: 'center', gap: 6, fontSize: fs, color: k.text }}>
             {ms ? ms.names.map((nm, j) => (
               <span key={j} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: j ? 8 : 0 }}><span style={{ width: 10, height: 10, borderRadius: 2, background: seriesInk(j) }} />{nm}</span>
             )) : <><span style={{ width: 10, height: 10, borderRadius: 2, background: s.colours === 'rainbow' ? cat[0] : main }} />{data.valueName}</>}
