@@ -8,10 +8,10 @@ import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
 import { MAX_CHART_SERIES } from '@/lib/chart';
 import { DataTab, cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
-import { ChartRibbon } from '@/components/ve/chart-story/ChartRibbon';
-import { ChartTools } from '@/components/ve/chart-story/ChartTools';
+import { ChartTypeMenu, ReportFrame, menuBg, reportLook } from '@/components/ve/chart-story/VizPane';
+import { PBFONT, workspaceTheme } from '@/components/ve/makeover/shared';
 import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
-import { PICK, initialsOf, isStoryRow, storyTheme } from '@/components/ve/chart-story/shared';
+import { PICK, initialsOf, isStoryRow, storyTheme, useCloseOutside } from '@/components/ve/chart-story/shared';
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
 import { REVIEW_TOPICS, defaultStoryChart, nextSelection, normalizeStoryChart, storyInk, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
 import type { ChartRow } from '@/lib/course-schema';
@@ -85,8 +85,19 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const [sentAt, setSentAt] = useState<number | null>(saved ? 0 : null);
   const [now, setNow] = useState(0);
   const [round, setRound] = useState(1);
-  // The learner fills the sheet first when they bring their own data; otherwise there is only the chart.
-  const [tab, setTab] = useState<'chart' | 'data'>(fromTask ? 'data' : 'chart');
+  // Learners who enter their own numbers work in two steps: the sheet, then the chart.
+  const [step, setStep] = useState<'data' | 'design'>(fromTask && !saved ? 'data' : 'design');
+  // Where the Visualize menu opens: under the button pinned to the sheet's last row.
+  const [visAt, setVisAt] = useState<{ x: number; y: number } | null>(null);
+  const visRef = useCloseOutside<HTMLDivElement>(!!visAt, () => setVisAt(null));
+  // The menu is placed on the screen, so it closes when the page scrolls away from the button.
+  useEffect(() => {
+    if (!visAt) return;
+    const close = () => setVisAt(null);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [visAt]);
   const [sel, setSel] = useState<string | null>(null);
   // As in Excel, a click on anything but a mark drops the selection; the ribbon and the chart's
   // own panels (data-keep-sel) act on it, so clicks there keep it.
@@ -197,7 +208,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     }
   }
 
-  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setTab('chart'); };
+  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setStep('design'); };
 
   const passed = !!review?.passed;
   // The pass mark the server scores against: the step's own, or 70 when it has none.
@@ -214,33 +225,54 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const attachments: MailAttachment[] = (req.attachments || []).map(a => ({ name: a.name, url: a.url }));
   const mailBody = req.emailBody || req.description;
 
+  // Learners who enter their own numbers work in two steps, each with the room to itself: the sheet,
+  // where Visualize (at the corner of the data, as Excel's Quick Analysis) picks a chart type and moves on,
+  // then the chart with its ribbon.
+  const withSheet = fromTask && !sent;
+  const onData = withSheet && step === 'data';
+  const pb = workspaceTheme(isDark), look = reportLook(isDark);
+  const stepBtn = (k: 'data' | 'design', n: number, label: string) => (
+    <button type="button" role="tab" aria-selected={step === k} onClick={() => setStep(k)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px 0 6px', borderRadius: 99, border: 0, background: step === k ? t.subtle : 'transparent', color: step === k ? t.text : t.muted, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+      <span style={{ width: 22, height: 22, borderRadius: '50%', background: step === k ? PICK : t.subtle, color: step === k ? '#ffffff' : t.muted, fontSize: 12, lineHeight: '22px', textAlign: 'center' }}>{n}</span>{label}
+    </button>
+  );
   const tool = (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {/* Excel-like: a Chart tab (and a Data tab when the learner enters the numbers) over a ribbon;
-          the Data tab shows only the sheet. */}
-      {!sent && fromTask && (
-        <div role="tablist" aria-label="Chart task" style={{ display: 'flex', gap: 22, padding: '0 6px', marginBottom: -8 }}>
-          {(['chart', 'data'] as const).map(k => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              style={{ height: 34, padding: 0, border: 0, borderBottom: `3px solid ${tab === k ? PICK : 'transparent'}`, background: 'none', color: tab === k ? t.text : t.muted, fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-              {k === 'chart' ? 'Chart' : 'Data'}
-            </button>
-          ))}
+      {withSheet && (
+        <div role="tablist" aria-label="Chart task steps" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {stepBtn('data', 1, 'Data')}
+          <span aria-hidden="true" style={{ width: 28, borderTop: `2px dashed ${t.line}` }} />
+          {stepBtn('design', 2, 'Design')}
         </div>
       )}
-      {!sent && fromTask && tab === 'data' ? (
-        <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
-          source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} />
+      {onData ? (
+        // The sheet as Power BI's Enter data window, on the report canvas.
+        <div style={{ padding: 18, borderRadius: 8, background: look.canvas, ...(isDark ? {} : { boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)' }) }}>
+          <div style={{ maxWidth: 600, margin: '0 auto', boxSizing: 'border-box', padding: '18px 20px 20px', borderRadius: 6, background: t.surface, boxShadow: look.pageShadow }}>
+            <p style={{ margin: '0 0 12px', fontFamily: PBFONT, fontSize: 18, fontWeight: 600, color: pb.text }}>Enter data</p>
+            <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
+              source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} lockedBy={first}
+              corner={hasData ? (
+                <button type="button" onMouseDown={e => e.stopPropagation()}
+                  onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setVisAt(at => (at ? null : { x: r.right, y: r.bottom })); }}
+                  aria-haspopup="menu" aria-expanded={!!visAt}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 12.5, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,.18)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                  <ChartBar weight="bold" size={14} aria-hidden /> Visualize
+                </button>
+              ) : undefined} />
+          </div>
+        </div>
       ) : (
-        <>
-          {!sent && <ChartRibbon t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} />}
+        <ReportFrame t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} building={!sent}
+          {...(withSheet ? { onData: () => setStep('data') } : {})}>
           <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
             onPick={sent ? undefined : r => setSel(s => nextSelection(s, r))} sent={sent} done={done} passed={passed}
             points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []}
-            tools={sent ? undefined : <ChartTools idSuffix={req.id} t={t} chart={chart} setChart={setChart} sel={sel} series={series} />}
-            onTitle={sent ? undefined : title => setChart({ title })} />
-        </>
+            engine="makeover" labelName={req.chartLabel} unit={req.chartUnit} onBlank={() => setSel(null)} />
+        </ReportFrame>
       )}
+      {!onData && (<>
       <div>
         <label htmlFor={`ve-story-note-${req.id}`} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 600, color: t.muted }}>
           <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Reply to {first}
@@ -263,6 +295,14 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
           </div>
         </>
       )}
+      </>)}
+      {onData && visAt && (
+        <div ref={visRef} data-keep-sel style={{ position: 'fixed', zIndex: 70, top: visAt.y + 6, left: Math.max(8, Math.min(visAt.x - 560, window.innerWidth - 568)), width: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', padding: 12, borderRadius: 8, background: menuBg(t), boxShadow: '0 14px 40px rgba(0,0,0,.22)' }}>
+          <p style={{ margin: '2px 4px 8px', fontFamily: PBFONT, fontSize: 12.5, fontWeight: 600, color: pb.sub }}>Pick a chart to start from. You can change it in the next step.</p>
+          <ChartTypeMenu t={t} two={chart.show.length > 1}
+            onPick={(type, stacked) => { setChart({ type, stacked }); setVisAt(null); setStep('design'); }} />
+        </div>
+      )}
     </div>
   );
 
@@ -282,7 +322,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
         </div>
 
         {/* The strips, ribbon, chart and note share one centred column so their edges line up. */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: 760, margin: '0 auto' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: 960, margin: '0 auto' }}>
         {reviewing && (
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, background: t.subtle }} role="status">
             <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: 600, color: t.text }}>{first} and three reviewers are looking at your chart</span>

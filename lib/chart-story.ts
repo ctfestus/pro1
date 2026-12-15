@@ -9,10 +9,11 @@
 import type { ChartRow } from '@/lib/course-schema';
 import { CHART_H, CHART_W, chartInk, rowValues, type ChartInk, type ChartLayout, type ChartMark, type ChartPath, type ChartText, type ChartTip } from '@/lib/chart';
 
-export type StoryChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter';
+export type StoryChartType = 'column' | 'bar' | 'line' | 'area' | 'pie' | 'donut' | 'scatter' | 'waterfall' | 'funnel' | 'treemap';
 export const STORY_CHART_TYPES: { value: StoryChartType; label: string }[] = [
   { value: 'column', label: 'Column' }, { value: 'bar', label: 'Bar' }, { value: 'line', label: 'Line' }, { value: 'area', label: 'Area' },
   { value: 'pie', label: 'Pie' }, { value: 'donut', label: 'Donut' }, { value: 'scatter', label: 'Scatter' },
+  { value: 'waterfall', label: 'Waterfall' }, { value: 'funnel', label: 'Funnel' }, { value: 'treemap', label: 'Treemap' },
 ];
 
 export type StoryColor = 'blue' | 'orange' | 'green' | 'grey' | 'red';
@@ -70,6 +71,11 @@ export const REVIEW_TOPICS: { value: ReviewTopic; label: string; color: string; 
 export const STORY_ASPECT = 2;
 
 export const isRoundStory = (t: StoryChartType) => t === 'pie' || t === 'donut';
+/** Charts that draw one series (the last shown), as a pie does. Only the VE chart task offers the last three;
+ *  storyLayout (certification exams) draws them as columns. */
+export const isOneSeries = (t: StoryChartType) => isRoundStory(t) || t === 'waterfall' || t === 'funnel' || t === 'treemap';
+/** Charts with no value axis, so no axis start to set. */
+export const hasNoAxis = (t: StoryChartType) => isRoundStory(t) || t === 'funnel' || t === 'treemap';
 /** Charts that show values by length from a baseline: their axis must start at zero. */
 export const isLengthChart = (t: StoryChartType) => t === 'column' || t === 'bar' || t === 'area';
 
@@ -129,7 +135,7 @@ export function storyData(chart: StoryChart, rows: ChartRow[], seriesCount: numb
 }
 
 /** Two series on one chart (columns, bars, lines, areas; pies and scatters use the data their own way). */
-export const showsTwo = (c: StoryChart) => c.show.length > 1 && !isRoundStory(c.type) && c.type !== 'scatter';
+export const showsTwo = (c: StoryChart) => c.show.length > 1 && !isOneSeries(c.type) && c.type !== 'scatter';
 export const isStacked = (c: StoryChart) => showsTwo(c) && c.stacked && (c.type === 'column' || c.type === 'bar');
 
 /** Where a review comment can be pinned: a point on the grid, in grid units. */
@@ -460,9 +466,9 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
     }
   }
   return {
-    type: chart.type, seriesShown: (chart.type === 'scatter' || isRoundStory(chart.type) ? chart.show.slice(0, chart.type === 'scatter' ? 2 : 1) : chart.show).map(i => series[i] ?? ''),
+    type: chart.type, seriesShown: (chart.type === 'scatter' ? chart.show.slice(0, 2) : isOneSeries(chart.type) ? chart.show.slice(-1) : chart.show).map(i => series[i] ?? ''),
     stacked: isStacked(chart), sort: chart.sort,
-    axisMin: isLengthChart(chart.type) || chart.type === 'line' || chart.type === 'scatter' ? chart.axisMin : 0, lieFactor, hiddenBars,
+    axisMin: isLengthChart(chart.type) || chart.type === 'line' || chart.type === 'scatter' || chart.type === 'waterfall' ? chart.axisMin : 0, lieFactor, hiddenBars,
     highlight, coloursUsed: new Set(two ? [...cols, ...firstCols] : cols).size,
     defaultColours: !labels.some(l => chart.colors[l]) && !(two && (chart.colors[FIRST_SERIES] || labels.some(l => chart.colors[firstItem(l)]))),
     nonDataInk: [chart.frame && 'a border', chart.background && 'a shaded background'].filter(Boolean) as string[],
@@ -473,7 +479,7 @@ export function storyFacts(chart: StoryChart, rows: ChartRow[], series: string[]
       const round = (v: number) => Math.round(v * 100) / 100;
       return { label: r.label, from, to, change: round(to - from), percent: from > 0 ? Math.round(((to - from) / from) * 1000) / 10 : null };
     }) : [],
-    gridlines: chart.grid && !isRoundStory(chart.type), valueLabels: chart.labels,
+    gridlines: chart.grid && !hasNoAxis(chart.type), valueLabels: chart.labels,
     title: chart.showTitle && chart.title.trim() ? chart.title.trim() : null,
     note: chart.note && { label: isFirstItem(chart.note.label) ? chart.note.label.slice(FIRST_SERIES.length + 1) : chart.note.label, text: chart.note.text }, wrongValues,
   };

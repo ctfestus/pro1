@@ -79,7 +79,7 @@ export function initialsOf(name: string): string {
 }
 
 /** What the marks of a chart type are called in instructions: bars, points or slices. */
-export const markNoun = (type: StoryChartType) => (isRoundStory(type) ? 'slices' : type === 'column' || type === 'bar' ? 'bars' : 'points');
+export const markNoun = (type: StoryChartType) => (isRoundStory(type) ? 'slices' : type === 'treemap' ? 'tiles' : type === 'column' || type === 'bar' || type === 'waterfall' || type === 'funnel' ? 'bars' : 'points');
 
 /** A saved chart row this task can draw: a label and a finite number. */
 export const isStoryRow = (r: any) => !!r && typeof r === 'object' && typeof r.label === 'string' && typeof r.value === 'number' && Number.isFinite(r.value);

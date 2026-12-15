@@ -14,8 +14,8 @@ const svg = (body: React.ReactNode, size = 22) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{body}</svg>
 );
 
-// Small drawings of each chart type, not UI icons.
-const GLYPHS: Record<StoryChartType, React.ReactNode> = {
+// Small drawings of the chart types this ribbon offers (certification exams), not UI icons.
+const GLYPHS: Partial<Record<StoryChartType, React.ReactNode>> = {
   column: <path d="M5 20V12M10 20V6M15 20V9M20 20V14" strokeWidth="3" />,
   bar: <path d="M4 5h12M4 10h16M4 15h9M4 20h6" strokeWidth="3" />,
   line: <path d="M3 17l5-6 4 3 4-7 5 4" />,
@@ -74,6 +74,38 @@ const SORTS: { value: StoryChart['sort']; label: string; icon: React.ReactNode }
   { value: 'asc', label: 'Smallest first', icon: <SortAscending size={15} weight="bold" aria-hidden /> },
 ];
 
+/** What Fill colours: one mark, a whole series (FIRST_SERIES or LAST_SERIES), or with nothing
+ *  selected every mark of the last series. Shared by the ribbon and the chart task's pane. */
+export function fillOf(chart: StoryChart, sel: string | null, labels: string[], series: string[], ink: StoryInk) {
+  const firstName = series[chart.show[0]] ?? '', lastName = series[chart.show[chart.show.length - 1]] ?? '';
+  const twoShown = showsTwo(chart);
+  const item = sel && sel !== FIRST_SERIES && sel !== LAST_SERIES ? (isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel) : null;
+  const selColour: StoryColor | null = !sel ? null
+    : sel === FIRST_SERIES ? chart.colors[FIRST_SERIES] ?? 'orange'
+    : isFirstItem(sel) ? chart.colors[sel] ?? chart.colors[FIRST_SERIES] ?? 'orange'
+    : sel === LAST_SERIES ? (labels.every(l => chart.colors[l] === chart.colors[labels[0]]) ? chart.colors[labels[0]] ?? 'blue' : null)
+    : chart.colors[sel] ?? 'blue';
+  const noun = markNoun(chart.type);
+  const colourLabel = sel === FIRST_SERIES ? `Colour of ${firstName}`
+    : item ? `Colour of ${item}${twoShown ? ` in ${isFirstItem(sel) ? firstName : lastName}` : ''}`
+    : twoShown ? `Colour of ${lastName}` : `Colour of all ${noun}`;
+  const colorsFor = (c: StoryColor) => {
+    const colors = { ...chart.colors };
+    if (sel === FIRST_SERIES) {
+      // A colour for the whole series replaces the colours of its single marks.
+      Object.keys(colors).forEach(k => { if (isFirstItem(k)) delete colors[k]; });
+      colors[FIRST_SERIES] = c;
+    } else if (item) colors[sel!] = c;
+    else {
+      // A colour for the whole series is also its line's colour, which stays when one mark is recoloured later.
+      labels.forEach(l => { colors[l] = c; });
+      colors[LAST_SERIES] = c;
+    }
+    return colors;
+  };
+  return { selColour, fillNow: ink.pal[selColour ?? 'blue'], noun, colourLabel, colorsFor };
+}
+
 export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series, vertical = false }: {
   t: StoryTheme;
   ink: StoryInk;
@@ -110,21 +142,7 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series, vert
   ));
   const divider = <div aria-hidden="true" style={vertical ? { height: 1, background: t.line } : { width: 1, alignSelf: 'stretch', margin: '2px 0 6px', background: t.line }} />;
 
-  // What Fill colours: one mark, a whole series (FIRST_SERIES or LAST_SERIES), or with nothing
-  // selected every mark of the last series.
-  const firstName = series[chart.show[0]] ?? '', lastName = series[chart.show[chart.show.length - 1]] ?? '';
-  const twoShown = showsTwo(chart);
-  const item = sel && sel !== FIRST_SERIES && sel !== LAST_SERIES ? (isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel) : null;
-  const selColour: StoryColor | null = !sel ? null
-    : sel === FIRST_SERIES ? chart.colors[FIRST_SERIES] ?? 'orange'
-    : isFirstItem(sel) ? chart.colors[sel] ?? chart.colors[FIRST_SERIES] ?? 'orange'
-    : sel === LAST_SERIES ? (labels.every(l => chart.colors[l] === chart.colors[labels[0]]) ? chart.colors[labels[0]] ?? 'blue' : null)
-    : chart.colors[sel] ?? 'blue';
-  const fillNow = ink.pal[selColour ?? 'blue'];
-  const noun = markNoun(chart.type);
-  const colourLabel = sel === FIRST_SERIES ? `Colour of ${firstName}`
-    : item ? `Colour of ${item}${twoShown ? ` in ${isFirstItem(sel) ? firstName : lastName}` : ''}`
-    : twoShown ? `Colour of ${lastName}` : `Colour of all ${noun}`;
+  const { selColour, fillNow, noun, colourLabel, colorsFor } = fillOf(chart, sel, labels, series, ink);
   const pop: React.CSSProperties = { position: 'absolute', top: 'calc(100% + 4px)', zIndex: 30, padding: 6, borderRadius: 12, background: t.surface, boxShadow: '0 10px 28px rgba(0,0,0,.18)' };
 
   return (
@@ -192,16 +210,7 @@ export function ChartRibbon({ t, ink, chart, setChart, sel, labels, series, vert
               <div style={{ display: 'flex', gap: 6 }}>
                 {STORY_COLORS.map(c => (
                   <button key={c.value} type="button" aria-label={c.label} aria-pressed={selColour === c.value}
-                    onClick={() => {
-                      const colors = { ...chart.colors };
-                      if (sel === FIRST_SERIES) {
-                        // A colour for the whole series replaces the colours of its single marks.
-                        Object.keys(colors).forEach(k => { if (isFirstItem(k)) delete colors[k]; });
-                        colors[FIRST_SERIES] = c.value;
-                      } else if (item) colors[sel!] = c.value;
-                      else labels.forEach(l => { colors[l] = c.value; });
-                      setChart({ colors });
-                    }}
+                    onClick={() => setChart({ colors: colorsFor(c.value) })}
                     style={{ width: 30, height: 30, borderRadius: 8, border: 0, background: ink.pal[c.value], boxShadow: selColour === c.value ? `0 0 0 2px ${t.surface}, 0 0 0 4px ${PICK}` : 'none', cursor: 'pointer' }} />
                 ))}
               </div>

@@ -2,14 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
-import { CaretDown, SortDescending } from '@phosphor-icons/react';
 import {
-  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, canStack, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
+  AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, baseCard, canStack, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
   HEAD_ROOM, PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, pageOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
 } from '@/lib/makeover-layout';
+import { MenuItem, SORTS, SortLabel, visualMenuStyles } from './VisualMenu';
+import { CustomSwatch, FormatSections, chev, paneStyles, swatchBtn, type Section } from './FormatSections';
 import { GalleryIcon, PaneTabIcon, ToolIcon } from './GalleryIcon';
 import { MakeoverChart } from './MakeoverChart';
 import { Tour, markTourFound, tourFound, tourSeen, type TourStep } from './Tour';
@@ -61,20 +62,6 @@ const TEXT_PX = { small: 13, medium: 16, large: 24 } as const;
 const textStyle = (size: keyof typeof TEXT_PX, color: string, scale = 1): React.CSSProperties => ({
   fontFamily: 'Arial, sans-serif', fontSize: TEXT_PX[size] * scale, lineHeight: 1.35, fontWeight: size === 'large' ? 700 : 400, color, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
 });
-/** A colour swatch, the same in the Format pane and on a clicked item: a small square, ringed in blue when picked. */
-const swatchBtn = (bg: string, on: boolean, surface: string): React.CSSProperties => ({
-  width: 24, height: 24, padding: 0, borderRadius: 6, border: 0, cursor: 'pointer', background: bg, boxShadow: on ? `0 0 0 2px ${surface}, 0 0 0 4px #3E93FF` : 'none',
-});
-/** The last swatch in a colour row: any colour, from the system colour picker. Shows the colour once one is picked. */
-function CustomSwatch({ value, onPick, surface, label }: { value: string; onPick: (v: string) => void; surface: string; label: string }) {
-  const on = isCustomColour(value);
-  return (
-    <label title="Custom colour" style={{ ...swatchBtn(on ? value : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)', on, surface), position: 'relative', display: 'inline-block' }}>
-      <input type="color" aria-label={label} value={on ? value : '#7c3aed'} onChange={e => { const v = e.target.value; onPick(TINTS.find(([t]) => t.toLowerCase() === v.toLowerCase())?.[0] ?? v); }}
-        style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, border: 0, padding: 0, cursor: 'pointer' }} />
-    </label>
-  );
-}
 const upTile = (m: ChartMakeover, id: string, f: (t: MakeoverVisual) => MakeoverVisual): ChartMakeover =>
   (m.mode === 'one' && id === m.one.id ? { ...m, one: f(m.one) } : { ...m, tiles: m.tiles.map(t => (t.id === id ? f(t) : t)) });
 
@@ -214,8 +201,6 @@ const HANDLES: [string, React.CSSProperties][] = [
   ['sw', { left: -12, bottom: -12, cursor: 'nesw-resize' }], ['w', { left: -12, top: 'calc(50% - 12px)', cursor: 'ew-resize' }],
 ];
 
-/** The sort orders, as the Sort button names them. */
-const SORTS = [['desc', 'Largest first'], ['asc', 'Smallest first'], ['data', 'As in the data']] as const;
 
 const GALLERY: [string, string][] = [['sbar', 'Stacked bar chart'], ['scol', 'Stacked column chart'], ['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
   ['funnel', 'Funnel'], ['scatter', 'Scatter chart'], ['pie', 'Pie chart'], ['donut', 'Donut chart'], ['treemap', 'Treemap'], ['table', 'Table'], ['card', 'Card'], ['kpiV', 'KPI']];
@@ -228,22 +213,6 @@ const multiOf = (m: ChartMakeover, t: MakeoverVisual, spec: MakeoverSpec) => {
 /** The gallery's stacked items draw the bar or column type, stacked. */
 const galType = (key: string) => (key === 'sbar' ? 'bar' : key === 'scol' ? 'column' : key);
 
-interface Section {
-  key: string; title: string;
-  sw?: boolean; swGo?: () => void;
-  text?: [string, string, (v: string) => void, string?];
-  seg?: [boolean, string, () => void][];
-  /** A second text field, under the choices. */
-  text2?: [string, string, (v: string) => void, string?];
-  /** A dropdown: value, setter, items, its label and the empty choice's wording. */
-  select?: [string, (v: string) => void, string[], string?, string?];
-  /** A row of colour swatches: the chosen value and its setter. */
-  swatch?: [string, (v: string) => void];
-  /** A row of swatches, Grey included, for each series: its name, its colour (undefined: the default) and the setter. */
-  rows?: [string, string | undefined, (v: string) => void][];
-  /** A line of help under the fields. */
-  hint?: string;
-}
 
 export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: rawSetLv }: {
   m: ChartMakeover; surface: Surface; dark: boolean; setM?: SetM; lv?: LearnerVersion; setLv?: SetL;
@@ -626,9 +595,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
   const paneEdge: React.CSSProperties = dark ? { borderLeft: `1px solid ${P.line}` } : { boxShadow: '-6px 0 12px -8px rgba(0,0,0,0.18)', position: 'relative', zIndex: 1 };
   const reportName = (m.mode === 'dash' ? V.title.trim() : m.one.spec?.title.trim()) || 'Untitled';
   const rbBtn = (pressed: boolean): React.CSSProperties => ({ ...btn, flexDirection: 'column', gap: 3, minWidth: 60, minHeight: 52, padding: '6px 8px', fontSize: 12, fontWeight: 400, borderRadius: 4, background: pressed ? P.accSoft : 'transparent', color: P.text });
-  const segP = (on: boolean): React.CSSProperties => ({ ...btn, justifyContent: 'flex-start', minHeight: 30, padding: '0 10px', fontSize: 12, fontWeight: 600, borderRadius: 4, background: on ? P.acc : 'transparent', color: on ? '#252423' : P.text, whiteSpace: 'nowrap' });
-  const pInput: React.CSSProperties = { height: 32, borderRadius: 4, border: `1px solid ${P.sub}`, background: P.card, color: P.text, fontSize: 13.5, padding: '0 8px', boxSizing: 'border-box', width: '100%', fontFamily: 'inherit' };
-  const fieldLabel: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12.5, fontWeight: 600, color: P.sub };
+  const { pInput, fieldLabel } = paneStyles(P);
   const hint: React.CSSProperties = { fontSize: 12.5, lineHeight: '18px', color: T.faint };
   const paneHead: React.CSSProperties = { fontSize: 21, fontWeight: 600, color: P.text };
   const collapseBtn: React.CSSProperties = { ...btn, width: 30, height: 30, borderRadius: 4, padding: 0, background: 'none', color: P.text };
@@ -654,9 +621,6 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     { target: 'ribbon', title: 'Home', text: 'Undo takes back your last change, and Ctrl+Z works too. What you were sent shows the original, so you can compare.' },
     { target: 'next', title: 'When you are done', text: m.headline === 'off' ? 'Submit your version when it answers the brief.' : 'Go on to write the headline, then submit your version.' },
   ];
-  const chev = (open: boolean) => (
-    <svg width="12" height="12" viewBox="0 0 256 256" aria-hidden="true" style={{ flex: 'none', transform: `rotate(${open ? 90 : 0}deg)` }}><path d="M96 48l80 80-80 80" fill="none" stroke="currentColor" strokeWidth="24" strokeLinecap="round" strokeLinejoin="round" /></svg>
-  );
 
   const pageDrop = (e: React.DragEvent) => {
     const d = dragRef.current; if (!d) return; e.preventDefault(); dragRef.current = null;
@@ -822,14 +786,8 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   else if (surface === 'good' && m.mode === 'dash') items.push({ label: 'Delete visual', on: false, go: () => { const next = m.tiles.find(x => x.id !== t.id && !m.good.removed[x.id]); V.toggleRemoved(t); if (next) setSel(next.id); setMenu(''); } });
                   else if (surface === 'learn' && m.mode === 'dash') items.push({ label: rm ? 'Put this visual back' : 'Remove this visual', on: false, go: () => { V.toggleRemoved(t); setMenu(''); } });
                   const menuOpen = menu === t.id && items.length > 0, sortOpen = menu === `sort:${t.id}` && sorts.length > 0;
-                  const menuBox: React.CSSProperties = { position: 'absolute', top: -2, zIndex: 8, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' };
-                  const menuItem = (mi: { label: string; on: boolean; go: () => void }) => (
-                    <button key={mi.label} type="button" role="menuitem" onClick={mi.go}
-                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
-                      <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
-                    </button>
-                  );
-                  const headBtn: React.CSSProperties = { ...btn, height: 30, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' };
+                  const { menuBox, headBtn } = visualMenuStyles(T, dark);
+                  const menuItem = (mi: { label: string; on: boolean; go: () => void }) => <MenuItem key={mi.label} {...mi} T={T} dark={dark} />;
                   return (
                     <div key={t.id} onPointerDown={e => startMove(e, t)}
                       onClickCapture={e => { if (draggedRef.current) { e.stopPropagation(); e.preventDefault(); } }}
@@ -883,7 +841,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                           {sorts.length > 0 && (
                             <button type="button" data-tour="more" onClick={() => setMenu(v => (v === `sort:${t.id}` ? '' : `sort:${t.id}`))} aria-haspopup="menu" aria-expanded={sortOpen}
                               style={{ ...headBtn, gap: 6, padding: '0 10px', fontSize: 13, fontWeight: 600 }}>
-                              <SortDescending size={16} aria-hidden="true" />Sort: {SORTS.find(([v]) => v === spec?.sort)?.[1]}<CaretDown size={10} weight="bold" aria-hidden="true" />
+                              <SortLabel sort={spec?.sort} />
                             </button>
                           )}
                           {items.length > 0 && (
@@ -982,78 +940,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
             {selT && tab === 'format' && (
               <>
                 {sections.length === 0 && <div style={hint}>This visual is removed. Put it back from its More options menu to format it.</div>}
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {sections.map(sec => {
-                    const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch || sec.rows), open = hasBody && isOpen(sec.key);
-                    return (
-                      <div key={sec.key} style={{ borderBottom: `1px solid ${P.line}`, padding: '2px 0' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          {hasBody ? (
-                            <button type="button" onClick={() => setFmtOpen(f => ({ ...f, [sec.key]: !isOpen(sec.key) }))} aria-expanded={open}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flex: 1, minHeight: 40, background: 'none', border: 0, padding: 0, cursor: 'pointer', fontSize: 14, fontWeight: 600, color: P.text, textAlign: 'left', fontFamily: 'inherit' }}>
-                              {chev(open)}{sec.title}
-                            </button>
-                          ) : <span style={{ display: 'inline-flex', alignItems: 'center', minHeight: 40, paddingLeft: 20, fontSize: 14, fontWeight: 600, color: P.text }}>{sec.title}</span>}
-                          {sec.sw !== undefined && (
-                            <button type="button" role="switch" aria-checked={sec.sw} aria-label={sec.title} onClick={sec.swGo} style={{ background: 'none', border: 0, padding: '6px 0', cursor: 'pointer', flex: 'none' }}>
-                              <span style={{ display: 'block', width: 36, height: 20, borderRadius: 10, background: sec.sw ? P.acc : 'transparent', border: `1.5px solid ${sec.sw ? P.accLine : P.sub}`, boxSizing: 'border-box', position: 'relative' }}>
-                                <span style={{ position: 'absolute', top: 2.5, left: sec.sw ? 18 : 3, width: 12, height: 12, borderRadius: '50%', background: sec.sw ? '#252423' : P.sub }} />
-                              </span>
-                            </button>
-                          )}
-                        </div>
-                        {open && (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '2px 0 12px 20px' }}>
-                            {sec.text && <label style={fieldLabel}>{sec.text[0]}<input type="text" value={sec.text[1]} onChange={e => sec.text?.[2](e.target.value)} placeholder={sec.text[3] || ''} style={pInput} /></label>}
-                            {sec.seg && (
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: 2, background: P.card, border: `1px solid ${P.line}`, borderRadius: 4, padding: 2 }}>
-                                {sec.seg.map(([on, l, go]) => <button key={l} type="button" aria-pressed={on} onClick={go} style={segP(on)}>{l}</button>)}
-                              </div>
-                            )}
-                            {sec.text2 && <label style={fieldLabel}>{sec.text2[0]}<input type="text" value={sec.text2[1]} onChange={e => sec.text2?.[2](e.target.value)} placeholder={sec.text2[3] || ''} style={pInput} /></label>}
-                            {sec.swatch && (
-                              <div style={fieldLabel}>Colour
-                                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                  {TINTS.map(([v, name]) => {
-                                    const on = sec.swatch?.[0] === v;
-                                    return <button key={name} type="button" aria-label={name} aria-pressed={on} title={name} onClick={() => sec.swatch?.[1](v)}
-                                      style={swatchBtn(v || (dark ? '#338ced' : '#257de0'), on, P.pane)} />;
-                                  })}
-                                  <CustomSwatch value={sec.swatch[0]} onPick={v => sec.swatch?.[1](v)} surface={P.pane} label="Choose a custom colour" />
-                                </div>
-                              </div>
-                            )}
-                            {sec.select && (
-                              <label style={fieldLabel}>{sec.select[3] || 'Item to highlight'}
-                                <select value={sec.select[0]} onChange={e => sec.select?.[1](e.target.value)} style={pInput}>
-                                  <option value="">{sec.select[4] || 'Choose an item'}</option>
-                                  {sec.select[2].map(l => <option key={l} value={l}>{l}</option>)}
-                                </select>
-                              </label>
-                            )}
-                            {sec.rows && (
-                              <div style={fieldLabel}>Series colours
-                                {sec.rows.map(([name, cur, set]) => (
-                                  <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                                    <span>{name}</span>
-                                    <div role="group" aria-label={`Colour of ${name}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                                      {FILLS.map(([v, nm]) => (
-                                        <button key={nm} type="button" aria-label={nm} aria-pressed={cur === v} title={nm} onClick={() => set(v)}
-                                          style={swatchBtn(v === 'grey' ? (dark ? '#4b515d' : '#c9ced6') : v || (dark ? '#338ced' : '#257de0'), cur === v, P.pane)} />
-                                      ))}
-                                      <CustomSwatch value={cur ?? ''} onPick={set} surface={P.pane} label={`Choose a custom colour for ${name}`} />
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-                            {sec.hint && <p style={{ margin: 0, fontSize: 12.5, lineHeight: '17px', color: P.sub }}>{sec.hint}</p>}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+                <FormatSections sections={sections} dark={dark} isOpen={isOpen} toggle={k => setFmtOpen(f => ({ ...f, [k]: !isOpen(k) }))} />
               </>
             )}
           </div>
