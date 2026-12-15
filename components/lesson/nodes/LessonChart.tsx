@@ -22,7 +22,7 @@ import {
 } from '@/lib/chart-makeover';
 import {
   CHART_HEIGHT, HEIGHT_RANGE, MAX_NOTES, WIDTH_RANGE, clamp, lessonChartText, normalizeLessonChart, starterLessonChart,
-  type LessonChartData, type LessonChartNote, type LessonChartPanel,
+  type LessonChartData, type LessonChartNote, type LessonChartPanel, withTable,
 } from '@/lib/lesson-chart';
 
 // The course editor's accent colours. Empty follows the course accent; anything else not listed is a custom colour.
@@ -40,10 +40,12 @@ const MANY = [THEME_ACCENT_COLORS.ocean, THEME_ACCENT_COLORS.amber, THEME_ACCENT
 
 /** A chart that fills its column. A chart with no colour of its own takes the course accent from the page,
  *  read once the block is laid out (a block just inserted is not on the page when it first renders). */
-function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height, lit, onLit, onPick }: {
+function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, subtitle, pieLabel }, table, dark, height, lit, onLit, onPick, picked }: {
   panel: LessonChartPanel; table: MakeoverTable; dark: boolean; height: number;
   /** While authoring: a click on an item picks it for Colour one item. */
   onPick?: (item: string) => void;
+  /** The item Colour one item is set to, outlined on the chart. */
+  picked?: string;
   /** The item hovered in either chart of the block: a table row lights its marks in the chart beside it, and back. */
   lit: string | null; onLit: (item: string | null) => void;
 }) {
@@ -77,7 +79,7 @@ function FitChart({ panel: { spec, stacked, rest, also, moreNotes, hideAxis, sub
   }
   return (
     <div ref={ref} className="lesson-ch__plot" style={{ height }}>
-      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel} lit={lit} onLit={onLit} onPick={onPick}
+      {width > 0 && <MakeoverChart spec={s} data={data} dark={dark} width={width} height={height} lead={[s.tint, ...MANY]} fitAxis rest={rest} also={also} moreNotes={moreNotes} hideAxis={hideAxis} subtitle={subtitle} pieLabel={pieLabel} lit={lit} onLit={onLit} onPick={onPick} picked={picked}
         multi={table.columns.length > 1 ? { names: table.columns.map(c => c.name), vals: table.rows.map(r => r.values), stacked } : undefined} />}
     </div>
   );
@@ -161,17 +163,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
   const setTable = (table: MakeoverTable) => save({ ...d, table });
   const cellsOf = (table: MakeoverTable): Cells => padCells(table.rows.map(r => [r.label, ...table.columns.map((_, j) => String(r.values[j] ?? 0))]), table.columns.length);
   const openData = () => { setSheet(cellsOf(t)); setUploaded(false); setUploadError(''); setDataOpen(true); };
-  // A new table: highlights and notes follow renamed items and leave removed ones; a second series turns the legend on.
-  const commit = (base: LessonChartData, table: MakeoverTable, renamed = new Map<string, string>(), patch: Partial<MakeoverSpec> = {}) => {
-    const labels = new Set(table.rows.map(r => r.label));
-    const fix = (l: string) => { const n = renamed.get(l) ?? l; return labels.has(n) ? n : ''; };
-    const legend = table.columns.length > 1 && base.table.columns.length < 2;
-    save({ ...base, table, charts: base.charts.map(c => {
-      const lit = [...new Set([c.spec.focus, ...(c.also ?? [])].map(fix).filter(Boolean))];
-      return { ...c, also: lit.slice(1), moreNotes: c.moreNotes?.map(n => ({ ...n, on: fix(n.on) })),
-        spec: { ...c.spec, ...patch, focus: lit[0] || table.rows[0].label, noteOn: fix(c.spec.noteOn), ...(legend ? { legend: true } : {}) } };
-    }) as LessonChartData['charts'] });
-  };
+  const commit = (base: LessonChartData, table: MakeoverTable, renamed = new Map<string, string>(), patch: Partial<MakeoverSpec> = {}) =>
+    save(withTable(base, table, renamed, patch));
   const setCells = (next: Cells) => {
     const was = sheet ?? [];
     setSheet(next);
@@ -285,7 +278,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                       aria-label={`Caption for chart ${i + 1}`} onChange={e => setCaption(i, e.target.value)} onFocus={() => setSel(i)} />
                   : c.caption && <figcaption className="lesson-ch__caption">{c.caption}</figcaption>}
                 <FitChart panel={c} table={t} dark={dark} height={height} lit={hovered} onLit={setHovered}
-                  onPick={authoring && t.columns.length === 1 && c.spec.type !== 'table' ? l => { setSel(i); setFillPick(l); } : undefined} />
+                  onPick={authoring && t.columns.length === 1 && c.spec.type !== 'table' ? l => { setSel(i); setFillPick(l); } : undefined}
+                  picked={authoring && t.columns.length === 1 && at === i ? fillItem : undefined} />
                 {authoring && (
                   <span className="lesson-ch__resize" role="slider" tabIndex={0} aria-label="Chart size" data-one={one}
                     aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]} aria-valuenow={height}
@@ -415,7 +409,7 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
                   </select>
                 </label>
                 <div className="lesson-ch__swatches" role="group" aria-label={`Colour for ${fillItem}`}>
-                  <button type="button" aria-label="Chart colour" title="Chart colour" data-on={!fill} aria-pressed={!fill} data-course
+                  <button type="button" aria-label="Use default colour" title="Use default colour" data-on={!fill} aria-pressed={!fill} data-course
                     style={{ background: spec.tint || 'var(--lesson-accent-base)' }} onClick={() => setFill('')} />
                   {COURSE_TINTS.map(([v, name]) => (
                     <button key={name} type="button" aria-label={name} title={name} data-on={fill === v} aria-pressed={fill === v}
