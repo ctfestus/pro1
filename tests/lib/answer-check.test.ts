@@ -118,6 +118,15 @@ describe('sameAnswer', () => {
     }
   });
 
+  it('keeps NULL, NaN and Infinity apart, and from ordinary numbers', () => {
+    const values = [null, NaN, Infinity, -Infinity, 5];
+    for (const ordered of [true, false]) for (const numericTolerance of [0, 1]) {
+      for (const a of values) for (const b of values) {
+        expect([a, b, sameAnswer(res([a]), res([b]), { ordered, numericTolerance })]).toEqual([a, b, Object.is(a, b)]);
+      }
+    }
+  });
+
   it('never passes part of a result', () => {
     const cut = { ...res([1], [2]), totalRows: 9, capped: true };
     expect(sameAnswer(cut, cut)).toBe(false);

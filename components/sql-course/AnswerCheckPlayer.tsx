@@ -133,7 +133,7 @@ export default function AnswerCheckPlayer({
     if (!runtime || !finalQuery) return;
     let gone = false;
     executeQuery(runtime.conn, finalQuery, false, { limit: null })
-      .then(r => { if (!gone) { setResult(cap(r)); setError(''); setRightTab('result'); } })
+      .then(r => { if (!gone) { setResult(cap(r)); setError(''); setTests(null); setRightTab('result'); } })
       .catch(() => {});
     return () => { gone = true; };
   }, [runtime, finalQuery]);

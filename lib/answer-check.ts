@@ -180,8 +180,10 @@ function sameValue(a: unknown, b: unknown, tolerance: number): boolean {
   if (typeof a === 'number' || typeof b === 'number') {
     const x = asNumber(a), y = asNumber(b);
     if (x === null || y === null) return false;
+    // NaN and Infinity match only themselves: no distance from them means anything.
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return Object.is(x, y);
     // The small margin only covers decimals such as 0.1 + 0.2.
-    return Object.is(x, y) || x === y || Math.abs(x - y) <= tolerance + Math.max(1e-9, Math.abs(y) * 1e-12);
+    return Math.abs(x - y) <= tolerance + Math.max(1e-9, Math.abs(y) * 1e-12);
   }
   return String(a) === String(b);
 }
@@ -193,15 +195,17 @@ function sameValue(a: unknown, b: unknown, tolerance: number): boolean {
 function pairsUp(actual: unknown[][], expected: unknown[][], same: (a: unknown[], b: unknown[]) => boolean): boolean {
   const partner = new Array<number>(expected.length).fill(-1); // index into `actual`
   // Identical rows pair first, which is nearly always all of them.
+  // Not JSON of the row itself, which writes NaN and Infinity as null.
+  const keyOf = (row: unknown[]) => JSON.stringify(row.map(v => [typeof v, String(v)]));
   const identical = new Map<string, number[]>();
   expected.forEach((row, e) => {
-    const k = JSON.stringify(row);
+    const k = keyOf(row);
     const list = identical.get(k);
     if (list) list.push(e);
     else identical.set(k, [e]);
   });
   const waiting = actual.flatMap((row, a) => {
-    const e = identical.get(JSON.stringify(row))?.pop();
+    const e = identical.get(keyOf(row))?.pop();
     if (e === undefined) return [a];
     partner[e] = a;
     return [];

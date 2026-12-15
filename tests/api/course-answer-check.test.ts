@@ -34,6 +34,7 @@ const RIGHT = 'SELECT SUM(amount) FROM (SELECT DISTINCT id, amount FROM sales)';
 
 type Row = Record<string, any>;
 let db: { course: Row; keys: Row[]; attempts: Row[] };
+let failing = ''; // a table whose writes fail
 
 /** Just enough of Supabase to keep an attempt between requests. */
 function client() {
@@ -43,17 +44,18 @@ function client() {
         : table === 'students' ? [{ id: 'student1', role: 'student', cohort_id: null }] : [];
       let hits = rows.slice();
       let change: Row | null = null;
-      const done = () => { if (change) hits.forEach(r => Object.assign(r, change)); return hits; };
+      const done = () => { if (change && table !== failing) hits.forEach(r => Object.assign(r, change)); return hits; };
+      const error = () => (change && table === failing ? { message: 'down' } : null);
       const b: any = {
         select: () => b, order: () => b, limit: () => b, in: () => b, contains: () => b, not: (c: string) => { hits = hits.filter(r => r[c] != null); return b; },
         eq: (c: string, v: unknown) => { hits = hits.filter(r => r[c] === undefined || r[c] === v); return b; },
         is: (c: string, v: unknown) => { hits = hits.filter(r => (r[c] ?? null) === v); return b; },
         update: (u: Row) => { change = u; return b; },
         insert: (r: Row) => { const row = { id: `a${rows.length + 1}`, completed_at: null, ...r }; rows.push(row); hits = [row]; return b; },
-        upsert: (rs: Row[]) => { for (const r of rs) { const old = rows.find(x => x.question_id === r.question_id); if (old) Object.assign(old, r); else rows.push(r); } hits = []; return b; },
+        upsert: (rs: Row[]) => { change = {}; if (table !== failing) for (const r of rs) { const old = rows.find(x => x.question_id === r.question_id); if (old) Object.assign(old, r); else rows.push(r); } hits = []; return b; },
         single: async () => ({ data: done()[0] ?? null, error: null }),
         maybeSingle: async () => ({ data: done()[0] ?? null, error: null }),
-        then: (ok: any, no: any) => Promise.resolve({ data: done(), error: null }).then(ok, no),
+        then: (ok: any, no: any) => Promise.resolve({ data: done(), error: error() }).then(ok, no),
       };
       return b;
     },
@@ -81,6 +83,7 @@ async function solve() {
 }
 
 beforeEach(() => {
+  failing = '';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
   db = {
     course: { id: 'c1', user_id: 'owner1', title: 'SQL', status: 'published', cohort_ids: [], available_to_everyone: true, questions: [exercise()], passmark: 50, points_system: null },
@@ -217,6 +220,15 @@ describe('Check the AI: saving and publishing a course', () => {
   it('keeps the stored answers when none are sent', async () => {
     expect((await put(undefined)).status).toBe(200);
     expect(db.keys[0].key.lesson).toBe('SECRET lesson');
+  });
+
+  it('keeps the old question and the old answers together when either save fails', async () => {
+    const before = JSON.stringify(db);
+    for (failing of ['courses', 'course_answer_keys']) {
+      const changed = { ...exercise(), question: 'New title' };
+      expect((await put({ ...wrongKey(), lesson: 'SECRET new' }, changed)).status).toBe(500);
+      expect(JSON.stringify(db)).toBe(before);
+    }
   });
 
   it('will not leave a live course with a broken exercise', async () => {

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
-import { saveAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
+import { saveAnswerKeys, saveWithAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
 import { ExperienceGuideResolutionError, resolveTransferredExperienceGuide } from '@/lib/experience-guide';
 import { normalizeAssignmentReviewSheetNames, normalizeCourseReviewSheetNames, normalizeExperienceReviewSheetNames } from '@/lib/excel-review-config';
@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
       .from('courses').select('id, slug').eq('user_id', userId).eq('title', title).maybeSingle();
 
     if (existing) {
-      const { error: upErr } = await db.from('courses').update({
+      const upErr = await saveWithAnswerKeys(db, existing.id, answerKeys, () => db.from('courses').update({
         description:     cfg.description ?? null,
         cover_image:     cfg.coverImage ?? null,
         deadline_days:   cfg.deadline_days ?? null,
@@ -91,12 +91,11 @@ export async function POST(req: NextRequest) {
         points_base:     cfg.pointsSystem?.basePoints ?? 50,
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
-      }).eq('id', existing.id);
+      }).eq('id', existing.id));
       if (upErr) {
         console.error('[sync-receive] course update:', upErr.message);
         return NextResponse.json({ error: 'Failed to update course.' }, { status: 500 });
       }
-      await saveAnswerKeys(db, existing.id, answerKeys);
       return NextResponse.json({ id: existing.id, slug: existing.slug, type: 'course', action: 'updated' });
     }
 

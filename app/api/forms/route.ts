@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { courseIssues } from '@/lib/course-validation';
 import { answerCheckBlock } from '@/lib/answer-check-server';
-import { loadAnswerKeys, saveAnswerKeys, sentAnswerKeys, withAnswerKeys } from '@/lib/answer-check-keys';
+import { loadAnswerKeys, saveAnswerKeys, saveWithAnswerKeys, sentAnswerKeys, withAnswerKeys } from '@/lib/answer-check-keys';
 import { randomBytes } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
 import { requireRole, requireUser, isAuthError } from '@/lib/api-auth';
@@ -303,15 +303,12 @@ export async function PUT(req: NextRequest) {
   }
 
   const formStatus = bodyStatus === 'draft' ? 'draft' : (bodyStatus === 'published' ? 'published' : found.row.status);
-  // The private answers go first: a course must never be live with an exercise it cannot mark.
-  if (found.table === 'courses') {
-    const sent = sentAnswerKeys(body.config.questions);
-    if (formStatus === 'published') {
-      const keys = new Map([...await loadAnswerKeys(supabase, id, config.questions), ...sent]);
-      const block = await answerCheckBlock(withAnswerKeys(config.questions, keys));
-      if (block) return NextResponse.json({ error: block }, { status: 422 });
-    }
-    await saveAnswerKeys(supabase, id, sent);
+  const sentKeys = sentAnswerKeys(found.table === 'courses' ? body.config.questions : []);
+  // A course must never be live with an exercise it cannot mark.
+  if (found.table === 'courses' && formStatus === 'published') {
+    const keys = new Map([...await loadAnswerKeys(supabase, id, config.questions), ...sentKeys]);
+    const block = await answerCheckBlock(withAnswerKeys(config.questions, keys));
+    if (block) return NextResponse.json({ error: block }, { status: 422 });
   }
 
   const slugValue = preferredSlug?.trim() || undefined;
@@ -385,7 +382,7 @@ export async function PUT(req: NextRequest) {
     updatePayload = { ...shared, badge_image_url: config.badgeImageUrl ?? null };
   }
 
-  const { error: updateError } = await supabase.from(found.table).update(updatePayload).eq('id', id);
+  const updateError = await saveWithAnswerKeys(supabase, id, sentKeys, () => supabase.from(found.table).update(updatePayload).eq('id', id));
   if (updateError) {
     if (updateError.code === '23505') {
       return NextResponse.json({ error: 'slug already taken' }, { status: 409 });

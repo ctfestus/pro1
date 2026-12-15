@@ -49,6 +49,20 @@ export async function saveAnswerKeys(db: SupabaseClient, courseId: string, keys:
   if (error) throw new Error(`Could not save the private answers: ${error.message}`);
 }
 
+/**
+ * Saves private answers and then the course. When the course is not saved, the old answers go back,
+ * so students never get one version of a question marked by another. Returns the course's error.
+ */
+export async function saveWithAnswerKeys<E>(
+  db: SupabaseClient, courseId: string, keys: Keys, saveCourse: () => PromiseLike<{ error: E | null }>,
+): Promise<E | null> {
+  const before = await loadAnswerKeys(db, courseId, [...keys.keys()].map(id => ({ id, type: 'answer_check' })));
+  await saveAnswerKeys(db, courseId, keys);
+  const { error } = await saveCourse();
+  if (error) await saveAnswerKeys(db, courseId, before);
+  return error;
+}
+
 /** Puts each key back on its question, for checking or exporting. Never send the result to a student. */
 export const withAnswerKeys = (questions: unknown, keys: Keys): any[] =>
   list(questions).map(q => (isCheck(q) && keys.has(String(q.id)) ? { ...q, answerCheckKey: keys.get(String(q.id)) } : q));

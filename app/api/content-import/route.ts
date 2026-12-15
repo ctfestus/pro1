@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { saveAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
+import { saveAnswerKeys, saveWithAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
 import { randomBytes } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
@@ -206,7 +206,7 @@ export async function POST(req: NextRequest) {
       const { data: existing } = await supabase
         .from('courses').select('id, slug').eq('user_id', user.id).eq('title', title).maybeSingle();
       if (existing) {
-        const { error: upErr } = await supabase.from('courses').update({
+        const upErr = await saveWithAnswerKeys(supabase, existing.id, answerKeys, () => supabase.from('courses').update({
           description:     cfg.description ?? null,
           cover_image:     cfg.coverImage ?? null,
           deadline_days:   cfg.deadline_days ?? null,
@@ -223,12 +223,11 @@ export async function POST(req: NextRequest) {
           points_base:     cfg.pointsSystem?.basePoints ?? 50,
           points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
           post_submission: cfg.postSubmission ?? null,
-        }).eq('id', existing.id);
+        }).eq('id', existing.id));
         if (upErr) {
           console.error('[content-import] course update:', upErr.message);
           return NextResponse.json({ error: 'Failed to update course.' }, { status: 500 });
         }
-        await saveAnswerKeys(supabase, existing.id, answerKeys);
         return NextResponse.json({ id: existing.id, slug: existing.slug, type: 'course', action: 'updated', sqlWarnings });
       }
     }
