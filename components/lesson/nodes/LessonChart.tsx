@@ -173,6 +173,8 @@ function LessonChartView({ node, editor, getPos, updateAttributes }: NodeViewPro
     // Renames are read row by row in the sheet, so clearing one row never moves another row's highlight.
     const renamed = new Map<string, string>();
     next.forEach((r, i) => { const a = was[i]?.[0]?.trim(), b = r[0]?.trim(); if (a && b && a !== b) renamed.set(a, b.slice(0, 80)); });
+    const moved = renamed.get(fillPick);
+    if (moved) setFillPick(moved);
     commit(d, { ...t, rows }, renamed);
   };
   const setHeader = (j: number, name: string) => setTable(j === 0 ? { ...t, cat: name } : { ...t, columns: cols.map((x, k) => (k === j - 1 ? { ...x, name } : x)) });

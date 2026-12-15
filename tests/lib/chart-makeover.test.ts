@@ -86,6 +86,15 @@ describe('chart makeover format settings', () => {
     expect(markedChecks(m)).toEqual([]);
     expect(changeGroups(m)[0].items.map(c => c.text)).toEqual(['Main colour: Blue to Custom colour']);
   });
+
+  it('starts the item colour check off when an item uses a custom colour', () => {
+    const m = exampleMakeover();
+    const label = tableOf(m, m.one.table)!.rows[0].label;
+    m.good.specs = { c0: { ...m.one.spec!, fills: { [label]: '#E8730C' } } };
+    expect(markedChecks(m).map(x => x.c.key)).toEqual(['fills']);
+    m.good.specs = { c0: { ...m.one.spec!, fills: { [label]: '#7c3aed' } } };
+    expect(markedChecks(m)).toEqual([]);
+  });
 });
 
 describe('chart makeover checks', () => {

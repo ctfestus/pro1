@@ -508,7 +508,7 @@ export function chartChanges(b: MakeoverSpec, g: MakeoverSpec): Change[] {
   if (b.legendPos !== g.legendPos) out.push({ key: 'legendPos', text: `Legend position: ${b.legendPos} to ${g.legendPos}`, check: `Learners must put the legend at the ${g.legendPos}.` });
   if (b.fontSize !== g.fontSize) out.push({ key: 'fontSize', text: `Text size: ${b.fontSize} to ${g.fontSize}`, check: `Learners must use ${g.fontSize} text.` });
   if (b.lineW !== g.lineW) out.push({ key: 'lineW', text: `Line width: ${b.lineW} to ${g.lineW}`, check: `Learners must use a ${g.lineW} line.` });
-  if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.' });
+  if (JSON.stringify(fillsOf(b)) !== JSON.stringify(fillsOf(g))) out.push({ key: 'fills', text: `Item colours: ${fillDesc(b)} to ${fillDesc(g)}`, check: fillsOf(g).length ? `Learners must colour ${fillDesc(g)}.` : 'Learners must clear the colours set on single items.', ...(fillsOf(g).some(([, f]) => isCustomColour(f)) ? { offByDefault: true } : {}) });
   // A custom main colour cannot be matched by eye, so its check starts switched off.
   if (b.tint !== g.tint) out.push({ key: 'tint', text: `Main colour: ${tintName(b.tint)} to ${tintName(g.tint)}`, check: `Learners must use ${tintName(g.tint).toLowerCase()} as the main colour.`, ...(isCustomColour(g.tint) ? { offByDefault: true } : {}) });
   // Likewise the item a note was pinned to counts only while there is a note.

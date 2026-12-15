@@ -69,7 +69,7 @@ function CustomSwatch({ value, onPick, surface, label }: { value: string; onPick
   const on = isCustomColour(value);
   return (
     <label title="Custom colour" style={{ ...swatchBtn(on ? value : 'conic-gradient(from 90deg, #f43f5e, #f59e0b, #a3e635, #10b981, #06b6d4, #3b82f6, #ec4899, #f43f5e)', on, surface), position: 'relative', display: 'inline-block' }}>
-      <input type="color" aria-label={label} value={on ? value : '#7c3aed'} onChange={e => onPick(e.target.value)}
+      <input type="color" aria-label={label} value={on ? value : '#7c3aed'} onChange={e => { const v = e.target.value; onPick(TINTS.find(([t]) => t.toLowerCase() === v.toLowerCase())?.[0] ?? v); }}
         style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, border: 0, padding: 0, cursor: 'pointer' }} />
     </label>
   );
@@ -505,7 +505,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
       hint: Object.keys(s.fills || {}).length ? 'Choosing here clears the colours set on single items.' : 'To colour one item, click it on the chart.' });
     // The subtitle starts as the unit; cleared, the line is hidden.
     sections.push({ key: 'title', title: 'Title', text: ['Title text', s.title || '', v => ap({ title: v }), 'No title'],
-      ...(s.type !== 'table' ? { text2: ['Subtitle', s.subtitle ?? (selTbl?.columns[0]?.unit || ''), v => ap({ subtitle: v }), 'No subtitle'] as Section['text2'], hint: 'The subtitle starts as the unit. Clear it to hide the line.' } : {}) });
+      ...(s.type !== 'table' ? { text2: ['Subtitle', s.subtitle ?? dataOf(selT, selTbl, s.type).unit, v => ap({ subtitle: v }), 'No subtitle'] as Section['text2'], hint: 'The subtitle starts as the unit. Clear it to hide the line.' } : {}) });
     const lineLike = s.type === 'line' || s.type === 'area', barLike = s.type === 'bar' || s.type === 'column' || s.type === 'waterfall';
     const segOf = <V extends string>(cur: V, opts: [V, string][], k: keyof MakeoverSpec) => opts.map(([v, l]) => [cur === v, l, () => ap({ [k]: v })] as [boolean, string, () => void]);
     SHOW.forEach(([k, l]) => {
