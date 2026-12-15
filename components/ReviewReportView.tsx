@@ -77,7 +77,7 @@ function ChartStoryReport({ attempt, series, isDark, textPrim, textMut }: { atte
     <div className="space-y-3">
       <div>
         <StoryChartView t={t} ink={ink} chart={chart} rows={attempt.rows} series={names} hasData sel={null} sent done passed={!!review.passed}
-          points={points} pin={pin} setPin={setPin} cursors={[]} engine="makeover" />
+          points={points} pin={pin} setPin={setPin} cursors={[]} />
       </div>
       {review.read?.said && (
         <div>

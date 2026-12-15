@@ -8,10 +8,8 @@ import { GalleryIcon, PaneTabIcon } from '@/components/ve/makeover/GalleryIcon';
 import { PBFONT, btn, makeoverTheme, workspaceTheme } from '@/components/ve/makeover/shared';
 import { MenuItem, SORTS, SortLabel, visualMenuStyles } from '@/components/ve/makeover/VisualMenu';
 import { HEAD_ROOM, PAGE_PAD } from '@/lib/makeover-layout';
-import { FIRST_SERIES, LAST_SERIES, STORY_COLORS, hasNoAxis, isFirstItem, type StoryChart, type StoryChartType, type StoryInk } from '@/lib/chart-story';
-import { fillOf } from './ChartRibbon';
-import { ELEMENTS, seriesChoices } from './ChartTools';
-import { useCloseOutside, type StoryTheme } from './shared';
+import { FIRST_SERIES, LAST_SERIES, STORY_COLORS, hasNoAxis, isFirstItem, isOneSeries, showsTwo, type StoryChart, type StoryChartType, type StoryColor, type StoryInk } from '@/lib/chart-story';
+import { PICK, markNoun, useCloseOutside, type StoryTheme } from './shared';
 
 // The chart task in a light take on Power BI: the chart on a report canvas, with a Visualizations
 // pane beside it, and the chart types as Power BI's gallery icons. No window chrome, menus or Data pane.
@@ -43,14 +41,101 @@ export const reportLook = (dark: boolean) => {
 /** The Visualize menu's colour: a step up from the sheet in dark, where a shadow does not show. */
 export const menuBg = (t: StoryTheme) => (t.isDark ? t.subtle : t.surface);
 
+/** The chart elements, as switches in the Format pane. */
+const ELEMENTS: { key: 'showTitle' | 'labels' | 'grid' | 'legend' | 'frame' | 'background'; label: string }[] = [
+  { key: 'showTitle', label: 'Chart title' }, { key: 'labels', label: 'Data labels' }, { key: 'grid', label: 'Gridlines' },
+  { key: 'legend', label: 'Legend' }, { key: 'frame', label: 'Border' }, { key: 'background', label: 'Background' },
+];
+
+/** The series a learner can tick on or off, and what ticking each gives. A pie (and the other one-series
+ *  charts) shows the last shown, so ticking one swaps it in; the other charts show up to two. */
+function seriesChoices(chart: StoryChart, series: string[]) {
+  const [s0, s1] = chart.show;
+  const round = isOneSeries(chart.type);
+  const shown = round ? [chart.show[chart.show.length - 1] ?? 0] : chart.show;
+  const hint = round ? `A ${chart.type} shows one series.`
+    : chart.type === 'scatter' ? `${series[s0] ?? ''} across, ${series[s1 ?? s0] ?? ''} up.`
+    : series.length > 2 ? 'Up to two at a time.' : '';
+  const choices = series.map((name, k) => {
+    const on = shown.includes(k);
+    return {
+      k, name, on, disabled: !on && !round && chart.show.length >= 2,
+      show: round ? [k] : on ? (chart.show.length > 1 ? chart.show.filter(x => x !== k) : chart.show) : [...chart.show, k].sort((a, b) => a - b),
+    };
+  });
+  return { choices, hint };
+}
+
+/** What Fill colours: one mark, a whole series (FIRST_SERIES or LAST_SERIES), or with nothing
+ *  selected every mark of the last series. Used by the pane's Colours section. */
+function fillOf(chart: StoryChart, sel: string | null, labels: string[], series: string[], ink: StoryInk) {
+  const firstName = series[chart.show[0]] ?? '', lastName = series[chart.show[chart.show.length - 1]] ?? '';
+  const twoShown = showsTwo(chart);
+  const item = sel && sel !== FIRST_SERIES && sel !== LAST_SERIES ? (isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel) : null;
+  const selColour: StoryColor | null = !sel ? null
+    : sel === FIRST_SERIES ? chart.colors[FIRST_SERIES] ?? 'orange'
+    : isFirstItem(sel) ? chart.colors[sel] ?? chart.colors[FIRST_SERIES] ?? 'orange'
+    : sel === LAST_SERIES ? (labels.every(l => chart.colors[l] === chart.colors[labels[0]]) ? chart.colors[labels[0]] ?? 'blue' : null)
+    : chart.colors[sel] ?? 'blue';
+  const noun = markNoun(chart.type);
+  const colourLabel = sel === FIRST_SERIES ? `Colour of ${firstName}`
+    : item ? `Colour of ${item}${twoShown ? ` in ${isFirstItem(sel) ? firstName : lastName}` : ''}`
+    : twoShown ? `Colour of ${lastName}` : `Colour of all ${noun}`;
+  const colorsFor = (c: StoryColor) => {
+    const colors = { ...chart.colors };
+    if (sel === FIRST_SERIES) {
+      // A colour for the whole series replaces the colours of its single marks.
+      Object.keys(colors).forEach(k => { if (isFirstItem(k)) delete colors[k]; });
+      colors[FIRST_SERIES] = c;
+    } else if (item) colors[sel!] = c;
+    else {
+      // A colour for the whole series is also its line's colour, which stays when one mark is recoloured later.
+      labels.forEach(l => { colors[l] = c; });
+      colors[LAST_SERIES] = c;
+    }
+    return colors;
+  };
+  return { selColour, fillNow: ink.pal[selColour ?? 'blue'], noun, colourLabel, colorsFor };
+}
+
 /** The pane's width beside the canvas, and the least room the canvas needs to keep it there. */
 const PANE_W = 236, CANVAS_MIN = 440;
 
 const PB_HOVER = '.ve-pb:hover:not([aria-pressed="true"]){background-color:rgba(127,127,127,.12)!important}';
 
 
+/** The two steps of building a chart, Data then Design, as numbered pills joined by a dashed line. */
+export function StepTabs({ t, step, setStep, label }: { t: StoryTheme; step: 'data' | 'design'; setStep: (s: 'data' | 'design') => void; label: string }) {
+  const pill = (k: 'data' | 'design', n: number, name: string) => (
+    <button type="button" role="tab" aria-selected={step === k} onClick={() => setStep(k)}
+      style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px 0 6px', borderRadius: 99, border: 0, background: step === k ? t.subtle : 'transparent', color: step === k ? t.text : t.muted, fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
+      <span style={{ width: 22, height: 22, borderRadius: '50%', background: step === k ? PICK : t.subtle, color: step === k ? '#ffffff' : t.muted, fontSize: 12, lineHeight: '22px', textAlign: 'center' }}>{n}</span>{name}
+    </button>
+  );
+  return (
+    <div role="tablist" aria-label={label} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      {pill('data', 1, 'Data')}
+      <span aria-hidden="true" style={{ width: 28, borderTop: `2px dashed ${t.line}` }} />
+      {pill('design', 2, 'Design')}
+    </div>
+  );
+}
+
+/** The sheet as Power BI's data window, on the report canvas. */
+export function DataCard({ t, title, children }: { t: StoryTheme; title: string; children: React.ReactNode }) {
+  const P = workspaceTheme(t.isDark), look = reportLook(t.isDark);
+  return (
+    <div style={{ padding: 18, borderRadius: 8, background: look.canvas, ...(t.isDark ? {} : { boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)' }) }}>
+      <div style={{ maxWidth: 600, margin: '0 auto', boxSizing: 'border-box', padding: '18px 20px 20px', borderRadius: 6, background: t.surface, boxShadow: look.pageShadow }}>
+        <p style={{ margin: '0 0 12px', fontFamily: PBFONT, fontSize: 18, fontWeight: 600, color: P.text }}>{title}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /** The report canvas and, while building, the Visualizations pane beside it. */
-export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, building, onData, children }: {
+export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, building, onData, dataLabel = 'Edit data', titleHint, children }: {
   t: StoryTheme;
   ink: StoryInk;
   chart: StoryChart;
@@ -60,8 +145,11 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
   series: string[];
   /** False once the chart is sent: the canvas stays, the pane goes. */
   building: boolean;
-  /** Learners who enter their own numbers: back to the sheet. */
+  /** Back to the sheet: to edit the numbers, or (dataLabel View data) to read them. */
   onData?: () => void;
+  dataLabel?: string;
+  /** The title is picked elsewhere (an exam's title choices): Chart title keeps its switch and shows this instead of a text field. */
+  titleHint?: string;
   /** The chart. */
   children: React.ReactNode;
 }) {
@@ -109,14 +197,15 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
     ...(onData ? [{ key: 'data', title: 'Data', body: (
       <button type="button" className="ve-pb" onClick={onData}
         style={{ ...btn, alignSelf: 'flex-start', gap: 8, height: 30, padding: '0 10px', borderRadius: 4, border: `1px solid ${P.wellBorder}`, background: 'transparent', color: P.text, fontSize: 12.5, fontWeight: 400 }}>
-        <Table size={16} aria-hidden /> Edit data
+        <Table size={16} aria-hidden /> {dataLabel}
       </button>
     ) }] : []),
   ];
   // Format visual: the chart elements as switches, then the axis, colours and annotation.
   const format: Section[] = [
     ...ELEMENTS.map(e => ({ key: e.key, title: e.label, sw: chart[e.key], swGo: () => setChart({ [e.key]: !chart[e.key] }),
-      ...(e.key === 'showTitle' ? { text: ['Title text', chart.title, (v: string) => setChart({ title: v.slice(0, 160) }), 'No title'] as [string, string, (v: string) => void, string] } : {}) })),
+      ...(e.key !== 'showTitle' ? {} : titleHint ? { body: <p style={{ margin: 0, fontSize: 12.5, lineHeight: '17px', color: P.sub }}>{titleHint}</p> }
+        : { text: ['Title text', chart.title, (v: string) => setChart({ title: v.slice(0, 160) }), 'No title'] as [string, string, (v: string) => void, string] }) })),
     ...(hasNoAxis(chart.type) ? [] : [{ key: 'axis', title: 'Value axis', text: ['Starts at', axisText, (v: string) => { setAxisText(v); const x = Number(v); setChart({ axisMin: Number.isFinite(x) && x > 0 ? x : 0 }); }] as [string, string, (v: string) => void] }]),
     { key: 'colours', title: 'Colours', hint: `Click a ${one} once to pick its series, twice to pick just that one.`, body: (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, fontWeight: 600, color: P.sub }}>{colourLabel}
