@@ -9,6 +9,8 @@ export const PAGE_W = 1280, PAGE_H = 720, PAGE_PAD = 12;
 /** The dashboard title takes this much of the page's top, its margin included. */
 export const TITLE_H = 48;
 export const GAP = 10, SNAP = 8;
+/** The selected visual's header (Sort and More options) sits this far above it; a single chart page keeps the strip free. */
+export const HEAD_ROOM = 36;
 /** How close, in page pixels, an edge or centre must come to another before it lines up with it. */
 export const GUIDE_NEAR = 6;
 
@@ -37,8 +39,8 @@ export const colsW = (n: number, area: Area) => Math.round(n * (area.w - 5 * GAP
 export function flowLayout(items: FlowItem[], mode: 'one' | 'dash', area: Area): Record<string, Rect> {
   const out: Record<string, Rect> = {};
   if (mode === 'one') {
-    const texts = items.filter(t => t.kind !== 'chart').reduce((s, t) => s + heightOf(t) + GAP, 0);
-    let y = 0;
+    const texts = items.filter(t => t.kind !== 'chart').reduce((s, t) => s + heightOf(t) + GAP, 0) + HEAD_ROOM;
+    let y = HEAD_ROOM;
     items.forEach(t => {
       const h = t.kind === 'chart' ? Math.max(minSize('chart').h, area.h - texts) : heightOf(t);
       out[t.id] = { x: 0, y, w: area.w, h }; y += h + GAP;

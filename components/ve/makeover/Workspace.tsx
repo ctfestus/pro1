@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
+import { CaretDown, SortDescending } from '@phosphor-icons/react';
 import {
   AGG_L, FILLS, FMT_L, MAX_ADDED, MESSY, NO_AXIS, TEXT_MAX, REF_TYPES, SHOW, TINTS, baseCard, isCustomColour, cardWith, colsOf, dataOf, seriesOf, MAX_SERIES, SERIES_TYPES, goodSpec, learnSpec, tableOf, visualName,
   type CardAgg, type CardLook, type CardView, type ChartMakeover, type LearnerVersion, type MakeoverSpec, type MakeoverVisual, type Rect,
 } from '@/lib/chart-makeover';
 import {
-  PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, pageOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
+  HEAD_ROOM, PAGE_H, PAGE_PAD, PAGE_W, SNAP, TITLE_H, areaOf, pageOf, clampRect, colsW, flowLayout, freeSpot, minSize, snapMove, type Guides,
 } from '@/lib/makeover-layout';
 import { GalleryIcon, PaneTabIcon, ToolIcon } from './GalleryIcon';
 import { MakeoverChart } from './MakeoverChart';
@@ -212,6 +213,9 @@ const HANDLES: [string, React.CSSProperties][] = [
   ['se', { right: -12, bottom: -12, cursor: 'nwse-resize' }], ['s', { left: 'calc(50% - 12px)', bottom: -12, cursor: 'ns-resize' }],
   ['sw', { left: -12, bottom: -12, cursor: 'nesw-resize' }], ['w', { left: -12, top: 'calc(50% - 12px)', cursor: 'ew-resize' }],
 ];
+
+/** The sort orders, as the Sort button names them. */
+const SORTS = [['desc', 'Largest first'], ['asc', 'Smallest first'], ['data', 'As in the data']] as const;
 
 const GALLERY: [string, string][] = [['sbar', 'Stacked bar chart'], ['scol', 'Stacked column chart'], ['bar', 'Clustered bar chart'], ['column', 'Clustered column chart'], ['line', 'Line chart'], ['area', 'Area chart'], ['waterfall', 'Waterfall chart'],
   ['funnel', 'Funnel'], ['scatter', 'Scatter chart'], ['pie', 'Pie chart'], ['donut', 'Donut chart'], ['treemap', 'Treemap'], ['table', 'Table'], ['card', 'Card'], ['kpiV', 'KPI']];
@@ -634,9 +638,9 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
     { target: 'page', title: 'Your report page', text: m.mode === 'one'
       ? 'This is the chart you were sent. Click it to select it, and click a bar or point to colour it or add a note to it.'
       : 'This is the dashboard you were sent. Click a visual to select it, drag it to move it and drag its corner to resize it. Click a bar or point to colour it or add a note to it.' },
-    { target: 'more', title: 'More options', text: m.mode === 'one'
-      ? 'Open More options to sort the chart by value, largest or smallest first, or back to the order in the data.'
-      : 'Open More options on the selected visual to sort it by value, largest or smallest first, or to remove it from the page.' },
+    { target: 'more', title: 'Sort and More options', text: m.mode === 'one'
+      ? 'Use Sort above the chart to order it by value, largest or smallest first, or back to the order in the data. More options, beside it, holds the rest.'
+      : 'Select a visual to see Sort and More options above it. Sort orders a chart by value; More options moves the visual to the front or back, or removes it.' },
     { target: 'viz', title: 'Visualizations', text: 'Build visual changes the chart type and the fields the selected visual shows. Pick a type from the gallery.' },
     { target: 'format', title: 'Format visual', text: 'Colours, labels, legend, titles and number format live here. Each section opens when you click its name.' },
     { target: 'data', title: 'Data', text: 'These are the tables behind the visuals. Look here to check a number. The data itself is fixed.' },
@@ -801,13 +805,22 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   const txt = t.kind === 'text' ? V.text(t) : null;
                   const movable = V.canMove(t);
                   const items: { label: string; on: boolean; go: () => void }[] = [];
-                  if (spec) ([['desc', 'Sort by value, largest first'], ['asc', 'Sort by value, smallest first'], ['data', 'Sort as in the data']] as const).forEach(([v, l]) => items.push({ label: l, on: spec.sort === v, go: () => { V.setSpec(t, { sort: v }); setMenu(''); } }));
+                  // A chart's sort has its own labelled button over the visual, so learners cannot miss it; More options keeps the rest.
+                  const sorts = spec ? SORTS.map(([v, l]) => ({ label: l, on: spec.sort === v, go: () => { V.setSpec(t, { sort: v }); setMenu(''); } })) : [];
                   if (V.canLayout && m.mode === 'dash') { items.push({ label: 'Bring to front', on: false, go: () => toEdge(t.id, true) }); items.push({ label: 'Send to back', on: false, go: () => toEdge(t.id, false) }); }
                   if (txt) items.push({ label: surface === 'learn' && !V.added.some(a => a.id === t.id) ? (rm ? 'Put this text box back' : 'Remove this text box') : 'Delete text box', on: false, go: () => { if (rm) { V.toggleRemoved(t); setMenu(''); } else deleteText(t); } });
                   else if (surface === 'bad' && m.mode === 'dash' && m.tiles.length > 1) items.push({ label: 'Delete visual', on: false, go: () => { const rest = m.tiles.filter(x => x.id !== t.id); setM?.(x => ({ ...x, tiles: x.tiles.filter(y => y.id !== t.id) })); setSel(rest[0].id); setMenu(''); } });
                   else if (surface === 'good' && m.mode === 'dash') items.push({ label: 'Delete visual', on: false, go: () => { const next = m.tiles.find(x => x.id !== t.id && !m.good.removed[x.id]); V.toggleRemoved(t); if (next) setSel(next.id); setMenu(''); } });
                   else if (surface === 'learn' && m.mode === 'dash') items.push({ label: rm ? 'Put this visual back' : 'Remove this visual', on: false, go: () => { V.toggleRemoved(t); setMenu(''); } });
-                  const menuOpen = menu === t.id && items.length > 0;
+                  const menuOpen = menu === t.id && items.length > 0, sortOpen = menu === `sort:${t.id}` && sorts.length > 0;
+                  const menuBox: React.CSSProperties = { position: 'absolute', top: -2, zIndex: 8, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' };
+                  const menuItem = (mi: { label: string; on: boolean; go: () => void }) => (
+                    <button key={mi.label} type="button" role="menuitem" onClick={mi.go}
+                      style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
+                      <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
+                    </button>
+                  );
+                  const headBtn: React.CSSProperties = { ...btn, height: 30, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, boxShadow: '0 1px 3px rgba(0,0,0,0.12)' };
                   return (
                     <div key={t.id} onPointerDown={e => startMove(e, t)}
                       onClickCapture={e => { if (draggedRef.current) { e.stopPropagation(); e.preventDefault(); } }}
@@ -856,22 +869,31 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                           {r.w} by {r.h}
                         </span>
                       )}
-                      {selected && items.length > 0 && (
-                        <div data-nodrag style={{ position: 'absolute', top: -13, right: 20, zIndex: 7, display: 'flex', gap: 2 }}>
-                          <button type="button" data-tour="more" onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" aria-expanded={menuOpen}
-                            style={{ ...btn, width: 26, height: 26, borderRadius: 6, background: T.card, color: T.head, border: `1px solid ${T.line}`, padding: 0 }}>
-                            <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><circle cx="64" cy="128" r="16" fill="currentColor" /><circle cx="128" cy="128" r="16" fill="currentColor" /><circle cx="192" cy="128" r="16" fill="currentColor" /></svg>
-                          </button>
+                      {selected && (sorts.length > 0 || items.length > 0) && (
+                        <div data-nodrag style={{ position: 'absolute', top: -HEAD_ROOM, right: 0, zIndex: 7, display: 'flex', gap: 4 }}>
+                          {sorts.length > 0 && (
+                            <button type="button" data-tour="more" onClick={() => setMenu(v => (v === `sort:${t.id}` ? '' : `sort:${t.id}`))} aria-haspopup="menu" aria-expanded={sortOpen}
+                              style={{ ...headBtn, gap: 6, padding: '0 10px', fontSize: 13, fontWeight: 600 }}>
+                              <SortDescending size={16} aria-hidden="true" />Sort: {SORTS.find(([v]) => v === spec?.sort)?.[1]}<CaretDown size={10} weight="bold" aria-hidden="true" />
+                            </button>
+                          )}
+                          {items.length > 0 && (
+                            <button type="button" {...(sorts.length ? {} : { 'data-tour': 'more' })} onClick={() => setMenu(v => (v === t.id ? '' : t.id))} aria-label="More options" title="More options" aria-haspopup="menu" aria-expanded={menuOpen}
+                              style={{ ...headBtn, width: 30, padding: 0 }}>
+                              <svg width="16" height="16" viewBox="0 0 256 256" aria-hidden="true"><circle cx="64" cy="128" r="16" fill="currentColor" /><circle cx="128" cy="128" r="16" fill="currentColor" /><circle cx="192" cy="128" r="16" fill="currentColor" /></svg>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {sortOpen && (
+                        <div data-menu data-nodrag role="menu" aria-label="Sort" style={{ ...menuBox, right: items.length ? 34 : 0 }}>
+                          <span style={{ padding: '6px 10px 2px', fontSize: 12, fontWeight: 600, color: T.faint }}>Sort by value</span>
+                          {sorts.map(menuItem)}
                         </div>
                       )}
                       {menuOpen && (
-                        <div data-menu data-nodrag style={{ position: 'absolute', top: 18, right: 6, zIndex: 8, minWidth: 230, background: T.card, border: `1px solid ${T.line}`, borderRadius: 10, boxShadow: `0 8px 24px rgba(0,0,0,${dark ? 0.5 : 0.14})`, padding: 6, display: 'flex', flexDirection: 'column' }}>
-                          {items.map(mi => (
-                            <button key={mi.label} type="button" onClick={mi.go}
-                              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 36, padding: '0 10px', border: 0, borderRadius: 6, background: 'none', cursor: 'pointer', fontSize: 13.5, color: T.head, textAlign: 'left', fontFamily: 'inherit' }}>
-                              <span style={{ display: 'inline-flex', width: 14, flex: 'none', color: dark ? '#F2C811' : '#C9A300' }}>{mi.on && <Tick size={14} width={28} />}</span>{mi.label}
-                            </button>
-                          ))}
+                        <div data-menu data-nodrag role="menu" aria-label="More options" style={{ ...menuBox, right: 0 }}>
+                          {items.map(menuItem)}
                         </div>
                       )}
                     </div>
@@ -945,7 +967,7 @@ export function Workspace({ m, surface, dark, accent, setM: rawSetM, lv, setLv: 
                   </label>
                 )}
                 {selSpec && SERIES_TYPES.includes(selSpec.type) && (selSeries || dataEditable) && <div style={hint}>{selSeries ? 'Each value is a series. The legend names them.' : 'Tick another number field in Data to add a series.'}</div>}
-                {selSpec && <div style={hint}>To sort, open More options on the visual.</div>}
+                {selSpec && <div style={hint}>To sort, use Sort above the selected chart.</div>}
               </>
             )}
             {selT && tab === 'format' && (
