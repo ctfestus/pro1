@@ -63,7 +63,8 @@ export function FormatSections({ sections, dark, isOpen, toggle, columns = 1 }: 
   const P = workspaceTheme(dark);
   const { segP, pInput, fieldLabel } = paneStyles(P);
   return (
-    <div style={columns > 1 ? { columns, columnGap: 28 } : { display: 'flex', flexDirection: 'column' }}>
+    // Each column at least 220px wide, so a narrow pane (a phone) falls back to one.
+    <div style={columns > 1 ? { columns: `${columns} 220px`, columnGap: 28 } : { display: 'flex', flexDirection: 'column' }}>
       {sections.map(sec => {
         const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch || sec.rows || sec.body), open = hasBody && isOpen(sec.key);
         return (
