@@ -17,6 +17,7 @@
  * share is still visibly credited.
  */
 
+import { answerCheckDone } from '@/lib/answer-check';
 import { linkedInSharePointsFor } from '@/lib/course-schema';
 
 export interface CourseProgressCounts {
@@ -36,9 +37,13 @@ export function isInternalAnswerKey(key: string): boolean {
   return key.startsWith('__meta_') || key.startsWith('__review_');
 }
 
-/** A slide is answered when it has any stored answer. Share slides store the claimed post URL. */
+/**
+ * A slide is answered when it has any stored answer. Share slides store the claimed post URL.
+ * A "Check the AI" exercise is saved at every step, so it counts only once it is finished with.
+ */
 function isAnswered(question: any, answers: Record<string, any>): boolean {
-  return !!(answers ?? {})[question?.id];
+  const answer = (answers ?? {})[question?.id];
+  return question?.type === 'answer_check' ? answerCheckDone(answer) : !!answer;
 }
 
 /**

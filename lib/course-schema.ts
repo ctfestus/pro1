@@ -9,6 +9,7 @@
 // and collapsed into the canonical shape. Never read the aliases downstream.
 
 import type { ThemeColor, ThemeMode } from '@/lib/theme-types';
+import type { AnswerCheckKey, AnswerCheckStory } from '@/lib/answer-check';
 import type { LessonDoc } from '@/lib/lesson-doc';
 import type { ExcelSheetData } from '@/lib/excel-sheet';
 import { normalizeReviewSheetNames } from '@/lib/excel-review-config';
@@ -36,7 +37,8 @@ export interface FormField {
 export type QuestionType =
   | 'multiple_choice' | 'fill_blank' | 'arrange' | 'image' | 'image_choice' | 'code'
   | 'code_review' | 'excel_review' | 'dashboard_critique' | 'sql_exercise' | 'document_review'
-  | 'python_exercise' | 'written_response' | 'compare' | 'chart_fix' | 'chart_find' | 'chart_build';
+  | 'python_exercise' | 'written_response' | 'compare' | 'chart_fix' | 'chart_find' | 'chart_build'
+  | 'answer_check';
 
 /** What the cards of a compare question show. */
 export type CompareKind = 'code' | 'excel' | 'claude' | 'image' | 'text' | 'chart';
@@ -176,6 +178,12 @@ export interface CourseQuestion {
   // tools and pick one of the two titles in `options`. correctAnswer holds the marking rules as JSON
   // (lib/chart-build); the answer is the learner's chart as JSON.
   chartLabel?: string;        // chart_build: the name of the label column, e.g. "Region"
+  // answer_check ("Check the AI"): students read `answerCheck`; `question` is the title, and
+  // `sqlTables`, `sqlHints`, `sqlResultOrdered` and `sqlNumericTolerance` are used as in SQL
+  // exercises. `answerCheckKey` is the private half: the editor and the save routes pass it along,
+  // and it is kept in course_answer_keys, never in the course (lib/answer-check-keys).
+  answerCheck?: AnswerCheckStory;
+  answerCheckKey?: AnswerCheckKey;
   // python_exercise fields
   pythonDatasets?: { id: string; variableName: string; fileName?: string; fileUrl?: string; csvUrl?: string }[];
   pythonStarterCode?: string;
@@ -543,6 +551,7 @@ function newId(): string {
 export function normalizeQuestions(questions: any[] | undefined): CourseQuestion[] {
   return (questions ?? []).map((q: any) => {
     const normalized: any = { ...q, id: q?.id || newId() };
+    delete normalized.answerCheckKey; // private: students can read a course's questions
     if (!normalized.correctAnswer && typeof normalized.correct === 'number' && Array.isArray(normalized.options)) {
       normalized.correctAnswer = normalized.options[normalized.correct] ?? '';
     }

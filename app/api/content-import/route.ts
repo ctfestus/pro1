@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { saveAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
 import { randomBytes } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
@@ -187,6 +188,7 @@ export async function POST(req: NextRequest) {
     // Ingest boundary: imported files may carry legacy aliases (timer, points_enabled, ...).
     // Collapse them to the canonical shape once, here, so the writes below read only canonical keys.
     let cfg: any = normalizeFormConfig(body.config);
+    const answerKeys = sentAnswerKeys(body.config.questions);
 
     // Worksheet lists are cleaned where that is safe and refused where it is not, so an import
     // cannot leave a configuration behind that only fails later, on a student's review.
@@ -226,6 +228,7 @@ export async function POST(req: NextRequest) {
           console.error('[content-import] course update:', upErr.message);
           return NextResponse.json({ error: 'Failed to update course.' }, { status: 500 });
         }
+        await saveAnswerKeys(supabase, existing.id, answerKeys);
         return NextResponse.json({ id: existing.id, slug: existing.slug, type: 'course', action: 'updated', sqlWarnings });
       }
     }
@@ -256,7 +259,10 @@ export async function POST(req: NextRequest) {
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
       }).select('id, slug').single();
-      if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created', sqlWarnings });
+      if (!error) {
+        await saveAnswerKeys(supabase, data.id, answerKeys);
+        return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created', sqlWarnings });
+      }
       if (error.code === '23505') { attempt++; continue; }
       console.error('[content-import] course:', error.message);
       return NextResponse.json({ error: `Failed to import course: ${error.message}` }, { status: 500 });

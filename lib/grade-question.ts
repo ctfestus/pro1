@@ -138,6 +138,8 @@ export interface GradeContext {
   // Course SQL answers are browser-executed to preserve WASM semantics, but final grading can
   // require a server-minted proof for the exact student/query pair.
   verifySqlProof?: (questionId: string, query: string, proof: unknown) => boolean;
+  // "Check the AI" answers are written and signed by the course route. Omitted: never correct.
+  verifyAnswerCheck?: (questionId: string, answer: unknown) => boolean;
 }
 
 // Re-grade one question from its stored answer. Pure: no DB, no side effects.
@@ -157,6 +159,8 @@ export function gradeQuestion(q: any, ctx: GradeContext): boolean {
     }
     return !!parsed.passed;
   }
+
+  if (type === 'answer_check') return !!ctx.verifyAnswerCheck?.(q.id, ua);
 
   if (type === 'python_exercise') {
     const persisted = parseAnswer((ctx.persistedAnswers ?? {})[q.id]);

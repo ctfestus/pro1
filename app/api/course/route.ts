@@ -15,6 +15,11 @@ import { gradeQuestion, parseAnswer, normalizePythonOutput } from '@/lib/grade-q
 import { ensureCertificate, awardContentBadge, sendCertificateEmailOnce } from '@/lib/issue-certificate';
 import { checkRequiredSqlPatterns, compareResults, type SQLResult } from '@/lib/sql-engine';
 import { computeServerSqlResult } from '@/lib/sql-engine-server';
+import { answerCheckExercise } from '@/lib/answer-check';
+import { actOnAnswerCheck, answerCheckPassed, BadStep, readAnswerCheck, viewAnswerCheck } from '@/lib/answer-check-attempt';
+import { loadAnswerKeys } from '@/lib/answer-check-keys';
+import { answerCheckVersion } from '@/lib/answer-check-server';
+import { bumpRateLimit } from '@/lib/rate-limit';
 import { hasPublishedStudentContentAccess } from '@/lib/student-content-access';
 
 function adminClient() {
@@ -320,6 +325,65 @@ async function ensureActiveAttempt(
   return { status: 'created', attempt: created as AttemptRow };
 }
 
+/** Checks "Check the AI" answers against each exercise as it is now. */
+async function answerCheckVerifier(supabase: ReturnType<typeof adminClient>, courseId: string, studentId: string, questions: any[]) {
+  const keys = await loadAnswerKeys(supabase, courseId, questions);
+  const versions = new Map(questions.filter(q => keys.has(q?.id))
+    .map(q => [q.id, answerCheckVersion(answerCheckExercise(q), keys.get(q.id)!)]));
+  return (questionId: string, answer: unknown) => answerCheckPassed(courseId, studentId, questionId, versions.get(questionId), answer);
+}
+
+const FIX_CHECKS_PER_MINUTE = 20;
+
+/** One step of a "Check the AI" exercise. This is the only writer of its answer. */
+async function handleAnswerCheck(sessionUser: { id: string; email: string }, body: any): Promise<NextResponse> {
+  const { course_id, question_id } = body;
+  const action = String(body.action).replace('answer-check-', '');
+  if (!course_id || !question_id) return NextResponse.json({ error: 'course_id and question_id are required' }, { status: 400 });
+
+  const supabase = adminClient();
+  const access = await loadAccessibleCourse(supabase, course_id, sessionUser);
+  if (access.error) return access.error;
+  const questions: any[] = Array.isArray((access.course as any).questions) ? (access.course as any).questions : [];
+  const question = questions.find(q => q?.id === question_id && q?.type === 'answer_check');
+  const key = question && (await loadAnswerKeys(supabase, course_id, [question])).get(question_id);
+  if (!key) return NextResponse.json({ error: 'This exercise is not ready yet. Please tell your instructor.' }, { status: 404 });
+
+  if (action === 'fix') {
+    const redis = getRedis();
+    if (redis && await bumpRateLimit(redis, `rate:answer-check:${sessionUser.id}`, FIX_CHECKS_PER_MINUTE, 60).catch(() => false)) {
+      return NextResponse.json({ error: 'That is a lot of checks in a short time. Wait a minute, then try again.' }, { status: 429 });
+    }
+  }
+
+  const ctx = { courseId: course_id, studentId: sessionUser.id, question, key };
+  // Opening an exercise only reads the signed answer the browser already holds, so it never starts an
+  // attempt. Looking back at a finished course, or one already passed, works from it too and saves
+  // nothing, which still lets the student practise.
+  const readOnly = action === 'load' || body.review === true;
+  const ensured = readOnly ? null : await ensureActiveAttempt(supabase, course_id, sessionUser.id);
+  if (ensured?.status === 'error') return NextResponse.json({ error: 'Could not load your progress. Please try again.' }, { status: 500 });
+  const attempt = ensured && ensured.status !== 'already_completed' ? ensured.attempt : null;
+  const finished = body.review === true || ensured?.status === 'already_completed';
+  const stored = attempt ? attempt.answers?.[question_id] : body.answer;
+  const { state, updated } = readAnswerCheck(ctx, stored, finished);
+
+  const told = action === 'load' ? {} : await actOnAnswerCheck(ctx, state, action, body);
+  const answer = JSON.stringify(state);
+  if (attempt) {
+    // Read again: marking a fix takes time, and other answers may have been saved meanwhile.
+    const { data: now, error: readError } = await supabase.from('course_attempts').select('answers').eq('id', attempt.id).single();
+    const { error } = readError ? { error: readError } : await supabase.from('course_attempts')
+      .update({ answers: { ...(now?.answers ?? {}), [question_id]: answer }, updated_at: new Date().toISOString() })
+      .eq('id', attempt.id);
+    if (error) {
+      console.error('[course/answer-check] save', error);
+      return NextResponse.json({ error: 'Could not save your answer. Please try again.' }, { status: 500 });
+    }
+  }
+  return NextResponse.json({ ...told, view: viewAnswerCheck(ctx, state), updated: updated && action === 'load', answer });
+}
+
 async function markSolutionViewed(
   supabase: ReturnType<typeof adminClient>,
   courseId: string,
@@ -593,6 +657,19 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // -- "Check the AI": load, run, decide, explain, fix, send, solution ---
+  if (typeof action === 'string' && action.startsWith('answer-check-')) {
+    const sessionUser = await getSessionUser(req);
+    if (!sessionUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    try {
+      return await handleAnswerCheck(sessionUser, body);
+    } catch (err) {
+      if (err instanceof BadStep) return NextResponse.json({ error: err.message }, { status: 409 });
+      console.error('[course/answer-check]', err);
+      return NextResponse.json({ error: 'This exercise could not be checked. Please try again.' }, { status: 500 });
+    }
+  }
+
   // -- Reveal Python solution ---
   if (action === 'get-python-solution') {
     const sessionUser = await getSessionUser(req);
@@ -804,8 +881,11 @@ export async function POST(req: NextRequest) {
       const shareSlideIdSet = new Set(
         slides.filter((s: any) => s?.isLinkedInShare === true).map((s: any) => String(s.id)),
       );
+      // "Check the AI" answers are written only by the answer-check actions, for the same reason.
+      const serverOwned = (id: string) => shareSlideIdSet.has(id) || qTypes.get(id) === 'answer_check';
+      const verifyAnswerCheck = await answerCheckVerifier(supabase, course_id, sessionUser.id, slides);
       for (const key of Object.keys(incomingAnswers)) {
-        if (shareSlideIdSet.has(key)) delete (incomingAnswers as Record<string, unknown>)[key];
+        if (serverOwned(key)) delete (incomingAnswers as Record<string, unknown>)[key];
       }
 
       // `points` from the request body is IGNORED. It used to be stored (bounded by a ceiling), but a
@@ -880,6 +960,7 @@ export async function POST(req: NextRequest) {
             storedAnswers: mergedAnswers,
             persistedAnswers: mergedAnswers,
             verifySqlProof: (questionId, query, proof) => verifySqlProof(course_id, sessionUser.id, questionId, query, proof),
+            verifyAnswerCheck,
             verifyProof: (questionId, output, proof) => verifyPythonProof(course_id, questionId, output, proof),
           }),
         });
@@ -1010,8 +1091,8 @@ export async function POST(req: NextRequest) {
         // is gated on linkedin_shares below, so this protects the record rather than the reward.
         const shareSlideIds = new Set(questions.filter(q => q?.isLinkedInShare).map(q => String(q.id)));
         for (const key of Object.keys(incomingFinalAnswers)) {
-          if (shareSlideIds.has(key)) continue;
           const type = qTypes.get(key);
+          if (shareSlideIds.has(key) || type === 'answer_check') continue;
           if (isProofRequiredQuestion(type)) {
             const ctx = { courseId: course_id, studentId: sessionUser.id, questionId: key };
             const persistedVerified = hasValidExerciseProof(type, storedAnswers[key], ctx);
@@ -1050,10 +1131,12 @@ export async function POST(req: NextRequest) {
         // are never graded, so counting them would drag the percentage down.
         const scorable = questions.filter(isScorableQuestion);
         let correct = 0;
+        const verifyAnswerCheck = await answerCheckVerifier(supabase, course_id, sessionUser.id, questions);
         const scoreQuestion = (q: any): boolean => gradeQuestion(q, {
           storedAnswers,
           persistedAnswers,
           verifySqlProof: (questionId, query, proof) => verifySqlProof(course_id, sessionUser.id, questionId, query, proof),
+          verifyAnswerCheck,
           verifyProof: (questionId, output, proof) => verifyPythonProof(course_id, questionId, output, proof),
         });
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
+import { loadAnswerKeys, withAnswerKeys } from '@/lib/answer-check-keys';
 import { pointsSystemFromCourseRow } from '@/lib/course-schema';
 
 export const dynamic = 'force-dynamic';
@@ -38,7 +39,8 @@ export async function POST(req: NextRequest) {
         isCourse: true,
         title: c.title,
         description: c.description,
-        questions: c.questions ?? [],
+        // The owner is sending their own course, so its private answers go with it.
+        questions: withAnswerKeys(c.questions, await loadAnswerKeys(db, id, c.questions)),
         fields: c.fields ?? [],
         passmark: c.passmark,
         courseTimer: c.course_timer,

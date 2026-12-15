@@ -9,7 +9,7 @@ import { REVIEW_TYPES } from '@/lib/answer-rules';
 export function isQuizQuestion(q: any): boolean {
   if (!q || q.isSection || q.lessonOnly || q.isDownloads || q.isLinkedInShare) return false;
   const type = q.type ?? 'multiple_choice';
-  return !REVIEW_TYPES.includes(type) && type !== 'sql_exercise' && type !== 'python_exercise';
+  return !REVIEW_TYPES.includes(type) && type !== 'sql_exercise' && type !== 'python_exercise' && type !== 'answer_check';
 }
 
 /** A project: an AI-reviewed submission. */

@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { courseIssues } from '@/lib/course-validation';
+import { answerCheckBlock } from '@/lib/answer-check-server';
+import { loadAnswerKeys, saveAnswerKeys, sentAnswerKeys, withAnswerKeys } from '@/lib/answer-check-keys';
 import { randomBytes } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
 import { requireRole, requireUser, isAuthError } from '@/lib/api-auth';
@@ -133,6 +135,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Staff can only create live sessions.' }, { status: 403 });
   }
   const content_type = isCourse ? 'course' : 'event';
+  const answerKeys = sentAnswerKeys(isCourse ? body.config.questions : []);
+  if (isCourse && formStatus === 'published') {
+    const block = await answerCheckBlock(withAnswerKeys(config.questions, answerKeys));
+    if (block) return NextResponse.json({ error: block }, { status: 422 });
+  }
   const effectiveCohortIds = isCourse && available_to_everyone === true ? [] : (cohort_ids ?? []);
 
   // Shared columns (badge_image_url excluded -- only courses and virtual_experiences have that column)
@@ -216,6 +223,13 @@ export async function POST(req: NextRequest) {
     }
 
     if (!error) {
+      try {
+        await saveAnswerKeys(supabase, data.id, answerKeys);
+      } catch (err) {
+        console.error('[api/forms] answer keys:', err);
+        await supabase.from('courses').delete().eq('id', data.id);
+        return NextResponse.json({ error: 'Failed to save the private answers.' }, { status: 500 });
+      }
       if (content_type === 'event') refreshEventsStore();
       if (effectiveCohortIds.length && formStatus === 'published') {
         await upsertCohortAssignments(supabase, content_type, data.id, effectiveCohortIds);
@@ -289,6 +303,17 @@ export async function PUT(req: NextRequest) {
   }
 
   const formStatus = bodyStatus === 'draft' ? 'draft' : (bodyStatus === 'published' ? 'published' : found.row.status);
+  // The private answers go first: a course must never be live with an exercise it cannot mark.
+  if (found.table === 'courses') {
+    const sent = sentAnswerKeys(body.config.questions);
+    if (formStatus === 'published') {
+      const keys = new Map([...await loadAnswerKeys(supabase, id, config.questions), ...sent]);
+      const block = await answerCheckBlock(withAnswerKeys(config.questions, keys));
+      if (block) return NextResponse.json({ error: block }, { status: 422 });
+    }
+    await saveAnswerKeys(supabase, id, sent);
+  }
+
   const slugValue = preferredSlug?.trim() || undefined;
   const submittedCourseCohorts = found.table === 'courses' && Array.isArray(cohort_ids) && cohort_ids.length > 0;
   const courseAvailableToEveryone = found.table === 'courses'
@@ -447,13 +472,16 @@ export async function PATCH(req: NextRequest) {
   // the same check the editor shows (lib/course-validation). Unpublishing is never blocked.
   if (status === 'published' && found.table === 'courses' && found.row.status !== 'published') {
     const { data: course } = await supabase.from('courses').select('title, questions').eq('id', formId).maybeSingle();
-    const issues = courseIssues({ title: course?.title, questions: course?.questions });
+    const questions = withAnswerKeys(course?.questions, await loadAnswerKeys(supabase, formId, course?.questions));
+    const issues = courseIssues({ title: course?.title, questions });
     if (issues.length) {
       return NextResponse.json({
         error: `Fix ${issues.length} thing${issues.length === 1 ? '' : 's'} in the editor before publishing. First: ${issues[0].message}.`,
         issues: issues.map(i => i.message),
       }, { status: 422 });
     }
+    const block = await answerCheckBlock(questions);
+    if (block) return NextResponse.json({ error: block }, { status: 422 });
   }
 
   const { error: updateError } = await supabase.from(found.table).update({ status }).eq('id', formId);

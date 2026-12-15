@@ -5,6 +5,7 @@
 // Drafts may be incomplete; these checks decide only whether a course is ready to publish.
 
 import { compareCardFilled } from '@/lib/compare';
+import { answerCheckGaps } from '@/lib/answer-check';
 import { itemNamesFor } from '@/lib/course-quizzes';
 import { chartSettings, fixPasses, parseFixRules, splitLabels } from '@/lib/chart-questions';
 
@@ -115,6 +116,8 @@ export function itemIssues(q: any, qNo: number | string = 0): CourseIssue[] {
       const right = splitLabels(q.correctAnswer);
       if (!right.length || right.some(l => !labels.includes(l))) add('No correct answer', `${name} has no correct bar or point marked`);
     }
+  } else if (type === 'answer_check') {
+    for (const gap of answerCheckGaps(q)) add('Not finished', `${name} ${gap}`);
   } else if (REVIEW_TYPES.includes(type)) {
     const rubric: unknown[] = Array.isArray(q.rubric) ? q.rubric : [];
     if (!rubric.some(nonEmpty)) add('No rubric', `${name} has no rubric for the AI review`);

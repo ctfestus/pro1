@@ -22,6 +22,8 @@ import { useTheme } from '@/components/ThemeProvider';
 import type { QuestionType, DownloadItem, CourseQuestion } from '@/lib/course-schema';
 import { linkedInSharePointsFor } from '@/lib/course-schema';
 import { REVIEW_TYPES, isAnswerRight } from '@/lib/answer-rules';
+import { answerCheckDone } from '@/lib/answer-check';
+import type { AnswerCheckResponse } from '@/components/sql-course/AnswerCheckPlayer';
 import { quizRunsFor, projectNamesFor, type QuizRun } from '@/lib/course-quizzes';
 import { courseProgressCounts, answeredScorableCount, completedLessonCount, courseContentCounts } from '@/lib/course-progress';
 import { preflightLinkedInPostUrl } from '@/lib/linkedin-post-url';
@@ -60,6 +62,7 @@ const PdfCarousel = dynamic(() => import('@/components/PdfCarousel'), { ssr: fal
 const ArrangeList = dynamic(() => import('@/components/course/ArrangeList'), { ssr: false });
 const CodeSnippet = dynamic(() => import('@/components/course/CodeSnippet'), { ssr: false });
 const SQLExercisePlayer = dynamic(() => import('@/components/sql-course/SQLExercisePlayer'), { ssr: false });
+const AnswerCheckPlayer = dynamic(() => import('@/components/sql-course/AnswerCheckPlayer'), { ssr: false });
 const PythonExercisePlayer = dynamic(() => import('@/components/sql-course/PythonExercisePlayer'), { ssr: false });
 
 type ShowAnswers = 'per_question' | 'after_quiz' | 'none';
@@ -157,6 +160,9 @@ function burstConfetti(canvas: HTMLCanvasElement, accent: string) {
  */
 // A question's own words, as one plain line for the course outline. Fill-in-the-blank gaps
 // (three or more underscores) read as a single blank.
+/** Exercises that fill the screen with their own player instead of the question card. */
+const isCodeExercise = (type?: string) => type === 'sql_exercise' || type === 'python_exercise' || type === 'answer_check';
+
 function questionLabel(q: any): string {
   const text = String(q?.question || '').replace(/<[^>]*>/g, ' ').replace(/_{3,}/g, '___').replace(/\s+/g, ' ').trim();
   return text || 'Question';
@@ -170,6 +176,7 @@ function slideTitle(q: any): string {
   if (REVIEW_TYPES.includes(q?.type)) return q.question || 'Project';
   if (q?.type === 'sql_exercise') return q.lesson?.title || q.question || 'SQL Exercise';
   if (q?.type === 'python_exercise') return q.lesson?.title || q.question || 'Python Exercise';
+  if (q?.type === 'answer_check') return q.question || 'Check the AI';
   return questionLabel(q);
 }
 
@@ -183,7 +190,7 @@ function slideKind(q: any): string {
     return 'Reading';
   }
   if (REVIEW_TYPES.includes(q?.type)) return 'Project';
-  if (q?.type === 'sql_exercise' || q?.type === 'python_exercise') return 'Lab';
+  if (isCodeExercise(q?.type)) return 'Lab';
   return 'Question';
 }
 
@@ -496,7 +503,7 @@ export function CourseTaker({
 
   // Auto-collapse sidebar when entering SQL/Python exercise questions to give the editor more space
   useEffect(() => {
-    if (questionType === 'sql_exercise' || questionType === 'python_exercise') {
+    if (isCodeExercise(questionType)) {
       setSidebarOpen(false);
     } else {
       if (typeof window !== 'undefined' && window.innerWidth >= 640) setSidebarOpen(true);
@@ -1138,7 +1145,7 @@ export function CourseTaker({
   };
 
   const isAnswered = () => {
-    if (questionType === 'sql_exercise' || questionType === 'python_exercise') {
+    if (isCodeExercise(questionType)) {
       try {
         const parsed = JSON.parse(answers[currentQuestion.id] ?? '');
         if (questionType === 'python_exercise') return !!parsed?.passed && !!parsed?.proof;
@@ -1161,6 +1168,7 @@ export function CourseTaker({
         return parsed?.passed ? 'SQL answer passed' : (parsed?.query || answer);
       } catch { return answer; }
     }
+    if (qType === 'answer_check') return isAnswerCorrect(q, answer) ? 'Passed' : 'Not passed';
     if (qType === 'python_exercise') {
       try {
         const parsed = JSON.parse(answer);
@@ -1180,7 +1188,7 @@ export function CourseTaker({
 
   const isAnswerCorrect = (q: any, answer: string) => {
     const qType: QuestionType = q.type ?? 'multiple_choice';
-    if (qType === 'sql_exercise' || qType === 'python_exercise') {
+    if (isCodeExercise(qType)) {
       try {
         const parsed = JSON.parse(answer);
         if (qType === 'python_exercise') return !!parsed?.passed && !!parsed?.proof;
@@ -1193,13 +1201,14 @@ export function CourseTaker({
   const getSlideProgressStatus = useCallback((q: any) => {
     const rawAnswer = answers[q.id] ?? '';
     const answered = !!rawAnswer;
-    if ((q.type ?? '') === 'sql_exercise' || (q.type ?? '') === 'python_exercise') {
-      if (!answered) {
+    if (isCodeExercise(q.type)) {
+      // "Check the AI" is saved at every step, so it is open until it is finished with.
+      if (!answered || (q.type === 'answer_check' && !answerCheckDone(rawAnswer))) {
         return { answered: false, completed: false, skipped: false, failed: false };
       }
       try {
         const parsed = JSON.parse(rawAnswer);
-        const passed = !!parsed?.passed && (q.type === 'sql_exercise' || q.type === 'python_exercise' ? !!parsed?.proof : true);
+        const passed = !!parsed?.passed && !!parsed?.proof;
         const skipped = !!parsed?.skipped || !!parsed?.solutionViewed;
         return { answered, completed: answered, skipped, failed: !passed && !skipped };
       } catch {
@@ -2218,26 +2227,11 @@ export function CourseTaker({
     }
   };
 
-  const handleSqlComplete = (payload: any) => {
-    const alreadyAnswered = !!answersRef.current[currentQuestion.id];
-    const previousCorrect = alreadyAnswered ? isAnswerCorrect(currentQuestion, answersRef.current[currentQuestion.id]) : false;
-    const previousSolutionViewed = alreadyAnswered ? (() => { try { return !!JSON.parse(answersRef.current[currentQuestion.id])?.solutionViewed; } catch { return false; } })() : false;
-    const countsAsPassed = !!payload.passed && !!payload.proof && !payload.skipped && !payload.solutionViewed;
-    const answer = JSON.stringify({
-      query: payload.query,
-      passed: countsAsPassed,
-      feedback: payload.feedback,
-      skipped: !!payload.skipped,
-      attempts: Number(payload.attempts ?? 0),
-      solutionViewed: !!payload.solutionViewed,
-      proof: payload.proof,
-      elapsedSeconds: Math.max(0, (Date.now() - questionStartTime) / 1000),
-      checkedAt: new Date().toISOString(),
-    }, (_, v) => typeof v === 'bigint' ? Number(v) : v);
-    const newAnswers = { ...answersRef.current, [currentQuestion.id]: answer };
-    answersRef.current = newAnswers;
-    setAnswers(newAnswers);
-    const shouldAward = countsAsPassed && !previousCorrect && !reviewMode;
+  // Score, XP, streak and save for an exercise that has just been marked.
+  const settleExercise = (newAnswers: Record<string, string>, { passed, previousCorrect, penalise, advance }: {
+    passed: boolean; previousCorrect: boolean; penalise: boolean; advance: boolean;
+  }) => {
+    const shouldAward = passed && !previousCorrect && !reviewMode;
     const hintWasUsed = hintsUsed.has(currentQuestion.id);
     const newScore = shouldAward ? score + (hintWasUsed ? 0.9 : 1) : score;
     let newPoints = totalPoints;
@@ -2261,7 +2255,7 @@ export function CourseTaker({
     } else if (pointsEnabled && !reviewMode) {
       setStreak(0);
       newStreak = 0;
-      if (payload.solutionViewed && !previousCorrect && !previousSolutionViewed) {
+      if (penalise) {
         const penalty = ps?.solutionPenalty ?? 30;
         newPoints = Math.max(0, totalPoints - penalty);
         setTotalPoints(newPoints);
@@ -2269,7 +2263,43 @@ export function CourseTaker({
         setTimeout(() => setFloatingPoints(null), 1200);
       }
     }
-    saveProgress(newAnswers, (countsAsPassed || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+    saveProgress(newAnswers, advance ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+  };
+
+  // "Check the AI": the server saves the answer at each step and sends it back.
+  const handleAnswerCheck = (answer: string) => {
+    const before = answersRef.current[currentQuestion.id] ?? '';
+    const newAnswers = { ...answersRef.current, [currentQuestion.id]: answer };
+    answersRef.current = newAnswers;
+    setAnswers(newAnswers);
+    if (reviewMode || answerCheckDone(before) || !answerCheckDone(answer)) return;
+    settleExercise(newAnswers, { passed: isAnswerCorrect(currentQuestion, answer), previousCorrect: false, penalise: !!JSON.parse(answer).solutionViewed, advance: true });
+  };
+
+  const handleSqlComplete = (payload: any) => {
+    const alreadyAnswered = !!answersRef.current[currentQuestion.id];
+    const previousCorrect = alreadyAnswered ? isAnswerCorrect(currentQuestion, answersRef.current[currentQuestion.id]) : false;
+    const previousSolutionViewed = alreadyAnswered ? (() => { try { return !!JSON.parse(answersRef.current[currentQuestion.id])?.solutionViewed; } catch { return false; } })() : false;
+    const countsAsPassed = !!payload.passed && !!payload.proof && !payload.skipped && !payload.solutionViewed;
+    const answer = JSON.stringify({
+      query: payload.query,
+      passed: countsAsPassed,
+      feedback: payload.feedback,
+      skipped: !!payload.skipped,
+      attempts: Number(payload.attempts ?? 0),
+      solutionViewed: !!payload.solutionViewed,
+      proof: payload.proof,
+      elapsedSeconds: Math.max(0, (Date.now() - questionStartTime) / 1000),
+      checkedAt: new Date().toISOString(),
+    }, (_, v) => typeof v === 'bigint' ? Number(v) : v);
+    const newAnswers = { ...answersRef.current, [currentQuestion.id]: answer };
+    answersRef.current = newAnswers;
+    setAnswers(newAnswers);
+    settleExercise(newAnswers, {
+      passed: countsAsPassed, previousCorrect,
+      penalise: !!payload.solutionViewed && !previousCorrect && !previousSolutionViewed,
+      advance: countsAsPassed || !!payload.skipped,
+    });
   };
 
   const handlePythonComplete = (payload: any) => {
@@ -2525,13 +2555,13 @@ export function CourseTaker({
 
         {/* Nav bar -- full width */}
         <div
-          className={`flex-shrink-0 flex items-center px-4 sm:px-6 ${(questionType === 'sql_exercise' || questionType === 'python_exercise') ? 'gap-4' : 'justify-between py-2'}`}
+          className={`flex-shrink-0 flex items-center px-4 sm:px-6 ${isCodeExercise(questionType) ? 'gap-4' : 'justify-between py-2'}`}
           style={{
             background: isDark ? '#17181E' : '#F2F5FA',
             minHeight: 44,
           }}
         >
-          {(questionType === 'sql_exercise' || questionType === 'python_exercise') ? (
+          {isCodeExercise(questionType) ? (
             <>
               {/* SQL/Python nav -- left: outline toggle (mobile) + logo */}
               <div className="flex items-center gap-1.5 flex-1 min-w-0">
@@ -2873,6 +2903,25 @@ export function CourseTaker({
               onNext={handleNext}
               isLastQuestion={currentQuestionIndex >= totalSlides - 1}
               isFirstTaskForLesson={isFirstTaskForLesson}
+            />
+          )}
+
+          {questionType === 'answer_check' && (
+            <AnswerCheckPlayer
+              key={currentQuestion.id}
+              question={currentQuestion}
+              isDark={isDark}
+              topOffset={44}
+              leftOffset={typeof window !== 'undefined' && window.innerWidth >= 640 ? (sidebarOpen ? 372 : 60) : 0}
+              hintPenalty={pointsEnabled ? (ps?.hintPenalty ?? 20) : undefined}
+              solutionPenalty={pointsEnabled ? (ps?.solutionPenalty ?? 30) : undefined}
+              isLastQuestion={currentQuestionIndex >= totalSlides - 1}
+              post={(action, body) => postCourse<AnswerCheckResponse>({
+                ...body, action: `answer-check-${action}`, course_id: formId, question_id: currentQuestion.id, answer: answersRef.current[currentQuestion.id], review: reviewMode,
+              }, 'Could not check your answer. Please try again.')}
+              onAnswer={handleAnswerCheck}
+              onHintUsed={() => setHintsUsed(prev => new Set(prev).add(currentQuestion.id))}
+              onNext={handleNext}
             />
           )}
 
@@ -3742,7 +3791,7 @@ export function CourseTaker({
 
                   {/* -- Card footer: action bar -- */}
                   {(() => {
-                    if (questionType === 'sql_exercise' || questionType === 'python_exercise') {
+                    if (isCodeExercise(questionType)) {
                       // Footer handled inside the exercise player (full-screen overlay)
                       return null;
                     }

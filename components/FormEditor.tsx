@@ -42,6 +42,9 @@ import { LessonAudioPlayer } from '@/components/lesson/LessonAudioPlayer';
 import { loadLessonHtmlToDoc } from '@/components/lesson/loadLessonHtmlToDoc';
 import { QuestionTypePicker, TYPE_LABELS } from '@/components/create/QuestionTypePicker';
 import { CompareEditor } from '@/components/create/CompareEditor';
+import { AnswerCheckEditor } from '@/components/create/AnswerCheckEditor';
+import { emptyAnswerCheck, emptyAnswerCheckKey } from '@/lib/answer-check';
+import { loadAnswerKeys, withAnswerKeys } from '@/lib/answer-check-keys';
 import { newCompareQuestion } from '@/lib/compare';
 import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
 import { newChartBuildQuestion } from '@/lib/chart-build';
@@ -536,6 +539,11 @@ interface FormEditorProps {
   publishShare?: React.ReactNode;
 }
 
+const newAnswerCheckQuestion = (): Partial<CourseQuestion> => ({
+  options: [], correctAnswer: '', sqlTables: [], sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0,
+  answerCheck: emptyAnswerCheck(), answerCheckKey: emptyAnswerCheckKey(),
+});
+
 export default function FormEditor({ formId, contentType, onSaved, publishControls, publishFooter, publishShare }: FormEditorProps) {
   // The course page puts the save status and button in its header (see app/dashboard/[id]).
   const [saveSlots, setSaveSlots] = useState<{ status: HTMLElement; button: HTMLElement } | null>(null);
@@ -640,6 +648,9 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     if (!isLoading && savedSnapshot === null && currentSnapshot) setSavedSnapshot(currentSnapshot);
   }, [isLoading, currentSnapshot, savedSnapshot]);
   const isDirty = savedSnapshot !== null && currentSnapshot !== savedSnapshot;
+  const [isPublished, setIsPublished] = useState(false);
+  const savedQuestions = useMemo<CourseQuestion[] | undefined>(
+    () => (isPublished && savedSnapshot ? JSON.parse(savedSnapshot)[0]?.questions : undefined), [isPublished, savedSnapshot]);
 
   // Whatever is added to the outline (a question, lesson, module, downloads or LinkedIn step,
   // at the end or between rows) opens at once, ready to fill in. Only a single new item:
@@ -705,15 +716,24 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     setIsLoading(true);
     (async () => {
       if (contentType === 'course') {
-        const { data: course } = await supabase.from('courses').select('id, title, description, slug, cohort_ids, available_to_everyone, questions, fields, passmark, course_timer, learn_outcomes, learn_outcome_icons, points_enabled, points_base, points_system, post_submission, cover_image, cover_video, badge_image_url, deadline_days, theme, mode, font, custom_accent, category, partner_id, show_answers, lesson_timing, max_attempts, ai_tutor_enabled, difficulty, tags, tools').eq('id', formId).maybeSingle();
+        const { data: course } = await supabase.from('courses').select('id, title, description, slug, cohort_ids, available_to_everyone, questions, fields, passmark, course_timer, learn_outcomes, learn_outcome_icons, points_enabled, points_base, points_system, post_submission, cover_image, cover_video, badge_image_url, deadline_days, theme, mode, font, custom_accent, category, partner_id, show_answers, lesson_timing, max_attempts, ai_tutor_enabled, difficulty, tags, tools, status').eq('id', formId).maybeSingle();
         if (course) {
+          let questions: CourseQuestion[] = course.questions ?? [];
+          try {
+            const keys = await loadAnswerKeys(supabase, formId, questions);
+            questions = withAnswerKeys(questions, keys).map(q => (q.type === 'answer_check' && !q.answerCheckKey ? { ...q, answerCheckKey: emptyAnswerCheckKey() } : q));
+          } catch (err) {
+            // The exercise stays locked in the editor, and saving keeps the answers already stored.
+            console.error('[answer-check] could not load the private answers', err);
+          }
+          setIsPublished(course.status === 'published');
           setFormConfig({
             isCourse: true,
             title: course.title,
             description: course.description ?? '',
             coverImage: course.cover_image,
             coverVideo: normalizeCoverVideo(course.cover_video),
-            questions: course.questions ?? [],
+            questions,
             fields: course.fields ?? [],
             passmark: course.passmark,
             courseTimer: course.course_timer,
@@ -1144,6 +1164,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
           showToast('This URL slug is already taken. Try a different one.');
           return;
         }
+        // 422: a published course must stay complete, and the message says what to fix.
+        if (res.status === 422 && resJson?.error) { showToast(resJson.error, 'error', { persistent: true }); return; }
         throw new Error(resJson?.error || `Save failed (HTTP ${res.status})`);
       }
       if (resJson.registrationWarning) showToast(resJson.registrationWarning, 'info');
@@ -1293,6 +1315,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       written_response:    { options: [], correctAnswer: '', rubric: ['Answers the question directly', 'Reasoning is explained, not just asserted', 'Supported with a specific example or evidence', 'Clear and well organised'], context: '', expectedAnswer: '', writtenMaxWords: 200, minScore: 70 },
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
+      answer_check:        newAnswerCheckQuestion(),
       compare:             newCompareQuestion(),
       chart_fix:           newChartFixQuestion(),
       chart_find:          newChartFindQuestion(),
@@ -1373,6 +1396,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       written_response:    { options: [], correctAnswer: '', rubric: ['Answers the question directly', 'Reasoning is explained, not just asserted', 'Supported with a specific example or evidence', 'Clear and well organised'], context: '', expectedAnswer: '', writtenMaxWords: 200, minScore: 70 },
       sql_exercise:        { options: [], correctAnswer: '', sqlTables: [], sqlStarterCode: 'SELECT * FROM table_name LIMIT 10;', sqlSolution: '', sqlExpectedResult: undefined, sqlHints: [], sqlResultOrdered: false, sqlNumericTolerance: 0, sqlRequiredPatterns: [] },
       python_exercise:     { options: [], correctAnswer: '', pythonDatasets: [], pythonStarterCode: '# Write your solution here\n', pythonSolution: '', pythonExpectedOutput: '', pythonSetupCode: '', pythonHints: [] },
+      answer_check:        newAnswerCheckQuestion(),
       compare:             newCompareQuestion(),
       chart_fix:           newChartFixQuestion(),
       chart_find:          newChartFindQuestion(),
@@ -1410,6 +1434,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
       const isReview = ['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response'].includes(v);
       const isSql = v === 'sql_exercise';
       const isPython = v === 'python_exercise';
+      if (v === 'answer_check') {
+        if (qType !== v) handleUpdateQuestion(q.id, { type: v, ...newAnswerCheckQuestion(), sqlTables: q.sqlTables ?? [] });
+        return;
+      }
       if (v === 'compare') {
         if (qType !== 'compare') handleUpdateQuestion(q.id, { type: v, ...newCompareQuestion(), sqlTables: q.sqlTables ?? [] });
         return;
@@ -3175,7 +3203,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                               <Sparkles className="w-3.5 h-3.5" style={{ color: FE.muted }} />
                               {busyQuestionId === q.id && aiLoadingLabel === 'Generating lesson...' ? 'Generating...' : (q.lessonOnly ? 'Write lesson with AI' : 'Lesson')}
                             </button>
-                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'compare', 'chart_fix', 'chart_find'] as const).includes(qType as any) && (<>
+                            {!q.lessonOnly && !(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'answer_check', 'compare', 'chart_fix', 'chart_find'] as const).includes(qType as any) && (<>
                             <button
                               type="button"
                               onClick={() => generateQuestionAsset(q, 'generate_hint')}
@@ -3200,7 +3228,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                           {!q.lessonOnly && (<>
 
                           {/* Question text -- hidden for review types; they use the project brief field inside the config panel */}
-                          {!(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise'] as const).includes(qType as any) && (
+                          {!(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'answer_check'] as const).includes(qType as any) && (
                           <div>
                             <label className={labelCls} style={labelStyle}>Question</label>
                             <input type="text" value={q.question} onChange={e => handleUpdateQuestion(q.id, { question: e.target.value })} className={inputCls} style={inputStyle}
@@ -3243,6 +3271,9 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
 
                           {qType === 'compare' && (
                             <CompareEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} tablesField={renderSqlTables(q)} />
+                          )}
+                          {qType === 'answer_check' && (
+                            <AnswerCheckEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} tablesField={renderSqlTables(q)} saved={savedQuestions?.find(s => s.id === q.id)} />
                           )}
                           {qType === 'chart_fix' && <ChartFixEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}
                           {qType === 'chart_find' && <ChartFindEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}
@@ -3725,7 +3756,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                           )}
 
                           {/* Hint and explanation -- not shown for AI review types */}
-                          {!(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise'] as const).includes(qType as any) && (<>
+                          {!(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise', 'answer_check'] as const).includes(qType as any) && (<>
                           <div>
                             <label className={labelCls} style={labelStyle}>Hint <span style={{ color: FE.faint }}>(optional)</span></label>
                             <input

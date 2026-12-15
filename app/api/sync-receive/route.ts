@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
+import { saveAnswerKeys, sentAnswerKeys } from '@/lib/answer-check-keys';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
 import { ExperienceGuideResolutionError, resolveTransferredExperienceGuide } from '@/lib/experience-guide';
 import { normalizeAssignmentReviewSheetNames, normalizeCourseReviewSheetNames, normalizeExperienceReviewSheetNames } from '@/lib/excel-review-config';
@@ -60,6 +61,7 @@ export async function POST(req: NextRequest) {
     // Ingest boundary: the pushing platform may run an older version that still sends
     // legacy aliases (course_timer, points_enabled, ...). Collapse to canonical once, here.
     const cfg   = normalizeFormConfig(payload.config) as any;
+    const answerKeys = sentAnswerKeys(payload.config.questions);
 
     // Worksheet lists are cleaned where that is safe and refused where it is not, so an import
     // cannot leave a configuration behind that only fails later, on a student's review.
@@ -94,6 +96,7 @@ export async function POST(req: NextRequest) {
         console.error('[sync-receive] course update:', upErr.message);
         return NextResponse.json({ error: 'Failed to update course.' }, { status: 500 });
       }
+      await saveAnswerKeys(db, existing.id, answerKeys);
       return NextResponse.json({ id: existing.id, slug: existing.slug, type: 'course', action: 'updated' });
     }
 
@@ -123,7 +126,10 @@ export async function POST(req: NextRequest) {
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
       }).select('id, slug').single();
-      if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created' });
+      if (!error) {
+        await saveAnswerKeys(db, data.id, answerKeys);
+        return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created' });
+      }
       if (error.code === '23505') { attempt++; continue; }
       console.error('[sync-receive] course:', error.message);
       return NextResponse.json({ error: 'Failed to sync course.' }, { status: 500 });

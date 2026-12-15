@@ -5,7 +5,7 @@ import { motion } from 'motion/react';
 import {
   X, ListChecks, PenLine, ArrowUpDown, Image as ImageIcon, Images,
   Code2, Bot, Table2, BarChart2, ScrollText, MessageSquareText,
-  Database, Terminal, Download, Presentation, Columns2, Wrench, MousePointerClick, ChartColumnIncreasing,
+  Database, Terminal, Download, Presentation, Columns2, Wrench, MousePointerClick, ChartColumnIncreasing, ShieldQuestion,
 } from 'lucide-react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTheme } from '@/components/ThemeProvider';
@@ -27,6 +27,7 @@ export const TYPE_LABELS: Record<QuestionTypeOrDownloads, string> = {
   written_response:   'AI Written Response',
   sql_exercise:       'SQL Exercise',
   python_exercise:    'Python Exercise',
+  answer_check:       'Check the AI',
   compare:            'Pick a Card',
   chart_fix:          'Fix the Chart',
   chart_find:         'Find on the Chart',
@@ -76,6 +77,7 @@ const CATEGORIES: Array<{ label: string; color: string; types: TypeEntry[] }> = 
     types: [
       { value: 'sql_exercise',    label: 'SQL Exercise',    icon: <Database className="w-[15px] h-[15px]" /> },
       { value: 'python_exercise', label: 'Python Exercise', icon: <Terminal  className="w-[15px] h-[15px]" /> },
+      { value: 'answer_check',    label: 'Check the AI',    icon: <ShieldQuestion className="w-[15px] h-[15px]" /> },
       { value: 'code',            label: 'Code Snippet',    icon: <Code2     className="w-[15px] h-[15px]" /> },
     ],
   },

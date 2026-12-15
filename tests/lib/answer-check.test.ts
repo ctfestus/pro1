@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { checkReason, parseAnswerNumber, type AnswerCheckKey } from '@/lib/answer-check';
+import { checkReason, parseAnswerNumber, sameAnswer, type AnswerCheckKey } from '@/lib/answer-check';
 import { answerCheckVersion, checkFix } from '@/lib/answer-check-server';
 
 // Example data only. Real exercises stay out of the repository, which is public.
@@ -55,6 +55,19 @@ describe('checkFix', () => {
     await expect(checkFix({ tables, key: { ...key, correctQuery: 'SELECT nope FROM sales' }, query: 'SELECT 300' })).rejects.toThrow(/correct query fails/);
   });
 
+  it('does not mark a result too long to compare in full', async () => {
+    // The first 5,000 rows match and the rest do not.
+    const long = { correctQuery: 'SELECT range AS n FROM range(6000)', hiddenCases: [] };
+    await expect(checkFix({ tables, key: long, query: 'SELECT CASE WHEN range < 5000 THEN range ELSE 0 END FROM range(6000)' })).rejects.toThrow(/too many rows to mark/);
+    const short = { correctQuery: 'SELECT range AS n FROM range(5000)', hiddenCases: [] };
+    expect((await checkFix({ tables, key: short, query: 'SELECT range FROM range(6000)' })).passed).toBe(false);
+  });
+
+  it('does not accept 0 for a total of NULL', async () => {
+    const none = { correctQuery: "SELECT SUM(amount) FROM sales WHERE sold_on > '2030-01-01'", hiddenCases: [] };
+    expect((await checkFix({ tables, key: none, query: 'SELECT 0', numericTolerance: 1 })).passed).toBe(false);
+  });
+
   describe('a result with a row for each month', () => {
     const byMonth = { correctQuery: 'SELECT month(sold_on) AS month_number, SUM(amount) AS total FROM sales GROUP BY 1 ORDER BY 1', hiddenCases: [] };
     const run = (query: string, ordered = false) => checkFix({ tables, key: byMonth, query, ordered }).then(r => r.passed);
@@ -71,10 +84,59 @@ describe('checkFix', () => {
   });
 });
 
+describe('sameAnswer', () => {
+  const res = (...rows: unknown[][]) => ({ columns: rows[0].map((_, i) => `c${i}`), rows });
+
+  it('applies the tolerance the same way with and without row order', () => {
+    const want = res(['a', 10], ['b', 20]);
+    for (const ordered of [true, false]) {
+      expect(sameAnswer(res(['a', 10.4], ['b', 19.6]), want, { ordered, numericTolerance: 0.5 })).toBe(true);
+      expect(sameAnswer(res(['a', 10.6], ['b', 20]), want, { ordered, numericTolerance: 0.5 })).toBe(false);
+      expect(sameAnswer(res(['a', 10.4], ['b', 20]), want, { ordered })).toBe(false);
+      expect(sameAnswer(res(['a', 0.1 + 0.2]), res(['a', 0.3]), { ordered })).toBe(true);
+    }
+    expect(sameAnswer(res(['b', 19.6], ['a', 10.4]), want, { numericTolerance: 0.5 })).toBe(true);
+    expect(sameAnswer(res(['b', 19.6], ['a', 10.4]), want, { numericTolerance: 0.5, ordered: true })).toBe(false);
+  });
+
+  it('pairs each row once, even when a row is close to several', () => {
+    const tol = { numericTolerance: 1 };
+    expect(sameAnswer(res([1], [0]), res([1], [2]), tol)).toBe(true);
+    expect(sameAnswer(res([2], [1], [0]), res([3], [2], [1]), tol)).toBe(true);
+    expect(sameAnswer(res([1], [1]), res([1], [3]), tol)).toBe(false);
+  });
+
+  it('keeps NULL apart from zero, empty text and the word null', () => {
+    for (const ordered of [true, false]) for (const numericTolerance of [0, 1]) {
+      const o = { ordered, numericTolerance };
+      for (const other of [0, '', '0', 'null', false]) {
+        expect(sameAnswer(res([null]), res([other]), o)).toBe(false);
+        expect(sameAnswer(res([other]), res([null]), o)).toBe(false);
+      }
+      expect(sameAnswer(res([null]), res([null]), o)).toBe(true);
+      expect(sameAnswer(res(['']), res([0]), o)).toBe(false);
+    }
+  });
+
+  it('never passes part of a result', () => {
+    const cut = { ...res([1], [2]), totalRows: 9, capped: true };
+    expect(sameAnswer(cut, cut)).toBe(false);
+    expect(sameAnswer(res([1], [2]), cut)).toBe(false);
+    expect(sameAnswer(cut, res([1], [2]))).toBe(false);
+  });
+});
+
 describe('step 2', () => {
   it('reads amounts as people type them', () => {
     expect(['8500', '8,500', 'GHS 8,500', 'ghc8500', '20%', ' 20 ', '-20', '2.5'].map(parseAnswerNumber)).toEqual([8500, 8500, 8500, 8500, 20, 20, -20, 2.5]);
     expect(['', 'abc', '20 or 30', '1-2', '--5', null].map(parseAnswerNumber)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('rejects symbols and separators in the wrong place', () => {
+    for (const bad of ['2%0', '%20', '8,5,00', '85,00', '8,,500', 'G8500', '8GHS500', '$%20', '+-2', '1.2.3', '20%%', '1e3', '2 0']) {
+      expect([bad, parseAnswerNumber(bad)]).toEqual([bad, null]);
+    }
+    expect(['8 500', '1,234,567.5', '-GHS 8,500', 'GHS -8500', '8500 GHS', '\u20b5500'].map(parseAnswerNumber)).toEqual([8500, 1234567.5, -8500, -8500, 8500, 500]);
   });
 
   it('checks the choice and the number separately, and keeps the sign', () => {
