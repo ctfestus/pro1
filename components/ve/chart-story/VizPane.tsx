@@ -1,13 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { Table } from '@phosphor-icons/react';
 import { FormatSections, swatchBtn, type Section } from '@/components/ve/makeover/FormatSections';
 import { GalleryIcon, PaneTabIcon } from '@/components/ve/makeover/GalleryIcon';
 import { PBFONT, btn, makeoverTheme, workspaceTheme } from '@/components/ve/makeover/shared';
 import { MenuItem, SORTS, SortLabel, visualMenuStyles } from '@/components/ve/makeover/VisualMenu';
-import { HEAD_ROOM } from '@/lib/makeover-layout';
+import { HEAD_ROOM, PAGE_PAD } from '@/lib/makeover-layout';
 import { FIRST_SERIES, LAST_SERIES, STORY_COLORS, hasNoAxis, isFirstItem, type StoryChart, type StoryChartType, type StoryInk } from '@/lib/chart-story';
 import { fillOf } from './ChartRibbon';
 import { ELEMENTS, seriesChoices } from './ChartTools';
@@ -42,6 +42,9 @@ export const reportLook = (dark: boolean) => {
 
 /** The Visualize menu's colour: a step up from the sheet in dark, where a shadow does not show. */
 export const menuBg = (t: StoryTheme) => (t.isDark ? t.subtle : t.surface);
+
+/** The pane's width beside the canvas, and the least room the canvas needs to keep it there. */
+const PANE_W = 236, CANVAS_MIN = 440;
 
 const PB_HOVER = '.ve-pb:hover:not([aria-pressed="true"]){background-color:rgba(127,127,127,.12)!important}';
 
@@ -78,6 +81,19 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
   // A note sits by one label, so it needs one mark picked (of either series).
   const noteLabel = !sel || sel === FIRST_SERIES || sel === LAST_SERIES ? null : isFirstItem(sel) ? sel.slice(FIRST_SERIES.length + 1) : sel;
   const { choices, hint: seriesHint } = seriesChoices(chart, series);
+  // Too narrow for the chart and the pane side by side (as when the task's side panel is open): the pane goes above the canvas, in view.
+  const frameRef = useRef<HTMLDivElement>(null);
+  // Unknown until measured; the chart waits for it, so it is drawn at its real width.
+  const [stacked, setStacked] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
+    const el = frameRef.current;
+    if (!el) return;
+    const fit = () => setStacked(el.clientWidth < CANVAS_MIN + PANE_W);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Build visual: the series and the data; the chart types sit above them as in Power BI, and Sort is on the visual.
   const build: Section[] = [
@@ -118,13 +134,13 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
   ];
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', borderRadius: 8, overflow: 'hidden', fontFamily: PBFONT, color: P.text, background: P.pane,
+    <div ref={frameRef} style={{ display: 'flex', flexDirection: stacked ? 'column-reverse' : 'row', borderRadius: 8, overflow: 'hidden', fontFamily: PBFONT, color: P.text, background: P.pane,
       ...(t.isDark ? { boxShadow: `inset 0 0 0 1px ${P.line}` } : { boxShadow: '0 8px 32px rgba(0,0,0,0.08), 0 1px 3px rgba(0,0,0,0.06)' }) }}>
       <style>{PB_HOVER}</style>
-      <div style={{ flex: '999 1 440px', minWidth: 0, display: 'flex', flexDirection: 'column', background: canvas }}>
+      <div style={{ flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', background: canvas }}>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: 12 }}>
-          {/* The page leaves room above the visual for its header, as the chart makeover does. */}
-          <div style={{ flex: 1, padding: `${HEAD_ROOM}px 14px 14px`, background: page, boxShadow: pageShadow }}>
+          {/* The page's padding, as the chart makeover's, plus room above the visual for its header, so Sort clears the page edge. */}
+          <div style={{ flex: 1, padding: `${PAGE_PAD + HEAD_ROOM}px ${PAGE_PAD}px ${PAGE_PAD}px`, background: page, boxShadow: pageShadow }}>
             {/* The visual: a card on the page, selected while the learner builds it. */}
             <div data-keep-sel style={{ position: 'relative', padding: 10, borderRadius: 6, background: T.card,
               boxShadow: building ? `0 0 18px rgba(0,0,0,${t.isDark ? 0.55 : 0.16})` : 'none' }}>
@@ -143,7 +159,7 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
                   )}
                 </div>
               )}
-              {children}
+              {stacked !== null && children}
             </div>
           </div>
         </div>
@@ -155,11 +171,16 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
         </div>
       </div>
       {building && (
-        <div data-keep-sel style={{ flex: '1 1 230px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 14px 8px', background: P.pane,
-          ...(t.isDark ? { borderLeft: `1px solid ${P.line}` } : { boxShadow: '-6px 0 12px -8px rgba(0,0,0,0.18)', position: 'relative', zIndex: 1 }) }}>
-          <div style={{ fontSize: 17, fontWeight: 600 }}>Visualizations</div>
-          <div style={{ fontSize: 14, fontWeight: 600 }}>{tab === 'format' ? 'Format visual' : 'Build visual'}</div>
-          <div role="tablist" aria-label="Visual pane" style={{ display: 'flex', gap: 8, borderBottom: `1px solid ${P.line}` }}>
+        <div data-keep-sel style={{ flex: stacked ? 'none' : `0 0 ${PANE_W}px`, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 10, padding: '12px 14px 8px', background: P.pane,
+          ...(t.isDark ? { [stacked ? 'borderBottom' : 'borderLeft']: `1px solid ${P.line}` }
+            : { boxShadow: stacked ? '0 6px 12px -8px rgba(0,0,0,0.18)' : '-6px 0 12px -8px rgba(0,0,0,0.18)', position: 'relative', zIndex: 1 }) }}>
+          {/* Above the canvas the tabs sit beside the heading, so the pane stays short. */}
+          <div style={stacked ? { display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, borderBottom: `1px solid ${P.line}` } : { display: 'contents' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: stacked ? 10 : 0 }}>
+            <div style={{ fontSize: 17, fontWeight: 600 }}>Visualizations</div>
+            <div style={{ fontSize: 14, fontWeight: 600 }}>{tab === 'format' ? 'Format visual' : 'Build visual'}</div>
+          </div>
+          <div role="tablist" aria-label="Visual pane" style={{ display: 'flex', gap: 8, ...(stacked ? {} : { borderBottom: `1px solid ${P.line}` }) }}>
             {([['build', 'Build visual'], ['format', 'Format visual']] as const).map(([id, label]) => {
               const on = tab === id;
               return (
@@ -169,6 +190,7 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
                 </button>
               );
             })}
+          </div>
           </div>
           {tab === 'build' ? (
             <>
@@ -187,7 +209,7 @@ export function ReportFrame({ t, ink, chart, setChart, sel, labels, series, buil
               </div>
               <FormatSections sections={build} dark={t.isDark} isOpen={k => open[k] ?? true} toggle={k => setOpen(o => ({ ...o, [k]: !(o[k] ?? true) }))} />
             </>
-          ) : <FormatSections sections={format} dark={t.isDark} isOpen={k => !!open[k]} toggle={k => setOpen(o => ({ ...o, [k]: !o[k] }))} />}
+          ) : <FormatSections sections={format} dark={t.isDark} isOpen={k => !!open[k]} toggle={k => setOpen(o => ({ ...o, [k]: !o[k] }))} columns={stacked ? 2 : 1} />}
         </div>
       )}
     </div>

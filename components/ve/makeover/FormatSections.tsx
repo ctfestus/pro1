@@ -52,20 +52,22 @@ export function CustomSwatch({ value, onPick, surface, label }: { value: string;
   );
 }
 
-export function FormatSections({ sections, dark, isOpen, toggle }: {
+export function FormatSections({ sections, dark, isOpen, toggle, columns = 1 }: {
   sections: Section[];
   dark: boolean;
   isOpen: (key: string) => boolean;
   toggle: (key: string) => void;
+  /** Side by side columns, for a pane laid out wide. */
+  columns?: number;
 }) {
   const P = workspaceTheme(dark);
   const { segP, pInput, fieldLabel } = paneStyles(P);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
+    <div style={columns > 1 ? { columns, columnGap: 28 } : { display: 'flex', flexDirection: 'column' }}>
       {sections.map(sec => {
         const hasBody = !!(sec.text || sec.text2 || sec.seg || sec.select || sec.swatch || sec.rows || sec.body), open = hasBody && isOpen(sec.key);
         return (
-          <div key={sec.key} style={{ borderBottom: `1px solid ${P.line}`, padding: '2px 0' }}>
+          <div key={sec.key} style={{ borderBottom: `1px solid ${P.line}`, padding: '2px 0', breakInside: 'avoid' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
               {hasBody ? (
                 <button type="button" onClick={() => toggle(sec.key)} aria-expanded={open}
