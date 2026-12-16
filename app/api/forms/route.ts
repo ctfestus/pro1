@@ -6,6 +6,7 @@ import { requireRole, requireUser, isAuthError } from '@/lib/api-auth';
 import { normalizeFormConfig, validateFormConfig, normalizeQuestions, normalizePointsSystem, LEGACY_RUNTIME_POINTS_SYSTEM } from '@/lib/course-schema';
 import { extractDocImageUrls } from '@/lib/lesson-doc';
 import { cleanOutcomeIcons } from '@/lib/lesson-icons';
+import { dropUnsentColumns } from '@/lib/unsent-columns';
 import { sendAssignmentNotifications } from '@/lib/send-assignment-notification';
 import { refreshEventsStore } from '@/lib/events/store-cache';
 import { autoRegisterEventCohorts } from '@/lib/auto-register-event-cohorts';
@@ -360,7 +361,7 @@ export async function PUT(req: NextRequest) {
     updatePayload = { ...shared, badge_image_url: config.badgeImageUrl ?? null };
   }
 
-  const { error: updateError } = await supabase.from(found.table).update(updatePayload).eq('id', id);
+  const { error: updateError } = await supabase.from(found.table).update(dropUnsentColumns(updatePayload, body)).eq('id', id);
   if (updateError) {
     if (updateError.code === '23505') {
       return NextResponse.json({ error: 'slug already taken' }, { status: 409 });
