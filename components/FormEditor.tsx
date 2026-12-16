@@ -1132,7 +1132,17 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
           id: formId,
           title: configToSave.title,
           description: configToSave.description,
-          config: configToSave,
+          // The route keeps the saved value of anything not sent, and JSON drops undefined, so the
+          // settings the editor clears to undefined go as null.
+          config: {
+            ...configToSave,
+            customAccent: configToSave.customAccent ?? null,
+            courseTimer: configToSave.courseTimer ?? null,
+            maxAttempts: configToSave.maxAttempts ?? null,
+            ...(configToSave.eventDetails
+              ? { eventDetails: { ...configToSave.eventDetails, capacity: configToSave.eventDetails.capacity ?? null } }
+              : {}),
+          },
           cohort_ids: selectedCohortIds,
           ...(contentType === 'course' ? { available_to_everyone: courseAvailableToEveryone } : {}),
           ...(slugValue ? { slug: slugValue } : {}),
