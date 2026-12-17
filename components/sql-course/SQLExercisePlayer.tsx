@@ -580,6 +580,26 @@ export default function SQLExercisePlayer({
       : current);
   }, [firstTableName, saved?.query]);
 
+  // A solution revealed on an earlier visit: put it back in the editor under the "solution
+  // loaded" notice. Answers saved before the reveal stored the solution still hold the
+  // learner's last query or the starter code here.
+  useEffect(() => {
+    if (!saved?.solutionViewed || completed || examMode) return;
+    let cancelled = false;
+    const load = onRevealSolution
+      ? onRevealSolution(question.id, Number(saved.attempts ?? 0))
+      : Promise.resolve(String(question.sqlSolution ?? ''));
+    load.then(solution => {
+      if (cancelled || !solution) return;
+      setRevealedSolution(solution);
+      setQuery(solution);
+      setResetKey(k => k + 1);
+    }).catch(() => { /* keep the saved query */ });
+    return () => { cancelled = true; };
+    // Runs once on mount; the player is keyed by question.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768);
     check();
@@ -738,6 +758,9 @@ export default function SQLExercisePlayer({
       setRevealedSolution(solution);
       setSolutionRevealed(true);
       if (solution) setQuery(solution);
+      // The last error belongs to the learner's own query; drop it and its AI explanation.
+      setError('');
+      setErrorExplain('');
     } catch (err: any) {
       setSolutionError(err?.message || 'Could not load the solution.');
     } finally {

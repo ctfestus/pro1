@@ -271,7 +271,7 @@ describe('POST /api/course Python exercise security', () => {
         const result = () => {
           if (table === 'courses') return { data: { id: 'course1', user_id: 'owner1', status: 'published', cohort_ids: [], available_to_everyone: true, questions: [{ ...sqlQuestion, sqlSolution: 'SELECT 1 AS n' }] }, error: null };
           if (table === 'students') return { data: { role: 'student', cohort_id: 'co1' }, error: null };
-          if (table === 'course_attempts' && state.op === 'select') return { data: { id: 'attempt1', answers: {} }, error: null };
+          if (table === 'course_attempts' && state.op === 'select') return { data: { id: 'attempt1', answers: { sql1: JSON.stringify({ query: 'SELECT ___ FROM t', attempts: 2 }) } }, error: null };
           return { data: null, error: null };
         };
         const builder: any = {
@@ -321,6 +321,8 @@ describe('POST /api/course Python exercise security', () => {
       passed: false,
       solutionViewed: true,
       attempts: 2,
+      // The solution replaces the last attempt, so a reload restores it into the editor.
+      query: 'SELECT 1 AS n',
     });
   });
 
