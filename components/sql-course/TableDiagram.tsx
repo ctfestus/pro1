@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Key, LinkSimple, Table } from '@phosphor-icons/react';
 import type { SQLRuntime } from '@/lib/sql-engine';
 import type { TableLink } from '@/lib/sql-relationships';
@@ -176,6 +176,21 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
 
   const { cards, width, height } = useMemo(() => layout(tables, links), [tables, links]);
   const { lines, extraWidth, extraHeight } = useMemo(() => route(links, cards), [links, cards]);
+  const fullWidth = width + extraWidth;
+  const fullHeight = height + extraHeight;
+
+  // Shrink the drawing to fit the space it has, so the whole diagram shows in the results pane.
+  // Never below half size, where the column names stop being readable: past that it scrolls.
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setArea({ w: el.clientWidth, h: el.clientHeight }));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const scale = area ? Math.max(0.5, Math.min(1, area.w / fullWidth, area.h / fullHeight)) : 1;
 
   const text = isDark ? '#ACB8C5' : '#111111';
   const muted = isDark ? '#A8B5C2' : '#555555';
@@ -206,7 +221,7 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
   const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
 
   return (
-    <div className="h-full overflow-auto px-4 pt-3 pb-4 flex flex-col gap-3" style={{ color: text }}>
+    <div className="h-full px-4 pt-3 pb-4 flex flex-col gap-3" style={{ color: text }}>
       <p className="text-[12px]" style={{ color: muted }}>
         {links.length
           ? 'Lines join the columns you match in ON. Hover a line, a table or a linked column to trace it.'
@@ -217,8 +232,10 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
           <li key={i}>{`${l.many.table}.${l.many.column} links to ${l.one.table}.${l.one.column}`}</li>
         ))}
       </ul>
-      <div className="relative flex-shrink-0 mx-auto" style={{ width: width + extraWidth, height: height + extraHeight }}>
-        <svg aria-hidden="true" width={width + extraWidth} height={height + extraHeight} className="absolute inset-0" style={{ overflow: 'visible', pointerEvents: 'none' }}>
+      <div ref={areaRef} className="flex-1 min-h-0 overflow-auto flex">
+      <div className="flex-shrink-0 m-auto" style={{ width: fullWidth * scale, height: fullHeight * scale }}>
+      <div className="relative" style={{ width: fullWidth, height: fullHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
+        <svg aria-hidden="true" width={fullWidth} height={fullHeight} className="absolute inset-0" style={{ overflow: 'visible', pointerEvents: 'none' }}>
           {lines.map(ln => {
             const on = active.has(ln.index);
             const stroke = on ? accentColor : focused ? faint : line;
@@ -290,8 +307,10 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
           );
         })}
       </div>
+      </div>
+      </div>
       {links.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]" style={{ color: muted }}>
+        <div className="flex-shrink-0 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]" style={{ color: muted }}>
           <span className="inline-flex items-center gap-1.5"><Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} />Key: every value is different</span>
           <span className="inline-flex items-center gap-1.5"><LinkSimple weight="duotone" className="w-3.5 h-3.5" />Points to a key in another table</span>
           <span><b style={{ color: text }}>1</b> and <b style={{ color: text }}>*</b>: one row on the 1 side can match many rows on the * side</span>
