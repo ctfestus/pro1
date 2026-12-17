@@ -5,9 +5,9 @@ const r = (columns: string[], rows: unknown[][]): SQLResult => ({ columns, rows 
 const expected = r(['product', 'total_ghs'], [['Merchant Pay', 2700], ['Send Money', 2000], ['Bill Pay', 950]]);
 
 // Every case here fails the real check first, as in the route.
-function describe_(actual: SQLResult, exp: SQLResult, options = {}, query = '') {
+function describe_(actual: SQLResult, exp: SQLResult, options = {}, query = '', solution = '') {
   expect(compareResults(actual, exp, options).passed).toBe(false);
-  return describeSqlMismatch(actual, exp, options, query);
+  return describeSqlMismatch(actual, exp, options, query, solution);
 }
 
 describe('describeSqlMismatch', () => {
@@ -37,8 +37,19 @@ describe('describeSqlMismatch', () => {
   it('does not mention clauses the query does not have', () => {
     const more = describe_(r(expected.columns, [...expected.rows, ['Airtime', 350]]), expected, {}, 'SELECT product, amount_ghs AS total_ghs FROM transactions');
     const fewer = describe_(r(expected.columns, expected.rows.slice(0, 2)), expected, {}, "SELECT 'join where' AS product -- JOIN in a comment");
-    expect(more).toBe('Your result has more rows than expected. Check whether you need a WHERE filter.');
+    expect(more).toBe('Your result has more rows than expected. Check which records the question asks you to return.');
     expect(fewer).toBe('Your result has fewer rows than expected. Check that your query returns every row the question asks for.');
+  });
+
+  it('for too many rows, suggests only clauses the query or the saved solution uses', () => {
+    const exp = r(['region'], [['Northern'], ['Ashanti']]);
+    const all = r(['region'], [['Northern'], ['Ashanti'], ['Northern']]);
+    // Forgot DISTINCT: no WHERE suggestion, as the exercise needs no filter.
+    expect(describe_(all, exp, {}, 'SELECT region FROM sales', 'SELECT DISTINCT region FROM sales'))
+      .toBe('Your result has more rows than expected. Check whether you need DISTINCT.');
+    // Wrong LIMIT: points at the learner's own LIMIT.
+    expect(describe_(all, exp, {}, 'SELECT region FROM sales LIMIT 3', 'SELECT region FROM sales LIMIT 2'))
+      .toBe('Your result has more rows than expected. Check your LIMIT.');
   });
 
   it('reports an empty result as fewer rows', () => {

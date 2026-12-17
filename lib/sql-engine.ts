@@ -600,12 +600,17 @@ function listWords(items: string[]): string {
  * What kind of mistake a failed result shows, for the learner, without giving away expected
  * values or row counts: column count, column names, more or fewer rows, order, which columns'
  * values are off, or values paired up wrongly. Call it only after compareResults has failed.
- * Column names and the column count may appear, as the question states them. Given the learner's
- * query, the row and pairing messages point only at clauses it uses (or a filter it may need).
+ * Column names and the column count may appear, as the question states them. The row and pairing
+ * messages point only at clauses the learner's query uses or, for too many rows, ones the saved
+ * solution uses; with neither, they stay neutral.
  */
-export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}, query = ''): string {
-  const sql = stripSqlForValidation(query).toUpperCase();
-  const has = (clause: string) => new RegExp(`\\b${clause.replace(' ', '\\s+')}\\b`).test(sql);
+export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}, query = '', solution = ''): string {
+  const uses = (text: string) => {
+    const sql = stripSqlForValidation(text).toUpperCase();
+    return (clause: string) => new RegExp(`\\b${clause.replace(' ', '\\s+')}\\b`).test(sql);
+  };
+  const has = uses(query);
+  const inSolution = uses(solution);
   const tolerance = options.numericTolerance ?? 0;
   const want = expected.columns.length;
   if (actual.columns.length !== want) {
@@ -615,10 +620,15 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
     return columnRenameHint(actual, expected, options) ?? 'Check your column names and their order against the question.';
   }
   if (actual.rows.length > expected.rows.length) {
-    const check = [has('WHERE') ? 'your WHERE filter' : 'whether you need a WHERE filter'];
-    if (has('GROUP BY')) check.push('what you group by');
-    if (has('JOIN')) check.push('your joins');
-    return `Your result has more rows than expected. Check ${listWords(check)}.`;
+    // The learner's own clause, or one the solution uses that they may need.
+    const check = ([
+      ['WHERE', 'your WHERE filter', 'whether you need a WHERE filter'],
+      ['DISTINCT', 'your DISTINCT', 'whether you need DISTINCT'],
+      ['GROUP BY', 'what you group by', 'whether you need GROUP BY'],
+      ['JOIN', 'your joins', 'whether you need a join'],
+      ['LIMIT', 'your LIMIT', 'whether you need a LIMIT'],
+    ] as const).filter(([clause]) => has(clause) || inSolution(clause)).map(([clause, mine, needed]) => (has(clause) ? mine : needed));
+    return `Your result has more rows than expected. ${check.length ? `Check ${listWords(check)}.` : 'Check which records the question asks you to return.'}`;
   }
   if (actual.rows.length < expected.rows.length) {
     const check: string[] = [];
