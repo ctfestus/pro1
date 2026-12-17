@@ -12,6 +12,7 @@ import { sanitizeRichText } from '@/lib/sanitize';
 import { reviewGate, reviewPassed } from '@/lib/review-gate';
 import type { ReviewTarget } from '@/lib/review-target';
 import type { BusinessQuestion } from '@/lib/course-schema';
+import { businessQuestionSender } from '@/lib/business-question';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { toPlainText } from '@/lib/plain-text';
 import { textOn } from '@/lib/events/page-theme';
@@ -169,7 +170,7 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, d
           expectedAnswer: question.modelAnswer,
           minScore: question.minScore,
           maxWords: limit,
-          replyAs: [question.from, question.role].filter(Boolean).join(', '),
+          replyAs: businessQuestionSender(question),
           studentAnswer: answerText,
           ...(reviewTarget ? { reviewTarget } : {}),
         }),

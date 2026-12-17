@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
   if (!brief) {
     const resolved = await resolveReviewItem(auth, body?.reviewTarget, 'written_response', {
       question: body?.question, context: body?.context, expectedAnswer: body?.expectedAnswer,
-      rubric: body?.rubric, writtenMaxWords: body?.maxWords, minScore: body?.minScore,
+      rubric: body?.rubric, writtenMaxWords: body?.maxWords, minScore: body?.minScore, replyAs: body?.replyAs,
     });
     if ('response' in resolved) return resolved.response;
     settings = resolved.item;
@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
 
   // With a rubric the review is the rubric; the four-category audit is only for answers without one.
   const depthInstructions = rubric.length
-    ? rubricInstructions(rubric, 'the part of the answer, for example "Second paragraph"')
+    ? rubricInstructions(rubric, 'the part of the answer, for example "Second paragraph"', !!replyAs)
     : brief
     ? `Return:
 - overallScore: 0-100 (one decimal)
@@ -175,7 +175,18 @@ Return:
 - sections: the specific issues in the answer. For each -- name: the part of the answer it concerns (for example "Opening claim", "Second paragraph", "Conclusion"); severity: "critical", "improvement", or "suggestion"; title: a short issue name; detail: 1-2 sentences on the problem; recommendation: the concrete fix
 - topRecommendations: up to 3 highest-impact improvements, ordered by impact; fewer, or none, when the answer does not need them`;
 
-  const prompt = `You are an experienced instructor marking a student's written answer. You are rigorous about substance and generous about style: judge what the student demonstrates they understand, not whether they used your preferred phrasing.
+  // A business question reply is reviewed by the manager who asked, in their voice, guiding the
+  // analyst back to their own result rather than handing over the answer.
+  const voice = replyAs ? `
+VOICE: you are the manager who sent this request, shown in the thread as "${replyAs}". The reply comes from an analyst on your team. Grade it as above, but write every text field as that manager, in the first person, speaking to the analyst as "you", the way a manager writes to a colleague at work:
+- executiveSummary is your reply message. When the reply is right, react to it and say what you will do with it. When something is missing or wrong, say what does not add up and ask them to check their query result again.
+- Each rubricGrades comment and fix is in your voice too: what you saw in their reply, or where to look again.
+- Never give the answer away: no correct figures, no conclusion and no wording to copy. Guide them back to their own query result, such as which column or rows to look at again or what to compare, so they find it themselves.
+- Never write "the student", and never mention criteria, a rubric, marks or a score.
+` : '';
+  const prompt = `${replyAs
+    ? 'You are reviewing an analyst\'s reply to a request from their manager. You are rigorous about substance and generous about style: judge what the reply shows they understand, not whether they used your preferred phrasing.'
+    : 'You are an experienced instructor marking a student\'s written answer. You are rigorous about substance and generous about style: judge what the student demonstrates they understand, not whether they used your preferred phrasing.'}
 
 ${grounding ? `${grounding}\n\n` : ''}THE STUDENT'S ANSWER:
 """
@@ -191,14 +202,7 @@ Rules:
 - Be direct. No preamble, no filler, no praise that carries no information.
 
 ${REVIEW_GRADING_INSTRUCTIONS}
-${replyAs ? `
-VOICE: the student is an analyst on the team of ${replyAs}, replying to that person's message. Grade as above, but write every text field as ${replyAs}, in the first person, speaking to the analyst as "you":
-- executiveSummary is your reply message: 2-3 sentences, the way a manager answers a colleague in a chat. When the reply is right, react to it and say what you will do with it. When something is missing or wrong, say what does not add up and ask them to go back to their query result and check it.
-- Each rubricGrades comment and fix is also in your voice: what you saw in their reply, or what they should look at again.
-- When a point is missing or wrong, never give them the answer: no correct figures, no conclusion and no wording to copy. Point them back to their own query result instead, for example which column or rows to look at again or what to compare, so they work it out from the data.
-- Never write "the student", and never mention criteria, a rubric, marks or a score.
-` : ''}
-Return ONLY valid JSON. No markdown fences.`;
+${voice}Return ONLY valid JSON. No markdown fences.`;
 
   // Consume the daily quota only now, so a rejected or empty attempt never spent one.
   const charge = await checkRateLimit(auth, brief ? 'brief' : 'full');

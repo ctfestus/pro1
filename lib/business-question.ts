@@ -19,6 +19,11 @@ export function awaitsBusinessReply(question: any, answers: Record<string, unkno
   return hasBusinessQuestion(question) && !answers[businessReplyKey(question.id)];
 }
 
+/** Who the review of a reply is written as: the sender's name and role, or "your manager" when both are blank. */
+export function businessQuestionSender(question: Pick<BusinessQuestion, 'from' | 'role'>): string {
+  return [question.from, question.role].map(part => (part ?? '').trim()).filter(Boolean).join(', ') || 'your manager';
+}
+
 /** What the editor fills in when an instructor turns the business question on. */
 export const NEW_BUSINESS_QUESTION: BusinessQuestion = {
   from: '', role: '', message: '', modelAnswer: '', minScore: 60, maxWords: 100,
