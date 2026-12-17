@@ -537,19 +537,70 @@ export async function executeQuery(conn: any, sql: string, trusted = false, opti
   return { columns: result.schema.fields.map((field: any) => field.name), rows, totalRows, capped };
 }
 
-/**
- * When a result is right except for its column names, says which columns to rename, e.g.
- * "Your numbers are right. Rename amount to total_ghs." Otherwise null. The names are safe to
- * show: a well-written question already states them, and nothing about the values is revealed.
- */
-export function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): string | null {
+// When a result is right except for its column names, which columns to rename. Otherwise null.
+function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions): string | null {
   if (actual.columns.length !== expected.columns.length) return null;
   const renames = actual.columns
     .map((name, i) => ({ from: name, to: expected.columns[i] }))
     .filter(r => r.from.toLowerCase() !== r.to.toLowerCase());
   if (!renames.length) return null;
   if (!compareResults({ ...actual, columns: expected.columns }, expected, options).passed) return null;
-  return `Your numbers are right. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
+  return `Your results are correct. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
+}
+
+const GENERAL_SQL_MISMATCH = "Your result doesn't match the expected output yet. Re-check your columns, row count, and values.";
+
+// A value as the diagnosis compares it. With a tolerance, numbers are bucketed to it, so values the
+// ordered check would accept also count as equal here (the unordered check compares them exactly).
+// This only picks a message; pass or fail still comes from compareResults.
+function diagnosisKey(value: unknown, tolerance: number, columnName: string): string {
+  const v = normalizeComparableValue(value, tolerance, columnName);
+  return JSON.stringify(tolerance > 0 && typeof v === 'number' ? Math.round(v / tolerance) : v);
+}
+
+function sameCounts(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const counts = new Map<string, number>();
+  for (const k of a) counts.set(k, (counts.get(k) ?? 0) + 1);
+  for (const k of b) {
+    const n = counts.get(k);
+    if (!n) return false;
+    counts.set(k, n - 1);
+  }
+  return true;
+}
+
+/**
+ * What kind of mistake a failed result shows, for the learner, without giving away expected
+ * values or row counts: column count, column names, more or fewer rows, order, which columns'
+ * values are off, or values paired up wrongly. Call it only after compareResults has failed.
+ * Column names and the column count may appear, as the question states them.
+ */
+export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): string {
+  const tolerance = options.numericTolerance ?? 0;
+  const want = expected.columns.length;
+  if (actual.columns.length !== want) {
+    return `The question requires ${want} column${want === 1 ? '' : 's'}. Your result has ${actual.columns.length}.`;
+  }
+  if (actual.columns.some((c, i) => c.toLowerCase() !== expected.columns[i].toLowerCase())) {
+    return columnRenameHint(actual, expected, options) ?? 'Check your column names and their order against the question.';
+  }
+  if (actual.rows.length > expected.rows.length) return 'Your result has more rows than expected. Check your filters, joins or grouping.';
+  if (actual.rows.length < expected.rows.length) return 'Your result has fewer rows than expected. Check your filters and join conditions.';
+
+  const rowKeys = (rows: unknown[][]) => rows.map(row => JSON.stringify(row.map((v, i) => diagnosisKey(v, tolerance, expected.columns[i]))));
+  const sameRows = sameCounts(rowKeys(actual.rows), rowKeys(expected.rows));
+  if (options.ordered && sameRows) return 'Your results are correct but in the wrong order. Check your ORDER BY clause.';
+
+  const off = expected.columns.filter((column, i) => !sameCounts(
+    actual.rows.map(row => diagnosisKey(row[i], tolerance, column)),
+    expected.rows.map(row => diagnosisKey(row[i], tolerance, column)),
+  ));
+  if (off.length) {
+    return `The values in ${off.join(' and ')} do not match. Check your calculation${off.length > 1 ? 's' : ''}.`;
+  }
+  if (!sameRows) return 'The individual column values are correct, but they are grouped together incorrectly. Check your JOIN or GROUP BY.';
+  return GENERAL_SQL_MISMATCH;
 }
 
 export function compareResults(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): SQLCompareResult {

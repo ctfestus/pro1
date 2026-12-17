@@ -201,7 +201,8 @@ describe('POST /api/course Python exercise security', () => {
     });
     expect(JSON.stringify(body.feedback)).not.toContain('hidden-value');
     expect(JSON.stringify(body.feedback)).not.toContain('second-row');
-    expect(body.feedback.message).toMatch(/doesn't match/i);
+    expect(body.feedback.message).toMatch(/fewer rows/i);
+    expect(body.feedback.message).not.toMatch(/\d/);
   });
 
   it('names the columns to rename when only the column names are wrong', async () => {
@@ -230,10 +231,10 @@ describe('POST /api/course Python exercise security', () => {
     const body = await res.json();
     expect(body.passed).toBe(false);
     expect(body.proof).toBeUndefined();
-    expect(body.feedback.message).toBe('Your numbers are right. Rename amount to total_ghs.');
+    expect(body.feedback.message).toBe('Your results are correct. Rename amount to total_ghs.');
   });
 
-  it('keeps the general message when the names and the values are both wrong', async () => {
+  it('asks to check names and order when the names and the values are both wrong', async () => {
     authed(makeSupabaseStub({
       courses: {
         data: {
@@ -258,8 +259,8 @@ describe('POST /api/course Python exercise security', () => {
 
     const body = await res.json();
     expect(body.passed).toBe(false);
-    expect(body.feedback.message).toMatch(/doesn't match/i);
-    expect(JSON.stringify(body.feedback)).not.toContain('total_ghs');
+    expect(body.feedback.message).toBe('Check your column names and their order against the question.');
+    expect(JSON.stringify(body.feedback)).not.toContain('2700');
   });
 
   it('records SQL solution viewing server-side before returning the solution', async () => {
