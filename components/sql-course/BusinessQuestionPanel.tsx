@@ -49,8 +49,8 @@ function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase() || 'M';
 }
 
-/** The review in the space a message panel has: the verdict and the AI's summary, then each
- *  criterion as a bullet under what worked or what to change. */
+/** The review in the space a message panel has: the verdict, then each criterion as a bullet under
+ *  what worked or what to change. The sender's reply comes before it, as a message in the thread. */
 function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; isDark: boolean; children?: ReactNode }) {
   const grades = result.rubricGrades ?? [];
   const text  = isDark ? '#ACB8C5' : '#111111';
@@ -68,7 +68,6 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
         {result.passed ? <CheckCircle weight="fill" className="h-3.5 w-3.5" /> : <XCircle weight="fill" className="h-3.5 w-3.5" />}
         {result.passed ? 'Passed' : 'Not passed yet'}
       </span>
-      {result.feedback && <p className="mt-2.5 text-[13px] leading-relaxed" style={{ color: text }}>{result.feedback}</p>}
       {parts.map(part => (
         <div key={part.label}>
           <p className="mb-1.5 mt-3.5 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide" style={{ color: muted }}>
@@ -169,6 +168,7 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, d
           expectedAnswer: question.modelAnswer,
           minScore: question.minScore,
           maxWords: limit,
+          replyAs: [question.from, question.role].filter(Boolean).join(', '),
           studentAnswer: answerText,
           ...(reviewTarget ? { reviewTarget } : {}),
         }),
@@ -244,6 +244,11 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, d
 
       {saved && !editing && !sending && (
         <>
+          {saved.result?.feedback && (
+            <div className="max-w-[92%] whitespace-pre-wrap rounded-[4px_12px_12px_12px] px-3.5 py-2.5 text-[13.5px] leading-relaxed" style={{ background: card, color: text }}>
+              {saved.result.feedback}
+            </div>
+          )}
           {saved.result && (
             <ReplyReview result={saved.result} isDark={isDark}>
               {onSave && !passed && triesLeft > 0 && (

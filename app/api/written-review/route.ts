@@ -144,6 +144,8 @@ export async function POST(req: NextRequest) {
   // answer for lacking depth it had no room for, or ask for additions that would breach the cap.
   const rawMaxWords    = Math.floor(Number(brief ? body?.maxWords : settings?.writtenMaxWords));
   const maxWords       = Number.isFinite(rawMaxWords) && rawMaxWords > 0 ? Math.min(rawMaxWords, 5000) : 0;
+  // Set only on a business question reply (lib/review-target): who sent the request the student answered.
+  const replyAs        = brief ? '' : clampText(settings?.replyAs, 200);
 
   const grounding = [
     question       ? `QUESTION / TASK:\n${question}` : '',
@@ -189,7 +191,12 @@ Rules:
 - Be direct. No preamble, no filler, no praise that carries no information.
 
 ${REVIEW_GRADING_INSTRUCTIONS}
-
+${replyAs ? `
+VOICE: the student is an analyst on the team of ${replyAs}, replying to that person's message. Grade as above, but write every text field as ${replyAs}, in the first person, speaking to the analyst as "you":
+- executiveSummary is your reply message: 2-3 sentences, the way a manager answers a colleague in a chat. React to what they told you and say what you will do with it. If something is missing or wrong, say plainly what you still need from them.
+- Each rubricGrades comment and fix is also in your voice: what you saw in their reply, or what you still need.
+- Never write "the student", and never mention criteria, a rubric, marks or a score.
+` : ''}
 Return ONLY valid JSON. No markdown fences.`;
 
   // Consume the daily quota only now, so a rejected or empty attempt never spent one.

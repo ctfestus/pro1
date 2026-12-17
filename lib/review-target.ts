@@ -78,6 +78,8 @@ function businessQuestionReviewItem(question: any): Record<string, unknown> {
     rubric: bq.rubric,
     minScore: bq.minScore ?? BUSINESS_QUESTION_PASS_MARK,
     writtenMaxWords: bq.maxWords,
+    // The review is written back as the sender's reply, not as a marker's report.
+    replyAs: sender,
   };
 }
 
