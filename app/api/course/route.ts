@@ -326,8 +326,12 @@ async function markSolutionViewed(
   studentId: string,
   questionId: string,
   attempts: unknown,
+  // Extra answer fields to save with the flag. The SQL player restores `query` into its editor
+  // on reload, so the reveal saves the solution there.
+  savedAnswer: Record<string, string> = {},
 ) {
   const answerPatch = {
+    ...savedAnswer,
     passed: false,
     solutionViewed: true,
     attempts: Number.isFinite(Number(attempts)) ? Number(attempts) : 0,
@@ -518,9 +522,10 @@ export async function POST(req: NextRequest) {
       const question = (Array.isArray(course?.questions) ? course.questions : [])
         .find((q: any) => q?.id === question_id && q?.type === 'sql_exercise');
       if (!question) return NextResponse.json({ error: 'SQL exercise not found.' }, { status: 404 });
-      await markSolutionViewed(supabase, course_id, sessionUser.id, question_id, attempts);
+      const solution = String(question.sqlSolution ?? '');
+      await markSolutionViewed(supabase, course_id, sessionUser.id, question_id, attempts, { query: solution });
 
-      return NextResponse.json({ solution: String(question.sqlSolution ?? '') });
+      return NextResponse.json({ solution });
     } catch (err: any) {
       console.error('[course/get-sql-solution]', err);
       return NextResponse.json({ error: 'Failed to load SQL solution.' }, { status: 500 });
