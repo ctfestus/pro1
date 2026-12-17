@@ -43,14 +43,15 @@ const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
 ]));
 
 const vscLightHighlight = syntaxHighlighting(HighlightStyle.define([
-  { tag: tags.keyword,             color: '#0000ff', fontWeight: '600' },
+  // Keywords use the dark theme's blue rather than pure #0000ff, which reads as the brand primary.
+  { tag: tags.keyword,             color: '#569cd6', fontWeight: '600' },
   { tag: tags.string,              color: '#a31515' },
   { tag: tags.number,              color: '#098658' },
   { tag: tags.comment,             color: '#008000', fontStyle: 'italic' },
   { tag: tags.lineComment,         color: '#008000', fontStyle: 'italic' },
   { tag: tags.blockComment,        color: '#008000', fontStyle: 'italic' },
-  { tag: tags.bool,                color: '#0000ff' },
-  { tag: tags.null,                color: '#0000ff' },
+  { tag: tags.bool,                color: '#569cd6' },
+  { tag: tags.null,                color: '#569cd6' },
   { tag: tags.special(tags.string),color: '#a31515' },
   // identifiers stay default (#1e1e1e) -- set via editor theme
 ]));
@@ -449,6 +450,8 @@ export default function SQLExercisePlayer({
   const [sheetMinimized, setSheetMinimized] = useState(false);
   // Held here, not in the panel, so a reply being written survives switching tabs or lowering the sheet.
   const [replyDraft, setReplyDraft] = useState('');
+  // The request arrives with motion once; reopening the tab later shows it at once.
+  const [requestArrived, setRequestArrived] = useState(false);
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -927,7 +930,7 @@ export default function SQLExercisePlayer({
             {/* Message tab: the business question (phones show it as a sheet instead) */}
             {leftTab === 'message' && showRequest && !isMobile && businessQuestion && (
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
-              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})} animateIn={!requestArrived} onAnimated={() => setRequestArrived(true)}
                 isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
             </div>
             )}
@@ -1324,7 +1327,7 @@ export default function SQLExercisePlayer({
             </button>
             {!sheetMinimized && (
               <div className="min-h-0 overflow-y-auto px-2 pb-2">
-                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})} animateIn={!requestArrived} onAnimated={() => setRequestArrived(true)}
                   isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
               </div>
             )}
