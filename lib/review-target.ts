@@ -24,7 +24,7 @@ export function findReviewItem(target: ReviewTarget, stored: any, type: ReviewTy
       .find((q: any) => q?.id === target.itemId) ?? null;
     if (question?.type === type) return question;
     // The reply to an SQL exercise's business question is marked as a written response.
-    if (type === 'written_response' && question?.type === 'sql_exercise' && question.businessQuestion?.message) {
+    if (type === 'written_response' && question?.type === 'sql_exercise' && toPlainText(question.businessQuestion?.message)) {
       return businessQuestionReviewItem(question);
     }
     return null;
@@ -71,7 +71,7 @@ function businessQuestionReviewItem(question: any): Record<string, unknown> {
     resultText ? `The result of the correct query, which the student can see:\n${resultText}` : '',
   ].filter(Boolean).join('\n\n');
   return {
-    question: bq.message,
+    question: toPlainText(bq.message),
     context,
     expectedAnswer: bq.modelAnswer,
     rubric: bq.rubric,

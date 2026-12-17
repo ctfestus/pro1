@@ -3713,7 +3713,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                       </div>
                                       <div>
                                         <label className={labelCls} style={labelStyle}>Message</label>
-                                        <AiTextarea value={bq.message} onValueChange={value => setBq({ message: value })} className={`${inputCls} min-h-[72px] resize-y`} style={fieldStyle} placeholder="The request the learner replies to, using their query result." />
+                                        <RichTextEditor value={bq.message} onChange={html => setBq({ message: html })} bgOverride={FE.card} images="off" enableAiAssist placeholder="The request the learner replies to, using their query result." />
                                       </div>
                                       <div>
                                         <label className={labelCls} style={labelStyle}>Model answer <span style={{ color: FE.faint }}>(the AI marks against this, never shown to students)</span></label>

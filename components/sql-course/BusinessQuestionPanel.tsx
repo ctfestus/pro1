@@ -8,10 +8,12 @@
 import { useState } from 'react';
 import { CheckCircle, CircleNotch, PaperPlaneRight, XCircle } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
+import { sanitizeRichText } from '@/lib/sanitize';
 import { reviewGate, reviewPassed } from '@/lib/review-gate';
 import type { ReviewTarget } from '@/lib/review-target';
 import type { BusinessQuestion } from '@/lib/course-schema';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
+import { toPlainText } from '@/lib/plain-text';
 import type { ShortAnswerResult } from '@/components/ShortAnswerReviewResult';
 
 const MAX_REVIEWS = 2;
@@ -128,7 +130,7 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, i
         body: JSON.stringify({
           depth: 'full',
           // Used only for a staff preview of unsaved content; a saved slide is marked on its stored settings.
-          question: question.message,
+          question: toPlainText(question.message),
           rubric: question.rubric,
           expectedAnswer: question.modelAnswer,
           minScore: question.minScore,
@@ -179,9 +181,10 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, i
         )}
       </div>
 
-      <div className="whitespace-pre-wrap rounded-[4px_12px_12px_12px] px-3.5 py-2.5 text-[13.5px] leading-relaxed" style={{ background: card, color: text }}>
-        {question.message}
-      </div>
+      {/* The message is rich text from the editor. */}
+      <div className="rounded-[4px_12px_12px_12px] px-3.5 py-2.5 text-[13.5px] leading-relaxed [&_p]:my-0 [&_p+p]:mt-2 [&_ul]:my-1.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:my-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_a]:underline [&_strong]:font-semibold [&_table]:my-1.5 [&_td]:pr-3 [&_th]:pr-3 [&_th]:text-left"
+        style={{ background: card, color: text }}
+        dangerouslySetInnerHTML={{ __html: sanitizeRichText(question.message) }} />
 
       {saved && !editing && (
         <div className="max-w-[92%] self-end whitespace-pre-wrap rounded-[12px_4px_12px_12px] px-3.5 py-2.5 text-[13.5px] leading-relaxed text-white" style={{ background: accentColor }}>

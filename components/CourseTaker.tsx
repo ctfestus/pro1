@@ -45,6 +45,7 @@ import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
+import { toPlainText } from '@/lib/plain-text';
 import type { BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 // Loaded only when a slide needs them, so a course without AI reviews, PDFs, code or ordering
@@ -2271,7 +2272,7 @@ export function CourseTaker({
       }
     }
     // A passed query with a business question still to answer resumes on this slide, not the next.
-    const awaitingReply = countsAsPassed && !!currentQuestion.businessQuestion?.message?.trim() && !answersRef.current[`__reply_${currentQuestion.id}`];
+    const awaitingReply = countsAsPassed && !!toPlainText(currentQuestion.businessQuestion?.message) && !answersRef.current[`__reply_${currentQuestion.id}`];
     saveProgress(newAnswers, ((countsAsPassed && !awaitingReply) || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
   };
 

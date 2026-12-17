@@ -26,6 +26,7 @@ import { HtmlEmbedFrame } from '@/components/HtmlEmbedFrame';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import type { LessonDoc } from '@/lib/lesson-doc';
 import type { ReviewTarget } from '@/lib/review-target';
+import { toPlainText } from '@/lib/plain-text';
 import BusinessQuestionPanel, { parseBusinessReply, RequestDot, type BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
@@ -537,7 +538,7 @@ export default function SQLExercisePlayer({
   const busy       = running || checking;
   const lesson     = question.lesson as { title?: string; body?: string; doc?: LessonDoc; imageUrl?: string; videoUrl?: string } | undefined;
   // The business question opens once the query passes, and Continue waits for a reply.
-  const businessQuestion = !examMode && onBusinessReply && question.businessQuestion?.message?.trim() ? question.businessQuestion : null;
+  const businessQuestion = !examMode && onBusinessReply && toPlainText(question.businessQuestion?.message) ? question.businessQuestion : null;
   const reply      = useMemo(() => parseBusinessReply(businessReply), [businessReply]);
   const showRequest = !!businessQuestion && completed;
   const awaitingReply = showRequest && !reply;
