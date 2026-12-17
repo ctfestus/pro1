@@ -26,7 +26,7 @@ import { HtmlEmbedFrame } from '@/components/HtmlEmbedFrame';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import type { LessonDoc } from '@/lib/lesson-doc';
 import type { ReviewTarget } from '@/lib/review-target';
-import { toPlainText } from '@/lib/plain-text';
+import { hasBusinessQuestion } from '@/lib/business-question';
 import BusinessQuestionPanel, { parseBusinessReply, RequestDot, type BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
@@ -104,7 +104,7 @@ interface Props {
   isFirstTaskForLesson?: boolean;
   examMode?: boolean;   // certifications: hide hints + View Solution (no answers shown in an exam)
   // The learner's saved reply to question.businessQuestion (answers.__reply_<id>), and where to save
-  // a new one. Without onBusinessReply the request is not shown.
+  // a new one. Without onBusinessReply (a completed course) a saved reply is shown read-only.
   businessReply?: string;
   onBusinessReply?: (reply: BusinessReply) => void;
   reviewTarget?: ReviewTarget;
@@ -444,6 +444,8 @@ export default function SQLExercisePlayer({
   const [hintShown, setHintShown]     = useState(false);
   const [leftTab, setLeftTab]         = useState<'lesson' | 'hint' | 'message'>('lesson');
   const [sheetMinimized, setSheetMinimized] = useState(false);
+  // Held here, not in the panel, so a reply being written survives switching tabs or lowering the sheet.
+  const [replyDraft, setReplyDraft] = useState('');
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -538,10 +540,10 @@ export default function SQLExercisePlayer({
   const busy       = running || checking;
   const lesson     = question.lesson as { title?: string; body?: string; doc?: LessonDoc; imageUrl?: string; videoUrl?: string } | undefined;
   // The business question opens once the query passes, and Continue waits for a reply.
-  const businessQuestion = !examMode && onBusinessReply && toPlainText(question.businessQuestion?.message) ? question.businessQuestion : null;
   const reply      = useMemo(() => parseBusinessReply(businessReply), [businessReply]);
+  const businessQuestion = !examMode && hasBusinessQuestion(question) && (onBusinessReply || reply) ? question.businessQuestion : null;
   const showRequest = !!businessQuestion && completed;
-  const awaitingReply = showRequest && !reply;
+  const awaitingReply = showRequest && !reply && !!onBusinessReply;
 
   useEffect(() => {
     if (saved?.query || !firstTableName) return;
@@ -921,8 +923,8 @@ export default function SQLExercisePlayer({
             {/* Message tab: the business question (phones show it as a sheet instead) */}
             {leftTab === 'message' && showRequest && !isMobile && businessQuestion && (
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
-              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget}
-                isDark={isDark} accentColor={accentColor} onSave={r => onBusinessReply?.(r)} />
+              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft}
+                isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
             </div>
             )}
 
@@ -1318,8 +1320,8 @@ export default function SQLExercisePlayer({
             </button>
             {!sheetMinimized && (
               <div className="min-h-0 overflow-y-auto px-2 pb-2">
-                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget}
-                  isDark={isDark} accentColor={accentColor} onSave={r => onBusinessReply?.(r)} />
+                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft}
+                  isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
               </div>
             )}
           </div>

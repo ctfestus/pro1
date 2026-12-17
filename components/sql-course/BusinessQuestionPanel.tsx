@@ -89,15 +89,17 @@ export function RequestDot() {
   );
 }
 
-export default function BusinessQuestionPanel({ question, saved, reviewTarget, isDark, accentColor, onSave }: {
+export default function BusinessQuestionPanel({ question, saved, reviewTarget, draft, onDraftChange: setDraft, isDark, accentColor, onSave }: {
   question: BusinessQuestion;
   saved: BusinessReply | null;
   reviewTarget?: ReviewTarget;
+  draft: string;
+  onDraftChange: (draft: string) => void;
   isDark: boolean;
   accentColor: string;
-  onSave: (reply: BusinessReply) => void;
+  /** Absent on a completed course: the saved reply is shown, nothing can be sent. */
+  onSave?: (reply: BusinessReply) => void;
 }) {
-  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   // A saved reply that did not pass, or whose review never ran, can be sent again while tries remain.
   const [editing, setEditing] = useState(false);
@@ -111,11 +113,11 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, i
   const reviews = saved?.reviews ?? 0;
   const triesLeft = Math.max(0, MAX_REVIEWS - reviews);
   const passed = !!saved?.result?.passed;
-  const showComposer = !sending && (!saved || editing);
+  const showComposer = !!onSave && !sending && (!saved || editing);
 
   async function send() {
     const answerText = draft.trim().slice(0, MAX_ANSWER_CHARS);
-    if (!answerText || words > limit || sending) return;
+    if (!onSave || !answerText || words > limit || sending) return;
     setSending(true);
     setEditing(false);
     const base = { count: (saved?.count ?? 0) + 1, answerText, submittedAt: new Date().toISOString() };
@@ -160,7 +162,8 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, i
   }
 
   function tryAgain() {
-    setDraft(saved?.answerText ?? '');
+    // Keep an edit already under way (the panel may have been closed and reopened since).
+    if (!draft.trim()) setDraft(saved?.answerText ?? '');
     setEditing(true);
   }
 
@@ -207,7 +210,7 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, i
               Your reply is saved, so you can continue. {saved.reviewError}
             </p>
           )}
-          {!passed && triesLeft > 0 && (
+          {onSave && !passed && triesLeft > 0 && (
             <button type="button" onClick={tryAgain} className="self-start text-[12.5px] font-semibold" style={{ color: accentColor }}>
               Try again
             </button>

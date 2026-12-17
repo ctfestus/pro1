@@ -45,7 +45,7 @@ import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
-import { toPlainText } from '@/lib/plain-text';
+import { awaitsBusinessReply, businessReplyKey } from '@/lib/business-question';
 import type { BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 // Loaded only when a slide needs them, so a course without AI reviews, PDFs, code or ordering
@@ -756,7 +756,9 @@ export function CourseTaker({
         return;
       }
 
-      if (d.progress && d.progress.current_question_index > 0) {
+      // Saved answers also mean an attempt in progress: a passed query on the first slide still waiting
+      // for its business question reply is saved at index 0.
+      if (d.progress && (d.progress.current_question_index > 0 || Object.keys(d.progress.answers ?? {}).length > 0)) {
         // In-progress -- auto-resume from where they left off
         maxIdxRef.current = d.progress.current_question_index;
         setCurrentQuestionIndex(d.progress.current_question_index);
@@ -1203,7 +1205,10 @@ export function CourseTaker({
         const parsed = JSON.parse(rawAnswer);
         const passed = !!parsed?.passed && (q.type === 'sql_exercise' || q.type === 'python_exercise' ? !!parsed?.proof : true);
         const skipped = !!parsed?.skipped || !!parsed?.solutionViewed;
-        return { answered, completed: answered, skipped, failed: !passed && !skipped };
+        // A passed query is not complete while its business question waits for a reply, so the
+        // sidebar cannot unlock the next slide past it.
+        const completed = !(passed && awaitsBusinessReply(q, answers));
+        return { answered, completed, skipped, failed: !passed && !skipped };
       } catch {
         return { answered, completed: answered, skipped: false, failed: true };
       }
@@ -2272,16 +2277,17 @@ export function CourseTaker({
       }
     }
     // A passed query with a business question still to answer resumes on this slide, not the next.
-    const awaitingReply = countsAsPassed && !!toPlainText(currentQuestion.businessQuestion?.message) && !answersRef.current[`__reply_${currentQuestion.id}`];
+    const awaitingReply = countsAsPassed && awaitsBusinessReply(currentQuestion, answersRef.current);
     saveProgress(newAnswers, ((countsAsPassed && !awaitingReply) || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
   };
 
   // The reply to an SQL exercise's business question. It does not change the score: the query does.
   const handleBusinessReply = (reply: BusinessReply) => {
-    const newAnswers = { ...answersRef.current, [`__reply_${currentQuestion.id}`]: JSON.stringify(reply) };
+    const newAnswers = { ...answersRef.current, [businessReplyKey(currentQuestion.id)]: JSON.stringify(reply) };
     answersRef.current = newAnswers;
     setAnswers(newAnswers);
-    saveProgress(newAnswers, currentQuestionIndex + 1, score, totalPoints, streak, hintsUsed);
+    // On the last slide the learner still has to finish, so resume stays on it.
+    saveProgress(newAnswers, Math.min(currentQuestionIndex + 1, totalSlides - 1), score, totalPoints, streak, hintsUsed);
   };
 
   const handlePythonComplete = (payload: any) => {
@@ -2885,7 +2891,7 @@ export function CourseTaker({
               onNext={handleNext}
               isLastQuestion={currentQuestionIndex >= totalSlides - 1}
               isFirstTaskForLesson={isFirstTaskForLesson}
-              businessReply={answers[`__reply_${currentQuestion.id}`]}
+              businessReply={answers[businessReplyKey(currentQuestion.id)]}
               onBusinessReply={reviewMode ? undefined : handleBusinessReply}
               reviewTarget={formId ? { source: 'course', contentId: formId, itemId: currentQuestion.id } : undefined}
             />

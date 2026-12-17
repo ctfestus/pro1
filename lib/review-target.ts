@@ -11,6 +11,7 @@ import type { AuthedUser } from '@/lib/api-auth';
 import { canAccessAssignedVirtualExperience, parseExcelReviewTarget, type ExcelReviewTarget } from '@/lib/excel-review-config';
 import { toPlainText } from '@/lib/plain-text';
 import { lessonPlainText } from '@/lib/lesson-doc';
+import { hasBusinessQuestion } from '@/lib/business-question';
 
 export type ReviewTarget = ExcelReviewTarget;
 export type ReviewType = 'code_review' | 'excel_review' | 'document_review' | 'dashboard_critique' | 'written_response' | 'chart_story';
@@ -24,7 +25,7 @@ export function findReviewItem(target: ReviewTarget, stored: any, type: ReviewTy
       .find((q: any) => q?.id === target.itemId) ?? null;
     if (question?.type === type) return question;
     // The reply to an SQL exercise's business question is marked as a written response.
-    if (type === 'written_response' && question?.type === 'sql_exercise' && toPlainText(question.businessQuestion?.message)) {
+    if (type === 'written_response' && hasBusinessQuestion(question)) {
       return businessQuestionReviewItem(question);
     }
     return null;
