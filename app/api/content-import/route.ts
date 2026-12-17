@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
-import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
+import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeCoverVideo, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
+import { cleanOutcomeIcons } from '@/lib/lesson-icons';
+import { dropUnsentColumns } from '@/lib/unsent-columns';
 import { compareResults, SQLResult, SQLTableConfig } from '@/lib/sql-engine';
 import { computeServerSqlResult } from '@/lib/sql-engine-server';
 import { ExperienceGuideResolutionError, resolveTransferredExperienceGuide } from '@/lib/experience-guide';
@@ -186,7 +188,8 @@ export async function POST(req: NextRequest) {
     if (!body.config) return NextResponse.json({ error: 'config required' }, { status: 400 });
     // Ingest boundary: imported files may carry legacy aliases (timer, points_enabled, ...).
     // Collapse them to the canonical shape once, here, so the writes below read only canonical keys.
-    let cfg: any = normalizeFormConfig(body.config);
+    // isCourse makes it clean the level, tags and tools, which files written by hand may leave out.
+    let cfg: any = normalizeFormConfig({ ...body.config, isCourse: true });
 
     // Worksheet lists are cleaned where that is safe and refused where it is not, so an import
     // cannot leave a configuration behind that only fails later, on a student's review.
@@ -199,6 +202,21 @@ export async function POST(req: NextRequest) {
     const sqlWarnings = sqlPreflight.warnings;
 
     const title = body.title || cfg.title || 'Imported Course';
+    // Settings kept in their own columns. A file exported before they were added does not carry
+    // them, so a sync leaves the saved values alone (dropUnsentColumns reads the raw config).
+    const courseSettings = {
+      category:            cfg.category ?? null,
+      difficulty:          cfg.difficulty ?? null,
+      tags:                cfg.tags ?? [],
+      tools:               cfg.tools ?? [],
+      cover_video:         cfg.coverVideo ?? null,
+      learn_outcome_icons: cleanOutcomeIcons(cfg.learnOutcomes, cfg.learnOutcomeIcons),
+      badge_image_url:     cfg.badgeImageUrl ?? null,
+      lesson_timing:       cfg.lessonTiming ?? null,
+      show_answers:        cfg.showAnswers ?? 'per_question',
+      max_attempts:        cfg.maxAttempts ?? null,
+      ai_tutor_enabled:    cfg.enableAiTutor === true,
+    };
 
     if (importMode === 'sync') {
       const { data: existing } = await supabase
@@ -221,6 +239,7 @@ export async function POST(req: NextRequest) {
           points_base:     cfg.pointsSystem?.basePoints ?? 50,
           points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
           post_submission: cfg.postSubmission ?? null,
+          ...dropUnsentColumns(courseSettings, body),
         }).eq('id', existing.id);
         if (upErr) {
           console.error('[content-import] course update:', upErr.message);
@@ -255,6 +274,7 @@ export async function POST(req: NextRequest) {
         points_base:     cfg.pointsSystem?.basePoints ?? 50,
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
+        ...courseSettings,
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created', sqlWarnings });
       if (error.code === '23505') { attempt++; continue; }
@@ -275,6 +295,12 @@ export async function POST(req: NextRequest) {
     if (experienceSheets.error) return NextResponse.json({ error: experienceSheets.error }, { status: 400 });
 
     const title = body.title || cfg.title || 'Imported Virtual Experience';
+    // As for courses: a file from before these were added leaves the saved values alone on a sync.
+    const experienceSettings = {
+      tags:                Array.isArray(cfg.tags) ? cfg.tags.filter((t: unknown) => typeof t === 'string' && t.trim()) : [],
+      cover_video:         normalizeCoverVideo(cfg.coverVideo),
+      learn_outcome_icons: cleanOutcomeIcons(cfg.learnOutcomes, cfg.learnOutcomeIcons),
+    };
     const verifyGuide = async (publishing: boolean) => {
       try {
         return await resolveTransferredExperienceGuide({
@@ -327,6 +353,7 @@ export async function POST(req: NextRequest) {
           custom_accent:  cfg.customAccent ?? null,
           is_short_course: !!cfg.isShortCourse,
           badge_image_url: cfg.badgeImageUrl ?? null,
+          ...dropUnsentColumns(experienceSettings, body),
         }).eq('id', existing.id);
         if (upErr) {
           console.error('[content-import] VE update:', upErr.message);
@@ -372,6 +399,7 @@ export async function POST(req: NextRequest) {
         custom_accent:  cfg.customAccent ?? null,
         is_short_course: !!cfg.isShortCourse,
         badge_image_url: cfg.badgeImageUrl ?? null,
+        ...experienceSettings,
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'virtual_experience', action: 'created' });
       if (error.code === '23505') { attempt++; continue; }

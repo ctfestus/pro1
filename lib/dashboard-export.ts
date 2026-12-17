@@ -14,13 +14,41 @@ export function downloadJSON(data: any, name: string) {
   URL.revokeObjectURL(url);
 }
 
+// The dashboard's config leaves out settings that live in their own columns (level, tags, category,
+// cover video, ...). Read them from the row so an exported file carries them to the import
+// (app/api/content-import), which writes the same keys back.
+function exportConfig(form: any) {
+  if (form.content_type === 'course') return {
+    ...form.config,
+    category:          form.category ?? null,
+    difficulty:        form.difficulty ?? null,
+    tags:              form.tags ?? [],
+    tools:             form.tools ?? [],
+    coverVideo:        form.cover_video ?? null,
+    learnOutcomeIcons: form.learn_outcome_icons ?? {},
+    badgeImageUrl:     form.badge_image_url ?? null,
+    lessonTiming:      form.lesson_timing ?? null,
+    showAnswers:       form.show_answers ?? 'per_question',
+    maxAttempts:       form.max_attempts ?? null,
+    enableAiTutor:     form.ai_tutor_enabled === true,
+  };
+  if (form.content_type === 'virtual_experience') return {
+    ...form.config,
+    tags:              form.tags ?? [],
+    coverVideo:        form.cover_video ?? null,
+    learnOutcomeIcons: form.learn_outcome_icons ?? {},
+    isShortCourse:     form.is_short_course === true,
+  };
+  return form.config;
+}
+
 export function exportContent(form: any) {
   downloadJSON({
     exportVersion: 1,
     type: form.content_type,
     title: form.title,
     exportedAt: new Date().toISOString(),
-    config: form.config,
+    config: exportConfig(form),
   }, form.title);
 }
 
@@ -57,7 +85,7 @@ export async function exportAllInSection(forms: any[], contentType: string, labe
       type: f.content_type,
       title: f.title,
       exportedAt: new Date().toISOString(),
-      config: f.config,
+      config: exportConfig(f),
     }));
   downloadJSON({ exportVersion: 1, bulkExport: true, exportedAt: new Date().toISOString(), items }, label);
 }
