@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ArrowCounterClockwise, ArrowsOut, CaretRight, CheckCircle, CircleNotch, Database, DownloadSimple, Lightbulb, List, Play, Sparkle, X, XCircle } from '@phosphor-icons/react';
+import { ArrowCounterClockwise, ArrowsOut, CaretRight, CheckCircle, CircleNotch, Database, DownloadSimple, Lightbulb, List, Play, Sparkle, TreeStructure, X, XCircle } from '@phosphor-icons/react';
 import { EditorState } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers } from '@codemirror/view';
 import { defaultKeymap } from '@codemirror/commands';
@@ -28,6 +28,8 @@ import type { LessonDoc } from '@/lib/lesson-doc';
 import type { ReviewTarget } from '@/lib/review-target';
 import { hasBusinessQuestion } from '@/lib/business-question';
 import BusinessQuestionPanel, { parseBusinessReply, RequestDot, type BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
+import TableDiagram from '@/components/sql-course/TableDiagram';
+import { findTableLinks, type TableLink } from '@/lib/sql-relationships';
 
 const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.keyword,             color: '#569cd6', fontWeight: '600' },
@@ -116,7 +118,11 @@ interface Props {
 
 type DetailModal =
   | { type: 'cell'; title: string; value: unknown }
-  | { type: 'grid'; title: string; result: SQLResult | null };
+  | { type: 'grid'; title: string; result: SQLResult | null }
+  | { type: 'diagram'; title: string };
+
+// The diagram tab's id. Table names are letters, digits and underscores, so none can take it.
+const DIAGRAM_TAB = 'diagram:';
 
 function parseSaved(saved?: string) {
   if (!saved) return null;
@@ -457,6 +463,9 @@ export default function SQLExercisePlayer({
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
   const [exportingTable, setExportingTable] = useState('');
+  const [tableLinks, setTableLinks] = useState<TableLink[] | null>(null);
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [linksAttempt, setLinksAttempt] = useState(0);
   const resizingRef = useRef(false);
   const resizeStartX = useRef(0);
   const resizeStartW = useRef(0);
@@ -536,6 +545,17 @@ export default function SQLExercisePlayer({
     [tables],
   );
   const visibleResult = activeTab === 'result' ? result : (sampleResults[activeTab] ?? null);
+  const showDiagram = activeTab === DIAGRAM_TAB || modal?.type === 'diagram';
+
+  useEffect(() => {
+    if (!showDiagram || !runtime) return;
+    let live = true;
+    findTableLinks(runtime).then(
+      found => { if (live) { setTableLinks(found); setLinksFailed(false); } },
+      () => { if (live) setLinksFailed(true); },
+    );
+    return () => { live = false; };
+  }, [showDiagram, runtime, linksAttempt]);
   const hasChecker = !!question.sqlHasExpectedResult || !!question.sqlExpectedResult || !!question.sqlSolution?.trim();
   const availableHints: string[] = (question.sqlHints?.length ? question.sqlHints : question.hint ? [question.hint] : []);
   const hasHints = !examMode && availableHints.length > 0;
@@ -1159,7 +1179,8 @@ export default function SQLExercisePlayer({
             >
               <div className="flex items-center gap-1 overflow-x-auto no-scrollbar min-w-0">
                 {[
-                  { id: 'result' as const, label: 'query result' },
+                  { id: 'result', label: 'query result' },
+                  ...(tables.length > 1 ? [{ id: DIAGRAM_TAB, label: 'diagram' }] : []),
                   ...tables.map(t => ({ id: t.tableName, label: t.tableName })),
                 ].map(tab => {
                   const active = activeTab === tab.id;
@@ -1167,13 +1188,14 @@ export default function SQLExercisePlayer({
                     <button
                       key={tab.id}
                       type="button"
-                      onClick={() => { setActiveTab(tab.id); if (tab.id !== 'result') previewTable(tab.id); }}
-                      className="flex-shrink-0 h-8 px-3 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-colors"
+                      onClick={() => { setActiveTab(tab.id); if (tab.id !== 'result' && tab.id !== DIAGRAM_TAB) previewTable(tab.id); }}
+                      className="flex-shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[12px] font-semibold whitespace-nowrap transition-colors"
                       style={{
                         background: active ? subtle : 'transparent',
                         color: active ? text : muted,
                       }}
                     >
+                      {tab.id === DIAGRAM_TAB && <TreeStructure weight="duotone" className="w-3.5 h-3.5" />}
                       {tab.label}
                     </button>
                   );
@@ -1186,7 +1208,7 @@ export default function SQLExercisePlayer({
                   {visibleResult.capped ? ` (capped at ${STUDENT_RESULT_LIMIT})` : ''}
                 </span>
               )}
-              {(activeTab === 'result' ? !!result : !!runtime) && (
+              {activeTab !== DIAGRAM_TAB && (activeTab === 'result' ? !!result : !!runtime) && (
                 <button
                   type="button"
                   onClick={exportCurrent}
@@ -1203,7 +1225,9 @@ export default function SQLExercisePlayer({
               )}
               <button
                 type="button"
-                onClick={() => setModal({ type: 'grid', title: activeTab === 'result' ? 'Query result' : `${activeTab} sample`, result: visibleResult })}
+                onClick={() => setModal(activeTab === DIAGRAM_TAB
+                  ? { type: 'diagram', title: 'How the tables link' }
+                  : { type: 'grid', title: activeTab === 'result' ? 'Query result' : `${activeTab} sample`, result: visibleResult })}
                 className="flex-shrink-0 w-8 h-8 rounded-lg grid place-items-center transition-opacity hover:opacity-70"
                 style={{ background: subtle }}
                 title="Expand"
@@ -1303,6 +1327,27 @@ export default function SQLExercisePlayer({
                     </button>
                   </div>
                 </div>
+              ) : activeTab === DIAGRAM_TAB ? (
+                tableLinks
+                  ? <TableDiagram tables={tables} links={tableLinks} isDark={isDark} accentColor={accentColor} />
+                  : linksFailed ? (
+                    <div className="h-full flex flex-col items-center justify-center gap-3">
+                      <p className="text-[12px]" style={{ color: muted }}>The diagram did not load.</p>
+                      <button
+                        type="button"
+                        onClick={() => { setLinksFailed(false); setLinksAttempt(n => n + 1); }}
+                        className="h-8 px-3 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-80"
+                        style={{ background: subtle, color: text }}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="h-full flex items-center justify-center gap-2" style={{ color: muted }}>
+                      <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />
+                      <span className="text-[12px] font-medium">Loading diagram...</span>
+                    </div>
+                  )
               ) : sampleLoading === activeTab ? (
                 <div className="h-full flex items-center justify-center gap-2" style={{ color: muted }}>
                   <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />
@@ -1372,7 +1417,7 @@ export default function SQLExercisePlayer({
             <div className="flex-none flex items-center justify-between gap-3 px-5 py-4" style={{ background: headerBg }}>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-widest mb-1" style={{ color: accentColor }}>
-                  {modal.type === 'cell' ? 'Cell Value' : 'Data Preview'}
+                  {modal.type === 'cell' ? 'Cell Value' : modal.type === 'diagram' ? 'Table Diagram' : 'Data Preview'}
                 </p>
                 <h3 className="text-[14px] font-semibold">{modal.title}</h3>
               </div>
@@ -1404,6 +1449,10 @@ export default function SQLExercisePlayer({
                   style={{ background: isDark ? 'rgba(255,255,255,0.03)' : 'rgba(15,23,42,0.03)', color: text }}>
                   {formatCell(modal.value) || 'NULL'}
                 </pre>
+              ) : modal.type === 'diagram' ? (
+                <div className="rounded-xl overflow-hidden" style={{ height: '65vh' }}>
+                  {tableLinks && <TableDiagram tables={tables} links={tableLinks} isDark={isDark} accentColor={accentColor} />}
+                </div>
               ) : (
                 <div className="rounded-xl overflow-hidden" style={{ height: '65vh', background: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(15,23,42,0.02)' }}>
                   <DataGrid
