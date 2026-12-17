@@ -441,6 +441,8 @@ export default function SQLExercisePlayer({
   const [revealedSolution, setRevealedSolution] = useState<string>('');
   const [solutionLoading, setSolutionLoading] = useState(false);
   const [solutionError, setSolutionError] = useState('');
+  // True while a solution revealed on an earlier visit is fetched back into the editor.
+  const [restoringSolution, setRestoringSolution] = useState(() => !!saved?.solutionViewed && !completed && !examMode);
   const [activeTab, setActiveTab] = useState<'result' | string>('result');
   const [sampleResults, setSampleResults] = useState<Record<string, SQLResult>>({});
   const [sampleLoading, setSampleLoading] = useState('');
@@ -466,6 +468,8 @@ export default function SQLExercisePlayer({
   const [tableLinks, setTableLinks] = useState<TableLink[] | null>(null);
   const [linksFailed, setLinksFailed] = useState(false);
   const [linksAttempt, setLinksAttempt] = useState(0);
+  // Bumped whenever the shown error goes away, so an explanation still on its way is dropped.
+  const explainSeq = useRef(0);
   const resizingRef = useRef(false);
   const resizeStartX = useRef(0);
   const resizeStartW = useRef(0);
@@ -583,19 +587,26 @@ export default function SQLExercisePlayer({
   // A solution revealed on an earlier visit: put it back in the editor under the "solution
   // loaded" notice. Answers saved before the reveal stored the solution still hold the
   // learner's last query or the starter code here.
-  useEffect(() => {
-    if (!saved?.solutionViewed || completed || examMode) return;
-    let cancelled = false;
-    const load = onRevealSolution
-      ? onRevealSolution(question.id, Number(saved.attempts ?? 0))
-      : Promise.resolve(String(question.sqlSolution ?? ''));
-    load.then(solution => {
-      if (cancelled || !solution) return;
+  async function restoreSolution() {
+    setRestoringSolution(true);
+    setSolutionError('');
+    try {
+      const solution = onRevealSolution
+        ? await onRevealSolution(question.id, Number(saved?.attempts ?? 0))
+        : String(question.sqlSolution ?? '');
+      if (!solution) throw new Error('No solution');
       setRevealedSolution(solution);
       setQuery(solution);
       setResetKey(k => k + 1);
-    }).catch(() => { /* keep the saved query */ });
-    return () => { cancelled = true; };
+    } catch {
+      setSolutionError('Could not load the solution.');
+    } finally {
+      setRestoringSolution(false);
+    }
+  }
+
+  useEffect(() => {
+    if (restoringSolution) restoreSolution();
     // Runs once on mount; the player is keyed by question.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -652,7 +663,7 @@ export default function SQLExercisePlayer({
       if (isMobile) setMobileTab('result');
       return;
     }
-    setRunning(true); setError(''); setResult(null); setFeedback(null); setActiveTab('result'); setErrorExplain('');
+    setRunning(true); setError(''); setResult(null); setFeedback(null); setActiveTab('result'); dropErrorExplain();
     try {
       // Run query directly (same as checkAnswer) to avoid subquery-wrapping issues with malformed/placeholder SQL.
       // Cap rows in JS after the fact so the browser doesn't choke on huge result sets.
@@ -760,7 +771,7 @@ export default function SQLExercisePlayer({
       if (solution) setQuery(solution);
       // The last error belongs to the learner's own query; drop it and its AI explanation.
       setError('');
-      setErrorExplain('');
+      dropErrorExplain();
     } catch (err: any) {
       setSolutionError(err?.message || 'Could not load the solution.');
     } finally {
@@ -768,7 +779,14 @@ export default function SQLExercisePlayer({
     }
   }
 
+  function dropErrorExplain() {
+    explainSeq.current += 1;
+    setErrorExplain('');
+    setExplainLoading(false);
+  }
+
   async function fetchErrorExplanation(errorText: string) {
+    const seq = ++explainSeq.current;
     setExplainLoading(true);
     setErrorExplain('');
     try {
@@ -780,14 +798,16 @@ export default function SQLExercisePlayer({
         error: errorText,
         tables: tables.map(t => ({ tableName: t.tableName, columns: t.columns })),
       }, 'The AI could not be reached. Please try again.', supabaseSession(undefined, () => sessionToken));
+      if (seq !== explainSeq.current) return;
       setErrorExplain(d.explanation?.trim() || 'The AI did not return an explanation. Please try again.');
     } catch (err: any) {
+      if (seq !== explainSeq.current) return;
       // The sign-in messages are worded for submitting an answer; this is not that.
       setErrorExplain(err instanceof SignInError
         ? 'Sign in to get an explanation of this error. If you are signed in, refresh the page and sign in again.'
         : `Could not explain this error: ${err?.message || 'unknown error'}`);
     } finally {
-      setExplainLoading(false);
+      if (seq === explainSeq.current) setExplainLoading(false);
     }
   }
 
@@ -1061,8 +1081,19 @@ export default function SQLExercisePlayer({
               >
                 <span className="text-[11px] font-bold uppercase tracking-widest" style={{ color: '#34d399' }}>Solution</span>
                 <span className="text-[12px]" style={{ color: isDark ? '#A8B5C2' : '#555555' }}>
-                  The solution has been loaded into the editor. Click Run Code to see the result.
+                  {restoringSolution
+                    ? 'Loading the solution into the editor...'
+                    : solutionError
+                      ? solutionError
+                      : 'The solution has been loaded into the editor. Click Run Code to see the result.'}
                 </span>
+                {solutionError && !restoringSolution && (
+                  <button type="button" onClick={restoreSolution}
+                    className="text-[12px] font-semibold transition-opacity hover:opacity-80"
+                    style={{ color: '#34d399' }}>
+                    Try again
+                  </button>
+                )}
               </div>
             )}
 
@@ -1108,7 +1139,7 @@ export default function SQLExercisePlayer({
               <button
                 type="button"
                 onClick={runQuery}
-                disabled={!runtime || busy}
+                disabled={!runtime || busy || restoringSolution}
                 className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40 hover:opacity-80"
                 style={{ background: subtle, color: text }}
               >
