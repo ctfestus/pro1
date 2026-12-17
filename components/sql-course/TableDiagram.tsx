@@ -112,7 +112,7 @@ function rowY(card: Card, column: string) {
 function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; extraWidth: number; extraHeight: number } {
   const all = [...cards.values()];
   const bottom = Math.max(...all.map(c => c.y + c.h));
-  type Raw = { index: number; ax: number; ay: number; bx: number; by: number; aDir: number; bDir: number; kind: 'gap' | 'under' | 'side'; gap: string; yl: number; yr: number };
+  type Raw = { index: number; ax: number; ay: number; bx: number; by: number; aDir: number; bDir: number; kind: 'gap' | 'under' | 'side'; gap: string; yl: number; yr: number; aBelow?: boolean; bBelow?: boolean };
   const raw = links.flatMap((l, index): Raw[] => {
     const A = cards.get(l.many.table);
     const B = cards.get(l.one.table);
@@ -132,6 +132,30 @@ function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; e
     const right = Math.max(A.x + A.w, B.x + B.w);
     return [{ index, ax: A.x + A.w, ay, bx: B.x + B.w, by, aDir: 1, bDir: 1, kind: 'side', gap: `side:${right}`, yl: ay, yr: by }];
   });
+  // Lines meeting the same column on the same edge each get their own point on it, spread down the
+  // row, so no two share a stretch of line. The line heading higher takes the higher point, so they
+  // do not cross; the lower points put their 1 or * under the line, clear of the one above.
+  const ends = new Map<string, { r: Raw; end: 'a' | 'b'; other: number }[]>();
+  for (const r of raw) {
+    for (const end of ['a', 'b'] as const) {
+      const key = end === 'a' ? `${r.ax}:${r.ay}` : `${r.bx}:${r.by}`;
+      ends.set(key, [...(ends.get(key) ?? []), { r, end, other: end === 'a' ? r.by : r.ay }]);
+    }
+  }
+  for (const group of ends.values()) {
+    if (group.length < 2) continue;
+    group.sort((p, q) => p.other - q.other);
+    const step = Math.min(10, (ROW - 6) / (group.length - 1));
+    group.forEach((g, i) => {
+      const shift = Math.round((i - (group.length - 1) / 2) * step);
+      if (g.end === 'a') { g.r.ay += shift; g.r.aBelow = shift > 0; } else { g.r.by += shift; g.r.bBelow = shift > 0; }
+    });
+  }
+  for (const r of raw) {
+    const leftIsA = r.kind === 'side' || r.aDir > 0;
+    r.yl = leftIsA ? r.ay : r.by;
+    r.yr = leftIsA ? r.by : r.ay;
+  }
   // Lines sharing a gap get their own lane. Lines climbing to the left go first, the lower one
   // nearer the left; then lines dropping to the left, the higher one nearer the left. In a star of
   // tables round one table, which is how course datasets are built, no two lines then cross.
@@ -140,7 +164,7 @@ function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; e
   for (const g of groups.values()) g.sort((p, q) => (p.yl < p.yr ? -p.yl : p.yl) - (q.yl < q.yr ? -q.yl : q.yl));
   let extraWidth = 0;
   let extraHeight = 0;
-  const label = (x: number, y: number, dir: number) => ({ x: x + dir * 6, y: y - 6, anchor: (dir > 0 ? 'start' : 'end') as 'start' | 'end' });
+  const label = (x: number, y: number, dir: number, below = false) => ({ x: x + dir * 6, y: below ? y + 14 : y - 6, anchor: (dir > 0 ? 'start' : 'end') as 'start' | 'end' });
   const lines = raw.map(r => {
     const group = groups.get(r.gap)!;
     const lane = group.indexOf(r);
@@ -158,7 +182,7 @@ function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; e
       const x = Math.round(left + ((right - left) * (lane + 1)) / (group.length + 1));
       d = `M${r.ax} ${r.ay} H${x} V${r.by} H${r.bx}`;
     }
-    return { index: r.index, d, ax: r.ax, ay: r.ay, bx: r.bx, by: r.by, manyLabel: label(r.ax, r.ay, r.aDir), oneLabel: label(r.bx, r.by, r.bDir) };
+    return { index: r.index, d, ax: r.ax, ay: r.ay, bx: r.bx, by: r.by, manyLabel: label(r.ax, r.ay, r.aDir, r.aBelow), oneLabel: label(r.bx, r.by, r.bDir, r.bBelow) };
   });
   return { lines, extraWidth, extraHeight };
 }
