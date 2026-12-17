@@ -32,6 +32,8 @@ import { quizRunsFor, projectNamesFor, itemNamesFor } from '@/lib/course-quizzes
 import { ListChecks } from '@phosphor-icons/react';
 import { groupOutline, moveModule, moduleIds } from '@/lib/course-outline';
 import { pointsSystemFromCourseRow, newLinkedInShareSlide, DEFAULT_LINKEDIN_SHARE_POINTS, MAX_LINKEDIN_SHARE_POINTS, COURSE_DIFFICULTIES, normalizeCoverVideo } from '@/lib/course-schema';
+import type { BusinessQuestion } from '@/lib/course-schema';
+import { NEW_BUSINESS_QUESTION } from '@/lib/business-question';
 import { CoverVideoField } from '@/components/CoverVideoField';
 import { useToolIconMap } from '@/lib/use-tool-icons';
 import GeneratingOverlay from '@/components/GeneratingOverlay';
@@ -374,6 +376,86 @@ function SwitchToggle({ checked, onChange, accentColor }: { checked: boolean; on
         <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${checked ? 'translate-x-4' : ''}`} />
       </span>
     </button>
+  );
+}
+
+/** SQL exercise: a manager's request that opens once the query passes; the AI marks the reply. */
+function BusinessQuestionSettings({ value: bq, onChange }: {
+  value: BusinessQuestion | undefined;
+  onChange: (value: BusinessQuestion | undefined) => void;
+}) {
+  const FE = useFEC();
+  const fieldStyle = { background: FE.card, border: `1px solid ${FE.inputBorder}`, color: FE.text };
+  const labelStyle = { color: FE.faint };
+  const setBq = (patch: Partial<BusinessQuestion>) => onChange({ ...NEW_BUSINESS_QUESTION, ...bq, ...patch });
+  return (
+    <div className="rounded-xl p-4 space-y-3" style={{ background: FE.groupBg }}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold" style={{ color: FE.text }}>Business question</p>
+          <p className="text-xs mt-0.5 leading-relaxed" style={{ color: FE.muted }}>
+            A message from a manager that opens once the query is correct. Learners reply before Continue opens, and the AI marks the reply. Leave it off and the slide works as it does today.
+          </p>
+        </div>
+        <SwitchToggle checked={!!bq} onChange={on => onChange(on ? NEW_BUSINESS_QUESTION : undefined)} accentColor={FE.cta} />
+      </div>
+      {bq && (<>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label className={labelCls} style={labelStyle}>From</label>
+            <input value={bq.from} onChange={e => setBq({ from: e.target.value })} className={inputCls} style={fieldStyle} placeholder="Their name" />
+          </div>
+          <div>
+            <label className={labelCls} style={labelStyle}>Role</label>
+            <input value={bq.role ?? ''} onChange={e => setBq({ role: e.target.value })} className={inputCls} style={fieldStyle} placeholder="Their job title" />
+          </div>
+        </div>
+        <div>
+          <label className={labelCls} style={labelStyle}>Message</label>
+          <RichTextEditor value={bq.message} onChange={html => setBq({ message: html })} bgOverride={FE.card} images="off" enableAiAssist placeholder="The request the learner replies to, using their query result." />
+        </div>
+        <div>
+          <label className={labelCls} style={labelStyle}>Model answer <span style={{ color: FE.faint }}>(the AI marks against this, never shown to students)</span></label>
+          <AiTextarea value={bq.modelAnswer ?? ''} onValueChange={value => setBq({ modelAnswer: value })} className={`${inputCls} min-h-[96px] resize-y`} style={fieldStyle} placeholder="What a strong reply says, with the numbers from the result." />
+        </div>
+        <div>
+          <label className={labelCls} style={labelStyle}>Criteria</label>
+          <div className="space-y-2">
+            {(bq.rubric ?? []).map((criterion, cIdx) => (
+              <div key={cIdx} className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={criterion}
+                  onChange={e => { const next = [...(bq.rubric ?? [])]; next[cIdx] = e.target.value; setBq({ rubric: next }); }}
+                  className={`${inputCls} py-2 flex-1`}
+                  style={fieldStyle}
+                  placeholder="Empty criterion. Fill it in or remove it."
+                  aria-label={`Criterion ${cIdx + 1}`}
+                />
+                <button type="button" onClick={() => setBq({ rubric: (bq.rubric ?? []).filter((_, i) => i !== cIdx) })}
+                  className="transition-colors flex-shrink-0 hover:text-red-400" style={{ color: FE.faint }} aria-label="Remove criterion">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+            <button type="button" onClick={() => setBq({ rubric: [...(bq.rubric ?? []), ''] })}
+              className="text-xs transition-colors flex items-center gap-1 mt-1 hover:opacity-60" style={{ color: FE.muted }}>
+              <Plus className="w-3 h-3" /> Add criterion
+            </button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-5">
+          <div>
+            <label className={labelCls} style={labelStyle}>Pass mark <span style={{ color: FE.faint }}>(% the AI review must give)</span></label>
+            <input type="number" min={0} max={100} value={bq.minScore ?? 60} onChange={e => setBq({ minScore: Number(e.target.value) })} className={inputCls} style={{ ...fieldStyle, width: 112 }} />
+          </div>
+          <div>
+            <label className={labelCls} style={labelStyle}>Maximum words</label>
+            <input type="number" min={10} max={500} value={bq.maxWords ?? 100} onChange={e => setBq({ maxWords: Math.max(0, Number(e.target.value) || 0) })} className={inputCls} style={{ ...fieldStyle, width: 112 }} />
+          </div>
+        </div>
+      </>)}
+    </div>
   );
 }
 
@@ -3674,6 +3756,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                 <label className={labelCls} style={labelStyle}>Hints <span style={{ color: FE.faint }}>(optional, one per line)</span></label>
                                 <AiTextarea value={(q.sqlHints ?? []).join('\n')} onValueChange={value => handleUpdateQuestion(q.id, { sqlHints: value.split('\n').map(s => s.trim()).filter(Boolean) })} className={`${inputCls} min-h-[70px] resize-y`} style={inputStyle} placeholder="One hint per line" />
                               </div>
+                              <BusinessQuestionSettings
+                                value={q.businessQuestion}
+                                onChange={businessQuestion => handleUpdateQuestion(q.id, { businessQuestion })}
+                              />
                             </div>
                           )}
 

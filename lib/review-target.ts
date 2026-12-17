@@ -11,6 +11,7 @@ import type { AuthedUser } from '@/lib/api-auth';
 import { canAccessAssignedVirtualExperience, parseExcelReviewTarget, type ExcelReviewTarget } from '@/lib/excel-review-config';
 import { toPlainText } from '@/lib/plain-text';
 import { lessonPlainText } from '@/lib/lesson-doc';
+import { hasBusinessQuestion } from '@/lib/business-question';
 
 export type ReviewTarget = ExcelReviewTarget;
 export type ReviewType = 'code_review' | 'excel_review' | 'document_review' | 'dashboard_critique' | 'written_response' | 'chart_story';
@@ -20,8 +21,14 @@ export const parseReviewTarget = parseExcelReviewTarget;
 /** The review step of `type` that a target names inside a loaded course, assignment or experience. */
 export function findReviewItem(target: ReviewTarget, stored: any, type: ReviewType): any | null {
   if (target.source === 'course') {
-    return (Array.isArray(stored?.questions) ? stored.questions : [])
-      .find((question: any) => question?.id === target.itemId && question?.type === type) ?? null;
+    const question = (Array.isArray(stored?.questions) ? stored.questions : [])
+      .find((q: any) => q?.id === target.itemId) ?? null;
+    if (question?.type === type) return question;
+    // The reply to an SQL exercise's business question is marked as a written response.
+    if (type === 'written_response' && hasBusinessQuestion(question)) {
+      return businessQuestionReviewItem(question);
+    }
+    return null;
   }
 
   if (target.source === 'virtual_experience') {
@@ -42,6 +49,36 @@ export function findReviewItem(target: ReviewTarget, stored: any, type: ReviewTy
     if (task) return task;
   }
   return null;
+}
+
+/** The pass mark of a business question reply when the author left it unset. */
+const BUSINESS_QUESTION_PASS_MARK = 60;
+
+/**
+ * An SQL exercise's business question as the written_response settings the reviewer grades with.
+ * The context carries the SQL task and the result the learner's query produced, so the reviewer can
+ * check the numbers in the reply.
+ */
+function businessQuestionReviewItem(question: any): Record<string, unknown> {
+  const bq = question.businessQuestion;
+  const sender = [bq.from, bq.role].filter(Boolean).join(', ');
+  const expected = question.sqlExpectedResult;
+  const resultText = Array.isArray(expected?.columns) && Array.isArray(expected?.rows)
+    ? [expected.columns.join(' | '), ...expected.rows.slice(0, 50).map((row: unknown[]) => row.join(' | '))].join('\n')
+    : '';
+  const context = [
+    sender ? `The request comes from ${sender}. The student replies as an analyst on their team.` : '',
+    `The SQL task the student has just completed:\n${toPlainText(question.question || '')}`,
+    resultText ? `The result of the correct query, which the student can see:\n${resultText}` : '',
+  ].filter(Boolean).join('\n\n');
+  return {
+    question: toPlainText(bq.message),
+    context,
+    expectedAnswer: bq.modelAnswer,
+    rubric: bq.rubric,
+    minScore: bq.minScore ?? BUSINESS_QUESTION_PASS_MARK,
+    writtenMaxWords: bq.maxWords,
+  };
 }
 
 // A virtual experience is read under the caller's own access first. Failing that, it is reachable

@@ -25,6 +25,9 @@ import { safeEmbedUrl, isHtmlEmbedUrl } from '@/lib/safe-embed-url';
 import { HtmlEmbedFrame } from '@/components/HtmlEmbedFrame';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import type { LessonDoc } from '@/lib/lesson-doc';
+import type { ReviewTarget } from '@/lib/review-target';
+import { hasBusinessQuestion } from '@/lib/business-question';
+import BusinessQuestionPanel, { parseBusinessReply, RequestDot, type BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.keyword,             color: '#569cd6', fontWeight: '600' },
@@ -100,6 +103,14 @@ interface Props {
   solutionPenalty?: number;
   isFirstTaskForLesson?: boolean;
   examMode?: boolean;   // certifications: hide hints + View Solution (no answers shown in an exam)
+  // The learner's saved reply to question.businessQuestion (answers.__reply_<id>), and where to save
+  // a new one. Without onBusinessReply (a completed course) a saved reply is shown read-only.
+  businessReply?: string;
+  onBusinessReply?: (reply: BusinessReply) => void;
+  /** Whether the reply is with the AI review; held by the course so it survives leaving the slide. */
+  replySending?: boolean;
+  onReplySendingChange?: (sending: boolean) => void;
+  reviewTarget?: ReviewTarget;
 }
 
 type DetailModal =
@@ -400,6 +411,7 @@ export default function SQLExercisePlayer({
   onComplete, onCheckAnswer, onHintUsed, onRevealSolution, onNext, isLastQuestion,
   isFirstTaskForLesson = true,
   examMode = false,
+  businessReply, onBusinessReply, replySending = false, onReplySendingChange, reviewTarget,
 }: Props) {
   const saved = useMemo(() => parseSaved(savedAnswer), [savedAnswer]);
   const firstTableName = runtime?.tables?.[0]?.tableName ?? '';
@@ -433,7 +445,10 @@ export default function SQLExercisePlayer({
   const [isMobile, setIsMobile]       = useState(false);
   const [mobileTab, setMobileTab]     = useState<'lesson' | 'query' | 'result'>('query');
   const [hintShown, setHintShown]     = useState(false);
-  const [leftTab, setLeftTab]         = useState<'lesson' | 'hint'>('lesson');
+  const [leftTab, setLeftTab]         = useState<'lesson' | 'hint' | 'message'>('lesson');
+  const [sheetMinimized, setSheetMinimized] = useState(false);
+  // Held here, not in the panel, so a reply being written survives switching tabs or lowering the sheet.
+  const [replyDraft, setReplyDraft] = useState('');
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -527,6 +542,11 @@ export default function SQLExercisePlayer({
   const totalRowCount = visibleResult?.totalRows ?? rowCount;
   const busy       = running || checking;
   const lesson     = question.lesson as { title?: string; body?: string; doc?: LessonDoc; imageUrl?: string; videoUrl?: string } | undefined;
+  // The business question opens once the query passes, and Continue waits for a reply.
+  const reply      = useMemo(() => parseBusinessReply(businessReply), [businessReply]);
+  const businessQuestion = !examMode && hasBusinessQuestion(question) && (onBusinessReply || reply) ? question.businessQuestion : null;
+  const showRequest = !!businessQuestion && completed;
+  const awaitingReply = showRequest && !reply && !!onBusinessReply;
 
   useEffect(() => {
     if (saved?.query || !firstTableName) return;
@@ -547,6 +567,14 @@ export default function SQLExercisePlayer({
     setLeftTab('lesson');
     setErrorExplain('');
   }, [question.id]);
+
+  // Bring the request into view when the query passes (or on return to an unanswered one).
+  useEffect(() => {
+    if (!awaitingReply) return;
+    setLeftOpen(true);
+    setLeftTab('message');
+    setSheetMinimized(false);
+  }, [awaitingReply]);
 
   async function previewTable(tableName: string) {
     if (!runtime || sampleResults[tableName]) return;
@@ -814,10 +842,20 @@ export default function SQLExercisePlayer({
                   <span className="inline-flex items-center gap-1.5"><Lightbulb weight="duotone" className="w-3.5 h-3.5" /> Hint</span>{hintPenalty && !hintShown ? <span className="ml-1 text-[10px] font-semibold" style={{ color: isDark ? '#fca5a5' : '#dc2626' }}>-{hintPenalty} pts</span> : null}
                 </button>
               )}
+              {showRequest && !isMobile && (
+                <button
+                  type="button"
+                  onClick={() => setLeftTab('message')}
+                  className="h-8 px-3 rounded-lg text-[12px] font-bold transition-colors"
+                  style={{ background: leftTab === 'message' ? subtle : 'transparent', color: leftTab === 'message' ? text : muted }}
+                >
+                  <span className="inline-flex items-center gap-2">Message{!reply && <RequestDot />}</span>
+                </button>
+              )}
             </div>
 
             {/* Lesson tab */}
-            {leftTab === 'lesson' && (
+            {(leftTab === 'lesson' || (leftTab === 'message' && (isMobile || !showRequest))) && (
             <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5">
               {isFirstTaskForLesson && lesson?.title && (
                 <h2 className="text-[18px] font-bold leading-snug mb-3" style={{ color: text }}>
@@ -882,6 +920,14 @@ export default function SQLExercisePlayer({
                   />
                 </>
               )}
+            </div>
+            )}
+
+            {/* Message tab: the business question (phones show it as a sheet instead) */}
+            {leftTab === 'message' && showRequest && !isMobile && businessQuestion && (
+            <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
+              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+                isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
             </div>
             )}
 
@@ -1045,12 +1091,18 @@ export default function SQLExercisePlayer({
                   {isLastQuestion ? 'Finish Course' : 'Continue'}
                 </button>
               )}
+              {completed && onNext && awaitingReply && (
+                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
+                  <RequestDot /> Reply to the message to continue
+                </span>
+              )}
               {completed && onNext && (
                 <button
                   type="button"
                   onClick={onNext}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold"
-                  style={{ background: accentColor, color: '#ffffff' }}
+                  disabled={awaitingReply}
+                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold disabled:cursor-not-allowed"
+                  style={awaitingReply ? { background: subtle, color: muted } : { background: accentColor, color: '#ffffff' }}
                 >
                   <CaretRight weight="bold" className="w-3.5 h-3.5" />
                   {isLastQuestion ? 'Finish Course' : 'Continue'}
@@ -1253,6 +1305,30 @@ export default function SQLExercisePlayer({
         )} {/* end right panel wrapper */}
 
         </div> {/* end content row */}
+
+        {/* ══════════ BUSINESS QUESTION SHEET (phones) -- slides up over the result, can be lowered ══════════ */}
+        {isMobile && showRequest && businessQuestion && (
+          <div
+            className="absolute inset-x-0 bottom-0 z-30 flex flex-col overflow-hidden rounded-t-2xl"
+            style={{ maxHeight: sheetMinimized ? undefined : '62%', background: leftBg, boxShadow: '0 -6px 24px rgba(0,0,0,0.18)' }}
+          >
+            <button
+              type="button"
+              onClick={() => setSheetMinimized(m => !m)}
+              className="flex-shrink-0 inline-flex items-center justify-center gap-2 pt-2.5 pb-1 text-[12px] font-semibold"
+              style={{ color: accentColor }}
+            >
+              {sheetMinimized && !reply && <RequestDot />}
+              {sheetMinimized ? 'Back to the message' : 'See my result'}
+            </button>
+            {!sheetMinimized && (
+              <div className="min-h-0 overflow-y-auto px-2 pb-2">
+                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+                  isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* ══════════ MODAL ══════════ */}

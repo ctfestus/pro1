@@ -45,6 +45,8 @@ import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
+import { awaitsBusinessReply, businessReplyKey } from '@/lib/business-question';
+import type { BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 // Loaded only when a slide needs them, so a course without AI reviews, PDFs, code or ordering
 // questions does not download them. (next/dynamic options must stay inline object literals.)
@@ -356,6 +358,9 @@ export function CourseTaker({
   // Existing certificate (student already completed this course)
   const [existingCertId, setExistingCertId] = useState<string | null>(null);
   const [finishPending, setFinishPending] = useState<any[] | null>(null); // unanswered questions blocking finish
+  // Questions whose reply is with the AI review. Kept here, not in the player, so leaving the slide
+  // and coming back mid-review cannot send the reply a second time.
+  const [sendingReplies, setSendingReplies] = useState<Record<string, boolean>>({});
   // LinkedIn share slides: draft URL per slide id, plus the in-flight/error state of its claim.
   const [shareDrafts, setShareDrafts] = useState<Record<string, string>>({});
   const [shareSaving, setShareSaving] = useState<string | null>(null);
@@ -754,7 +759,9 @@ export function CourseTaker({
         return;
       }
 
-      if (d.progress && d.progress.current_question_index > 0) {
+      // Saved answers also mean an attempt in progress: a passed query on the first slide still waiting
+      // for its business question reply is saved at index 0.
+      if (d.progress && (d.progress.current_question_index > 0 || Object.keys(d.progress.answers ?? {}).length > 0)) {
         // In-progress -- auto-resume from where they left off
         maxIdxRef.current = d.progress.current_question_index;
         setCurrentQuestionIndex(d.progress.current_question_index);
@@ -1201,7 +1208,10 @@ export function CourseTaker({
         const parsed = JSON.parse(rawAnswer);
         const passed = !!parsed?.passed && (q.type === 'sql_exercise' || q.type === 'python_exercise' ? !!parsed?.proof : true);
         const skipped = !!parsed?.skipped || !!parsed?.solutionViewed;
-        return { answered, completed: answered, skipped, failed: !passed && !skipped };
+        // A passed query is not complete while its business question waits for a reply, so the
+        // sidebar cannot unlock the next slide past it.
+        const completed = !(passed && awaitsBusinessReply(q, answers));
+        return { answered, completed, skipped, failed: !passed && !skipped };
       } catch {
         return { answered, completed: answered, skipped: false, failed: true };
       }
@@ -2269,7 +2279,18 @@ export function CourseTaker({
         setTimeout(() => setFloatingPoints(null), 1200);
       }
     }
-    saveProgress(newAnswers, (countsAsPassed || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+    // A passed query with a business question still to answer resumes on this slide, not the next.
+    const awaitingReply = countsAsPassed && awaitsBusinessReply(currentQuestion, answersRef.current);
+    saveProgress(newAnswers, ((countsAsPassed && !awaitingReply) || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+  };
+
+  // The reply to an SQL exercise's business question. It does not change the score: the query does.
+  const handleBusinessReply = (reply: BusinessReply) => {
+    const newAnswers = { ...answersRef.current, [businessReplyKey(currentQuestion.id)]: JSON.stringify(reply) };
+    answersRef.current = newAnswers;
+    setAnswers(newAnswers);
+    // On the last slide the learner still has to finish, so resume stays on it.
+    saveProgress(newAnswers, Math.min(currentQuestionIndex + 1, totalSlides - 1), score, totalPoints, streak, hintsUsed);
   };
 
   const handlePythonComplete = (payload: any) => {
@@ -2350,6 +2371,10 @@ export function CourseTaker({
     // A required share slide is a hard gate, so it must not be escapable via "Submit anyway".
     const pendingShares = finishPending.filter((q: any) => q.isLinkedInShare);
     const pendingQuestions = finishPending.length - pendingShares.length;
+    // A business question reply is also required, so it blocks "Submit anyway" too. Only a passed
+    // query shows the message, so an unanswered exercise does not count here.
+    const pendingReplies = finishPending.filter((q: any) => getSlideProgressStatus(q).answered && awaitsBusinessReply(q, answers));
+    const mustFinish = pendingShares.length > 0 || pendingReplies.length > 0;
     pendingModal = (
       // Laid over the player, so the course stays in view behind a light scrim.
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{ background: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(15,23,42,0.35)' }}>
@@ -2365,7 +2390,9 @@ export function CourseTaker({
             <p className="text-[13px] mt-1" style={{ color: txtMuted }}>
               {pendingShares.length > 0
                 ? 'Submit your post link to finish this course.'
-                : finishPending.length === 1
+                : pendingReplies.length > 0
+                  ? 'Reply to the message to finish this course.'
+                  : finishPending.length === 1
                   ? 'Go back to it, or submit now and it counts as wrong.'
                   : 'Go back to them, or submit now and they count as wrong.'}
             </p>
@@ -2389,7 +2416,7 @@ export function CourseTaker({
             })}
           </div>
           <div className="flex-shrink-0 flex justify-end gap-2 pt-1">
-            {pendingShares.length === 0 && (
+            {!mustFinish && (
             <button
               onClick={() => { setFinishPending(null); finishCourse(score); }}
               className="px-4 py-2.5 rounded-xl text-sm font-semibold transition-opacity hover:opacity-80"
@@ -2873,6 +2900,11 @@ export function CourseTaker({
               onNext={handleNext}
               isLastQuestion={currentQuestionIndex >= totalSlides - 1}
               isFirstTaskForLesson={isFirstTaskForLesson}
+              businessReply={answers[businessReplyKey(currentQuestion.id)]}
+              onBusinessReply={reviewMode ? undefined : handleBusinessReply}
+              replySending={!!sendingReplies[currentQuestion.id]}
+              onReplySendingChange={(sending) => { const id = currentQuestion.id; setSendingReplies(prev => ({ ...prev, [id]: sending })); }}
+              reviewTarget={formId ? { source: 'course', contentId: formId, itemId: currentQuestion.id } : undefined}
             />
           )}
 

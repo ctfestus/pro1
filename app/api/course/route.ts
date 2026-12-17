@@ -852,16 +852,20 @@ export async function POST(req: NextRequest) {
         // snapshot has a higher attempt count than the stored one, the newer attempt wins -- both the
         // snapshot and its paired answer key -- so a 2nd attempt's report/score/pass-fail persists
         // mid-course. Lower/equal counts keep the stored value, preserving the older-tab guard.
+        // The same rule keeps the newest reply to an SQL exercise's business question (__reply_<id>),
+        // which has no paired answer key: the query's own answer is graded on its own.
         for (const key of Object.keys(incomingAnswers)) {
-          if (!key.startsWith('__review_')) continue;
+          const isReview = key.startsWith('__review_');
+          if (!isReview && !key.startsWith('__reply_')) continue;
           if (reviewCount(incomingAnswers[key]) > reviewCount((existingAnswers as Record<string, string>)[key])) {
             mergedAnswers[key] = incomingAnswers[key];
+            if (!isReview) continue;
             const id = key.slice('__review_'.length);
             if (Object.prototype.hasOwnProperty.call(incomingAnswers, id)) mergedAnswers[id] = incomingAnswers[id];
           }
         }
         for (const key of Object.keys(incomingAnswers)) {
-          if (key.startsWith('__review_')) continue;
+          if (key.startsWith('__review_') || key.startsWith('__reply_')) continue;
           const type = qTypes.get(key);
           const ctx = { courseId: course_id, studentId: sessionUser.id, questionId: key };
           if (shouldAcceptIncomingExerciseAnswer(type, (existingAnswers as Record<string, string>)[key], incomingAnswers[key], ctx)) {
