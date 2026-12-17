@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminClient } from '@/lib/admin-client';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
+import { courseSettingsColumns, experienceSettingsColumns } from '@/lib/content-transfer';
 import { ExperienceGuideResolutionError, resolveTransferredExperienceGuide } from '@/lib/experience-guide';
 import { normalizeAssignmentReviewSheetNames, normalizeCourseReviewSheetNames, normalizeExperienceReviewSheetNames } from '@/lib/excel-review-config';
 
@@ -59,7 +60,7 @@ export async function POST(req: NextRequest) {
     if (!payload.config) return NextResponse.json({ error: 'config required' }, { status: 400 });
     // Ingest boundary: the pushing platform may run an older version that still sends
     // legacy aliases (course_timer, points_enabled, ...). Collapse to canonical once, here.
-    const cfg   = normalizeFormConfig(payload.config) as any;
+    const cfg   = normalizeFormConfig({ ...payload.config, isCourse: true }) as any;
 
     // Worksheet lists are cleaned where that is safe and refused where it is not, so an import
     // cannot leave a configuration behind that only fails later, on a student's review.
@@ -89,6 +90,7 @@ export async function POST(req: NextRequest) {
         points_base:     cfg.pointsSystem?.basePoints ?? 50,
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
+        ...courseSettingsColumns(cfg, payload),
       }).eq('id', existing.id);
       if (upErr) {
         console.error('[sync-receive] course update:', upErr.message);
@@ -122,6 +124,7 @@ export async function POST(req: NextRequest) {
         points_base:     cfg.pointsSystem?.basePoints ?? 50,
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
+        ...courseSettingsColumns(cfg),
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created' });
       if (error.code === '23505') { attempt++; continue; }
@@ -193,6 +196,7 @@ export async function POST(req: NextRequest) {
         custom_accent:  cfg.customAccent ?? null,
         is_short_course: !!cfg.isShortCourse,
         badge_image_url: cfg.badgeImageUrl ?? null,
+        ...experienceSettingsColumns(cfg, payload),
       }).eq('id', existing.id);
       if (upErr) {
         console.error('[sync-receive] VE update:', upErr.message);
@@ -237,6 +241,7 @@ export async function POST(req: NextRequest) {
         custom_accent:  cfg.customAccent ?? null,
         is_short_course: !!cfg.isShortCourse,
         badge_image_url: cfg.badgeImageUrl ?? null,
+        ...experienceSettingsColumns(cfg),
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'virtual_experience', action: 'created' });
       if (error.code === '23505') { attempt++; continue; }

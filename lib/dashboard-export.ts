@@ -3,6 +3,7 @@
 // once they are split into their own files.
 
 import { supabase } from '@/lib/supabase';
+import { transferSettings } from '@/lib/content-transfer';
 
 export function downloadJSON(data: any, name: string) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -15,31 +16,10 @@ export function downloadJSON(data: any, name: string) {
 }
 
 // The dashboard's config leaves out settings that live in their own columns (level, tags, category,
-// cover video, ...). Read them from the row so an exported file carries them to the import
-// (app/api/content-import), which writes the same keys back.
+// ...). Add them from the row so an exported file carries them to the import.
 function exportConfig(form: any) {
-  if (form.content_type === 'course') return {
-    ...form.config,
-    category:          form.category ?? null,
-    difficulty:        form.difficulty ?? null,
-    tags:              form.tags ?? [],
-    tools:             form.tools ?? [],
-    coverVideo:        form.cover_video ?? null,
-    learnOutcomeIcons: form.learn_outcome_icons ?? {},
-    badgeImageUrl:     form.badge_image_url ?? null,
-    lessonTiming:      form.lesson_timing ?? null,
-    showAnswers:       form.show_answers ?? 'per_question',
-    maxAttempts:       form.max_attempts ?? null,
-    enableAiTutor:     form.ai_tutor_enabled === true,
-  };
-  if (form.content_type === 'virtual_experience') return {
-    ...form.config,
-    tags:              form.tags ?? [],
-    coverVideo:        form.cover_video ?? null,
-    learnOutcomeIcons: form.learn_outcome_icons ?? {},
-    isShortCourse:     form.is_short_course === true,
-  };
-  return form.config;
+  if (form.content_type !== 'course' && form.content_type !== 'virtual_experience') return form.config;
+  return { ...form.config, ...transferSettings(form, form.content_type) };
 }
 
 export function exportContent(form: any) {

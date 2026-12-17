@@ -9,8 +9,13 @@ vi.mock('@/lib/api-auth', async (importOriginal) => ({
   requireRole: vi.fn(),
 }));
 
+vi.mock('@/lib/admin-client', () => ({ adminClient: vi.fn() }));
+
+import { createHmac } from 'crypto';
 import { requireRole } from '@/lib/api-auth';
+import { adminClient } from '@/lib/admin-client';
 import { POST } from '@/app/api/content-import/route';
+import { POST as syncPost } from '@/app/api/sync-receive/route';
 
 let inserted: any;
 let updated: any;
@@ -35,7 +40,22 @@ function fakeDb() {
 beforeEach(() => {
   inserted = updated = existing = undefined;
   vi.mocked(requireRole).mockResolvedValue({ user: { id: 'u1' }, role: 'instructor', serviceDb: fakeDb() } as any);
+  vi.mocked(adminClient).mockReturnValue(fakeDb() as any);
+  process.env.PLATFORM_SYNC_KEY = 'test-sync-key';
+  process.env.PLATFORM_SYNC_OWNER_ID = 'owner-1';
 });
+
+async function syncReceive(payload: unknown) {
+  const rawBody = JSON.stringify({ payload });
+  const timestamp = String(Date.now());
+  const signature = createHmac('sha256', 'test-sync-key').update(`${timestamp}.${rawBody}`).digest('hex');
+  const res = await syncPost(new Request('http://localhost/api/sync-receive', {
+    method: 'POST',
+    headers: { 'x-sync-timestamp': timestamp, 'x-sync-signature': signature },
+    body: rawBody,
+  }) as any) as unknown as Response;
+  return res.status;
+}
 
 async function importFile(body: unknown) {
   const res = await POST(new Request('http://localhost/api/content-import', {
@@ -93,5 +113,33 @@ describe('content import carries the column settings', () => {
     expect(updated).not.toHaveProperty('tags');
     expect(updated).not.toHaveProperty('difficulty');
     expect(updated).not.toHaveProperty('category');
+  });
+});
+
+describe('sync receive carries the column settings', () => {
+  it('writes the level, tags and category of a pushed course', async () => {
+    const status = await syncReceive({
+      exportVersion: 1,
+      type: 'course',
+      title: 'Course',
+      config: { isCourse: true, questions: [], category: 'Data', difficulty: 'advanced', tags: ['SQL'] },
+    });
+
+    expect(status).toBe(200);
+    expect(inserted).toMatchObject({ category: 'Data', difficulty: 'advanced', tags: ['SQL'] });
+  });
+
+  it('keeps the saved tags when an older platform pushes a VE without them', async () => {
+    existing = { id: 'v1', slug: 'abc', status: 'draft' };
+    const status = await syncReceive({
+      exportVersion: 1,
+      type: 'virtual_experience',
+      title: 'VE',
+      config: { modules: [] },
+    });
+
+    expect(status).toBe(200);
+    expect(updated).toBeDefined();
+    expect(updated).not.toHaveProperty('tags');
   });
 });
