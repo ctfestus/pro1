@@ -537,6 +537,127 @@ export async function executeQuery(conn: any, sql: string, trusted = false, opti
   return { columns: result.schema.fields.map((field: any) => field.name), rows, totalRows, capped };
 }
 
+// When a result is right except for its column names, which columns to rename. Otherwise null.
+function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions): string | null {
+  if (actual.columns.length !== expected.columns.length) return null;
+  const renames = actual.columns
+    .map((name, i) => ({ from: name, to: expected.columns[i] }))
+    .filter(r => r.from.toLowerCase() !== r.to.toLowerCase());
+  if (!renames.length) return null;
+  if (!compareResults({ ...actual, columns: expected.columns }, expected, options).passed) return null;
+  return `Your values are correct. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
+}
+
+const GENERAL_SQL_MISMATCH = "Your result doesn't match the expected output yet. Re-check your columns, row count, and values.";
+
+// Two values as compareResults' ordered check compares them: within the tolerance for numbers,
+// otherwise equal after normalising.
+function diagnosisValuesMatch(a: unknown, b: unknown, tolerance: number, columnName: string): boolean {
+  if (tolerance > 0 && Number.isFinite(Number(a)) && Number.isFinite(Number(b))) return Math.abs(Number(a) - Number(b)) <= tolerance;
+  return JSON.stringify(normalizeComparableValue(a, tolerance, columnName)) === JSON.stringify(normalizeComparableValue(b, tolerance, columnName));
+}
+
+// A value to sort by: numbers (when a tolerance applies) as numbers, everything else as its normalised text.
+function diagnosisSortValue(value: unknown, tolerance: number, columnName: string): number | string {
+  if (tolerance > 0 && value != null && value !== '' && Number.isFinite(Number(value))) return Number(value);
+  return JSON.stringify(normalizeComparableValue(value, tolerance, columnName));
+}
+
+function compareSortValues(x: number | string, y: number | string): number {
+  if (typeof x !== typeof y) return typeof x === 'number' ? -1 : 1;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+// Whether two lists of rows hold the same rows in any order, with the tolerance. Both are sorted
+// (text values first, so rows line up by their labels) and compared pair by pair, so a value
+// near a tolerance boundary is not split from its match. This only picks a message; pass or fail
+// still comes from compareResults.
+function sameRowsAnyOrder(a: unknown[][], b: unknown[][], tolerance: number, columns: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortRows = (rows: unknown[][]) => rows
+    .map(row => ({ row, keys: row.map((v, i) => diagnosisSortValue(v, tolerance, columns[i] ?? '')) }))
+    .sort((x, y) => {
+      for (const textFirst of [true, false]) {
+        for (let i = 0; i < x.keys.length; i += 1) {
+          if ((typeof x.keys[i] === 'string') !== textFirst || typeof y.keys[i] !== typeof x.keys[i]) continue;
+          const c = compareSortValues(x.keys[i], y.keys[i]);
+          if (c) return c;
+        }
+      }
+      return 0;
+    })
+    .map(entry => entry.row);
+  const sa = sortRows(a), sb = sortRows(b);
+  return sa.every((row, r) => row.every((v, i) => diagnosisValuesMatch(v, sb[r][i], tolerance, columns[i] ?? '')));
+}
+
+// "a", "a and b", "a, b and c"
+function listWords(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+/**
+ * What kind of mistake a failed result shows, for the learner, without giving away expected
+ * values or row counts: column count, column names, more or fewer rows, order, which columns'
+ * values are off, or values paired up wrongly. Call it only after compareResults has failed.
+ * Column names and the column count may appear, as the question states them. The row and pairing
+ * messages point only at clauses the learner's query uses or, for too many rows, ones the saved
+ * solution uses; with neither, they stay neutral.
+ */
+export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}, query = '', solution = ''): string {
+  const uses = (text: string) => {
+    const sql = stripSqlForValidation(text).toUpperCase();
+    return (clause: string) => new RegExp(`\\b${clause.replace(' ', '\\s+')}\\b`).test(sql);
+  };
+  const has = uses(query);
+  const inSolution = uses(solution);
+  const tolerance = options.numericTolerance ?? 0;
+  const want = expected.columns.length;
+  if (actual.columns.length !== want) {
+    return `The question requires ${want} column${want === 1 ? '' : 's'}. Your result has ${actual.columns.length}.`;
+  }
+  if (actual.columns.some((c, i) => c.toLowerCase() !== expected.columns[i].toLowerCase())) {
+    return columnRenameHint(actual, expected, options) ?? 'Check your column names and their order against the question.';
+  }
+  if (actual.rows.length > expected.rows.length) {
+    // The learner's own clause, or one the solution uses that they may need.
+    const check = ([
+      ['WHERE', 'your WHERE filter', 'whether you need a WHERE filter'],
+      ['DISTINCT', 'your DISTINCT', 'whether you need DISTINCT'],
+      ['GROUP BY', 'what you group by', 'whether you need GROUP BY'],
+      ['HAVING', 'your HAVING condition', 'whether you need a HAVING condition'],
+      ['JOIN', 'your joins', 'whether you need a join'],
+      ['LIMIT', 'your LIMIT', 'whether you need a LIMIT'],
+    ] as const).filter(([clause]) => has(clause) || inSolution(clause)).map(([clause, mine, needed]) => (has(clause) ? mine : needed));
+    return `Your result has more rows than expected. ${check.length ? `Check ${listWords(check)}.` : 'Check which records the question asks you to return.'}`;
+  }
+  if (actual.rows.length < expected.rows.length) {
+    const check: string[] = [];
+    if (has('WHERE')) check.push('your WHERE filter');
+    if (has('HAVING')) check.push('your HAVING condition');
+    if (has('JOIN')) check.push('your join conditions');
+    if (has('LIMIT')) check.push('your LIMIT');
+    return `Your result has fewer rows than expected. ${check.length ? `Check ${listWords(check)}.` : 'Check that your query returns every row the question asks for.'}`;
+  }
+
+  const sameRows = sameRowsAnyOrder(actual.rows, expected.rows, tolerance, expected.columns);
+  if (options.ordered && sameRows) return 'Your rows are correct but in the wrong order. Check your ORDER BY clause.';
+
+  const off = expected.columns.filter((column, i) => !sameRowsAnyOrder(
+    actual.rows.map(row => [row[i]]),
+    expected.rows.map(row => [row[i]]),
+    tolerance, [column],
+  ));
+  if (off.length) {
+    return `The values in ${off.join(' and ')} do not match. Check your calculation${off.length > 1 ? 's' : ''}.`;
+  }
+  if (!sameRows) {
+    const check = [has('JOIN') && 'your JOIN', has('GROUP BY') && 'your GROUP BY'].filter(Boolean) as string[];
+    return `The individual column values are correct, but they are grouped together incorrectly. ${check.length ? `Check ${listWords(check)}.` : 'Check how each row is built.'}`;
+  }
+  return GENERAL_SQL_MISMATCH;
+}
+
 export function compareResults(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): SQLCompareResult {
   const tolerance = options.numericTolerance ?? 0;
   if (actual.columns.length !== expected.columns.length) {

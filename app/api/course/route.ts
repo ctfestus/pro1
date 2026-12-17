@@ -13,7 +13,7 @@ import { computeAttemptPoints, isScorableQuestion } from '@/lib/attempt-points';
 import { claimLinkedInShare, loadClaimedShareItemIds } from '@/lib/linkedin-share';
 import { gradeQuestion, parseAnswer, normalizePythonOutput } from '@/lib/grade-question';
 import { ensureCertificate, awardContentBadge, sendCertificateEmailOnce } from '@/lib/issue-certificate';
-import { checkRequiredSqlPatterns, compareResults, type SQLResult } from '@/lib/sql-engine';
+import { checkRequiredSqlPatterns, compareResults, describeSqlMismatch, type SQLResult } from '@/lib/sql-engine';
 import { computeServerSqlResult } from '@/lib/sql-engine-server';
 import { hasPublishedStudentContentAccess } from '@/lib/student-content-access';
 
@@ -580,7 +580,9 @@ export async function POST(req: NextRequest) {
             passed: false,
             matchedRows: 0,
             totalRows: 0,
-            message: "Your result doesn't match the expected output yet. Re-check your columns, row count, and values.",
+            // Names the kind of mistake (columns, more or fewer rows, order, which values) without
+            // giving away expected values or the row count.
+            message: describeSqlMismatch(actual, expected, { ordered: !!question.sqlResultOrdered, numericTolerance: Number(question.sqlNumericTolerance ?? 0) }, query, String(question.sqlSolution ?? '')),
           };
       return NextResponse.json({
         passed: feedback.passed,

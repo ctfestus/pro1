@@ -201,7 +201,66 @@ describe('POST /api/course Python exercise security', () => {
     });
     expect(JSON.stringify(body.feedback)).not.toContain('hidden-value');
     expect(JSON.stringify(body.feedback)).not.toContain('second-row');
-    expect(body.feedback.message).toMatch(/doesn't match/i);
+    expect(body.feedback.message).toMatch(/fewer rows/i);
+    expect(body.feedback.message).not.toMatch(/\d/);
+  });
+
+  it('names the columns to rename when only the column names are wrong', async () => {
+    authed(makeSupabaseStub({
+      courses: {
+        data: {
+          id: 'course1',
+          user_id: 'owner1',
+          status: 'published',
+          cohort_ids: [], available_to_everyone: true,
+          questions: [{ ...sqlQuestion, sqlResultOrdered: true, sqlExpectedResult: { columns: ['product', 'total_ghs'], rows: [['Merchant Pay', 2700], ['Send Money', 2000]] } }],
+        },
+        error: null,
+      },
+      students: { data: { role: 'student', cohort_id: 'co1' }, error: null },
+    }));
+
+    const res = await post({
+      action: 'check-sql-answer',
+      course_id: 'course1',
+      question_id: 'sql1',
+      query: 'SELECT product, SUM(amount_ghs) AS amount FROM transactions GROUP BY product ORDER BY amount DESC',
+      result: { columns: ['product', 'amount'], rows: [['Merchant Pay', 2700], ['Send Money', 2000]] },
+    });
+
+    const body = await res.json();
+    expect(body.passed).toBe(false);
+    expect(body.proof).toBeUndefined();
+    expect(body.feedback.message).toBe('Your values are correct. Rename amount to total_ghs.');
+  });
+
+  it('asks to check names and order when the names and the values are both wrong', async () => {
+    authed(makeSupabaseStub({
+      courses: {
+        data: {
+          id: 'course1',
+          user_id: 'owner1',
+          status: 'published',
+          cohort_ids: [], available_to_everyone: true,
+          questions: [{ ...sqlQuestion, sqlExpectedResult: { columns: ['product', 'total_ghs'], rows: [['Merchant Pay', 2700]] } }],
+        },
+        error: null,
+      },
+      students: { data: { role: 'student', cohort_id: 'co1' }, error: null },
+    }));
+
+    const res = await post({
+      action: 'check-sql-answer',
+      course_id: 'course1',
+      question_id: 'sql1',
+      query: 'SELECT product, 1 AS amount FROM transactions',
+      result: { columns: ['product', 'amount'], rows: [['Merchant Pay', 1]] },
+    });
+
+    const body = await res.json();
+    expect(body.passed).toBe(false);
+    expect(body.feedback.message).toBe('Check your column names and their order against the question.');
+    expect(JSON.stringify(body.feedback)).not.toContain('2700');
   });
 
   it('records SQL solution viewing server-side before returning the solution', async () => {
