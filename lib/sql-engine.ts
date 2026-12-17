@@ -625,6 +625,7 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
       ['WHERE', 'your WHERE filter', 'whether you need a WHERE filter'],
       ['DISTINCT', 'your DISTINCT', 'whether you need DISTINCT'],
       ['GROUP BY', 'what you group by', 'whether you need GROUP BY'],
+      ['HAVING', 'your HAVING condition', 'whether you need a HAVING condition'],
       ['JOIN', 'your joins', 'whether you need a join'],
       ['LIMIT', 'your LIMIT', 'whether you need a LIMIT'],
     ] as const).filter(([clause]) => has(clause) || inSolution(clause)).map(([clause, mine, needed]) => (has(clause) ? mine : needed));

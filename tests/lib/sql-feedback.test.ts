@@ -50,6 +50,9 @@ describe('describeSqlMismatch', () => {
     // Wrong LIMIT: points at the learner's own LIMIT.
     expect(describe_(all, exp, {}, 'SELECT region FROM sales LIMIT 3', 'SELECT region FROM sales LIMIT 2'))
       .toBe('Your result has more rows than expected. Check your LIMIT.');
+    // Groups the solution filters with HAVING.
+    expect(describe_(all, exp, {}, 'SELECT region FROM sales GROUP BY region', 'SELECT region FROM sales GROUP BY region HAVING COUNT(*) > 1'))
+      .toBe('Your result has more rows than expected. Check what you group by and whether you need a HAVING condition.');
   });
 
   it('reports an empty result as fewer rows', () => {
