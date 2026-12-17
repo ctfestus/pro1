@@ -107,6 +107,9 @@ interface Props {
   // a new one. Without onBusinessReply (a completed course) a saved reply is shown read-only.
   businessReply?: string;
   onBusinessReply?: (reply: BusinessReply) => void;
+  /** Whether the reply is with the AI review; held by the course so it survives leaving the slide. */
+  replySending?: boolean;
+  onReplySendingChange?: (sending: boolean) => void;
   reviewTarget?: ReviewTarget;
 }
 
@@ -408,7 +411,7 @@ export default function SQLExercisePlayer({
   onComplete, onCheckAnswer, onHintUsed, onRevealSolution, onNext, isLastQuestion,
   isFirstTaskForLesson = true,
   examMode = false,
-  businessReply, onBusinessReply, reviewTarget,
+  businessReply, onBusinessReply, replySending = false, onReplySendingChange, reviewTarget,
 }: Props) {
   const saved = useMemo(() => parseSaved(savedAnswer), [savedAnswer]);
   const firstTableName = runtime?.tables?.[0]?.tableName ?? '';
@@ -446,7 +449,6 @@ export default function SQLExercisePlayer({
   const [sheetMinimized, setSheetMinimized] = useState(false);
   // Held here, not in the panel, so a reply being written survives switching tabs or lowering the sheet.
   const [replyDraft, setReplyDraft] = useState('');
-  const [replySending, setReplySending] = useState(false);
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -924,7 +926,7 @@ export default function SQLExercisePlayer({
             {/* Message tab: the business question (phones show it as a sheet instead) */}
             {leftTab === 'message' && showRequest && !isMobile && businessQuestion && (
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
-              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={setReplySending}
+              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
                 isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
             </div>
             )}
@@ -1321,7 +1323,7 @@ export default function SQLExercisePlayer({
             </button>
             {!sheetMinimized && (
               <div className="min-h-0 overflow-y-auto px-2 pb-2">
-                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={setReplySending}
+                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
                   isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
               </div>
             )}

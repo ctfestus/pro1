@@ -358,6 +358,9 @@ export function CourseTaker({
   // Existing certificate (student already completed this course)
   const [existingCertId, setExistingCertId] = useState<string | null>(null);
   const [finishPending, setFinishPending] = useState<any[] | null>(null); // unanswered questions blocking finish
+  // Questions whose reply is with the AI review. Kept here, not in the player, so leaving the slide
+  // and coming back mid-review cannot send the reply a second time.
+  const [sendingReplies, setSendingReplies] = useState<Record<string, boolean>>({});
   // LinkedIn share slides: draft URL per slide id, plus the in-flight/error state of its claim.
   const [shareDrafts, setShareDrafts] = useState<Record<string, string>>({});
   const [shareSaving, setShareSaving] = useState<string | null>(null);
@@ -2368,8 +2371,9 @@ export function CourseTaker({
     // A required share slide is a hard gate, so it must not be escapable via "Submit anyway".
     const pendingShares = finishPending.filter((q: any) => q.isLinkedInShare);
     const pendingQuestions = finishPending.length - pendingShares.length;
-    // A business question reply is also required, so it blocks "Submit anyway" too.
-    const pendingReplies = finishPending.filter((q: any) => awaitsBusinessReply(q, answers));
+    // A business question reply is also required, so it blocks "Submit anyway" too. Only a passed
+    // query shows the message, so an unanswered exercise does not count here.
+    const pendingReplies = finishPending.filter((q: any) => getSlideProgressStatus(q).answered && awaitsBusinessReply(q, answers));
     const mustFinish = pendingShares.length > 0 || pendingReplies.length > 0;
     pendingModal = (
       // Laid over the player, so the course stays in view behind a light scrim.
@@ -2898,6 +2902,8 @@ export function CourseTaker({
               isFirstTaskForLesson={isFirstTaskForLesson}
               businessReply={answers[businessReplyKey(currentQuestion.id)]}
               onBusinessReply={reviewMode ? undefined : handleBusinessReply}
+              replySending={!!sendingReplies[currentQuestion.id]}
+              onReplySendingChange={(sending) => { const id = currentQuestion.id; setSendingReplies(prev => ({ ...prev, [id]: sending })); }}
               reviewTarget={formId ? { source: 'course', contentId: formId, itemId: currentQuestion.id } : undefined}
             />
           )}
