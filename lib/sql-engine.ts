@@ -537,6 +537,21 @@ export async function executeQuery(conn: any, sql: string, trusted = false, opti
   return { columns: result.schema.fields.map((field: any) => field.name), rows, totalRows, capped };
 }
 
+/**
+ * When a result is right except for its column names, says which columns to rename, e.g.
+ * "Your numbers are right. Rename amount to total_ghs." Otherwise null. The names are safe to
+ * show: a well-written question already states them, and nothing about the values is revealed.
+ */
+export function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): string | null {
+  if (actual.columns.length !== expected.columns.length) return null;
+  const renames = actual.columns
+    .map((name, i) => ({ from: name, to: expected.columns[i] }))
+    .filter(r => r.from.toLowerCase() !== r.to.toLowerCase());
+  if (!renames.length) return null;
+  if (!compareResults({ ...actual, columns: expected.columns }, expected, options).passed) return null;
+  return `Your numbers are right. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
+}
+
 export function compareResults(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): SQLCompareResult {
   const tolerance = options.numericTolerance ?? 0;
   if (actual.columns.length !== expected.columns.length) {
@@ -545,7 +560,7 @@ export function compareResults(actual: SQLResult, expected: SQLResult, options: 
   const actualColumns = actual.columns.map(c => c.toLowerCase());
   const expectedColumns = expected.columns.map(c => c.toLowerCase());
   if (actualColumns.some((c, i) => c !== expectedColumns[i])) {
-    return { passed: false, matchedRows: 0, totalRows: expected.rows.length, message: 'Column names or order do not match the expected result.' };
+    return { passed: false, matchedRows: 0, totalRows: expected.rows.length, message: columnRenameHint(actual, expected, options) ?? 'Column names or order do not match the expected result.' };
   }
   if (actual.rows.length !== expected.rows.length) {
     return { passed: false, matchedRows: Math.min(actual.rows.length, expected.rows.length), totalRows: expected.rows.length, message: `Expected ${expected.rows.length} rows, got ${actual.rows.length}.` };
