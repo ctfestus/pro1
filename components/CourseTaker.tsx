@@ -1208,9 +1208,9 @@ export function CourseTaker({
         const parsed = JSON.parse(rawAnswer);
         const passed = !!parsed?.passed && (q.type === 'sql_exercise' || q.type === 'python_exercise' ? !!parsed?.proof : true);
         const skipped = !!parsed?.skipped || !!parsed?.solutionViewed;
-        // A passed query is not complete while its business question waits for a reply, so the
-        // sidebar cannot unlock the next slide past it.
-        const completed = !(passed && awaitsBusinessReply(q, answers));
+        // A passed query, or a viewed solution, is not complete while its business question waits for
+        // a reply, so the sidebar cannot unlock the next slide past it.
+        const completed = !((passed || !!parsed?.solutionViewed) && awaitsBusinessReply(q, answers));
         return { answered, completed, skipped, failed: !passed && !skipped };
       } catch {
         return { answered, completed: answered, skipped: false, failed: true };
@@ -2289,8 +2289,10 @@ export function CourseTaker({
     const newAnswers = { ...answersRef.current, [businessReplyKey(currentQuestion.id)]: JSON.stringify(reply) };
     answersRef.current = newAnswers;
     setAnswers(newAnswers);
-    // On the last slide the learner still has to finish, so resume stays on it.
-    saveProgress(newAnswers, Math.min(currentQuestionIndex + 1, totalSlides - 1), score, totalPoints, streak, hintsUsed);
+    // After a pass the slide is done, so resume moves on (on the last slide the learner still has to
+    // finish, so it stays). After a viewed solution the slide is saved only on Continue, so resume stays.
+    const passed = isAnswerCorrect(currentQuestion, answersRef.current[currentQuestion.id] ?? '');
+    saveProgress(newAnswers, passed ? Math.min(currentQuestionIndex + 1, totalSlides - 1) : currentQuestionIndex, score, totalPoints, streak, hintsUsed);
   };
 
   const handlePythonComplete = (payload: any) => {

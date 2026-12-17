@@ -542,10 +542,11 @@ export default function SQLExercisePlayer({
   const totalRowCount = visibleResult?.totalRows ?? rowCount;
   const busy       = running || checking;
   const lesson     = question.lesson as { title?: string; body?: string; doc?: LessonDoc; imageUrl?: string; videoUrl?: string } | undefined;
-  // The business question opens once the query passes, and Continue waits for a reply.
+  // The business question opens once the query passes, or once the learner views the solution (the
+  // slide still counts as incorrect), and Continue waits for a reply either way.
   const reply      = useMemo(() => parseBusinessReply(businessReply), [businessReply]);
   const businessQuestion = !examMode && hasBusinessQuestion(question) && (onBusinessReply || reply) ? question.businessQuestion : null;
-  const showRequest = !!businessQuestion && completed;
+  const showRequest = !!businessQuestion && (completed || solutionRevealed);
   const awaitingReply = showRequest && !reply && !!onBusinessReply;
 
   useEffect(() => {
@@ -681,7 +682,7 @@ export default function SQLExercisePlayer({
   }
 
   function continueIncorrect() {
-    if (!onNext) return;
+    if (!onNext || awaitingReply) return;
     const skipFeedback: SQLCompareResult = {
       passed: false,
       matchedRows: 0,
@@ -1079,22 +1080,22 @@ export default function SQLExercisePlayer({
                   Submit Answer
                 </button>
               )}
+              {onNext && awaitingReply && (
+                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
+                  <RequestDot /> Reply to the message to continue
+                </span>
+              )}
               {solutionRevealed && !completed && onNext && (
                 <button
                   type="button"
                   onClick={continueIncorrect}
-                  disabled={busy}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40"
-                  style={{ background: accentColor, color: '#ffffff' }}
+                  disabled={busy || awaitingReply}
+                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={awaitingReply ? { background: subtle, color: muted } : { background: accentColor, color: '#ffffff' }}
                 >
                   <CaretRight weight="bold" className="w-3.5 h-3.5" />
                   {isLastQuestion ? 'Finish Course' : 'Continue'}
                 </button>
-              )}
-              {completed && onNext && awaitingReply && (
-                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
-                  <RequestDot /> Reply to the message to continue
-                </span>
               )}
               {completed && onNext && (
                 <button
