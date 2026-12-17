@@ -3,13 +3,13 @@ import { executeQuery, type SQLRuntime } from '@/lib/sql-engine';
 type RuntimeTable = SQLRuntime['tables'][number];
 
 export interface TableLink {
-  /** The side whose values repeat (orders.customer_id). */
+  /** The side that points (orders.customer_id). Drawn as many: a sample cannot prove one. */
   many: { table: string; column: string };
-  /** The side whose values are unique (customers.customer_id). */
+  /** The side pointed at, whose values are unique (customers.customer_id). */
   one: { table: string; column: string };
-  /** Both columns are unique, so each row matches at most one row on the other side. */
-  oneToOne: boolean;
 }
+
+interface Side { table: string; column: string }
 
 function quoteIdent(name: string) {
   return `"${name.replace(/"/g, '""')}"`;
@@ -23,73 +23,85 @@ function singular(word: string) {
   return word;
 }
 
-// Two columns are worth checking when they share a name (customer_id and customer_id), or when one is
-// named after the other's table and that table's column is plain `id` (customer_id and customers.id).
-// A shared plain `id` is never a link: every table has one and they only overlap by chance.
-function namesMatch(a: string, aTable: string, b: string, bTable: string) {
-  const x = a.toLowerCase();
-  const y = b.toLowerCase();
-  if (x === y) return x !== 'id';
-  const keyFor = (table: string) => {
-    const t = table.toLowerCase();
-    return [`${t}_id`, `${singular(t)}_id`];
-  };
-  return (y === 'id' && keyFor(bTable).includes(x)) || (x === 'id' && keyFor(aTable).includes(y));
+// Only identifier columns can link: customer_id, order_key, country_code. A shared status, region or
+// category is a description, not a join, even when one table happens to hold each value once.
+const ID_COLUMN = /^(.+)_(id|key|code)$/i;
+
+// The table a key column belongs to: customer_id belongs to customers (or customer).
+function ownerOf(column: string, tables: RuntimeTable[]) {
+  const prefix = column.match(ID_COLUMN)?.[1].toLowerCase();
+  return prefix ? tables.find(t => singular(t.tableName.toLowerCase()) === prefix || t.tableName.toLowerCase() === prefix) : undefined;
 }
 
-interface ColumnStats { filled: number; distinct: number }
-
-async function columnStats(conn: any, table: RuntimeTable): Promise<Map<string, ColumnStats>> {
-  const parts = table.columns.flatMap((c, i) => [
-    `COUNT(${quoteIdent(c.name)}) AS f${i}`,
-    `COUNT(DISTINCT ${quoteIdent(c.name)}) AS d${i}`,
-  ]);
-  const out = await executeQuery(conn, `SELECT ${parts.join(', ')} FROM ${quoteIdent(table.tableName)}`, true);
-  const row = out.rows[0] ?? [];
-  return new Map(table.columns.map((c, i) => [c.name, { filled: Number(row[i * 2] ?? 0), distinct: Number(row[i * 2 + 1] ?? 0) }]));
-}
-
-// Does every filled value in from.column appear in to.column? Compared as text so an integer
-// column and a text column of the same codes still match, and a type mismatch cannot error.
-async function allFound(conn: any, from: { table: string; column: string }, to: { table: string; column: string }) {
-  const fc = quoteIdent(from.column);
-  const tc = quoteIdent(to.column);
-  const out = await executeQuery(conn,
-    `SELECT COUNT(*) FROM ${quoteIdent(from.table)} WHERE ${fc} IS NOT NULL AND CAST(${fc} AS VARCHAR) NOT IN ` +
-    `(SELECT CAST(${tc} AS VARCHAR) FROM ${quoteIdent(to.table)} WHERE ${tc} IS NOT NULL)`, true);
-  return Number(out.rows[0]?.[0] ?? 1) === 0;
-}
-
-async function detect(runtime: SQLRuntime): Promise<TableLink[]> {
-  const tables = runtime.tables;
-  if (tables.length < 2) return [];
-  const stats = new Map<string, Map<string, ColumnStats>>();
-  for (const t of tables) stats.set(t.tableName, await columnStats(runtime.conn, t));
-  const unique = (table: string, column: string) => {
-    const s = stats.get(table)?.get(column);
-    return !!s && s.filled > 0 && s.filled === s.distinct;
-  };
-
-  const links: TableLink[] = [];
+// Pairs worth checking, each as [pointing side, side pointed at] where that is known from the names.
+function candidates(tables: RuntimeTable[]): { a: Side; b: Side; fixed: boolean }[] {
+  const out: { a: Side; b: Side; fixed: boolean }[] = [];
   for (let i = 0; i < tables.length; i += 1) {
     for (let j = i + 1; j < tables.length; j += 1) {
       const A = tables[i];
       const B = tables[j];
       for (const a of A.columns) {
         for (const b of B.columns) {
-          if (!namesMatch(a.name, A.tableName, b.name, B.tableName)) continue;
+          const x = a.name.toLowerCase();
+          const y = b.name.toLowerCase();
           const sa = { table: A.tableName, column: a.name };
           const sb = { table: B.tableName, column: b.name };
-          if (!stats.get(sa.table)?.get(sa.column)?.filled || !stats.get(sb.table)?.get(sb.column)?.filled) continue;
-          // A link points at a unique column, and every value on the other side must be found there.
-          const toB = unique(sb.table, sb.column) && await allFound(runtime.conn, sa, sb);
-          const toA = unique(sa.table, sa.column) && await allFound(runtime.conn, sb, sa);
-          if (toB && toA) links.push({ many: sa, one: sb, oneToOne: true });
-          else if (toB) links.push({ many: sa, one: sb, oneToOne: unique(sa.table, sa.column) });
-          else if (toA) links.push({ many: sb, one: sa, oneToOne: unique(sb.table, sb.column) });
+          // customer_id and customers.id
+          if (y === 'id' && ownerOf(x, [B]) === B) out.push({ a: sa, b: sb, fixed: true });
+          else if (x === 'id' && ownerOf(y, [A]) === A) out.push({ a: sb, b: sa, fixed: true });
+          else if (x === y && ID_COLUMN.test(x)) {
+            // A key links to the table it is named after, so salary.staff_id and performance.staff_id
+            // each link to staff, never to each other.
+            const owner = ownerOf(x, tables);
+            if (owner === B) out.push({ a: sa, b: sb, fixed: true });
+            else if (owner === A) out.push({ a: sb, b: sa, fixed: true });
+            else if (!owner) out.push({ a: sa, b: sb, fixed: false });
+          }
         }
       }
     }
+  }
+  return out;
+}
+
+async function stats(conn: any, table: string, column: string) {
+  const c = quoteIdent(column);
+  const out = await executeQuery(conn, `SELECT COUNT(${c}), COUNT(DISTINCT ${c}) FROM ${quoteIdent(table)}`, true);
+  return { filled: Number(out.rows[0]?.[0] ?? 0), distinct: Number(out.rows[0]?.[1] ?? 0) };
+}
+
+// How many filled values of from.column are found in to.column. Compared as text, so an integer
+// column and a text column of the same codes still match, and a type mismatch cannot error.
+async function found(conn: any, from: Side, to: Side) {
+  const fc = quoteIdent(from.column);
+  const tc = quoteIdent(to.column);
+  const out = await executeQuery(conn,
+    `SELECT COUNT(*) FROM ${quoteIdent(from.table)} WHERE CAST(${fc} AS VARCHAR) IN ` +
+    `(SELECT CAST(${tc} AS VARCHAR) FROM ${quoteIdent(to.table)} WHERE ${tc} IS NOT NULL)`, true);
+  return Number(out.rows[0]?.[0] ?? 0);
+}
+
+async function detect(runtime: SQLRuntime): Promise<TableLink[]> {
+  if (runtime.tables.length < 2) return [];
+  const conn = runtime.conn;
+  const known = new Map<string, { filled: number; distinct: number }>();
+  const statsOf = async (s: Side) => {
+    const k = `${s.table}.${s.column}`;
+    if (!known.has(k)) known.set(k, await stats(conn, s.table, s.column));
+    return known.get(k)!;
+  };
+  // A link points at a unique column, and most of the pointing values are found there. Most, not all:
+  // lessons on LEFT JOIN and missing records leave some unmatched on purpose.
+  const linksTo = async (from: Side, to: Side) => {
+    const [f, t] = [await statsOf(from), await statsOf(to)];
+    if (!f.filled || !t.filled || t.filled !== t.distinct) return false;
+    return (await found(conn, from, to)) * 2 >= f.filled;
+  };
+
+  const links: TableLink[] = [];
+  for (const { a, b, fixed } of candidates(runtime.tables)) {
+    if (await linksTo(a, b)) links.push({ many: a, one: b });
+    else if (!fixed && await linksTo(b, a)) links.push({ many: b, one: a });
   }
   return links;
 }
@@ -99,13 +111,14 @@ const cache = new WeakMap<SQLRuntime, Promise<TableLink[]>>();
 /**
  * Works out how a course's tables link, from their column names and data: no keys are declared,
  * since the tables come from CSV files. Every exercise of a course shares one runtime, so the
- * answer is worked out once per runtime.
+ * answer is worked out once per runtime. A failure is not kept, so the next call tries again.
  */
 export function findTableLinks(runtime: SQLRuntime): Promise<TableLink[]> {
-  let found = cache.get(runtime);
-  if (!found) {
-    found = detect(runtime).catch(() => []);
-    cache.set(runtime, found);
+  let result = cache.get(runtime);
+  if (!result) {
+    result = detect(runtime);
+    result.catch(() => cache.delete(runtime));
+    cache.set(runtime, result);
   }
-  return found;
+  return result;
 }

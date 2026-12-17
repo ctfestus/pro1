@@ -109,67 +109,58 @@ function rowY(card: Card, column: string) {
   return card.y + 1 + HEAD + ROW * i + ROW / 2;
 }
 
-function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; extraWidth: number } {
-  const raw = links.flatMap((l, index) => {
+function route(links: TableLink[], cards: Map<string, Card>): { lines: Line[]; extraWidth: number; extraHeight: number } {
+  const all = [...cards.values()];
+  const bottom = Math.max(...all.map(c => c.y + c.h));
+  type Raw = { index: number; ax: number; ay: number; bx: number; by: number; aDir: number; bDir: number; kind: 'gap' | 'under' | 'side'; gap: string; yl: number; yr: number };
+  const raw = links.flatMap((l, index): Raw[] => {
     const A = cards.get(l.many.table);
     const B = cards.get(l.one.table);
     if (!A || !B) return [];
     const ay = rowY(A, l.many.column);
     const by = rowY(B, l.one.column);
-    if (A.x + A.w <= B.x) return [{ index, ax: A.x + A.w, ay, bx: B.x, by, gap: [A.x + A.w, B.x] as const, aDir: 1, bDir: -1 }];
-    if (B.x + B.w <= A.x) return [{ index, ax: A.x, ay, bx: B.x + B.w, by, gap: [B.x + B.w, A.x] as const, aDir: -1, bDir: 1 }];
+    if (A.x + A.w <= B.x || B.x + B.w <= A.x) {
+      const aDir = A.x < B.x ? 1 : -1;
+      const ax = aDir > 0 ? A.x + A.w : A.x;
+      const bx = aDir > 0 ? B.x : B.x + B.w;
+      const [left, right] = [Math.min(ax, bx), Math.max(ax, bx)];
+      // A table in between: go round underneath, so no part of the line hides behind it.
+      const around = all.some(c => c !== A && c !== B && c.x >= left && c.x + c.w <= right);
+      return [{ index, ax, ay, bx, by, aDir, bDir: -aDir, kind: around ? 'under' : 'gap', gap: `${left}:${right}`, yl: aDir > 0 ? ay : by, yr: aDir > 0 ? by : ay }];
+    }
     // Same column: leave and come back on the right, round the outside.
     const right = Math.max(A.x + A.w, B.x + B.w);
-    return [{ index, ax: A.x + A.w, ay, bx: B.x + B.w, by, gap: [right, right + 48] as const, aDir: 1, bDir: 1 }];
+    return [{ index, ax: A.x + A.w, ay, bx: B.x + B.w, by, aDir: 1, bDir: 1, kind: 'side', gap: `side:${right}`, yl: ay, yr: by }];
   });
-  // Lines sharing a gap get their own lane, so their vertical runs do not sit on top of each other,
-  // in the order with the fewest crossings.
-  const groups = new Map<string, number[]>();
-  raw.forEach((r, i) => {
-    const key = `${r.gap[0]}:${r.gap[1]}`;
-    groups.set(key, [...(groups.get(key) ?? []), i]);
-  });
-  const midFor = (r: typeof raw[number], lane: number, count: number) => (r.aDir === r.bDir
-    ? r.gap[0] + 20 + lane * 10
-    : Math.round(r.gap[0] + ((r.gap[1] - r.gap[0]) * (lane + 1)) / (count + 1)));
-  const crossings = (order: number[]) => {
-    const shapes = order.map((i, lane) => {
-      const r = raw[i];
-      const m = midFor(r, lane, order.length);
-      return {
-        v: { x: m, y1: Math.min(r.ay, r.by), y2: Math.max(r.ay, r.by) },
-        hs: [{ y: r.ay, x1: Math.min(r.ax, m), x2: Math.max(r.ax, m) }, { y: r.by, x1: Math.min(m, r.bx), x2: Math.max(m, r.bx) }],
-      };
-    });
-    let n = 0;
-    for (const a of shapes) for (const b of shapes) {
-      if (a !== b) n += b.hs.filter(h => h.x1 < a.v.x && a.v.x < h.x2 && a.v.y1 < h.y && h.y < a.v.y2).length;
-    }
-    return n;
-  };
-  const permutations = (xs: number[]): number[][] => (xs.length <= 1 ? [xs]
-    : xs.flatMap((x, i) => permutations([...xs.slice(0, i), ...xs.slice(i + 1)]).map(p => [x, ...p])));
-  const laneOf = new Map<number, { lane: number; count: number }>();
-  for (const group of groups.values()) {
-    const best = group.length > 6 ? group
-      : permutations(group).reduce((a, b) => (crossings(b) < crossings(a) ? b : a));
-    best.forEach((i, lane) => laneOf.set(i, { lane, count: group.length }));
-  }
+  // Lines sharing a gap get their own lane. Lines climbing to the left go first, the lower one
+  // nearer the left; then lines dropping to the left, the higher one nearer the left. In a star of
+  // tables round one table, which is how course datasets are built, no two lines then cross.
+  const groups = new Map<string, Raw[]>();
+  for (const r of raw) groups.set(r.gap, [...(groups.get(r.gap) ?? []), r]);
+  for (const g of groups.values()) g.sort((p, q) => (p.yl < p.yr ? -p.yl : p.yl) - (q.yl < q.yr ? -q.yl : q.yl));
   let extraWidth = 0;
-  const lines = raw.map((r, i) => {
-    const { lane, count } = laneOf.get(i)!;
-    const midX = midFor(r, lane, count);
-    if (r.aDir === r.bDir) extraWidth = Math.max(extraWidth, 20 + count * 10);
-    const label = (x: number, y: number, dir: number) => ({ x: x + dir * 6, y: y - 6, anchor: (dir > 0 ? 'start' : 'end') as 'start' | 'end' });
-    return {
-      index: r.index,
-      d: `M${r.ax} ${r.ay} H${midX} V${r.by} H${r.bx}`,
-      ax: r.ax, ay: r.ay, bx: r.bx, by: r.by,
-      manyLabel: label(r.ax, r.ay, r.aDir),
-      oneLabel: label(r.bx, r.by, r.bDir),
-    };
+  let extraHeight = 0;
+  const label = (x: number, y: number, dir: number) => ({ x: x + dir * 6, y: y - 6, anchor: (dir > 0 ? 'start' : 'end') as 'start' | 'end' });
+  const lines = raw.map(r => {
+    const group = groups.get(r.gap)!;
+    const lane = group.indexOf(r);
+    let d: string;
+    if (r.kind === 'under') {
+      const yb = bottom + 20 + lane * 10;
+      extraHeight = Math.max(extraHeight, 20 + group.length * 10);
+      d = `M${r.ax} ${r.ay} H${r.ax + r.aDir * 16} V${yb} H${r.bx + r.bDir * 16} V${r.by} H${r.bx}`;
+    } else if (r.kind === 'side') {
+      const x = r.ax + 20 + lane * 10;
+      extraWidth = Math.max(extraWidth, 20 + group.length * 10);
+      d = `M${r.ax} ${r.ay} H${x} V${r.by} H${r.bx}`;
+    } else {
+      const [left, right] = r.gap.split(':').map(Number);
+      const x = Math.round(left + ((right - left) * (lane + 1)) / (group.length + 1));
+      d = `M${r.ax} ${r.ay} H${x} V${r.by} H${r.bx}`;
+    }
+    return { index: r.index, d, ax: r.ax, ay: r.ay, bx: r.bx, by: r.by, manyLabel: label(r.ax, r.ay, r.aDir), oneLabel: label(r.bx, r.by, r.bDir) };
   });
-  return { lines, extraWidth };
+  return { lines, extraWidth, extraHeight };
 }
 
 export default function TableDiagram({ tables, links, isDark, accentColor }: {
@@ -181,9 +172,10 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
   const [hoverTable, setHoverTable] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
   const [hoverLink, setHoverLink] = useState<number | null>(null);
+  const [hoverColumn, setHoverColumn] = useState<string | null>(null);
 
   const { cards, width, height } = useMemo(() => layout(tables, links), [tables, links]);
-  const { lines, extraWidth } = useMemo(() => route(links, cards), [links, cards]);
+  const { lines, extraWidth, extraHeight } = useMemo(() => route(links, cards), [links, cards]);
 
   const text = isDark ? '#ACB8C5' : '#111111';
   const muted = isDark ? '#A8B5C2' : '#555555';
@@ -196,14 +188,20 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
   const keyColor = isDark ? '#F59E0B' : '#B45309';
 
   const table = hoverTable ?? pinned;
-  const active = new Set(links.flatMap((l, i) =>
-    hoverLink != null ? (i === hoverLink ? [i] : []) : table && (l.many.table === table || l.one.table === table) ? [i] : []));
+  const touches = (l: TableLink, t: string, c: string) => (l.many.table === t && l.many.column === c) || (l.one.table === t && l.one.column === c);
+  const active = new Set(links.flatMap((l, i) => {
+    if (hoverLink != null) return i === hoverLink ? [i] : [];
+    if (hoverColumn) {
+      const dot = hoverColumn.indexOf('.');
+      return touches(l, hoverColumn.slice(0, dot), hoverColumn.slice(dot + 1)) ? [i] : [];
+    }
+    return table && (l.many.table === table || l.one.table === table) ? [i] : [];
+  }));
   const focused = active.size > 0 || !!table;
   const activeLinks = links.filter((_, i) => active.has(i));
-  const isHot = (t: string, c: string) => activeLinks.some(l => (l.many.table === t && l.many.column === c) || (l.one.table === t && l.one.column === c));
+  const isHot = (t: string, c: string) => activeLinks.some(l => touches(l, t, c));
   const involved = (t: string) => t === table || activeLinks.some(l => l.many.table === t || l.one.table === t);
   const isKey = (t: string, c: string) => links.some(l => l.one.table === t && l.one.column === c);
-  const linkOf = (t: string, c: string) => links.findIndex(l => (l.many.table === t && l.many.column === c) || (l.one.table === t && l.one.column === c));
 
   const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
 
@@ -216,21 +214,20 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
       </p>
       <ul className="sr-only">
         {links.map((l, i) => (
-          <li key={i}>{`${l.many.table}.${l.many.column} links to ${l.one.table}.${l.one.column}${l.oneToOne ? ', one to one' : ', many to one'}`}</li>
+          <li key={i}>{`${l.many.table}.${l.many.column} links to ${l.one.table}.${l.one.column}`}</li>
         ))}
       </ul>
-      <div className="relative flex-shrink-0 mx-auto" style={{ width: width + extraWidth, height }}>
-        <svg aria-hidden="true" width={width + extraWidth} height={height} className="absolute inset-0" style={{ overflow: 'visible', pointerEvents: 'none' }}>
+      <div className="relative flex-shrink-0 mx-auto" style={{ width: width + extraWidth, height: height + extraHeight }}>
+        <svg aria-hidden="true" width={width + extraWidth} height={height + extraHeight} className="absolute inset-0" style={{ overflow: 'visible', pointerEvents: 'none' }}>
           {lines.map(ln => {
             const on = active.has(ln.index);
             const stroke = on ? accentColor : focused ? faint : line;
-            const l = links[ln.index];
             return (
               <g key={ln.index}>
                 <path d={ln.d} fill="none" stroke={stroke} strokeWidth={on ? 2.5 : 1.5} strokeLinejoin="round" strokeLinecap="round" />
                 <circle cx={ln.ax} cy={ln.ay} r={3} fill={stroke} />
                 <circle cx={ln.bx} cy={ln.by} r={3} fill={stroke} />
-                <text x={ln.manyLabel.x} y={ln.manyLabel.y} textAnchor={ln.manyLabel.anchor} fontSize={12} fontWeight={700} fill={on ? accentColor : muted}>{l.oneToOne ? '1' : '*'}</text>
+                <text x={ln.manyLabel.x} y={ln.manyLabel.y} textAnchor={ln.manyLabel.anchor} fontSize={12} fontWeight={700} fill={on ? accentColor : muted}>*</text>
                 <text x={ln.oneLabel.x} y={ln.oneLabel.y} textAnchor={ln.oneLabel.anchor} fontSize={12} fontWeight={700} fill={on ? accentColor : muted}>1</text>
                 <path
                   d={ln.d} fill="none" stroke="transparent" strokeWidth={14} strokeLinejoin="round"
@@ -269,20 +266,20 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
               </button>
               {c.table.columns.map(col => {
                 const hot = isHot(name, col.name);
-                const link = linkOf(name, col.name);
+                const linked = links.some(l => touches(l, name, col.name));
                 const key = isKey(name, col.name);
                 return (
                   <div
                     key={col.name}
-                    onMouseEnter={link >= 0 ? () => setHoverLink(link) : undefined}
-                    onMouseLeave={link >= 0 ? () => setHoverLink(null) : undefined}
+                    onMouseEnter={linked ? () => setHoverColumn(`${name}.${col.name}`) : undefined}
+                    onMouseLeave={linked ? () => setHoverColumn(null) : undefined}
                     className="flex items-center gap-1.5 px-3"
                     style={{ height: ROW, background: hot ? `${accentColor}1F` : 'transparent', transition: 'background 150ms' }}
                   >
                     <span className="w-3.5 h-3.5 flex-shrink-0 inline-flex">
                       {key
                         ? <Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} aria-label="Key column" />
-                        : link >= 0 && <LinkSimple weight="duotone" className="w-3.5 h-3.5" style={{ color: muted }} aria-label="Links to another table" />}
+                        : linked && <LinkSimple weight="duotone" className="w-3.5 h-3.5" style={{ color: muted }} aria-label="Links to another table" />}
                     </span>
                     <span className="flex-1 min-w-0 truncate text-[12px]" style={{ ...mono, color: hot ? accentColor : text, fontWeight: hot ? 600 : 400 }}>{col.name}</span>
                     <span className="text-[11px] flex-shrink-0" style={{ ...mono, color: typeColor }}>{col.type.toLowerCase()}</span>

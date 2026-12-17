@@ -464,6 +464,8 @@ export default function SQLExercisePlayer({
   const [resetKey, setResetKey]       = useState(0);
   const [exportingTable, setExportingTable] = useState('');
   const [tableLinks, setTableLinks] = useState<TableLink[] | null>(null);
+  const [linksFailed, setLinksFailed] = useState(false);
+  const [linksAttempt, setLinksAttempt] = useState(0);
   const resizingRef = useRef(false);
   const resizeStartX = useRef(0);
   const resizeStartW = useRef(0);
@@ -548,9 +550,12 @@ export default function SQLExercisePlayer({
   useEffect(() => {
     if (!showDiagram || !runtime) return;
     let live = true;
-    findTableLinks(runtime).then(found => { if (live) setTableLinks(found); });
+    findTableLinks(runtime).then(
+      found => { if (live) { setTableLinks(found); setLinksFailed(false); } },
+      () => { if (live) setLinksFailed(true); },
+    );
     return () => { live = false; };
-  }, [showDiagram, runtime]);
+  }, [showDiagram, runtime, linksAttempt]);
   const hasChecker = !!question.sqlHasExpectedResult || !!question.sqlExpectedResult || !!question.sqlSolution?.trim();
   const availableHints: string[] = (question.sqlHints?.length ? question.sqlHints : question.hint ? [question.hint] : []);
   const hasHints = !examMode && availableHints.length > 0;
@@ -1325,7 +1330,19 @@ export default function SQLExercisePlayer({
               ) : activeTab === DIAGRAM_TAB ? (
                 tableLinks
                   ? <TableDiagram tables={tables} links={tableLinks} isDark={isDark} accentColor={accentColor} />
-                  : (
+                  : linksFailed ? (
+                    <div className="h-full flex flex-col items-center justify-center gap-3">
+                      <p className="text-[12px]" style={{ color: muted }}>The diagram did not load.</p>
+                      <button
+                        type="button"
+                        onClick={() => { setLinksFailed(false); setLinksAttempt(n => n + 1); }}
+                        className="h-8 px-3 rounded-lg text-[12px] font-semibold transition-opacity hover:opacity-80"
+                        style={{ background: subtle, color: text }}
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  ) : (
                     <div className="h-full flex items-center justify-center gap-2" style={{ color: muted }}>
                       <CircleNotch weight="bold" className="w-4 h-4 animate-spin" />
                       <span className="text-[12px] font-medium">Loading diagram...</span>
