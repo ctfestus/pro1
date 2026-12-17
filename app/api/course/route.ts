@@ -582,7 +582,7 @@ export async function POST(req: NextRequest) {
             totalRows: 0,
             // Names the kind of mistake (columns, more or fewer rows, order, which values) without
             // giving away expected values or the row count.
-            message: describeSqlMismatch(actual, expected, { ordered: !!question.sqlResultOrdered, numericTolerance: Number(question.sqlNumericTolerance ?? 0) }),
+            message: describeSqlMismatch(actual, expected, { ordered: !!question.sqlResultOrdered, numericTolerance: Number(question.sqlNumericTolerance ?? 0) }, query),
           };
       return NextResponse.json({
         passed: feedback.passed,

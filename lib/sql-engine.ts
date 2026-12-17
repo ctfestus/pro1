@@ -558,6 +558,11 @@ function diagnosisKey(value: unknown, tolerance: number, columnName: string): st
   return JSON.stringify(tolerance > 0 && typeof v === 'number' ? Math.round(v / tolerance) : v);
 }
 
+// "a", "a and b", "a, b and c"
+function listWords(items: string[]): string {
+  return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
 function sameCounts(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   const counts = new Map<string, number>();
@@ -574,9 +579,12 @@ function sameCounts(a: string[], b: string[]): boolean {
  * What kind of mistake a failed result shows, for the learner, without giving away expected
  * values or row counts: column count, column names, more or fewer rows, order, which columns'
  * values are off, or values paired up wrongly. Call it only after compareResults has failed.
- * Column names and the column count may appear, as the question states them.
+ * Column names and the column count may appear, as the question states them. Given the learner's
+ * query, the row and pairing messages point only at clauses it uses (or a filter it may need).
  */
-export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}): string {
+export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, options: SQLCompareOptions = {}, query = ''): string {
+  const sql = stripSqlForValidation(query).toUpperCase();
+  const has = (clause: string) => new RegExp(`\\b${clause.replace(' ', '\\s+')}\\b`).test(sql);
   const tolerance = options.numericTolerance ?? 0;
   const want = expected.columns.length;
   if (actual.columns.length !== want) {
@@ -585,8 +593,20 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
   if (actual.columns.some((c, i) => c.toLowerCase() !== expected.columns[i].toLowerCase())) {
     return columnRenameHint(actual, expected, options) ?? 'Check your column names and their order against the question.';
   }
-  if (actual.rows.length > expected.rows.length) return 'Your result has more rows than expected. Check your filters, joins or grouping.';
-  if (actual.rows.length < expected.rows.length) return 'Your result has fewer rows than expected. Check your filters and join conditions.';
+  if (actual.rows.length > expected.rows.length) {
+    const check = [has('WHERE') ? 'your WHERE filter' : 'whether you need a WHERE filter'];
+    if (has('GROUP BY')) check.push('what you group by');
+    if (has('JOIN')) check.push('your joins');
+    return `Your result has more rows than expected. Check ${listWords(check)}.`;
+  }
+  if (actual.rows.length < expected.rows.length) {
+    const check: string[] = [];
+    if (has('WHERE')) check.push('your WHERE filter');
+    if (has('HAVING')) check.push('your HAVING condition');
+    if (has('JOIN')) check.push('your join conditions');
+    if (has('LIMIT')) check.push('your LIMIT');
+    return `Your result has fewer rows than expected. ${check.length ? `Check ${listWords(check)}.` : 'Check that your query returns every row the question asks for.'}`;
+  }
 
   const rowKeys = (rows: unknown[][]) => rows.map(row => JSON.stringify(row.map((v, i) => diagnosisKey(v, tolerance, expected.columns[i]))));
   const sameRows = sameCounts(rowKeys(actual.rows), rowKeys(expected.rows));
@@ -599,7 +619,10 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
   if (off.length) {
     return `The values in ${off.join(' and ')} do not match. Check your calculation${off.length > 1 ? 's' : ''}.`;
   }
-  if (!sameRows) return 'The individual column values are correct, but they are grouped together incorrectly. Check your JOIN or GROUP BY.';
+  if (!sameRows) {
+    const check = [has('JOIN') && 'your JOIN', has('GROUP BY') && 'your GROUP BY'].filter(Boolean) as string[];
+    return `The individual column values are correct, but they are grouped together incorrectly. ${check.length ? `Check ${listWords(check)}.` : 'Check how each row is built.'}`;
+  }
   return GENERAL_SQL_MISMATCH;
 }
 

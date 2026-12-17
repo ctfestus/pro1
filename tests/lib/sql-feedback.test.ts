@@ -5,9 +5,9 @@ const r = (columns: string[], rows: unknown[][]): SQLResult => ({ columns, rows 
 const expected = r(['product', 'total_ghs'], [['Merchant Pay', 2700], ['Send Money', 2000], ['Bill Pay', 950]]);
 
 // Every case here fails the real check first, as in the route.
-function describe_(actual: SQLResult, exp: SQLResult, options = {}) {
+function describe_(actual: SQLResult, exp: SQLResult, options = {}, query = '') {
   expect(compareResults(actual, exp, options).passed).toBe(false);
-  return describeSqlMismatch(actual, exp, options);
+  return describeSqlMismatch(actual, exp, options, query);
 }
 
 describe('describeSqlMismatch', () => {
@@ -24,12 +24,21 @@ describe('describeSqlMismatch', () => {
       .toBe('Check your column names and their order against the question.');
   });
 
-  it('says there are more or fewer rows, without the counts', () => {
-    const more = describe_(r(expected.columns, [...expected.rows, ['Airtime', 350]]), expected);
-    const fewer = describe_(r(expected.columns, expected.rows.slice(0, 2)), expected);
-    expect(more).toBe('Your result has more rows than expected. Check your filters, joins or grouping.');
-    expect(fewer).toBe('Your result has fewer rows than expected. Check your filters and join conditions.');
+  it('says there are more or fewer rows, without the counts, naming only clauses the query uses', () => {
+    const more = describe_(r(expected.columns, [...expected.rows, ['Airtime', 350]]), expected, {},
+      "SELECT product, SUM(amount_ghs) AS total_ghs FROM transactions WHERE status = 'success' GROUP BY product, region");
+    const fewer = describe_(r(expected.columns, expected.rows.slice(0, 2)), expected, {},
+      "SELECT product, SUM(amount_ghs) AS total_ghs FROM transactions WHERE status = 'success' GROUP BY product HAVING SUM(amount_ghs) > 900");
+    expect(more).toBe('Your result has more rows than expected. Check your WHERE filter and what you group by.');
+    expect(fewer).toBe('Your result has fewer rows than expected. Check your WHERE filter and your HAVING condition.');
     expect(more + fewer).not.toMatch(/\d/);
+  });
+
+  it('does not mention clauses the query does not have', () => {
+    const more = describe_(r(expected.columns, [...expected.rows, ['Airtime', 350]]), expected, {}, 'SELECT product, amount_ghs AS total_ghs FROM transactions');
+    const fewer = describe_(r(expected.columns, expected.rows.slice(0, 2)), expected, {}, "SELECT 'join where' AS product -- JOIN in a comment");
+    expect(more).toBe('Your result has more rows than expected. Check whether you need a WHERE filter.');
+    expect(fewer).toBe('Your result has fewer rows than expected. Check that your query returns every row the question asks for.');
   });
 
   it('reports an empty result as fewer rows', () => {
@@ -47,9 +56,12 @@ describe('describeSqlMismatch', () => {
     expect(msg).not.toContain('2000');
   });
 
-  it('reports values paired up wrongly', () => {
-    expect(describe_(r(expected.columns, [['Merchant Pay', 2000], ['Send Money', 2700], ['Bill Pay', 950]]), expected))
-      .toBe('The individual column values are correct, but they are grouped together incorrectly. Check your JOIN or GROUP BY.');
+  it('reports values paired up wrongly, pointing at the JOIN when there is one', () => {
+    const swapped = r(expected.columns, [['Merchant Pay', 2000], ['Send Money', 2700], ['Bill Pay', 950]]);
+    expect(describe_(swapped, expected, {}, 'SELECT p.product, s.total_ghs FROM p JOIN s ON s.rn = p.rn'))
+      .toBe('The individual column values are correct, but they are grouped together incorrectly. Check your JOIN.');
+    expect(describe_(swapped, expected))
+      .toBe('The individual column values are correct, but they are grouped together incorrectly. Check how each row is built.');
   });
 
   it('treats duplicate rows with different frequencies as values that are off', () => {
