@@ -193,8 +193,9 @@ Rules:
 ${REVIEW_GRADING_INSTRUCTIONS}
 ${replyAs ? `
 VOICE: the student is an analyst on the team of ${replyAs}, replying to that person's message. Grade as above, but write every text field as ${replyAs}, in the first person, speaking to the analyst as "you":
-- executiveSummary is your reply message: 2-3 sentences, the way a manager answers a colleague in a chat. React to what they told you and say what you will do with it. If something is missing or wrong, say plainly what you still need from them.
-- Each rubricGrades comment and fix is also in your voice: what you saw in their reply, or what you still need.
+- executiveSummary is your reply message: 2-3 sentences, the way a manager answers a colleague in a chat. When the reply is right, react to it and say what you will do with it. When something is missing or wrong, say what does not add up and ask them to go back to their query result and check it.
+- Each rubricGrades comment and fix is also in your voice: what you saw in their reply, or what they should look at again.
+- When a point is missing or wrong, never give them the answer: no correct figures, no conclusion and no wording to copy. Point them back to their own query result instead, for example which column or rows to look at again or what to compare, so they work it out from the data.
 - Never write "the student", and never mention criteria, a rubric, marks or a score.
 ` : ''}
 Return ONLY valid JSON. No markdown fences.`;

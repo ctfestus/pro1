@@ -59,7 +59,8 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
     { label: 'What worked', icon: <CheckCircle weight="fill" className="h-3.5 w-3.5" style={{ color: '#16a34a' }} />,
       items: grades.filter(g => g.passed).map(g => ({ criterion: g.criterion, note: g.comment })) },
     { label: 'What to change', icon: <PencilSimple weight="fill" className="h-3.5 w-3.5" style={{ color: '#d97706' }} />,
-      items: grades.filter(g => !g.passed).map(g => ({ criterion: g.criterion, note: g.fix || g.comment })) },
+      // The criterion itself would give the answer away, so an unmet one shows only the sender's note.
+      items: grades.filter(g => !g.passed).map(g => ({ criterion: '', note: g.fix || g.comment })) },
   ].filter(part => part.items.length);
   return (
     <div className="rounded-xl px-4 py-3.5" style={{ background: isDark ? '#1E1F26' : '#ffffff' }}>
@@ -78,7 +79,7 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
               <li key={i} className="relative pl-3.5 text-[13px] leading-relaxed">
                 <span className="absolute left-0.5 top-2 h-[5px] w-[5px] rounded-full" style={{ background: '#9aa4b2' }} aria-hidden="true" />
                 {item.criterion && <strong className="block font-semibold" style={{ color: text }}>{item.criterion}</strong>}
-                {item.note && <span className="block" style={{ color: muted }}>{item.note}</span>}
+                {item.note && <span className="block" style={{ color: item.criterion ? muted : text }}>{item.note}</span>}
               </li>
             ))}
           </ul>
