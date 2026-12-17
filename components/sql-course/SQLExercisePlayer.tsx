@@ -452,6 +452,7 @@ export default function SQLExercisePlayer({
   const [replyDraft, setReplyDraft] = useState('');
   // The request arrives with motion once; reopening the tab later shows it at once.
   const [requestArrived, setRequestArrived] = useState(false);
+  const [replyTip, setReplyTip] = useState(false);
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -1083,34 +1084,51 @@ export default function SQLExercisePlayer({
                   Submit Answer
                 </button>
               )}
-              {onNext && awaitingReply && (
-                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
-                  <RequestDot /> Reply to the message to continue
-                </span>
-              )}
-              {solutionRevealed && !completed && onNext && (
+              {onNext && awaitingReply ? (
+                // Continue waits for the reply: the green dot ties it to the Message tab, and hover,
+                // focus or a tap explains why it does not move on.
                 <button
                   type="button"
-                  onClick={continueIncorrect}
-                  disabled={busy || awaitingReply}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
-                  style={awaitingReply ? { background: subtle, color: muted } : { background: accentColor, color: '#ffffff' }}
+                  aria-disabled="true"
+                  aria-label={`${isLastQuestion ? 'Finish Course' : 'Continue'}. Reply to the message to continue.`}
+                  onClick={() => { setReplyTip(true); setTimeout(() => setReplyTip(false), 2500); }}
+                  className="group relative inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold cursor-not-allowed"
+                  style={{ background: subtle, color: muted }}
                 >
-                  <CaretRight weight="bold" className="w-3.5 h-3.5" />
+                  <RequestDot />
                   {isLastQuestion ? 'Finish Course' : 'Continue'}
+                  <span role="tooltip"
+                    className={`pointer-events-none absolute bottom-full right-0 mb-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[11.5px] font-medium transition-opacity ${replyTip ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}
+                    style={{ background: '#111111', color: '#ffffff' }}>
+                    Reply to the message to continue
+                  </span>
                 </button>
-              )}
-              {completed && onNext && (
-                <button
-                  type="button"
-                  onClick={onNext}
-                  disabled={awaitingReply}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold disabled:cursor-not-allowed"
-                  style={awaitingReply ? { background: subtle, color: muted } : { background: accentColor, color: '#ffffff' }}
-                >
-                  <CaretRight weight="bold" className="w-3.5 h-3.5" />
-                  {isLastQuestion ? 'Finish Course' : 'Continue'}
-                </button>
+              ) : (
+                <>
+                  {solutionRevealed && !completed && onNext && (
+                    <button
+                      type="button"
+                      onClick={continueIncorrect}
+                      disabled={busy}
+                      className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40"
+                      style={{ background: accentColor, color: '#ffffff' }}
+                    >
+                      <CaretRight weight="bold" className="w-3.5 h-3.5" />
+                      {isLastQuestion ? 'Finish Course' : 'Continue'}
+                    </button>
+                  )}
+                  {completed && onNext && (
+                    <button
+                      type="button"
+                      onClick={onNext}
+                      className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold"
+                      style={{ background: accentColor, color: '#ffffff' }}
+                    >
+                      <CaretRight weight="bold" className="w-3.5 h-3.5" />
+                      {isLastQuestion ? 'Finish Course' : 'Continue'}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
