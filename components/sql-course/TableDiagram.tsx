@@ -10,8 +10,8 @@ type RuntimeTable = SQLRuntime['tables'][number];
 const HEAD = 36;
 const ROW = 26;
 const GAP_Y = 24;
-const GAP_X = 112;
-const PAD = 24;
+const GAP_X = 80;
+const PAD = 8;
 
 interface Card { table: RuntimeTable; x: number; y: number; w: number; h: number }
 interface Line { index: number; d: string; ax: number; ay: number; bx: number; by: number; manyLabel: { x: number; y: number; anchor: 'start' | 'end' }; oneLabel: { x: number; y: number; anchor: 'start' | 'end' } }
@@ -181,12 +181,22 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
 
   // Shrink the drawing to fit the space it has, so the whole diagram shows in the results pane.
   // Never below half size, where the column names stop being readable: past that it scrolls.
+  // It sits at the top left, where learners look first, not centred in a tall pane.
+  // In a short pane the hint and legend would leave the drawing no room, so they show only
+  // when there is space for them; the expanded view always has it.
+  const rootRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  const [roomy, setRoomy] = useState(true);
   useEffect(() => {
+    const root = rootRef.current;
     const el = areaRef.current;
-    if (!el) return;
-    const observer = new ResizeObserver(() => setArea({ w: el.clientWidth, h: el.clientHeight }));
+    if (!root || !el) return;
+    const observer = new ResizeObserver(() => {
+      setRoomy(root.clientHeight >= 320);
+      setArea({ w: el.clientWidth, h: el.clientHeight });
+    });
+    observer.observe(root);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
@@ -221,19 +231,21 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
   const mono = { fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' };
 
   return (
-    <div className="h-full px-4 pt-3 pb-4 flex flex-col gap-3" style={{ color: text }}>
-      <p className="text-[12px]" style={{ color: muted }}>
-        {links.length
-          ? 'Lines join the columns you match in ON. Hover a line, a table or a linked column to trace it.'
-          : 'No relationships were detected automatically.'}
-      </p>
+    <div ref={rootRef} className="h-full px-4 pt-3 pb-4 flex flex-col gap-3" style={{ color: text }}>
+      {(roomy || !links.length) && (
+        <p className="text-[12px] flex-shrink-0" style={{ color: muted }}>
+          {links.length
+            ? 'Lines join the columns you match in ON. Hover a line, a table or a linked column to trace it.'
+            : 'No relationships were detected automatically.'}
+        </p>
+      )}
       <ul className="sr-only">
         {links.map((l, i) => (
           <li key={i}>{`${l.many.table}.${l.many.column} links to ${l.one.table}.${l.one.column}`}</li>
         ))}
       </ul>
       <div ref={areaRef} className="flex-1 min-h-0 overflow-auto flex">
-      <div className="flex-shrink-0 m-auto" style={{ width: fullWidth * scale, height: fullHeight * scale }}>
+      <div className="flex-shrink-0" style={{ width: fullWidth * scale, height: fullHeight * scale }}>
       <div className="relative" style={{ width: fullWidth, height: fullHeight, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
         <svg aria-hidden="true" width={fullWidth} height={fullHeight} className="absolute inset-0" style={{ overflow: 'visible', pointerEvents: 'none' }}>
           {lines.map(ln => {
@@ -309,7 +321,7 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
       </div>
       </div>
       </div>
-      {links.length > 0 && (
+      {roomy && links.length > 0 && (
         <div className="flex-shrink-0 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]" style={{ color: muted }}>
           <span className="inline-flex items-center gap-1.5"><Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} />Key: every value is different</span>
           <span className="inline-flex items-center gap-1.5"><LinkSimple weight="duotone" className="w-3.5 h-3.5" />Points to a key in another table</span>
