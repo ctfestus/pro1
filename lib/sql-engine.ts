@@ -550,29 +550,50 @@ function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCo
 
 const GENERAL_SQL_MISMATCH = "Your result doesn't match the expected output yet. Re-check your columns, row count, and values.";
 
-// A value as the diagnosis compares it. With a tolerance, numbers are bucketed to it, so values the
-// ordered check would accept also count as equal here (the unordered check compares them exactly).
-// This only picks a message; pass or fail still comes from compareResults.
-function diagnosisKey(value: unknown, tolerance: number, columnName: string): string {
-  const v = normalizeComparableValue(value, tolerance, columnName);
-  return JSON.stringify(tolerance > 0 && typeof v === 'number' ? Math.round(v / tolerance) : v);
+// Two values as compareResults' ordered check compares them: within the tolerance for numbers,
+// otherwise equal after normalising.
+function diagnosisValuesMatch(a: unknown, b: unknown, tolerance: number, columnName: string): boolean {
+  if (tolerance > 0 && Number.isFinite(Number(a)) && Number.isFinite(Number(b))) return Math.abs(Number(a) - Number(b)) <= tolerance;
+  return JSON.stringify(normalizeComparableValue(a, tolerance, columnName)) === JSON.stringify(normalizeComparableValue(b, tolerance, columnName));
+}
+
+// A value to sort by: numbers (when a tolerance applies) as numbers, everything else as its normalised text.
+function diagnosisSortValue(value: unknown, tolerance: number, columnName: string): number | string {
+  if (tolerance > 0 && value != null && value !== '' && Number.isFinite(Number(value))) return Number(value);
+  return JSON.stringify(normalizeComparableValue(value, tolerance, columnName));
+}
+
+function compareSortValues(x: number | string, y: number | string): number {
+  if (typeof x !== typeof y) return typeof x === 'number' ? -1 : 1;
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+// Whether two lists of rows hold the same rows in any order, with the tolerance. Both are sorted
+// (text values first, so rows line up by their labels) and compared pair by pair, so a value
+// near a tolerance boundary is not split from its match. This only picks a message; pass or fail
+// still comes from compareResults.
+function sameRowsAnyOrder(a: unknown[][], b: unknown[][], tolerance: number, columns: string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortRows = (rows: unknown[][]) => rows
+    .map(row => ({ row, keys: row.map((v, i) => diagnosisSortValue(v, tolerance, columns[i] ?? '')) }))
+    .sort((x, y) => {
+      for (const textFirst of [true, false]) {
+        for (let i = 0; i < x.keys.length; i += 1) {
+          if ((typeof x.keys[i] === 'string') !== textFirst || typeof y.keys[i] !== typeof x.keys[i]) continue;
+          const c = compareSortValues(x.keys[i], y.keys[i]);
+          if (c) return c;
+        }
+      }
+      return 0;
+    })
+    .map(entry => entry.row);
+  const sa = sortRows(a), sb = sortRows(b);
+  return sa.every((row, r) => row.every((v, i) => diagnosisValuesMatch(v, sb[r][i], tolerance, columns[i] ?? '')));
 }
 
 // "a", "a and b", "a, b and c"
 function listWords(items: string[]): string {
   return items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
-
-function sameCounts(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const counts = new Map<string, number>();
-  for (const k of a) counts.set(k, (counts.get(k) ?? 0) + 1);
-  for (const k of b) {
-    const n = counts.get(k);
-    if (!n) return false;
-    counts.set(k, n - 1);
-  }
-  return true;
 }
 
 /**
@@ -608,13 +629,13 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
     return `Your result has fewer rows than expected. ${check.length ? `Check ${listWords(check)}.` : 'Check that your query returns every row the question asks for.'}`;
   }
 
-  const rowKeys = (rows: unknown[][]) => rows.map(row => JSON.stringify(row.map((v, i) => diagnosisKey(v, tolerance, expected.columns[i]))));
-  const sameRows = sameCounts(rowKeys(actual.rows), rowKeys(expected.rows));
+  const sameRows = sameRowsAnyOrder(actual.rows, expected.rows, tolerance, expected.columns);
   if (options.ordered && sameRows) return 'Your rows are correct but in the wrong order. Check your ORDER BY clause.';
 
-  const off = expected.columns.filter((column, i) => !sameCounts(
-    actual.rows.map(row => diagnosisKey(row[i], tolerance, column)),
-    expected.rows.map(row => diagnosisKey(row[i], tolerance, column)),
+  const off = expected.columns.filter((column, i) => !sameRowsAnyOrder(
+    actual.rows.map(row => [row[i]]),
+    expected.rows.map(row => [row[i]]),
+    tolerance, [column],
   ));
   if (off.length) {
     return `The values in ${off.join(' and ')} do not match. Check your calculation${off.length > 1 ? 's' : ''}.`;
@@ -634,7 +655,7 @@ export function compareResults(actual: SQLResult, expected: SQLResult, options: 
   const actualColumns = actual.columns.map(c => c.toLowerCase());
   const expectedColumns = expected.columns.map(c => c.toLowerCase());
   if (actualColumns.some((c, i) => c !== expectedColumns[i])) {
-    return { passed: false, matchedRows: 0, totalRows: expected.rows.length, message: columnRenameHint(actual, expected, options) ?? 'Column names or order do not match the expected result.' };
+    return { passed: false, matchedRows: 0, totalRows: expected.rows.length, message: 'Column names or order do not match the expected result.' };
   }
   if (actual.rows.length !== expected.rows.length) {
     return { passed: false, matchedRows: Math.min(actual.rows.length, expected.rows.length), totalRows: expected.rows.length, message: `Expected ${expected.rows.length} rows, got ${actual.rows.length}.` };

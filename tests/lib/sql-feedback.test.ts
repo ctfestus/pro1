@@ -74,6 +74,17 @@ describe('describeSqlMismatch', () => {
     expect(describe_(r(['region', 'n'], [['Northern', 0], ['Ashanti', 2]]), exp)).toBe('The values in n do not match. Check your calculation.');
   });
 
+  it.each([100.006, 100.009])('reports wrong order, not a calculation, for %s against 100 within a 0.01 tolerance', (value) => {
+    const exp = r(['product', 'total_ghs'], [['A', 100], ['B', 200]]);
+    expect(describe_(r(exp.columns, [['B', 200], ['A', value]]), exp, { ordered: true, numericTolerance: 0.01 }))
+      .toBe('Your rows are correct but in the wrong order. Check your ORDER BY clause.');
+  });
+
+  it('leaves the grading message for a column name mismatch as it was', () => {
+    expect(compareResults(r(['product', 'amount'], expected.rows), expected).message)
+      .toBe('Column names or order do not match the expected result.');
+  });
+
   it('does not call a value within the tolerance off, ordered or not', () => {
     const exp = r(['product', 'total_ghs'], [['A', 100], ['B', 200]]);
     // Ordered grading accepts 100.004 within 0.01, so only the order is wrong.
