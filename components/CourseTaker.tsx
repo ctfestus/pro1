@@ -2368,6 +2368,9 @@ export function CourseTaker({
     // A required share slide is a hard gate, so it must not be escapable via "Submit anyway".
     const pendingShares = finishPending.filter((q: any) => q.isLinkedInShare);
     const pendingQuestions = finishPending.length - pendingShares.length;
+    // A business question reply is also required, so it blocks "Submit anyway" too.
+    const pendingReplies = finishPending.filter((q: any) => awaitsBusinessReply(q, answers));
+    const mustFinish = pendingShares.length > 0 || pendingReplies.length > 0;
     pendingModal = (
       // Laid over the player, so the course stays in view behind a light scrim.
       <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" style={{ background: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(15,23,42,0.35)' }}>
@@ -2383,7 +2386,9 @@ export function CourseTaker({
             <p className="text-[13px] mt-1" style={{ color: txtMuted }}>
               {pendingShares.length > 0
                 ? 'Submit your post link to finish this course.'
-                : finishPending.length === 1
+                : pendingReplies.length > 0
+                  ? 'Reply to the message to finish this course.'
+                  : finishPending.length === 1
                   ? 'Go back to it, or submit now and it counts as wrong.'
                   : 'Go back to them, or submit now and they count as wrong.'}
             </p>
@@ -2407,7 +2412,7 @@ export function CourseTaker({
             })}
           </div>
           <div className="flex-shrink-0 flex justify-end gap-2 pt-1">
-            {pendingShares.length === 0 && (
+            {!mustFinish && (
             <button
               onClick={() => { setFinishPending(null); finishCourse(score); }}
               className="px-4 py-2.5 rounded-xl text-sm font-semibold transition-opacity hover:opacity-80"

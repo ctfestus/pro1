@@ -89,18 +89,20 @@ export function RequestDot() {
   );
 }
 
-export default function BusinessQuestionPanel({ question, saved, reviewTarget, draft, onDraftChange: setDraft, isDark, accentColor, onSave }: {
+export default function BusinessQuestionPanel({ question, saved, reviewTarget, draft, onDraftChange: setDraft, sending, onSendingChange: setSending, isDark, accentColor, onSave }: {
   question: BusinessQuestion;
   saved: BusinessReply | null;
   reviewTarget?: ReviewTarget;
   draft: string;
   onDraftChange: (draft: string) => void;
+  /** Held by the player with the draft, so switching tabs mid-review cannot send twice. */
+  sending: boolean;
+  onSendingChange: (sending: boolean) => void;
   isDark: boolean;
   accentColor: string;
   /** Absent on a completed course: the saved reply is shown, nothing can be sent. */
   onSave?: (reply: BusinessReply) => void;
 }) {
-  const [sending, setSending] = useState(false);
   // A saved reply that did not pass, or whose review never ran, can be sent again while tries remain.
   const [editing, setEditing] = useState(false);
 
