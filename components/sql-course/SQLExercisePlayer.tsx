@@ -43,14 +43,15 @@ const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
 ]));
 
 const vscLightHighlight = syntaxHighlighting(HighlightStyle.define([
-  { tag: tags.keyword,             color: '#0000ff', fontWeight: '600' },
+  // Keywords use the dark theme's blue rather than pure #0000ff, which reads as the brand primary.
+  { tag: tags.keyword,             color: '#569cd6', fontWeight: '600' },
   { tag: tags.string,              color: '#a31515' },
   { tag: tags.number,              color: '#098658' },
   { tag: tags.comment,             color: '#008000', fontStyle: 'italic' },
   { tag: tags.lineComment,         color: '#008000', fontStyle: 'italic' },
   { tag: tags.blockComment,        color: '#008000', fontStyle: 'italic' },
-  { tag: tags.bool,                color: '#0000ff' },
-  { tag: tags.null,                color: '#0000ff' },
+  { tag: tags.bool,                color: '#569cd6' },
+  { tag: tags.null,                color: '#569cd6' },
   { tag: tags.special(tags.string),color: '#a31515' },
   // identifiers stay default (#1e1e1e) -- set via editor theme
 ]));
@@ -449,6 +450,8 @@ export default function SQLExercisePlayer({
   const [sheetMinimized, setSheetMinimized] = useState(false);
   // Held here, not in the panel, so a reply being written survives switching tabs or lowering the sheet.
   const [replyDraft, setReplyDraft] = useState('');
+  // The request arrives with motion once; reopening the tab later shows it at once.
+  const [requestArrived, setRequestArrived] = useState(false);
   const [errorExplain, setErrorExplain]       = useState('');
   const [explainLoading, setExplainLoading]   = useState(false);
   const [resetKey, setResetKey]       = useState(0);
@@ -542,10 +545,11 @@ export default function SQLExercisePlayer({
   const totalRowCount = visibleResult?.totalRows ?? rowCount;
   const busy       = running || checking;
   const lesson     = question.lesson as { title?: string; body?: string; doc?: LessonDoc; imageUrl?: string; videoUrl?: string } | undefined;
-  // The business question opens once the query passes, and Continue waits for a reply.
+  // The business question opens once the query passes, or once the learner views the solution (the
+  // slide still counts as incorrect), and Continue waits for a reply either way.
   const reply      = useMemo(() => parseBusinessReply(businessReply), [businessReply]);
   const businessQuestion = !examMode && hasBusinessQuestion(question) && (onBusinessReply || reply) ? question.businessQuestion : null;
-  const showRequest = !!businessQuestion && completed;
+  const showRequest = !!businessQuestion && (completed || solutionRevealed);
   const awaitingReply = showRequest && !reply && !!onBusinessReply;
 
   useEffect(() => {
@@ -681,7 +685,7 @@ export default function SQLExercisePlayer({
   }
 
   function continueIncorrect() {
-    if (!onNext) return;
+    if (!onNext || awaitingReply) return;
     const skipFeedback: SQLCompareResult = {
       passed: false,
       matchedRows: 0,
@@ -926,7 +930,7 @@ export default function SQLExercisePlayer({
             {/* Message tab: the business question (phones show it as a sheet instead) */}
             {leftTab === 'message' && showRequest && !isMobile && businessQuestion && (
             <div className="flex-1 min-h-0 overflow-y-auto px-3 pb-3">
-              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+              <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})} animateIn={!requestArrived} onAnimated={() => setRequestArrived(true)}
                 isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
             </div>
             )}
@@ -1079,22 +1083,22 @@ export default function SQLExercisePlayer({
                   Submit Answer
                 </button>
               )}
+              {onNext && awaitingReply && (
+                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
+                  <RequestDot /> Reply to the message to continue
+                </span>
+              )}
               {solutionRevealed && !completed && onNext && (
                 <button
                   type="button"
                   onClick={continueIncorrect}
-                  disabled={busy}
-                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40"
-                  style={{ background: accentColor, color: '#ffffff' }}
+                  disabled={busy || awaitingReply}
+                  className="inline-flex items-center justify-center gap-2 h-9 px-5 rounded-lg text-[13px] font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                  style={awaitingReply ? { background: subtle, color: muted } : { background: accentColor, color: '#ffffff' }}
                 >
                   <CaretRight weight="bold" className="w-3.5 h-3.5" />
                   {isLastQuestion ? 'Finish Course' : 'Continue'}
                 </button>
-              )}
-              {completed && onNext && awaitingReply && (
-                <span className="inline-flex items-center gap-2 text-[12px]" style={{ color: muted }}>
-                  <RequestDot /> Reply to the message to continue
-                </span>
               )}
               {completed && onNext && (
                 <button
@@ -1323,7 +1327,7 @@ export default function SQLExercisePlayer({
             </button>
             {!sheetMinimized && (
               <div className="min-h-0 overflow-y-auto px-2 pb-2">
-                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})}
+                <BusinessQuestionPanel question={businessQuestion} saved={reply} reviewTarget={reviewTarget} draft={replyDraft} onDraftChange={setReplyDraft} sending={replySending} onSendingChange={onReplySendingChange ?? (() => {})} animateIn={!requestArrived} onAnimated={() => setRequestArrived(true)}
                   isDark={isDark} accentColor={accentColor} onSave={onBusinessReply} />
               </div>
             )}
