@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
 import { pointsSystemFromCourseRow } from '@/lib/course-schema';
+import { transferSettings } from '@/lib/content-transfer';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
         mode: c.mode,
         font: c.font,
         customAccent: c.custom_accent,
+        ...transferSettings(c, 'course'),
       },
     };
   } else if (type === 'virtual_experience') {
@@ -87,8 +89,8 @@ export async function POST(req: NextRequest) {
         mode: v.mode,
         font: v.font,
         customAccent: v.custom_accent,
-        isShortCourse: !!v.is_short_course,
         badgeImageUrl: v.badge_image_url,
+        ...transferSettings(v, 'virtual_experience'),
       },
     };
   } else if (type === 'assignment') {

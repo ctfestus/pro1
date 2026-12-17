@@ -3,6 +3,7 @@
 // once they are split into their own files.
 
 import { supabase } from '@/lib/supabase';
+import { transferSettings } from '@/lib/content-transfer';
 
 export function downloadJSON(data: any, name: string) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -14,13 +15,20 @@ export function downloadJSON(data: any, name: string) {
   URL.revokeObjectURL(url);
 }
 
+// The dashboard's config leaves out settings that live in their own columns (level, tags, category,
+// ...). Add them from the row so an exported file carries them to the import.
+function exportConfig(form: any) {
+  if (form.content_type !== 'course' && form.content_type !== 'virtual_experience') return form.config;
+  return { ...form.config, ...transferSettings(form, form.content_type) };
+}
+
 export function exportContent(form: any) {
   downloadJSON({
     exportVersion: 1,
     type: form.content_type,
     title: form.title,
     exportedAt: new Date().toISOString(),
-    config: form.config,
+    config: exportConfig(form),
   }, form.title);
 }
 
@@ -57,7 +65,7 @@ export async function exportAllInSection(forms: any[], contentType: string, labe
       type: f.content_type,
       title: f.title,
       exportedAt: new Date().toISOString(),
-      config: f.config,
+      config: exportConfig(f),
     }));
   downloadJSON({ exportVersion: 1, bulkExport: true, exportedAt: new Date().toISOString(), items }, label);
 }

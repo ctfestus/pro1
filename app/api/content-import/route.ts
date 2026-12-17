@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { randomBytes } from 'crypto';
 import { requireRole, isAuthError } from '@/lib/api-auth';
 import { LEGACY_RUNTIME_POINTS_SYSTEM, normalizeFormConfig, normalizePointsSystem } from '@/lib/course-schema';
+import { courseSettingsColumns, experienceSettingsColumns } from '@/lib/content-transfer';
 import { compareResults, SQLResult, SQLTableConfig } from '@/lib/sql-engine';
 import { computeServerSqlResult } from '@/lib/sql-engine-server';
 import { ExperienceGuideResolutionError, resolveTransferredExperienceGuide } from '@/lib/experience-guide';
@@ -186,7 +187,8 @@ export async function POST(req: NextRequest) {
     if (!body.config) return NextResponse.json({ error: 'config required' }, { status: 400 });
     // Ingest boundary: imported files may carry legacy aliases (timer, points_enabled, ...).
     // Collapse them to the canonical shape once, here, so the writes below read only canonical keys.
-    let cfg: any = normalizeFormConfig(body.config);
+    // isCourse makes it clean the level, tags and tools, which files written by hand may leave out.
+    let cfg: any = normalizeFormConfig({ ...body.config, isCourse: true });
 
     // Worksheet lists are cleaned where that is safe and refused where it is not, so an import
     // cannot leave a configuration behind that only fails later, on a student's review.
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
           points_base:     cfg.pointsSystem?.basePoints ?? 50,
           points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
           post_submission: cfg.postSubmission ?? null,
+          ...courseSettingsColumns(cfg, body),
         }).eq('id', existing.id);
         if (upErr) {
           console.error('[content-import] course update:', upErr.message);
@@ -255,6 +258,7 @@ export async function POST(req: NextRequest) {
         points_base:     cfg.pointsSystem?.basePoints ?? 50,
         points_system:   normalizePointsSystem(cfg.pointsSystem ?? { enabled: true, basePoints: 50 }, LEGACY_RUNTIME_POINTS_SYSTEM),
         post_submission: cfg.postSubmission ?? null,
+        ...courseSettingsColumns(cfg),
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'course', action: 'created', sqlWarnings });
       if (error.code === '23505') { attempt++; continue; }
@@ -327,6 +331,7 @@ export async function POST(req: NextRequest) {
           custom_accent:  cfg.customAccent ?? null,
           is_short_course: !!cfg.isShortCourse,
           badge_image_url: cfg.badgeImageUrl ?? null,
+          ...experienceSettingsColumns(cfg, body),
         }).eq('id', existing.id);
         if (upErr) {
           console.error('[content-import] VE update:', upErr.message);
@@ -372,6 +377,7 @@ export async function POST(req: NextRequest) {
         custom_accent:  cfg.customAccent ?? null,
         is_short_course: !!cfg.isShortCourse,
         badge_image_url: cfg.badgeImageUrl ?? null,
+        ...experienceSettingsColumns(cfg),
       }).select('id, slug').single();
       if (!error) return NextResponse.json({ id: data.id, slug: data.slug, type: 'virtual_experience', action: 'created' });
       if (error.code === '23505') { attempt++; continue; }
