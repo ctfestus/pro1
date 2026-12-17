@@ -598,6 +598,9 @@ export default function SQLExercisePlayer({
       setRevealedSolution(solution);
       setQuery(solution);
       setResetKey(k => k + 1);
+      // An error from running the old query after a failed load belongs to that query.
+      setError('');
+      dropErrorExplain();
     } catch {
       setSolutionError('Could not load the solution.');
     } finally {
