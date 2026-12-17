@@ -264,7 +264,7 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
                 className="w-full flex items-center gap-2 px-3 text-left text-[13px] font-bold"
                 style={{ height: HEAD, background: head, color: text }}
               >
-                <Table weight="bold" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: muted }} />
+                <Table weight="duotone" className="w-3.5 h-3.5 flex-shrink-0" style={{ color: muted }} />
                 <span className="truncate">{name}</span>
               </button>
               {c.table.columns.map(col => {
@@ -281,8 +281,8 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
                   >
                     <span className="w-3.5 h-3.5 flex-shrink-0 inline-flex">
                       {key
-                        ? <Key weight="bold" className="w-3.5 h-3.5" style={{ color: keyColor }} aria-label="Key column" />
-                        : link >= 0 && <LinkSimple weight="bold" className="w-3.5 h-3.5" style={{ color: muted }} aria-label="Links to another table" />}
+                        ? <Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} aria-label="Key column" />
+                        : link >= 0 && <LinkSimple weight="duotone" className="w-3.5 h-3.5" style={{ color: muted }} aria-label="Links to another table" />}
                     </span>
                     <span className="flex-1 min-w-0 truncate text-[12px]" style={{ ...mono, color: hot ? accentColor : text, fontWeight: hot ? 600 : 400 }}>{col.name}</span>
                     <span className="text-[11px] flex-shrink-0" style={{ ...mono, color: typeColor }}>{col.type.toLowerCase()}</span>
@@ -295,8 +295,8 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
       </div>
       {links.length > 0 && (
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]" style={{ color: muted }}>
-          <span className="inline-flex items-center gap-1.5"><Key weight="bold" className="w-3.5 h-3.5" style={{ color: keyColor }} />Key: every value is different</span>
-          <span className="inline-flex items-center gap-1.5"><LinkSimple weight="bold" className="w-3.5 h-3.5" />Points to a key in another table</span>
+          <span className="inline-flex items-center gap-1.5"><Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} />Key: every value is different</span>
+          <span className="inline-flex items-center gap-1.5"><LinkSimple weight="duotone" className="w-3.5 h-3.5" />Points to a key in another table</span>
           <span><b style={{ color: text }}>1</b> and <b style={{ color: text }}>*</b>: one row on the 1 side matches many rows on the * side</span>
         </div>
       )}

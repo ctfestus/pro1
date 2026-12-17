@@ -1190,7 +1190,7 @@ export default function SQLExercisePlayer({
                         color: active ? text : muted,
                       }}
                     >
-                      {tab.id === DIAGRAM_TAB && <TreeStructure weight="bold" className="w-3.5 h-3.5" />}
+                      {tab.id === DIAGRAM_TAB && <TreeStructure weight="duotone" className="w-3.5 h-3.5" />}
                       {tab.label}
                     </button>
                   );
