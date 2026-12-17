@@ -721,7 +721,7 @@ export default function PythonExercisePlayer({
                 {(lesson?.doc || lesson?.body) && (
                   <div className="lesson-content" style={{ color: text }}>
                     {lesson.doc
-                      ? <LessonRenderer doc={lesson.doc as LessonDoc} isDark={isDark} />
+                      ? <LessonRenderer doc={lesson.doc as LessonDoc} isDark={isDark} accentColor={accentColor} />
                       : <div dangerouslySetInnerHTML={{ __html: renderRichText(lesson.body ?? '') }} />}
                   </div>
                 )}
