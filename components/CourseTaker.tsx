@@ -45,6 +45,7 @@ import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
+import type { BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
 // Loaded only when a slide needs them, so a course without AI reviews, PDFs, code or ordering
 // questions does not download them. (next/dynamic options must stay inline object literals.)
@@ -2269,7 +2270,17 @@ export function CourseTaker({
         setTimeout(() => setFloatingPoints(null), 1200);
       }
     }
-    saveProgress(newAnswers, (countsAsPassed || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+    // A passed query with a business question still to answer resumes on this slide, not the next.
+    const awaitingReply = countsAsPassed && !!currentQuestion.businessQuestion?.message?.trim() && !answersRef.current[`__reply_${currentQuestion.id}`];
+    saveProgress(newAnswers, ((countsAsPassed && !awaitingReply) || payload.skipped) ? currentQuestionIndex + 1 : currentQuestionIndex, newScore, newPoints, newStreak, hintsUsed);
+  };
+
+  // The reply to an SQL exercise's business question. It does not change the score: the query does.
+  const handleBusinessReply = (reply: BusinessReply) => {
+    const newAnswers = { ...answersRef.current, [`__reply_${currentQuestion.id}`]: JSON.stringify(reply) };
+    answersRef.current = newAnswers;
+    setAnswers(newAnswers);
+    saveProgress(newAnswers, currentQuestionIndex + 1, score, totalPoints, streak, hintsUsed);
   };
 
   const handlePythonComplete = (payload: any) => {
@@ -2873,6 +2884,9 @@ export function CourseTaker({
               onNext={handleNext}
               isLastQuestion={currentQuestionIndex >= totalSlides - 1}
               isFirstTaskForLesson={isFirstTaskForLesson}
+              businessReply={answers[`__reply_${currentQuestion.id}`]}
+              onBusinessReply={reviewMode ? undefined : handleBusinessReply}
+              reviewTarget={formId ? { source: 'course', contentId: formId, itemId: currentQuestion.id } : undefined}
             />
           )}
 

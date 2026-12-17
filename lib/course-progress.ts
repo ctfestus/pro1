@@ -29,11 +29,12 @@ export interface CourseProgressCounts {
 
 /**
  * Keys the player stores in `answers` alongside real answers: `__meta_<id>` (timing, for the time
- * bonus) and `__review_<id>` (AI review snapshots). Counting raw answer keys therefore overstates how
+ * bonus), `__review_<id>` (AI review snapshots) and `__reply_<id>` (replies to an SQL exercise's
+ * business question). Counting raw answer keys therefore overstates how
  * much a student has done, which is why every count here iterates SLIDES instead.
  */
 export function isInternalAnswerKey(key: string): boolean {
-  return key.startsWith('__meta_') || key.startsWith('__review_');
+  return key.startsWith('__meta_') || key.startsWith('__review_') || key.startsWith('__reply_');
 }
 
 /** A slide is answered when it has any stored answer. Share slides store the claimed post URL. */

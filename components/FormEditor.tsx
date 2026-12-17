@@ -3674,6 +3674,91 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                 <label className={labelCls} style={labelStyle}>Hints <span style={{ color: FE.faint }}>(optional, one per line)</span></label>
                                 <AiTextarea value={(q.sqlHints ?? []).join('\n')} onValueChange={value => handleUpdateQuestion(q.id, { sqlHints: value.split('\n').map(s => s.trim()).filter(Boolean) })} className={`${inputCls} min-h-[70px] resize-y`} style={inputStyle} placeholder="One hint per line" />
                               </div>
+                              {(() => {
+                                // A manager's request that opens once the query passes; the AI marks the reply.
+                                const bq = q.businessQuestion;
+                                const setBq = (patch: Partial<NonNullable<typeof bq>>) =>
+                                  handleUpdateQuestion(q.id, { businessQuestion: { from: '', message: '', ...bq, ...patch } });
+                                const fieldStyle = { ...inputStyle, background: FE.card };
+                                return (
+                                  <div className="rounded-xl p-4 space-y-3" style={{ background: FE.groupBg }}>
+                                    <div className="flex items-start justify-between gap-3">
+                                      <div>
+                                        <p className="text-sm font-semibold" style={{ color: FE.text }}>Business question</p>
+                                        <p className="text-xs mt-0.5 leading-relaxed" style={{ color: FE.muted }}>
+                                          A message from a manager that opens once the query is correct. Learners reply before Continue opens, and the AI marks the reply. Leave it off and the slide works as it does today.
+                                        </p>
+                                      </div>
+                                      <SwitchToggle
+                                        checked={!!bq}
+                                        onChange={on => handleUpdateQuestion(q.id, {
+                                          businessQuestion: on
+                                            ? { from: '', role: '', message: '', modelAnswer: '', minScore: 60, maxWords: 100,
+                                                rubric: ['Answers the request directly', 'Uses the numbers from the query result', 'Explains why it matters to the business'] }
+                                            : undefined,
+                                        })}
+                                        accentColor={accentColor}
+                                      />
+                                    </div>
+                                    {bq && (<>
+                                      <div className="grid gap-3 sm:grid-cols-2">
+                                        <div>
+                                          <label className={labelCls} style={labelStyle}>From</label>
+                                          <input value={bq.from} onChange={e => setBq({ from: e.target.value })} className={inputCls} style={fieldStyle} placeholder="Their name" />
+                                        </div>
+                                        <div>
+                                          <label className={labelCls} style={labelStyle}>Role</label>
+                                          <input value={bq.role ?? ''} onChange={e => setBq({ role: e.target.value })} className={inputCls} style={fieldStyle} placeholder="Their job title" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <label className={labelCls} style={labelStyle}>Message</label>
+                                        <AiTextarea value={bq.message} onValueChange={value => setBq({ message: value })} className={`${inputCls} min-h-[72px] resize-y`} style={fieldStyle} placeholder="The request the learner replies to, using their query result." />
+                                      </div>
+                                      <div>
+                                        <label className={labelCls} style={labelStyle}>Model answer <span style={{ color: FE.faint }}>(the AI marks against this, never shown to students)</span></label>
+                                        <AiTextarea value={bq.modelAnswer ?? ''} onValueChange={value => setBq({ modelAnswer: value })} className={`${inputCls} min-h-[96px] resize-y`} style={fieldStyle} placeholder="What a strong reply says, with the numbers from the result." />
+                                      </div>
+                                      <div>
+                                        <label className={labelCls} style={labelStyle}>Criteria</label>
+                                        <div className="space-y-2">
+                                          {(bq.rubric ?? []).map((criterion, cIdx) => (
+                                            <div key={cIdx} className="flex items-center gap-2">
+                                              <input
+                                                type="text"
+                                                value={criterion}
+                                                onChange={e => { const next = [...(bq.rubric ?? [])]; next[cIdx] = e.target.value; setBq({ rubric: next }); }}
+                                                className={`${inputCls} py-2 flex-1`}
+                                                style={fieldStyle}
+                                                placeholder="Empty criterion. Fill it in or remove it."
+                                                aria-label={`Criterion ${cIdx + 1}`}
+                                              />
+                                              <button type="button" onClick={() => setBq({ rubric: (bq.rubric ?? []).filter((_, i) => i !== cIdx) })}
+                                                className="transition-colors flex-shrink-0 hover:text-red-400" style={{ color: FE.faint }} aria-label="Remove criterion">
+                                                <X className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
+                                          ))}
+                                          <button type="button" onClick={() => setBq({ rubric: [...(bq.rubric ?? []), ''] })}
+                                            className="text-xs transition-colors flex items-center gap-1 mt-1 hover:opacity-60" style={{ color: FE.muted }}>
+                                            <Plus className="w-3 h-3" /> Add criterion
+                                          </button>
+                                        </div>
+                                      </div>
+                                      <div className="flex flex-wrap gap-5">
+                                        <div>
+                                          <label className={labelCls} style={labelStyle}>Pass mark <span style={{ color: FE.faint }}>(% the AI review must give)</span></label>
+                                          <input type="number" min={0} max={100} value={bq.minScore ?? 60} onChange={e => setBq({ minScore: Number(e.target.value) })} className={inputCls} style={{ ...fieldStyle, width: 112 }} />
+                                        </div>
+                                        <div>
+                                          <label className={labelCls} style={labelStyle}>Maximum words</label>
+                                          <input type="number" min={10} max={500} value={bq.maxWords ?? 100} onChange={e => setBq({ maxWords: Math.max(0, Number(e.target.value) || 0) })} className={inputCls} style={{ ...fieldStyle, width: 112 }} />
+                                        </div>
+                                      </div>
+                                    </>)}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           )}
 

@@ -86,6 +86,17 @@ export interface DownloadItem {
   pdfPages?: number;   // set when the uploaded file is a PDF, enables inline carousel
 }
 
+/** A manager's request on an SQL exercise; see CourseQuestion.businessQuestion. */
+export interface BusinessQuestion {
+  from: string;            // who the request is from, e.g. "Kofi Mensah"
+  role?: string;           // their job title, e.g. "Head of Mobile Money"
+  message: string;         // the request the learner replies to
+  modelAnswer?: string;    // what a strong reply covers; grounding for the AI, never shown to learners
+  rubric?: string[];
+  minScore?: number;       // pass mark, 0-100
+  maxWords?: number;       // word ceiling on the reply
+}
+
 export interface CourseQuestion {
   id: string;
   type?: QuestionType;
@@ -155,6 +166,10 @@ export interface CourseQuestion {
   sqlResultOrdered?: boolean;
   sqlNumericTolerance?: number;
   sqlRequiredPatterns?: string[];
+  // sql_exercise: a manager's request that opens once the query passes. The learner replies before
+  // Continue opens, and the AI marks the reply against `modelAnswer` and `rubric` (graded as a
+  // written_response through /api/written-review). The query alone decides the slide's score.
+  businessQuestion?: BusinessQuestion;
   // compare: learners pick the better of 2-4 cards. correctAnswer is the right card's id.
   // Code cards in SQL run on `sqlTables`, so each card shows its own result.
   compareKind?: CompareKind;

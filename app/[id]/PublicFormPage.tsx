@@ -155,6 +155,8 @@ function stripExerciseSecrets(questions: any[] = []) {
       return {
         ...safeQuestion,
         sqlHasExpectedResult: !!sqlExpectedResult || !!String(sqlSolution ?? '').trim(),
+        // The reply is marked on the saved slide, so the player never needs the model answer.
+        ...(q.businessQuestion ? { businessQuestion: { ...q.businessQuestion, modelAnswer: undefined } } : {}),
       };
     }
     return safeQuestion;
