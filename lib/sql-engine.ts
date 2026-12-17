@@ -545,7 +545,7 @@ function columnRenameHint(actual: SQLResult, expected: SQLResult, options: SQLCo
     .filter(r => r.from.toLowerCase() !== r.to.toLowerCase());
   if (!renames.length) return null;
   if (!compareResults({ ...actual, columns: expected.columns }, expected, options).passed) return null;
-  return `Your results are correct. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
+  return `Your values are correct. Rename ${renames.map(r => `${r.from} to ${r.to}`).join(' and ')}.`;
 }
 
 const GENERAL_SQL_MISMATCH = "Your result doesn't match the expected output yet. Re-check your columns, row count, and values.";
@@ -590,7 +590,7 @@ export function describeSqlMismatch(actual: SQLResult, expected: SQLResult, opti
 
   const rowKeys = (rows: unknown[][]) => rows.map(row => JSON.stringify(row.map((v, i) => diagnosisKey(v, tolerance, expected.columns[i]))));
   const sameRows = sameCounts(rowKeys(actual.rows), rowKeys(expected.rows));
-  if (options.ordered && sameRows) return 'Your results are correct but in the wrong order. Check your ORDER BY clause.';
+  if (options.ordered && sameRows) return 'Your rows are correct but in the wrong order. Check your ORDER BY clause.';
 
   const off = expected.columns.filter((column, i) => !sameCounts(
     actual.rows.map(row => diagnosisKey(row[i], tolerance, column)),

@@ -16,7 +16,7 @@ describe('describeSqlMismatch', () => {
   });
 
   it('names the columns to rename when only the names are wrong', () => {
-    expect(describe_(r(['product', 'amount'], expected.rows), expected)).toBe('Your results are correct. Rename amount to total_ghs.');
+    expect(describe_(r(['product', 'amount'], expected.rows), expected)).toBe('Your values are correct. Rename amount to total_ghs.');
   });
 
   it('asks to check names and order when the names and the values are wrong', () => {
@@ -38,7 +38,7 @@ describe('describeSqlMismatch', () => {
 
   it('reports the right rows in the wrong order', () => {
     expect(describe_(r(expected.columns, [...expected.rows].reverse()), expected, { ordered: true }))
-      .toBe('Your results are correct but in the wrong order. Check your ORDER BY clause.');
+      .toBe('Your rows are correct but in the wrong order. Check your ORDER BY clause.');
   });
 
   it('names the columns whose values are off, without the values', () => {
@@ -66,7 +66,7 @@ describe('describeSqlMismatch', () => {
     const exp = r(['product', 'total_ghs'], [['A', 100], ['B', 200]]);
     // Ordered grading accepts 100.004 within 0.01, so only the order is wrong.
     expect(describe_(r(exp.columns, [['B', 200], ['A', 100.004]]), exp, { ordered: true, numericTolerance: 0.01 }))
-      .toBe('Your results are correct but in the wrong order. Check your ORDER BY clause.');
+      .toBe('Your rows are correct but in the wrong order. Check your ORDER BY clause.');
     // Unordered grading compares exactly, so it fails; the value is still not reported as off.
     expect(describe_(r(exp.columns, [['A', 100.004], ['B', 200]]), exp, { numericTolerance: 0.01 }))
       .not.toMatch(/values in total_ghs/);

@@ -231,7 +231,7 @@ describe('POST /api/course Python exercise security', () => {
     const body = await res.json();
     expect(body.passed).toBe(false);
     expect(body.proof).toBeUndefined();
-    expect(body.feedback.message).toBe('Your results are correct. Rename amount to total_ghs.');
+    expect(body.feedback.message).toBe('Your values are correct. Rename amount to total_ghs.');
   });
 
   it('asks to check names and order when the names and the values are both wrong', async () => {
