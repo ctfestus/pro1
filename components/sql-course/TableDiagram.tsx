@@ -210,7 +210,7 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
       <p className="text-[12px]" style={{ color: muted }}>
         {links.length
           ? 'Lines join the columns you match in ON. Hover a line, a table or a linked column to trace it.'
-          : 'These tables do not share a column that links them.'}
+          : 'No relationships were detected automatically.'}
       </p>
       <ul className="sr-only">
         {links.map((l, i) => (
@@ -294,7 +294,7 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
         <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-[12px]" style={{ color: muted }}>
           <span className="inline-flex items-center gap-1.5"><Key weight="duotone" className="w-3.5 h-3.5" style={{ color: keyColor }} />Key: every value is different</span>
           <span className="inline-flex items-center gap-1.5"><LinkSimple weight="duotone" className="w-3.5 h-3.5" />Points to a key in another table</span>
-          <span><b style={{ color: text }}>1</b> and <b style={{ color: text }}>*</b>: one row on the 1 side matches many rows on the * side</span>
+          <span><b style={{ color: text }}>1</b> and <b style={{ color: text }}>*</b>: one row on the 1 side can match many rows on the * side</span>
         </div>
       )}
     </div>
