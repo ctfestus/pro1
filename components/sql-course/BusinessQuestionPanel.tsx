@@ -12,6 +12,7 @@ import { sanitizeRichText } from '@/lib/sanitize';
 import { reviewGate, reviewPassed } from '@/lib/review-gate';
 import type { ReviewTarget } from '@/lib/review-target';
 import type { BusinessQuestion } from '@/lib/course-schema';
+import { businessQuestionSender } from '@/lib/business-question';
 import { refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { toPlainText } from '@/lib/plain-text';
 import { textOn } from '@/lib/events/page-theme';
@@ -49,8 +50,8 @@ function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map(word => word[0] ?? '').join('').toUpperCase() || 'M';
 }
 
-/** The review in the space a message panel has: the verdict and the AI's summary, then each
- *  criterion as a bullet under what worked or what to change. */
+/** The review in the space a message panel has: the verdict, then each criterion as a bullet under
+ *  what worked or what to change. The sender's reply comes before it, as a message in the thread. */
 function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; isDark: boolean; children?: ReactNode }) {
   const grades = result.rubricGrades ?? [];
   const text  = isDark ? '#ACB8C5' : '#111111';
@@ -59,7 +60,8 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
     { label: 'What worked', icon: <CheckCircle weight="fill" className="h-3.5 w-3.5" style={{ color: '#16a34a' }} />,
       items: grades.filter(g => g.passed).map(g => ({ criterion: g.criterion, note: g.comment })) },
     { label: 'What to change', icon: <PencilSimple weight="fill" className="h-3.5 w-3.5" style={{ color: '#d97706' }} />,
-      items: grades.filter(g => !g.passed).map(g => ({ criterion: g.criterion, note: g.fix || g.comment })) },
+      // The criterion itself would give the answer away, so an unmet one shows only the sender's note.
+      items: grades.filter(g => !g.passed).map(g => ({ criterion: '', note: g.fix || g.comment })) },
   ].filter(part => part.items.length);
   return (
     <div className="rounded-xl px-4 py-3.5" style={{ background: isDark ? '#1E1F26' : '#ffffff' }}>
@@ -68,7 +70,6 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
         {result.passed ? <CheckCircle weight="fill" className="h-3.5 w-3.5" /> : <XCircle weight="fill" className="h-3.5 w-3.5" />}
         {result.passed ? 'Passed' : 'Not passed yet'}
       </span>
-      {result.feedback && <p className="mt-2.5 text-[13px] leading-relaxed" style={{ color: text }}>{result.feedback}</p>}
       {parts.map(part => (
         <div key={part.label}>
           <p className="mb-1.5 mt-3.5 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide" style={{ color: muted }}>
@@ -79,7 +80,7 @@ function ReplyReview({ result, isDark, children }: { result: ShortAnswerResult; 
               <li key={i} className="relative pl-3.5 text-[13px] leading-relaxed">
                 <span className="absolute left-0.5 top-2 h-[5px] w-[5px] rounded-full" style={{ background: '#9aa4b2' }} aria-hidden="true" />
                 {item.criterion && <strong className="block font-semibold" style={{ color: text }}>{item.criterion}</strong>}
-                {item.note && <span className="block" style={{ color: muted }}>{item.note}</span>}
+                {item.note && <span className="block" style={{ color: item.criterion ? muted : text }}>{item.note}</span>}
               </li>
             ))}
           </ul>
@@ -169,6 +170,7 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, d
           expectedAnswer: question.modelAnswer,
           minScore: question.minScore,
           maxWords: limit,
+          replyAs: businessQuestionSender(question),
           studentAnswer: answerText,
           ...(reviewTarget ? { reviewTarget } : {}),
         }),
@@ -244,6 +246,11 @@ export default function BusinessQuestionPanel({ question, saved, reviewTarget, d
 
       {saved && !editing && !sending && (
         <>
+          {saved.result?.feedback && (
+            <div className="max-w-[92%] whitespace-pre-wrap rounded-[4px_12px_12px_12px] px-3.5 py-2.5 text-[13.5px] leading-relaxed" style={{ background: card, color: text }}>
+              {saved.result.feedback}
+            </div>
+          )}
           {saved.result && (
             <ReplyReview result={saved.result} isDark={isDark}>
               {onSave && !passed && triesLeft > 0 && (

@@ -11,7 +11,7 @@ import type { AuthedUser } from '@/lib/api-auth';
 import { canAccessAssignedVirtualExperience, parseExcelReviewTarget, type ExcelReviewTarget } from '@/lib/excel-review-config';
 import { toPlainText } from '@/lib/plain-text';
 import { lessonPlainText } from '@/lib/lesson-doc';
-import { hasBusinessQuestion } from '@/lib/business-question';
+import { businessQuestionSender, hasBusinessQuestion } from '@/lib/business-question';
 
 export type ReviewTarget = ExcelReviewTarget;
 export type ReviewType = 'code_review' | 'excel_review' | 'document_review' | 'dashboard_critique' | 'written_response' | 'chart_story';
@@ -61,13 +61,13 @@ const BUSINESS_QUESTION_PASS_MARK = 60;
  */
 function businessQuestionReviewItem(question: any): Record<string, unknown> {
   const bq = question.businessQuestion;
-  const sender = [bq.from, bq.role].filter(Boolean).join(', ');
+  const sender = businessQuestionSender(bq);
   const expected = question.sqlExpectedResult;
   const resultText = Array.isArray(expected?.columns) && Array.isArray(expected?.rows)
     ? [expected.columns.join(' | '), ...expected.rows.slice(0, 50).map((row: unknown[]) => row.join(' | '))].join('\n')
     : '';
   const context = [
-    sender ? `The request comes from ${sender}. The student replies as an analyst on their team.` : '',
+    `The request comes from ${sender}. The student replies as an analyst on their team.`,
     `The SQL task the student has just completed:\n${toPlainText(question.question || '')}`,
     resultText ? `The result of the correct query, which the student can see:\n${resultText}` : '',
   ].filter(Boolean).join('\n\n');
@@ -78,6 +78,8 @@ function businessQuestionReviewItem(question: any): Record<string, unknown> {
     rubric: bq.rubric,
     minScore: bq.minScore ?? BUSINESS_QUESTION_PASS_MARK,
     writtenMaxWords: bq.maxWords,
+    // The review is written back as the sender's reply, not as a marker's report.
+    replyAs: sender,
   };
 }
 
