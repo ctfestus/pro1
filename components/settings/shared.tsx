@@ -35,12 +35,6 @@ export type PortfolioItem = {
   description: string;
 };
 
-/** Suggested skills and portfolio tools. */
-export const TOOLS = [
-  'Claude', 'Excel', 'SQL', 'Power BI', 'Python', 'Tableau',
-  'Perplexity AI', 'Zapier', 'Databricks', 'AWS', 'Azure',
-];
-
 /** A field inside a grey entry panel takes the card colour. */
 export const panelField = (C: ThemeColors) => ({ ...inputStyle(C), background: C.card });
 

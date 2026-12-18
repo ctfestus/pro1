@@ -1,0 +1,400 @@
+'use client';
+
+// Opportunities: jobs and internships staff post under Partners > Jobs. Students browse them and
+// apply on the employer's own site or by email; nothing about an application is recorded.
+// The list only holds open jobs (app/api/opportunities). Details recheck the job when they open,
+// so a job closed since the list loaded says so instead of offering Apply.
+
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  ArrowUpRight, Briefcase, Clock, EnvelopeSimple, House, MagnifyingGlass, MapPin, SealCheck, Signpost, X,
+} from '@phosphor-icons/react';
+import { supabase } from '@/lib/supabase';
+import { LIGHT_C } from '@/lib/theme';
+import {
+  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobLines, linkHost, workModeLabel, type Job,
+} from '@/lib/opportunities';
+import { MenuSelect } from '@/components/MenuSelect';
+import { formatDateKey } from '@/components/DatePicker';
+import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
+
+type C = typeof LIGHT_C;
+
+const LIGHT_TINTS = [['#1D6FD8', '#E8F1FF'], ['#15803D', '#E7F7EE'], ['#B45309', '#FDF3E3'], ['#0F766E', '#E2F5F3'], ['#BE123C', '#FDECEF']];
+const DARK_TINTS = [['#7DB5FF', 'rgba(62,147,255,0.16)'], ['#4ADE80', 'rgba(22,163,74,0.16)'], ['#F5B454', 'rgba(245,180,84,0.16)'], ['#5EEAD4', 'rgba(20,184,166,0.16)'], ['#FDA4AF', 'rgba(244,63,94,0.16)']];
+
+const companyOf = (job: Job) => job.partner?.name ?? job.company_name;
+const logoOf = (job: Job) => job.partner?.logo_url ?? job.company_logo;
+
+/** A partner's website, only when it is an http or https link. */
+function safeWebsite(url: string | null | undefined) {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where Apply goes, as a link the browser opens itself. */
+function applyTarget(job: Job) {
+  if (job.application_email) {
+    return {
+      href: `mailto:${job.application_email}?subject=${encodeURIComponent(`Application: ${job.title}`)}`,
+      email: true,
+      note: `Starts an email to ${job.application_email}`,
+    };
+  }
+  const url = job.application_url ?? '';
+  return { href: url, email: false, note: `Opens ${linkHost(url)} in a new tab` };
+}
+
+function Logo({ job, size, C, ring }: { job: Job; size: number; C: C; ring?: string }) {
+  const isLight = C.page === LIGHT_C.page;
+  const name = companyOf(job);
+  const url = logoOf(job);
+  const style: CSSProperties = { width: size, height: size, borderRadius: size >= 56 ? 14 : 12, flexShrink: 0, boxShadow: ring ? `0 0 0 4px ${ring}` : undefined };
+  if (url) return <img src={url} alt="" className="object-contain" style={{ ...style, background: '#fff' }} />;
+  const tints = isLight ? LIGHT_TINTS : DARK_TINTS;
+  const [fg, bg] = tints[[...name].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % tints.length];
+  const initials = name.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+  // Over a cover photo the dark tints are see-through, so they sit on the panel colour.
+  const background = ring ? `linear-gradient(${bg}, ${bg}), ${ring}` : bg;
+  return <span className="grid place-items-center font-bold" style={{ ...style, background, color: fg, fontSize: size >= 56 ? 17 : 14 }}>{initials}</span>;
+}
+
+function PartnerLabel({ C }: { C: C }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold leading-5 whitespace-nowrap" style={{ background: C.pill, color: C.muted }}>
+      <SealCheck className="w-3.5 h-3.5" weight="bold" />
+      Partner opportunity
+    </span>
+  );
+}
+
+const secondary = (C: C): CSSProperties => ({ background: C.card, color: C.text, boxShadow: `inset 0 0 0 1px ${C.divider}` });
+const PRIMARY: CSSProperties = { background: '#3E93FF', color: '#fff' };
+
+export function OpportunitiesSection({ C }: { C: C }) {
+  const isLight = C.page === LIGHT_C.page;
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [locations, setLocations] = useState<string[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [anyOpen, setAnyOpen] = useState(true);
+  const [type, setType] = useState('all');
+  const [mode, setMode] = useState('all');
+  const [location, setLocation] = useState('all');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [detail, setDetail] = useState<{ job: Job; open: boolean } | null>(null);
+
+  // Search waits for a pause in typing.
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), 300);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const filtered = type !== 'all' || mode !== 'all' || location !== 'all' || !!query;
+
+  async function fetchPage(n: number) {
+    const params = new URLSearchParams({ page: String(n) });
+    if (type !== 'all') params.set('type', type);
+    if (mode !== 'all') params.set('mode', mode);
+    if (location !== 'all') params.set('location', location);
+    if (query) params.set('q', query);
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch(`/api/opportunities?${params}`, {
+      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(json.error || 'Could not load opportunities.');
+    return json as { jobs: Job[]; hasMore: boolean; locations: string[] };
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError('');
+    fetchPage(0)
+      .then(json => {
+        if (cancelled) return;
+        setJobs(json.jobs);
+        setHasMore(json.hasMore);
+        setLocations(json.locations);
+        setPage(0);
+        if (!filtered) setAnyOpen(json.jobs.length > 0);
+      })
+      .catch(e => { if (!cancelled) setError(e?.message || 'Could not load opportunities.'); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, mode, location, query, retry]);
+
+  async function showMore() {
+    setLoadingMore(true);
+    try {
+      const json = await fetchPage(page + 1);
+      setJobs(list => [...list, ...json.jobs]);
+      setHasMore(json.hasMore);
+      setPage(page + 1);
+    } catch (e: any) {
+      setError(e?.message || 'Could not load opportunities.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function openDetail(job: Job) {
+    setDetail({ job, open: true });
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const res = await fetch(`/api/opportunities?id=${encodeURIComponent(job.id)}`, {
+        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { job, open: false } : d));
+      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open } : d));
+    } catch {
+      // Keep what the list showed; Apply still goes to the employer, who has the final word.
+    }
+  }
+
+  const clearFilters = () => { setType('all'); setMode('all'); setLocation('all'); setSearch(''); setQuery(''); };
+  const fieldStyle = {
+    background: C.card,
+    ['--opp-line' as string]: C.cardBorder,
+    ['--opp-focus' as string]: isLight ? '#b6bcc6' : 'rgba(255,255,255,0.28)',
+  };
+
+  return (
+    <div className="space-y-7">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <MenuSelect label="Job type" value={type} C={C} onChange={setType}
+            options={[{ value: 'all', label: 'All job types', icon: Briefcase }, ...EMPLOYMENT_TYPES.map(t => ({ value: t.value as string, label: t.label, icon: Briefcase }))]} />
+          <MenuSelect label="Work arrangement" value={mode} C={C} onChange={setMode}
+            options={[{ value: 'all', label: 'Any arrangement', icon: House }, ...WORK_MODES.map(m => ({ value: m.value as string, label: m.label, icon: House }))]} />
+          <MenuSelect label="Location" value={location} C={C} onChange={setLocation}
+            options={[{ value: 'all', label: 'All locations', icon: MapPin }, ...locations.map(l => ({ value: l, label: l, icon: MapPin }))]} />
+          {filtered && (
+            <button type="button" onClick={clearFilters} className="px-1.5 py-2 text-sm font-semibold hover:opacity-70" style={{ color: C.muted }}>Clear filters</button>
+          )}
+        </div>
+        <label className="flex w-full items-center gap-2 rounded-xl border border-[var(--opp-line)] px-3 py-2 transition-colors focus-within:border-[var(--opp-focus)] sm:w-72"
+          style={fieldStyle}>
+          <MagnifyingGlass className="h-4 w-4 flex-shrink-0" style={{ color: C.faint }} />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by role, company or skill"
+            aria-label="Search opportunities" className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:!outline-none" style={{ color: C.text }} />
+        </label>
+      </div>
+
+      {loading ? (
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading opportunities">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="rounded-2xl p-5 flex flex-col gap-3" style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
+              <div className="w-11 h-11 rounded-xl animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              <div className="h-4 w-[70%] rounded-md animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              <div className="h-3 w-[45%] rounded-md animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              <div className="h-3 w-[85%] rounded-md animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              <div className="flex gap-1.5">
+                <div className="h-[22px] w-12 rounded-lg animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+                <div className="h-[22px] w-14 rounded-lg animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              </div>
+              <div className="mt-2 h-9 rounded-[10px] animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <div className="py-14 text-center">
+          <p className="mb-3.5 text-sm" style={{ color: C.muted }}>{error} Check your connection and try again.</p>
+          <button type="button" onClick={() => setRetry(r => r + 1)} className="h-10 px-4 rounded-xl text-sm font-semibold" style={secondary(C)}>Try again</button>
+        </div>
+      ) : !anyOpen && !filtered ? (
+        <div className="rounded-2xl px-5 py-16 text-center" style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
+          <Signpost className="w-9 h-9 mx-auto" style={{ color: C.faint }} />
+          <p className="mt-3 mb-1 text-base font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>No opportunities yet</p>
+          <p className="text-sm" style={{ color: C.muted }}>New jobs and internships will appear here when they are posted.</p>
+        </div>
+      ) : !jobs.length ? (
+        <div className="py-14 text-center">
+          <p className="mb-3.5 text-sm" style={{ color: C.muted }}>No opportunities match these filters.</p>
+          <button type="button" onClick={clearFilters} className="h-10 px-4 rounded-xl text-sm font-semibold" style={secondary(C)}>Clear filters</button>
+        </div>
+      ) : (
+        <>
+          <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+            {jobs.map(job => <JobCard key={job.id} job={job} C={C} onOpen={() => openDetail(job)} />)}
+          </div>
+          {hasMore && (
+            <div className="flex justify-center">
+              <button type="button" onClick={showMore} disabled={loadingMore} className="h-10 px-5 rounded-xl text-sm font-semibold disabled:opacity-60" style={secondary(C)}>
+                {loadingMore ? 'Loading' : 'Show more'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {detail && typeof document !== 'undefined' && createPortal(
+        <JobDetails job={detail.job} open={detail.open} C={C} onClose={() => setDetail(null)} />,
+        document.body,
+      )}
+    </div>
+  );
+}
+
+function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
+  const apply = applyTarget(job);
+  return (
+    <article className="rounded-2xl p-5 flex flex-col gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
+      <div className="flex items-start justify-between gap-3">
+        <Logo job={job} size={44} C={C} />
+        {job.partner && <PartnerLabel C={C} />}
+      </div>
+      <div>
+        <h2 className="text-[17px] leading-6 font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{job.title}</h2>
+        <p className="mt-0.5 text-sm" style={{ color: C.muted }}>{companyOf(job)}</p>
+      </div>
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px]" style={{ color: C.muted }}>
+        <span className="inline-flex items-center gap-1.5"><MapPin className="w-[15px] h-[15px]" />{job.location}</span>
+        <span className="inline-flex items-center gap-1.5"><House className="w-[15px] h-[15px]" />{workModeLabel(job.work_mode)}</span>
+        <span className="inline-flex items-center gap-1.5"><Clock className="w-[15px] h-[15px]" />{employmentTypeLabel(job.employment_type)}</span>
+      </div>
+      {job.skills.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {job.skills.map(skill => (
+            <span key={skill} className="rounded-lg px-2 py-0.5 text-xs font-medium" style={{ background: C.pill, color: C.text }}>{skill}</span>
+          ))}
+        </div>
+      )}
+      <div className="mt-auto pt-3.5 grid gap-3" style={{ borderTop: `1px solid ${C.divider}` }}>
+        <span className="text-[13px]" style={{ color: C.muted }}>Apply by <strong className="font-semibold" style={{ color: C.text }}>{formatDateKey(job.deadline)}</strong></span>
+        <div className="flex gap-2">
+          <button type="button" onClick={onOpen} className="flex-1 h-9 px-3 rounded-[10px] text-[13px] font-semibold" style={secondary(C)}>View details</button>
+          <a href={apply.href} target={apply.email ? undefined : '_blank'} rel="noopener noreferrer"
+            className="flex-1 h-9 px-3 rounded-[10px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90" style={PRIMARY}>
+            Apply {apply.email ? <EnvelopeSimple className="w-3.5 h-3.5" weight="bold" /> : <ArrowUpRight className="w-3.5 h-3.5" weight="bold" />}
+          </a>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function JobDetails({ job, open, C, onClose }: { job: Job; open: boolean; C: C; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  const apply = applyTarget(job);
+  const responsibilities = jobLines(job.responsibilities);
+  const qualifications = jobLines(job.qualifications);
+  const website = safeWebsite(job.partner?.website_url);
+  const facts = [
+    { label: 'Job type', value: employmentTypeLabel(job.employment_type) },
+    { label: 'Work arrangement', value: workModeLabel(job.work_mode) },
+    { label: 'Location', value: job.location },
+    ...(job.salary ? [{ label: 'Salary', value: job.salary }] : []),
+    { label: open ? 'Apply by' : 'Closed on', value: formatDateKey(job.deadline) },
+  ];
+  const heading = 'mb-2 text-base font-bold';
+  const headingStyle = { color: C.text, fontFamily: DISPLAY_FONT };
+  const warn = C.page === LIGHT_C.page ? { color: '#B45309', background: 'rgba(217,119,6,0.12)' } : { color: '#F5B454', background: 'rgba(245,180,84,0.14)' };
+
+  return (
+    <div className="fixed inset-0 z-[90]">
+      <button type="button" aria-label="Close details" onClick={onClose} className="absolute inset-0 cursor-default" style={{ background: 'rgba(0,0,0,0.4)' }} />
+      <aside role="dialog" aria-modal="true" aria-label={job.title} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}
+        className="absolute inset-y-0 right-0 flex w-full max-w-[540px] flex-col" style={{ background: C.card, boxShadow: '-16px 0 40px rgba(0,0,0,0.18)' }}>
+        <div className="flex-1 overflow-y-auto px-7 py-6">
+          <div className="flex items-start justify-between gap-3">
+            <Logo job={job} size={56} C={C} />
+            <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-[10px] grid place-items-center" style={{ background: C.pill, color: C.text }}>
+              <X className="w-4 h-4" weight="bold" />
+            </button>
+          </div>
+          {!open && (
+            <div role="status" className="mt-4 rounded-xl px-3.5 py-3 text-sm" style={warn}>
+              This opportunity is closed. Applications ended on {formatDateKey(job.deadline)}.
+            </div>
+          )}
+          <h2 className="mt-4 text-[22px] leading-7 font-bold" style={headingStyle}>{job.title}</h2>
+          <p className="text-[15px]" style={{ color: C.muted }}>{companyOf(job)}</p>
+          {job.partner && <div className="mt-2.5"><PartnerLabel C={C} /></div>}
+
+          <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 rounded-[14px] p-4" style={{ background: C.input }}>
+            {facts.map(f => (
+              <div key={f.label}>
+                <dt className="text-xs font-semibold" style={{ color: C.muted }}>{f.label}</dt>
+                <dd className="mt-0.5 text-sm font-medium" style={{ color: C.text }}>{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+
+          <h3 className={`mt-6 ${heading}`} style={headingStyle}>About the role</h3>
+          <p className="text-sm leading-[22px] whitespace-pre-line" style={{ color: C.text }}>{job.description}</p>
+
+          {responsibilities.length > 0 && <>
+            <h3 className={`mt-6 ${heading}`} style={headingStyle}>Responsibilities</h3>
+            <ul className="grid gap-1.5 pl-5 list-disc text-sm leading-[22px]" style={{ color: C.text }}>
+              {responsibilities.map((line, i) => <li key={i}>{line}</li>)}
+            </ul>
+          </>}
+
+          {qualifications.length > 0 && <>
+            <h3 className={`mt-6 ${heading}`} style={headingStyle}>Qualifications</h3>
+            <ul className="grid gap-1.5 pl-5 list-disc text-sm leading-[22px]" style={{ color: C.text }}>
+              {qualifications.map((line, i) => <li key={i}>{line}</li>)}
+            </ul>
+          </>}
+
+          {job.skills.length > 0 && <>
+            <h3 className={`mt-6 ${heading}`} style={headingStyle}>Skills</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {job.skills.map(skill => (
+                <span key={skill} className="rounded-lg px-2.5 py-1 text-[13px] font-medium" style={{ background: C.pill, color: C.text }}>{skill}</span>
+              ))}
+            </div>
+          </>}
+
+          {job.partner && <>
+            <h3 className={`mt-7 ${heading}`} style={headingStyle}>About the company</h3>
+            <section className="overflow-hidden rounded-2xl" style={{ background: C.input }}>
+              {job.partner.cover_url && <img src={job.partner.cover_url} alt={`${job.partner.name} cover`} className="h-[132px] w-full object-cover" />}
+              <div className={`px-[18px] pb-[18px] ${job.partner.cover_url ? '' : 'pt-[18px]'}`}>
+                <div className={job.partner.cover_url ? 'relative -mt-[30px]' : ''}><Logo job={job} size={60} C={C} ring={C.input} /></div>
+                <p className="mt-2.5 mb-1 text-base font-bold" style={headingStyle}>{job.partner.name}</p>
+                {job.partner.description && <p className="text-sm leading-[22px]" style={{ color: C.muted }}>{job.partner.description}</p>}
+                {website && (
+                  <a href={website} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-[34px] items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold hover:opacity-80"
+                    style={{ background: C.card, color: C.text }}>
+                    Visit {linkHost(website)} <ArrowUpRight className="w-3.5 h-3.5" weight="bold" />
+                  </a>
+                )}
+              </div>
+            </section>
+          </>}
+        </div>
+
+        <div className="px-7 pt-4 pb-5" style={{ borderTop: `1px solid ${C.divider}` }}>
+          {open ? <>
+            <a href={apply.href} target={apply.email ? undefined : '_blank'} rel="noopener noreferrer"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>
+              {apply.email ? 'Apply by email' : 'Apply on the company site'}
+              {apply.email ? <EnvelopeSimple className="w-4 h-4" weight="bold" /> : <ArrowUpRight className="w-4 h-4" weight="bold" />}
+            </a>
+            <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>{apply.note}</p>
+          </> : (
+            <button type="button" onClick={onClose} className="h-11 w-full rounded-xl text-[15px] font-semibold" style={{ background: C.pill, color: C.text }}>Back to opportunities</button>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

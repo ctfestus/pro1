@@ -90,6 +90,7 @@ const CertificatesSection       = dynamic(() => import('@/components/student/bad
 const MyProgramSection          = dynamic(() => import('@/components/student/my-program').then(m => m.MyProgramSection), { ssr: false, loading: sectionLoading });
 const ExploreSection            = dynamic(() => import('@/components/student/explore').then(m => m.ExploreSection), { ssr: false, loading: sectionLoading });
 const BooksSection              = dynamic(() => import('@/components/student/books').then(m => m.BooksSection), { ssr: false, loading: sectionLoading });
+const OpportunitiesSection      = dynamic(() => import('@/components/student/opportunities').then(m => m.OpportunitiesSection), { ssr: false, loading: sectionLoading });
 
 const ACTIVITY_POLL_MIN_GAP_MS = 30_000;
 const MY_LEARNING_SECTIONS: SectionId[] = ['learning_paths', 'courses', 'virtual_experiences'];
@@ -115,6 +116,7 @@ const SECTION_LINES: Partial<Record<SectionId, string>> = {
   recordings:    'Recordings for your courses, once your instructors publish them.',
   community:     'Discussion groups for your cohort.',
   announcements: 'Posts from your instructors and admins.',
+  opportunities: 'Jobs, internships and other openings. You apply on the employer\'s own site or by email.',
   leaderboard:   'How your XP compares with others in your cohort.',
   certificates:  'Certificates you have earned. Download them or add them to LinkedIn.',
   badges:        'Badges you have earned, and the ones still to earn.',
@@ -897,6 +899,9 @@ export default function StudentDashboard() {
             )}
             {activeSection === 'data_center' && user && (
               <DataCenterSection C={C} />
+            )}
+            {activeSection === 'opportunities' && user && (
+              <OpportunitiesSection C={C} />
             )}
             {activeSection === 'products' && user && (
               <BooksSection C={C} readOnly={!!viewingAs} />

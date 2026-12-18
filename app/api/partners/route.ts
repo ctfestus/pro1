@@ -4,7 +4,7 @@ import { adminClient } from '@/lib/admin-client';
 
 export const dynamic = 'force-dynamic';
 
-const FIELDS = 'id,name,logo_url,website_url,description,is_active,created_at';
+const FIELDS = 'id,name,logo_url,cover_url,website_url,description,is_active,created_at';
 
 const optionalText = (value: unknown) =>
   typeof value === 'string' ? value.trim() || null : null;
@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
     .insert({
       name,
       logo_url: optionalText(body.logo_url),
+      cover_url: optionalText(body.cover_url),
       website_url: optionalText(body.website_url),
       description: optionalText(body.description),
       is_active: body.is_active ?? true,
@@ -64,7 +65,7 @@ export async function PUT(req: NextRequest) {
     if (!name) return NextResponse.json({ error: 'Name is required' }, { status: 400 });
     update.name = name;
   }
-  for (const key of ['logo_url', 'website_url', 'description'] as const) {
+  for (const key of ['logo_url', 'cover_url', 'website_url', 'description'] as const) {
     if (key in body) update[key] = optionalText(body[key]);
   }
   if ('is_active' in body) update.is_active = Boolean(body.is_active);
