@@ -1,4 +1,5 @@
 import { executeQuery, type SQLRuntime } from '@/lib/sql-engine';
+import type { CourseQuestion, SqlRelationship } from '@/lib/course-schema';
 
 type RuntimeTable = SQLRuntime['tables'][number];
 
@@ -121,4 +122,71 @@ export function findTableLinks(runtime: SQLRuntime): Promise<TableLink[]> {
     cache.set(runtime, result);
   }
   return result;
+}
+
+/**
+ * How many filled values of the pointing column are found in the column it points to, and whether
+ * that column is a key (every value different). The diagram draws it as the 1 side, so repeats there
+ * would teach the wrong thing: a join on it can return more rows than the pointing table has.
+ */
+export async function matchCount(runtime: SQLRuntime, link: TableLink) {
+  const { filled } = await stats(runtime.conn, link.many.table, link.many.column);
+  const target = await stats(runtime.conn, link.one.table, link.one.column);
+  return {
+    found: filled ? await found(runtime.conn, link.many, link.one) : 0,
+    filled,
+    unique: target.filled > 0 && target.filled === target.distinct,
+  };
+}
+
+/** An author's correction: a relationship to add, or (hidden) one found automatically to leave out. */
+export type RelationshipFix = TableLink & { hidden?: boolean };
+
+export const sameLink = (a: TableLink, b: TableLink) =>
+  a.many.table === b.many.table && a.many.column === b.many.column && a.one.table === b.one.table && a.one.column === b.one.column;
+
+/** The corrections stored across a course's SQL tables, each once. */
+export function relationshipFixes(questions: CourseQuestion[]): RelationshipFix[] {
+  const out: RelationshipFix[] = [];
+  for (const q of questions) {
+    if (q.type !== 'sql_exercise') continue;
+    for (const t of q.sqlTables ?? []) {
+      for (const r of t.relationships ?? []) {
+        const fix: RelationshipFix = { many: { table: t.tableName, column: r.column }, one: { table: r.toTable, column: r.toColumn }, ...(r.hidden ? { hidden: true } : {}) };
+        if (!out.some(f => sameLink(f, fix) && !!f.hidden === !!fix.hidden)) out.push(fix);
+      }
+    }
+  }
+  return out;
+}
+
+/** Stores the corrections on every entry of the table that points, wherever the course lists it. */
+export function withRelationshipFixes(questions: CourseQuestion[], fixes: RelationshipFix[]): CourseQuestion[] {
+  return questions.map(q => {
+    if (q.type !== 'sql_exercise' || !q.sqlTables?.length) return q;
+    return {
+      ...q,
+      sqlTables: q.sqlTables.map(t => {
+        const { relationships: _old, ...rest } = t;
+        const mine: SqlRelationship[] = fixes
+          .filter(f => f.many.table === t.tableName)
+          .map(f => ({ column: f.many.column, toTable: f.one.table, toColumn: f.one.column, ...(f.hidden ? { hidden: true } : {}) }));
+        return mine.length ? { ...rest, relationships: mine } : rest;
+      }),
+    };
+  });
+}
+
+/**
+ * The relationships learners see: those found automatically, less the ones the author hid, plus the
+ * ones the author added. A correction naming a table or column the course no longer has is skipped.
+ */
+export function applyRelationshipFixes(found: TableLink[], fixes: RelationshipFix[], tables: RuntimeTable[]): TableLink[] {
+  const has = (s: Side) => tables.some(t => t.tableName === s.table && t.columns.some(c => c.name === s.column));
+  const shown = found.filter(l => !fixes.some(f => f.hidden && sameLink(f, l)));
+  for (const f of fixes) {
+    if (f.hidden || !has(f.many) || !has(f.one) || shown.some(l => sameLink(l, f))) continue;
+    shown.push({ many: f.many, one: f.one });
+  }
+  return shown;
 }

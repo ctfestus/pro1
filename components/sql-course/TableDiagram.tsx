@@ -8,11 +8,15 @@ import { HEAD, ROW, layout, route } from '@/lib/sql-diagram-layout';
 
 type RuntimeTable = SQLRuntime['tables'][number];
 
-export default function TableDiagram({ tables, links, isDark, accentColor }: {
+export default function TableDiagram({ tables, links, isDark, accentColor, focus = null, hint = true }: {
   tables: RuntimeTable[];
   links: TableLink[];
   isDark: boolean;
   accentColor: string;
+  /** A relationship to light up from outside, such as the course editor's list. */
+  focus?: number | null;
+  /** The line telling learners how to use the diagram. */
+  hint?: boolean;
 }) {
   const [hoverTable, setHoverTable] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
@@ -59,8 +63,9 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
 
   const table = hoverTable ?? pinned;
   const touches = (l: TableLink, t: string, c: string) => (l.many.table === t && l.many.column === c) || (l.one.table === t && l.one.column === c);
+  const traced = hoverLink ?? focus;
   const active = new Set(links.flatMap((l, i) => {
-    if (hoverLink != null) return i === hoverLink ? [i] : [];
+    if (traced != null) return i === traced ? [i] : [];
     if (hoverColumn) {
       const dot = hoverColumn.indexOf('.');
       return touches(l, hoverColumn.slice(0, dot), hoverColumn.slice(dot + 1)) ? [i] : [];
@@ -77,16 +82,16 @@ export default function TableDiagram({ tables, links, isDark, accentColor }: {
 
   return (
     <div ref={rootRef} className="h-full px-4 pt-3 pb-4 flex flex-col gap-3" style={{ color: text }}>
-      {(roomy || !links.length) && (
+      {((roomy && hint) || !links.length) && (
         <p className="text-[12px] flex-shrink-0" style={{ color: muted }}>
           {links.length
-            ? 'Lines join the columns you match in ON. Hover a line, a table or a linked column to trace it.'
+            ? 'Lines join the columns you match in ON. Hover a line, a table or a related column to trace it.'
             : 'No relationships were detected automatically.'}
         </p>
       )}
       <ul className="sr-only">
         {links.map((l, i) => (
-          <li key={i}>{`${l.many.table}.${l.many.column} links to ${l.one.table}.${l.one.column}`}</li>
+          <li key={i}>{`${l.many.table}.${l.many.column} points to ${l.one.table}.${l.one.column}`}</li>
         ))}
       </ul>
       <div ref={areaRef} className="flex-1 min-h-0 overflow-auto flex">
