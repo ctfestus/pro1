@@ -215,7 +215,10 @@ export function OpportunitiesSection({ C }: { C: C }) {
                 <div className="h-[22px] w-12 rounded-lg animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
                 <div className="h-[22px] w-14 rounded-lg animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
               </div>
-              <div className="mt-2 h-9 rounded-[10px] animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              <div className="mt-2 flex items-center justify-between">
+                <div className="h-3 w-[40%] rounded-md animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+                <div className="h-9 w-[72px] rounded-[10px] animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
+              </div>
             </div>
           ))}
         </div>
@@ -259,7 +262,6 @@ export function OpportunitiesSection({ C }: { C: C }) {
 }
 
 function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
-  const apply = applyTarget(job);
   return (
     <article className="rounded-2xl p-5 flex flex-col gap-3.5 transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
@@ -283,15 +285,10 @@ function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
           ))}
         </div>
       )}
-      <div className="mt-auto pt-3.5 grid gap-3" style={{ borderTop: `1px solid ${C.divider}` }}>
+      <div className="mt-auto pt-3.5 flex items-center justify-between gap-3" style={{ borderTop: `1px solid ${C.divider}` }}>
         <span className="text-[13px]" style={{ color: C.muted }}>Apply by <strong className="font-semibold" style={{ color: C.text }}>{formatDateKey(job.deadline)}</strong></span>
-        <div className="flex gap-2">
-          <button type="button" onClick={onOpen} className="flex-1 h-9 px-3 rounded-[10px] text-[13px] font-semibold" style={secondary(C)}>View details</button>
-          <a href={apply.href} target={apply.email ? undefined : '_blank'} rel="noopener noreferrer"
-            className="flex-1 h-9 px-3 rounded-[10px] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 hover:opacity-90" style={PRIMARY}>
-            Apply {apply.email ? <EnvelopeSimple className="w-3.5 h-3.5" weight="bold" /> : <ArrowUpRight className="w-3.5 h-3.5" weight="bold" />}
-          </a>
-        </div>
+        {/* Apply lives in the details, which first check the job is still open. */}
+        <button type="button" onClick={onOpen} className="shrink-0 h-9 px-4 rounded-[10px] text-[13px] font-semibold hover:opacity-90" style={PRIMARY}>Apply</button>
       </div>
     </article>
   );
