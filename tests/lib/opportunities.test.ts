@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  cleanSkills, isEmail, isJobOpen, jobFormErrors, jobLines, jobRowFromForm, jobStatusLabel, safeApplicationUrl,
+  cleanSkills, hasText, isEmail, isJobOpen, jobFormErrors, jobHtml, jobLines, jobRowFromForm, jobStatusLabel, safeApplicationUrl,
   type JobForm,
 } from '@/lib/opportunities';
 
@@ -17,7 +17,7 @@ const form = (patch: Partial<JobForm> = {}): JobForm => ({
   deadline: '2027-02-15',
   salary: '',
   description: 'A six-month internship.',
-  responsibilities: 'Reconcile accounts\n\n  Prepare schedules  ',
+  responsibilities: ' <ul><li>Reconcile accounts</li><li>Prepare schedules</li></ul> ',
   qualifications: '',
   skills: ['Excel'],
   apply_method: 'link',
@@ -73,7 +73,7 @@ describe('jobFormErrors', () => {
   it('names every missing required field', () => {
     const errors = jobFormErrors(form({
       company_name: ' ', title: '', employment_type: '', work_mode: 'anywhere', location: '',
-      deadline: '', description: '', responsibilities: '\n \n', apply_to: '',
+      deadline: '', description: '<p></p>', responsibilities: '<ul><li> </li></ul>', apply_to: '',
     }), { partnerJob: false, isNew: true, today: '2026-12-18' });
     expect(Object.keys(errors).sort()).toEqual([
       'apply_to', 'company_name', 'deadline', 'description', 'employment_type', 'location', 'responsibilities', 'title', 'work_mode',
@@ -98,10 +98,10 @@ describe('jobFormErrors', () => {
 
 describe('jobRowFromForm', () => {
   it('stores one application method, trimmed lines and clean skills', () => {
-    const row = jobRowFromForm(form({ skills: [' Excel ', 'excel', '', 'SQL'], qualifications: ' \n ' }));
+    const row = jobRowFromForm(form({ skills: [' Excel ', 'excel', '', 'SQL'], qualifications: '<p><br></p>' }));
     expect(row.application_url).toBe('https://voltashared.com/careers');
     expect(row.application_email).toBeNull();
-    expect(row.responsibilities).toBe('Reconcile accounts\nPrepare schedules');
+    expect(row.responsibilities).toBe('<ul><li>Reconcile accounts</li><li>Prepare schedules</li></ul>');
     expect(row.qualifications).toBeNull();
     expect(row.skills).toEqual(['Excel', 'SQL']);
     expect(row.salary).toBeNull();
@@ -116,6 +116,20 @@ describe('jobRowFromForm', () => {
     const row = jobRowFromForm(form({ apply_method: 'email', apply_to: ' jobs@volta.com ' }));
     expect(row.application_email).toBe('jobs@volta.com');
     expect(row.application_url).toBeNull();
+  });
+});
+
+describe('jobHtml', () => {
+  it('keeps editor HTML and turns the plain lines of older jobs into paragraphs or bullets', () => {
+    expect(jobHtml('<p>Hi</p>', true)).toBe('<p>Hi</p>');
+    expect(jobHtml('Reconcile accounts\n\n Prepare <schedules> ', true)).toBe('<ul><li>Reconcile accounts</li><li>Prepare &lt;schedules&gt;</li></ul>');
+    expect(jobHtml('Join the team.\nWe report monthly.', false)).toBe('<p>Join the team.</p><p>We report monthly.</p>');
+    expect(jobHtml(null, true)).toBe('');
+  });
+
+  it('counts an emptied editor as empty', () => {
+    expect(hasText('<p><br></p>')).toBe(false);
+    expect(hasText('<ul><li>SQL</li></ul>')).toBe(true);
   });
 });
 

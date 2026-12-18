@@ -8,6 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, isAuthError, type AuthedRole } from '@/lib/api-auth';
+import { sanitizeRichText } from '@/lib/sanitize';
 import { JOB_FIELDS, jobFormErrors, jobRowFromForm, todayUtc, type JobForm } from '@/lib/opportunities';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,14 @@ async function rowFor(body: Record<string, unknown>, db: AuthedRole['serviceDb']
     if (!partner) return { error: NextResponse.json({ error: 'That partner no longer exists.' }, { status: 400 }) };
     form.company_name = partner.name;
   }
-  return { row: jobRowFromForm(form) };
+  const row = jobRowFromForm(form);
+  // The three long fields are rich text from the editor: keep only the formatting it makes.
+  return { row: {
+    ...row,
+    description: sanitizeRichText(row.description),
+    responsibilities: sanitizeRichText(row.responsibilities),
+    qualifications: row.qualifications && sanitizeRichText(row.qualifications),
+  } };
 }
 
 export async function GET(req: NextRequest) {

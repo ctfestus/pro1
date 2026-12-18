@@ -7,9 +7,8 @@ import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { PageHeader } from '@/components/dashboard/content/kit';
 import { FloatingMenu, menuPosition, type MenuPosition } from '@/components/dashboard/subscriptions/Menus';
-import { Card, Pill, btnClass, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
+import { Card, Pill, btnClass, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { EditorHeader, FIELD, Hint, Label, Sect, SwitchRow, inputStyle } from '@/components/create/EditorKit';
-import { JobsTab } from '@/components/dashboard/JobsTab';
 
 type Partner = {
   id: string;
@@ -38,7 +37,6 @@ export function PartnersSection({ C: theme }: { C: ThemeColors }) {
   const C = useMemo(() => ({ ...theme, cta: DARK_C.cta }), [theme]);
   const [partners, setPartners] = useState<Partner[]>([]);
   const [view, setView] = useState<'list' | 'editor'>('list');
-  const [tab, setTab] = useState<'partners' | 'jobs'>('partners');
   const [editing, setEditing] = useState<Partner | null>(null);
   const [form, setForm] = useState<PartnerForm>({ ...EMPTY });
   const [loading, setLoading] = useState(true);
@@ -238,21 +236,6 @@ export function PartnersSection({ C: theme }: { C: ThemeColors }) {
     );
   }
 
-  const P = palette(C);
-  const tabs = (
-    <div role="tablist" aria-label="Partner sections" className="inline-flex justify-self-start max-w-full overflow-x-auto gap-1 p-1 rounded-2xl" style={{ background: C.card }}>
-      {([['partners', 'Partners'], ['jobs', 'Jobs']] as const).map(([id, label]) => (
-        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setMenu(null); }}
-          className="inline-flex items-center h-9 px-4 rounded-[10px] text-sm font-semibold whitespace-nowrap"
-          style={tab === id ? { background: P.sel, color: P.onSel } : { color: C.muted }}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
-  if (tab === 'jobs') return <JobsTab C={C} partners={partners} tabs={tabs} />;
-
   return (
     <div className="grid gap-4">
       <PageHeader C={C} title="Partners" sub="Organisations credited on courses and certificates."
@@ -261,7 +244,6 @@ export function PartnersSection({ C: theme }: { C: ThemeColors }) {
             <Plus className="w-4 h-4" /> New partner
           </button>
         } />
-      {tabs}
 
       {errorBox}
 

@@ -6,11 +6,16 @@
 //                                       loaded earlier can say the job has since closed. A
 //                                       closed job comes without its link or email.
 //
-// Any signed-in account may read. Filters, search (on search_text) and paging run in the
-// database; the locations come from a second, narrow query so the location filter always lists
-// every open job's location whatever else is chosen.
+// Anyone may read, so the public /job-board page and shared links show the jobs. Applying needs an
+// account: only a signed-in caller gets a job's link or email; everyone else gets them as null
+// and `signedIn: false`, which the page turns into "Sign in to apply".
+//
+// Filters, search (on search_text) and paging run in the database; the locations come from a
+// second, narrow query so the location filter always lists every open job's location whatever
+// else is chosen.
 
 import { NextRequest, NextResponse } from 'next/server';
+import { adminClient } from '@/lib/admin-client';
 import { requireUser, isAuthError } from '@/lib/api-auth';
 import { JOB_FIELDS, isJobOpen, todayUtc, type Job } from '@/lib/opportunities';
 
@@ -19,13 +24,14 @@ export const dynamic = 'force-dynamic';
 const PAGE_SIZE = 12;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function GET(req: NextRequest) {
-  const auth = await requireUser(req);
-  if (isAuthError(auth)) return auth.error;
+/** A job without where to apply, for a visitor who has not signed in or a job that has closed. */
+const withoutDestination = (job: Job): Job => ({ ...job, application_url: null, application_email: null });
 
+export async function GET(req: NextRequest) {
+  const signedIn = !!req.headers.get('authorization') && !isAuthError(await requireUser(req));
   const params = req.nextUrl.searchParams;
   const today = todayUtc();
-  const db = auth.serviceDb;
+  const db = adminClient();
 
   const id = params.get('id');
   if (id) {
@@ -34,8 +40,8 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: 'Could not load this opportunity.' }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'This opportunity no longer exists.' }, { status: 404 });
     const job = data as unknown as Job;
-    if (isJobOpen(job, today)) return NextResponse.json({ job, open: true });
-    return NextResponse.json({ job: { ...job, application_url: null, application_email: null }, open: false });
+    const open = isJobOpen(job, today);
+    return NextResponse.json({ job: open && signedIn ? job : withoutDestination(job), open, signedIn });
   }
 
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);
@@ -62,5 +68,6 @@ export async function GET(req: NextRequest) {
 
   const rows = (listed.data ?? []) as unknown as Job[];
   const locations = [...new Set((places.data ?? []).map(row => row.location as string))].sort((a, b) => a.localeCompare(b));
-  return NextResponse.json({ jobs: rows.slice(0, PAGE_SIZE), hasMore: rows.length > PAGE_SIZE, locations });
+  const jobs = rows.slice(0, PAGE_SIZE).map(job => (signedIn ? job : withoutDestination(job)));
+  return NextResponse.json({ jobs, hasMore: rows.length > PAGE_SIZE, locations, signedIn });
 }

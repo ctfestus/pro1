@@ -2,6 +2,8 @@
 // The job types, the validation both the staff form and app/api/partners/jobs apply, and the
 // deadline rule both the student list and the staff list use.
 
+import { toPlainText } from '@/lib/plain-text';
+
 export const EMPLOYMENT_TYPES = [
   { value: 'full_time',        label: 'Full-time' },
   { value: 'part_time',        label: 'Part-time' },
@@ -72,9 +74,28 @@ export function jobStatusLabel(job: Pick<Job, 'status' | 'deadline'>, today = to
   return job.deadline < today ? 'Expired' : 'Published';
 }
 
-/** Responsibilities and qualifications are stored one item per line. */
+/** Plain lines, as jobs saved before rich text hold their responsibilities and qualifications. */
 export const jobLines = (text: string | null | undefined) =>
   (text ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+/**
+ * About the role, Responsibilities and Qualifications as editor HTML. They are rich text; jobs
+ * saved before that hold plain lines, which become paragraphs, or bullets for the two lists.
+ * Not a sanitiser: render the result through sanitizeRichText.
+ */
+export function jobHtml(value: string | null | undefined, list: boolean): string {
+  const text = value ?? '';
+  if (/<\/?(p|br|ul|ol|li|h[1-4]|b|strong|i|em|u|s|a|blockquote|span|div)\b[^>]*>/i.test(text)) return text;
+  const lines = jobLines(text).map(escapeHtml);
+  if (!lines.length) return '';
+  return list ? `<ul>${lines.map(line => `<li>${line}</li>`).join('')}</ul>` : lines.map(line => `<p>${line}</p>`).join('');
+}
+
+/** Whether editor HTML holds any words: an emptied editor still leaves an empty paragraph. */
+export const hasText = (html: string | null | undefined) => toPlainText(html).trim().length > 0;
 
 /** An https link with a real host and no user name or password in it, or null. */
 export function safeApplicationUrl(value: string): string | null {
@@ -149,8 +170,8 @@ export function jobFormErrors(form: JobForm, opts: { partnerJob: boolean; today?
   if (!form.location.trim()) errors.location = 'Enter a location.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.deadline) || Number.isNaN(Date.parse(form.deadline))) errors.deadline = 'Pick the last day to apply.';
   else if (opts.isNew && form.deadline < today) errors.deadline = 'The deadline cannot be in the past.';
-  if (!form.description.trim()) errors.description = 'Describe the role.';
-  if (!jobLines(form.responsibilities).length) errors.responsibilities = 'List what the person will do, one per line.';
+  if (!hasText(form.description)) errors.description = 'Describe the role.';
+  if (!hasText(form.responsibilities)) errors.responsibilities = 'List what the person will do.';
   if (form.apply_method === 'email') {
     if (!isEmail(form.apply_to)) errors.apply_to = 'Enter one email address, like jobs@company.com';
   } else if (!safeApplicationUrl(form.apply_to)) {
@@ -176,8 +197,8 @@ export function jobRowFromForm(form: JobForm) {
     deadline: form.deadline,
     salary: optional(form.salary),
     description: form.description.trim(),
-    responsibilities: jobLines(form.responsibilities).join('\n'),
-    qualifications: optional(jobLines(form.qualifications).join('\n')),
+    responsibilities: form.responsibilities.trim(),
+    qualifications: hasText(form.qualifications) ? form.qualifications.trim() : null,
     skills,
     application_url: link ? safeApplicationUrl(form.apply_to) : null,
     application_email: link ? null : form.apply_to.trim(),
