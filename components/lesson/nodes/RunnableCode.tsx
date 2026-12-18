@@ -7,7 +7,9 @@
 // for SQL), and optional `setupPython` (runs before the main block for Python). On Run
 // it lazily spins up its OWN runtime via lib/sql-engine or lib/python-engine -- it never
 // depends on an ambient runtime, so it works the same in courses, VE, and assignment
-// players. SQL queries run read-only (validated); Python runs unrestricted.
+// players. SQL queries run read-only (validated); Python runs unrestricted. The exception is
+// a SQL block set to the 'course' scope: it queries the course's tables (CourseTablesContext)
+// when the course has any, and otherwise falls back to the lesson's shared data.
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -18,11 +20,14 @@ import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
 import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { CodeMirrorEditor } from '@/components/lesson/CodeMirrorEditorLazy';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
+import { useCourseTables } from '@/components/lesson/CourseTablesContext';
 import { useTheme } from '@/components/ThemeProvider';
 import { MenuSelect } from '@/components/MenuSelect';
 import { useC } from '@/lib/theme';
 import { initSQLRuntime, executeQuery, previewSqlTables, type SQLResult, type SQLRuntime } from '@/lib/sql-engine';
 import { initPythonRuntime, runPython, previewDataFrames, type PythonResult, type PythonRuntime } from '@/lib/python-engine';
+
+type DataScope = 'shared' | 'own' | 'course';
 
 interface DatasetInfo { name: string; columns: string[]; rows: string[][]; rowCount: number }
 
@@ -47,17 +52,19 @@ function RunnableCodeView({ node, updateAttributes, editor, getPos }: NodeViewPr
   const code = (node.attrs.code as string) || '';
   const setupSql = (node.attrs.setupSql as string) || '';
   const setupPython = (node.attrs.setupPython as string) || '';
-  const dataScope = (node.attrs.dataScope as string) === 'own' ? 'own' : 'shared';
   const isSql = language === 'sql';
+  const rawScope = node.attrs.dataScope as string;
+  const dataScope: DataScope = rawScope === 'own' ? 'own' : rawScope === 'course' && isSql ? 'course' : 'shared';
   const isPython = language === 'python';
   const lessonRuntime = useLessonRuntime();
+  const hasCourseTables = useCourseTables()?.hasTables ?? false;
   const [setupOpen, setSetupOpen] = useState(() => setupSql.trim().length > 0 || setupPython.trim().length > 0);
 
   if (editor.isEditable) {
-    // Runnable when Python, or SQL that has data: its own setup, or (when shared) the
-    // lesson's shared data defined by some other block.
-    const sharedSql = dataScope === 'shared' && (lessonRuntime?.hasSharedSql ?? false);
-    const runnable = isPython || (isSql && (setupSql.trim().length > 0 || sharedSql));
+    // Runnable when Python, or SQL that has data: the course's tables, its own setup, or
+    // (when shared) the lesson's shared data defined by some other block.
+    const sharedSql = dataScope !== 'own' && (lessonRuntime?.hasSharedSql ?? false);
+    const runnable = isPython || (isSql && ((dataScope === 'course' && hasCourseTables) || setupSql.trim().length > 0 || sharedSql));
     return (
       <NodeViewWrapper className="lesson-code" contentEditable={false}>
         <div className="lesson-code__bar">
@@ -98,9 +105,12 @@ function RunnableCodeView({ node, updateAttributes, editor, getPos }: NodeViewPr
               <span className="lesson-code__scope" title="Where this block's data comes from">
                 <button type="button" data-active={dataScope === 'shared' ? 'true' : 'false'} onMouseDown={(e) => { e.preventDefault(); updateAttributes({ dataScope: 'shared' }); }}>Shared</button>
                 <button type="button" data-active={dataScope === 'own' ? 'true' : 'false'} onMouseDown={(e) => { e.preventDefault(); updateAttributes({ dataScope: 'own' }); }}>Isolated</button>
+                {isSql && (hasCourseTables || dataScope === 'course') && (
+                  <button type="button" data-active={dataScope === 'course' ? 'true' : 'false'} onMouseDown={(e) => { e.preventDefault(); updateAttributes({ dataScope: 'course', setupSql: '' }); }}>Course</button>
+                )}
               </span>
             </div>
-            {setupOpen && isSql && <div className="lesson-code__setup">
+            {setupOpen && isSql && dataScope !== 'course' && <div className="lesson-code__setup">
             <label className="lesson-code__setup-label">
               {dataScope === 'shared'
                 ? 'Setup SQL (optional) - shared with the whole lesson; every shared block can query these tables'
@@ -144,16 +154,19 @@ function RunnableCodePlayer({ language, initialCode, setupSql, setupPython, isSq
   setupPython: string;
   isSql: boolean;
   isPython: boolean;
-  dataScope: 'shared' | 'own';
+  dataScope: DataScope;
 }) {
   const lessonRuntime = useLessonRuntime();
+  const courseTables = useCourseTables();
   const { theme } = useTheme();
   // Prefer the lesson's own dark state (set by the player surface) so the editor and the
   // portaled data popover match the lesson, not the app theme; fall back to the app theme.
   const dark = lessonRuntime?.dark ?? theme === 'dark';
-  // Use the lesson's shared runtime unless this block opts out ('own') or there is no
-  // provider (block used outside a lesson) -- then fall back to its own runtime.
-  const shared = dataScope === 'shared' ? lessonRuntime : null;
+  // A 'course' SQL block uses the course's tables when the course has any. Otherwise use
+  // the lesson's shared runtime unless this block opts out ('own') or there is no provider
+  // (block used outside a lesson) -- then fall back to its own runtime.
+  const course = dataScope === 'course' && courseTables?.hasTables ? courseTables : null;
+  const shared = !course && dataScope !== 'own' ? lessonRuntime : null;
 
   const [code, setCode] = useState(initialCode);
   const [copied, setCopied] = useState(false);
@@ -171,12 +184,12 @@ function RunnableCodePlayer({ language, initialCode, setupSql, setupPython, isSq
   const [dataTotal, setDataTotal] = useState(0);
   const [dataPos, setDataPos] = useState<{ top: number; left: number; width: number } | null>(null);
 
-  // Python is always runnable. SQL needs data: its own setup, or (shared) the lesson's.
-  const canRun = isPython || (isSql && (shared ? shared.hasSharedSql : setupSql.trim().length > 0));
+  // Python is always runnable. SQL needs data: the course's, its own setup, or (shared) the lesson's.
+  const canRun = isPython || (isSql && (!!course || (shared ? shared.hasSharedSql : setupSql.trim().length > 0)));
   // Whether there is any data to preview (drives the "Data" toggle).
   const hasData = isPython
     ? (shared ? shared.hasSharedPython : setupPython.trim().length > 0)
-    : (shared ? shared.hasSharedSql : setupSql.trim().length > 0);
+    : (!!course || (shared ? shared.hasSharedSql : setupSql.trim().length > 0));
 
   // Tear down only this block's OWN DuckDB runtime; the shared one is owned by the
   // provider. (Pyodide is a process singleton, no teardown.)
@@ -184,10 +197,11 @@ function RunnableCodePlayer({ language, initialCode, setupSql, setupPython, isSq
 
   // Resolve the runtime to use: the lesson's shared one, or this block's own (lazy).
   const resolveSql = useCallback(async (): Promise<SQLRuntime> => {
+    if (course) return course.getSql();
     if (shared) return shared.getSql();
     if (!sqlRuntimeRef.current) sqlRuntimeRef.current = await initSQLRuntime(setupSql.trim() ? [{ tableName: 'setup', seedSql: setupSql }] : []);
     return sqlRuntimeRef.current;
-  }, [shared, setupSql]);
+  }, [course, shared, setupSql]);
   const resolvePython = useCallback(async (): Promise<PythonRuntime> => {
     if (shared) return shared.getPython();
     if (!pyRuntimeRef.current) pyRuntimeRef.current = await initPythonRuntime(setupPython.trim() || undefined);
@@ -461,6 +475,7 @@ export const RunnableCode = Node.create({
       // 'shared' (default): runs against the lesson's shared runtime, so this block's
       // setup is pooled with the other shared blocks and any of them can query it.
       // 'own': isolated -- this block runs only its own setup in its own runtime.
+      // 'course': SQL only -- queries the course's tables (see CourseTablesContext).
       dataScope: { default: 'shared' },
     };
   },

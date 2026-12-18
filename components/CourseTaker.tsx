@@ -46,6 +46,7 @@ import { pdfDownloadUrl } from '@/lib/cloudinary-pdf';
 import { contentPath } from '@/lib/content-link';
 import dynamic from 'next/dynamic';
 import { useSqlRuntime } from '@/lib/use-sql-runtime';
+import { CourseTablesContext } from '@/components/lesson/CourseTablesContext';
 import { awaitsBusinessReply, businessReplyKey } from '@/lib/business-question';
 import type { BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 
@@ -497,7 +498,8 @@ export function CourseTaker({
   useEffect(() => { loadGoogleFont(fontOption); }, [fontOption]);
 
   // The in-browser SQL engine: loaded at the first SQL exercise, freed on the results screen.
-  const { sqlRuntime, sqlPreparing, sqlPrepareError } = useSqlRuntime(questions, questionType === 'sql_exercise', phase === 'complete');
+  const { sqlRuntime, sqlPreparing, sqlPrepareError, hasTables, load: loadSql } = useSqlRuntime(questions, questionType === 'sql_exercise', phase === 'complete');
+  const courseTables = useMemo(() => ({ hasTables, getSql: loadSql }), [hasTables, loadSql]);
   const diagramFixes = useMemo(() => relationshipFixes(questions), [questions]);
 
 
@@ -4023,5 +4025,5 @@ export function CourseTaker({
   );
 
   if (typeof document === 'undefined') return null;
-  return createPortal(quizUI, document.body);
+  return createPortal(<CourseTablesContext.Provider value={courseTables}>{quizUI}</CourseTablesContext.Provider>, document.body);
 }

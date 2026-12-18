@@ -31,7 +31,8 @@ import { itemIssues, courseIssues } from '@/lib/course-validation';
 import { quizRunsFor, projectNamesFor, itemNamesFor } from '@/lib/course-quizzes';
 import { ListChecks, TreeStructure } from '@phosphor-icons/react';
 import RelationshipsEditor from '@/components/sql-course/RelationshipsEditor';
-import { courseSqlTables } from '@/lib/use-sql-runtime';
+import { courseSqlTables, useSqlRuntime } from '@/lib/use-sql-runtime';
+import { CourseTablesContext } from '@/components/lesson/CourseTablesContext';
 import { withRelationshipFixes } from '@/lib/sql-relationships';
 import { groupOutline, moveModule, moduleIds } from '@/lib/course-outline';
 import { pointsSystemFromCourseRow, newLinkedInShareSlide, DEFAULT_LINKEDIN_SHARE_POINTS, MAX_LINKEDIN_SHARE_POINTS, COURSE_DIFFICULTIES, normalizeCoverVideo } from '@/lib/course-schema';
@@ -634,6 +635,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   // The SQL exercise whose table diagram panel is open, if any.
   const [relationshipsFor, setRelationshipsFor] = useState<string | null>(null);
   const closeRelationships = useCallback(() => setRelationshipsFor(null), []);
+  // Lesson SQL blocks set to the course scope run on the course tables in the lesson preview.
+  const editorQuestions = useMemo(() => formConfig?.questions ?? [], [formConfig?.questions]);
+  const { hasTables: hasCourseTables, load: loadCourseTables } = useSqlRuntime(editorQuestions, false);
+  const courseTables = useMemo(() => ({ hasTables: hasCourseTables, getSql: loadCourseTables }), [hasCourseTables, loadCourseTables]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
@@ -2820,6 +2825,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                   <p className="mt-1 text-xs leading-relaxed" style={{ color: FE.faint }}>Shape the learning journey, add lessons, and create practice activities.</p>
                 </div>
                 <div className="space-y-3">
+                  <CourseTablesContext.Provider value={courseTables}>
                   <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleQuestionDragStart} onDragEnd={handleQuestionDragEnd}>
                     <SortableContext items={visibleOutlineIds} strategy={verticalListSortingStrategy}>
                   {(() => {
@@ -4162,6 +4168,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                       })() : null}
                     </DragOverlay>
                   </DndContext>
+                  </CourseTablesContext.Provider>
                   {(() => {
                     const isEmpty = !formConfig.questions || formConfig.questions.length === 0;
                     const actions = (
