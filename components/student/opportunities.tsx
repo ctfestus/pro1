@@ -69,7 +69,7 @@ function PartnerLabel({ C }: { C: C }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold leading-5 whitespace-nowrap" style={{ background: C.pill, color: C.muted }}>
       <SealCheck className="w-3.5 h-3.5" weight="bold" />
-      Partner opportunity
+      Partner job
     </span>
   );
 }
@@ -93,7 +93,10 @@ export function OpportunitiesSection({ C }: { C: C }) {
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [retry, setRetry] = useState(0);
-  const [detail, setDetail] = useState<{ job: Job; open: boolean } | null>(null);
+  // Apply waits for the recheck: the list may be older than a close or a changed link.
+  const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check } | null>(null);
+  // Bumped by every new search, so a Show more that answers after the filters changed is dropped.
+  const listRun = useRef(0);
 
   // Search waits for a pause in typing.
   useEffect(() => {
@@ -114,12 +117,13 @@ export function OpportunitiesSection({ C }: { C: C }) {
       headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
     });
     const json = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(json.error || 'Could not load opportunities.');
+    if (!res.ok) throw new Error(json.error || 'Could not load jobs.');
     return json as { jobs: Job[]; hasMore: boolean; locations: string[] };
   }
 
   useEffect(() => {
     let cancelled = false;
+    listRun.current += 1;
     setLoading(true);
     setError('');
     fetchPage(0)
@@ -131,38 +135,42 @@ export function OpportunitiesSection({ C }: { C: C }) {
         setPage(0);
         if (!filtered) setAnyOpen(json.jobs.length > 0);
       })
-      .catch(e => { if (!cancelled) setError(e?.message || 'Could not load opportunities.'); })
+      .catch(e => { if (!cancelled) setError(e?.message || 'Could not load jobs.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [type, mode, location, query, retry]);
 
   async function showMore() {
+    const run = listRun.current;
     setLoadingMore(true);
     try {
       const json = await fetchPage(page + 1);
+      if (run !== listRun.current) return;
       setJobs(list => [...list, ...json.jobs]);
       setHasMore(json.hasMore);
       setPage(page + 1);
     } catch (e: any) {
-      setError(e?.message || 'Could not load opportunities.');
+      if (run === listRun.current) setError(e?.message || 'Could not load jobs.');
     } finally {
       setLoadingMore(false);
     }
   }
 
   async function openDetail(job: Job) {
-    setDetail({ job, open: true });
+    setDetail({ job, open: true, check: 'checking' });
+    const failed = () => setDetail(d => (d?.job.id === job.id ? { ...d, check: 'failed' } : d));
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch(`/api/opportunities?id=${encodeURIComponent(job.id)}`, {
         headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
       });
       const json = await res.json().catch(() => ({}));
-      if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { job, open: false } : d));
-      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open } : d));
+      if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { job, open: false, check: 'done' } : d));
+      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done' } : d));
+      else failed();
     } catch {
-      // Keep what the list showed; Apply still goes to the employer, who has the final word.
+      failed();
     }
   }
 
@@ -191,12 +199,12 @@ export function OpportunitiesSection({ C }: { C: C }) {
           style={fieldStyle}>
           <MagnifyingGlass className="h-4 w-4 flex-shrink-0" style={{ color: C.faint }} />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by role, company or skill"
-            aria-label="Search opportunities" className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:!outline-none" style={{ color: C.text }} />
+            aria-label="Search jobs" className="min-w-0 flex-1 bg-transparent text-sm outline-none focus-visible:!outline-none" style={{ color: C.text }} />
         </label>
       </div>
 
       {loading ? (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading opportunities">
+        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading jobs">
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="rounded-2xl p-5 flex flex-col gap-3" style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
               <div className="w-11 h-11 rounded-xl animate-pulse motion-reduce:animate-none" style={{ background: C.skeleton }} />
@@ -219,12 +227,12 @@ export function OpportunitiesSection({ C }: { C: C }) {
       ) : !anyOpen && !filtered ? (
         <div className="rounded-2xl px-5 py-16 text-center" style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
           <Signpost className="w-9 h-9 mx-auto" style={{ color: C.faint }} />
-          <p className="mt-3 mb-1 text-base font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>No opportunities yet</p>
+          <p className="mt-3 mb-1 text-base font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>No jobs yet</p>
           <p className="text-sm" style={{ color: C.muted }}>New jobs and internships will appear here when they are posted.</p>
         </div>
       ) : !jobs.length ? (
         <div className="py-14 text-center">
-          <p className="mb-3.5 text-sm" style={{ color: C.muted }}>No opportunities match these filters.</p>
+          <p className="mb-3.5 text-sm" style={{ color: C.muted }}>No jobs match these filters.</p>
           <button type="button" onClick={clearFilters} className="h-10 px-4 rounded-xl text-sm font-semibold" style={secondary(C)}>Clear filters</button>
         </div>
       ) : (
@@ -243,7 +251,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
       )}
 
       {detail && typeof document !== 'undefined' && createPortal(
-        <JobDetails job={detail.job} open={detail.open} C={C} onClose={() => setDetail(null)} />,
+        <JobDetails job={detail.job} open={detail.open} check={detail.check} C={C} onRetry={() => openDetail(detail.job)} onClose={() => setDetail(null)} />,
         document.body,
       )}
     </div>
@@ -289,7 +297,9 @@ function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
   );
 }
 
-function JobDetails({ job, open, C, onClose }: { job: Job; open: boolean; C: C; onClose: () => void }) {
+type Check = 'checking' | 'done' | 'failed';
+
+function JobDetails({ job, open, check, C, onRetry, onClose }: { job: Job; open: boolean; check: Check; C: C; onRetry: () => void; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   const apply = applyTarget(job);
@@ -383,7 +393,12 @@ function JobDetails({ job, open, C, onClose }: { job: Job; open: boolean; C: C; 
         </div>
 
         <div className="px-7 pt-4 pb-5" style={{ borderTop: `1px solid ${C.divider}` }}>
-          {open ? <>
+          {check === 'checking' ? (
+            <button type="button" disabled className="h-11 w-full rounded-xl text-[15px] font-semibold opacity-60" style={PRIMARY}>Checking this job</button>
+          ) : check === 'failed' ? <>
+            <button type="button" onClick={onRetry} className="h-11 w-full rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>Try again</button>
+            <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>We could not check that this job is still open.</p>
+          </> : open ? <>
             <a href={apply.href} target={apply.email ? undefined : '_blank'} rel="noopener noreferrer"
               className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>
               {apply.email ? 'Apply by email' : 'Apply on the company site'}
@@ -391,7 +406,7 @@ function JobDetails({ job, open, C, onClose }: { job: Job; open: boolean; C: C; 
             </a>
             <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>{apply.note}</p>
           </> : (
-            <button type="button" onClick={onClose} className="h-11 w-full rounded-xl text-[15px] font-semibold" style={{ background: C.pill, color: C.text }}>Back to opportunities</button>
+            <button type="button" onClick={onClose} className="h-11 w-full rounded-xl text-[15px] font-semibold" style={{ background: C.pill, color: C.text }}>Back to job board</button>
           )}
         </div>
       </aside>

@@ -164,6 +164,7 @@ const optional = (value: string) => value.trim() || null;
 /** The row to write, from a form that has passed jobFormErrors. */
 export function jobRowFromForm(form: JobForm) {
   const link = form.apply_method === 'link';
+  const skills = cleanSkills(form.skills);
   return {
     partner_id: form.partner_id || null,
     company_name: form.company_name.trim(),
@@ -177,8 +178,10 @@ export function jobRowFromForm(form: JobForm) {
     description: form.description.trim(),
     responsibilities: jobLines(form.responsibilities).join('\n'),
     qualifications: optional(jobLines(form.qualifications).join('\n')),
-    skills: cleanSkills(form.skills),
+    skills,
     application_url: link ? safeApplicationUrl(form.apply_to) : null,
     application_email: link ? null : form.apply_to.trim(),
+    // What the student search matches: role, company and skills.
+    search_text: [form.title, form.company_name, ...skills].map(part => part.trim().toLowerCase()).join('\n'),
   };
 }

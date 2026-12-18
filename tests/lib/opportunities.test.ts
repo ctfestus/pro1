@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   cleanSkills, isEmail, isJobOpen, jobFormErrors, jobLines, jobRowFromForm, jobStatusLabel, safeApplicationUrl,
@@ -103,6 +105,7 @@ describe('jobRowFromForm', () => {
     expect(row.qualifications).toBeNull();
     expect(row.skills).toEqual(['Excel', 'SQL']);
     expect(row.salary).toBeNull();
+    expect(row.search_text).toBe('finance intern\nvolta shared services\nexcel\nsql');
   });
 
   it('drops an external logo from a partner job, which shows the partner logo', () => {
@@ -121,5 +124,33 @@ describe('helpers', () => {
     expect(jobLines(' a \n\n b ')).toEqual(['a', 'b']);
     expect(jobLines(null)).toEqual([]);
     expect(cleanSkills('Excel')).toEqual([]);
+  });
+});
+
+// No database runs in these tests, so the migration's link and email checks are read as regular
+// expressions here: what the API accepts must pass them, and what the reviewer found must not.
+describe('database checks on where to apply', () => {
+  const sql = readFileSync(join(process.cwd(), 'migrations/260_job_opportunities.sql'), 'utf8');
+  const pattern = (column: string) => {
+    const found = sql.match(new RegExp(`CHECK \\(${column} ~ '([^']+)'\\)`));
+    if (!found) throw new Error(`no check on ${column}`);
+    return new RegExp(found[1].replaceAll('[:space:]', '\\s'));
+  };
+
+  it('accepts every link the API stores and refuses incomplete ones', () => {
+    const url = pattern('application_url');
+    for (const link of ['https://voltashared.com/careers', 'https://careers.acme.co/jobs/12?ref=x#a', 'https://acme.com:8443/a']) {
+      expect(url.test(safeApplicationUrl(link)!)).toBe(true);
+    }
+    for (const bad of ['https://', 'https://localhost/a.b', 'http://acme.com', 'https://ac me.com']) expect(url.test(bad)).toBe(false);
+  });
+
+  it('accepts every email the API stores and refuses blank or extended ones', () => {
+    const email = pattern('application_email');
+    for (const ok of ['jobs@volta.com', 'first.last@sub.co.gh']) {
+      expect(isEmail(ok)).toBe(true);
+      expect(email.test(ok)).toBe(true);
+    }
+    for (const bad of ['', 'a@b', 'a@b.com?cc=x@y.com', 'a b@c.com']) expect(email.test(bad)).toBe(false);
   });
 });

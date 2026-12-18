@@ -258,7 +258,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
                   options={offered.map(p => ({ value: p.id, label: p.name }))}
                   onChange={id => setForm(f => ({ ...f, partner_id: id, company_name: offered.find(p => p.id === id)?.name ?? '' }))}
                   className={badMenu('partner_id')} />
-                {err('partner_id') || <Hint C={C}>Uses the partner logo, cover and description. Students see a Partner opportunity label.</Hint>}
+                {err('partner_id') || <Hint C={C}>Uses the partner logo, cover and description. Students see a Partner job label.</Hint>}
               </div>
             ) : (
               <>
@@ -281,7 +281,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
                     </div>
                   </div>
                 </div>
-                <Hint C={C}>External jobs do not create a partner. They show without the Partner opportunity label.</Hint>
+                <Hint C={C}>External jobs do not create a partner. They show without the Partner job label.</Hint>
               </>
             )}
           </Sect>
@@ -414,7 +414,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
 
   return (
     <div className="grid gap-4">
-      <PageHeader C={C} title="Partners" sub="Jobs and internships shown to students under Opportunities."
+      <PageHeader C={C} title="Partners" sub="Jobs and internships shown to students on the Job board."
         actions={
           <button type="button" onClick={() => openEditor(null)} className={btnClass} style={btnStyle('pri', C)}>
             <Plus className="w-4 h-4" weight="bold" /> Post a job
@@ -450,7 +450,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
           <div className="py-16 text-center">
             <Signpost className="w-8 h-8 mx-auto mb-3" style={{ color: C.faint }} />
             <p className="text-sm font-semibold" style={{ color: C.text }}>{jobs.length ? 'No jobs match these filters' : 'No jobs yet'}</p>
-            {!jobs.length && <p className="text-sm mt-1" style={{ color: C.muted }}>Post a job and students will see it under Opportunities.</p>}
+            {!jobs.length && <p className="text-sm mt-1" style={{ color: C.muted }}>Post a job and students will see it on the Job board.</p>}
           </div>
         ) : (
           <div className="overflow-x-auto">

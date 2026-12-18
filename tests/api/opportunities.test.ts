@@ -14,7 +14,8 @@ const mockRequireUser = vi.mocked(requireUser);
 
 const job = (id: string, patch: Record<string, unknown> = {}) => ({
   id, title: 'Analyst', company_name: 'Acme', partner: null, skills: ['SQL'], employment_type: 'full_time',
-  work_mode: 'hybrid', location: 'Accra, Ghana', status: 'published', deadline: '2099-01-01', ...patch,
+  work_mode: 'hybrid', location: 'Accra, Ghana', status: 'published', deadline: '2099-01-01',
+  application_url: 'https://acme.com/jobs/1', application_email: null, search_text: 'analyst\nacme\nsql', ...patch,
 });
 
 function request(query = '') {
@@ -28,6 +29,37 @@ function signedIn(byTable: Parameters<typeof makeSupabaseStub>[0]) {
   });
 }
 
+/** A job table that applies the filters and range the route asks for, as the database would. */
+function fakeTable(rows: Record<string, any>[]) {
+  const ranges: [number, number][] = [];
+  const query = () => {
+    let out = [...rows];
+    let span: [number, number] | null = null;
+    const builder: any = {
+      select: () => builder,
+      eq: (col: string, v: unknown) => { out = out.filter(r => r[col] === v); return builder; },
+      gte: (col: string, v: string) => { out = out.filter(r => r[col] >= v); return builder; },
+      ilike: (col: string, pattern: string) => {
+        const needle = pattern.replace(/^%|%$/g, '').toLowerCase();
+        out = out.filter(r => String(r[col]).toLowerCase().includes(needle));
+        return builder;
+      },
+      order: () => builder,
+      range: (from: number, to: number) => { span = [from, to]; ranges.push(span); return builder; },
+      then: (resolve: (v: unknown) => void) => resolve({ data: span ? out.slice(span[0], span[1] + 1) : out, error: null }),
+    };
+    return builder;
+  };
+  return { db: { from: () => query() }, ranges };
+}
+
+function signedInWith(table: ReturnType<typeof fakeTable>) {
+  mockRequireUser.mockResolvedValue({
+    user: { id: 'student-1' }, actor: { id: 'student-1' }, isStudentMode: false, token: 't',
+    getActorDb: () => ({} as any), serviceDb: table.db as any,
+  });
+}
+
 beforeEach(() => mockRequireUser.mockReset());
 
 describe('/api/opportunities', () => {
@@ -36,34 +68,40 @@ describe('/api/opportunities', () => {
     expect((await GET(request())).status).toBe(401);
   });
 
-  it('filters by type, arrangement, location and search, and lists every location', async () => {
-    signedIn({ job_opportunities: { data: [
-      job('a', { title: 'Data Analyst', location: 'Accra, Ghana' }),
-      job('b', { title: 'Finance Intern', employment_type: 'internship', work_mode: 'on_site', location: 'Tema, Ghana', skills: ['Excel'] }),
-      job('c', { title: 'BI Developer', partner: { name: 'Savannah Logistics' }, work_mode: 'remote', location: 'Remote', skills: ['Power BI'] }),
-    ], error: null } });
+  it('filters by type, arrangement, location and search in the query, and lists every location', async () => {
+    const table = fakeTable([
+      job('a', { title: 'Data Analyst', search_text: 'data analyst\nacme\nsql' }),
+      job('b', { employment_type: 'internship', work_mode: 'on_site', location: 'Tema, Ghana', search_text: 'finance intern\nvolta\nexcel' }),
+      job('c', { work_mode: 'remote', location: 'Remote', search_text: 'bi developer\nsavannah logistics\npower bi' }),
+      job('d', { status: 'closed', location: 'Kumasi, Ghana' }),
+      job('e', { deadline: '2020-01-01', location: 'Kumasi, Ghana' }),
+    ]);
+    signedInWith(table);
 
     const all = await (await GET(request())).json();
     expect(all.jobs.map((j: any) => j.id)).toEqual(['a', 'b', 'c']);
     expect(all.locations).toEqual(['Accra, Ghana', 'Remote', 'Tema, Ghana']);
 
-    expect((await (await GET(request('?type=internship'))).json()).jobs.map((j: any) => j.id)).toEqual(['b']);
-    expect((await (await GET(request('?mode=remote'))).json()).jobs.map((j: any) => j.id)).toEqual(['c']);
-    expect((await (await GET(request('?location=Accra%2C%20Ghana'))).json()).jobs.map((j: any) => j.id)).toEqual(['a']);
-    expect((await (await GET(request('?q=savannah'))).json()).jobs.map((j: any) => j.id)).toEqual(['c']);
-    expect((await (await GET(request('?q=excel'))).json()).jobs.map((j: any) => j.id)).toEqual(['b']);
-    const narrowed = await (await GET(request('?type=internship'))).json();
-    expect(narrowed.locations).toHaveLength(3);
+    const ids = async (query: string) => (await (await GET(request(query))).json()).jobs.map((j: any) => j.id);
+    expect(await ids('?type=internship')).toEqual(['b']);
+    expect(await ids('?mode=remote')).toEqual(['c']);
+    expect(await ids('?location=Accra%2C%20Ghana')).toEqual(['a']);
+    expect(await ids('?q=Savannah')).toEqual(['c']);
+    expect(await ids('?q=excel')).toEqual(['b']);
+    expect(await ids('?q=%25')).toEqual(['a', 'b', 'c']);
+    expect((await (await GET(request('?type=internship'))).json()).locations).toHaveLength(3);
   });
 
-  it('pages twelve at a time', async () => {
-    signedIn({ job_opportunities: { data: Array.from({ length: 13 }, (_, i) => job(`j${i}`)), error: null } });
+  it('pages twelve at a time in the query', async () => {
+    const table = fakeTable(Array.from({ length: 13 }, (_, i) => job(`j${i}`)));
+    signedInWith(table);
     const first = await (await GET(request())).json();
     expect(first.jobs).toHaveLength(12);
     expect(first.hasMore).toBe(true);
     const second = await (await GET(request('?page=1'))).json();
     expect(second.jobs.map((j: any) => j.id)).toEqual(['j12']);
     expect(second.hasMore).toBe(false);
+    expect(table.ranges).toContainEqual([12, 24]);
   });
 
   it('returns one job with whether it is still open', async () => {
@@ -73,9 +111,14 @@ describe('/api/opportunities', () => {
       { data: job(id, { status: 'closed' }), error: null },
       { data: job(id), error: null },
     ] });
+    const expired = await (await GET(request(`?id=${id}`))).json();
+    expect(expired.open).toBe(false);
+    expect(expired.job.application_url).toBeNull();
+    expect(expired.job.application_email).toBeNull();
     expect((await (await GET(request(`?id=${id}`))).json()).open).toBe(false);
-    expect((await (await GET(request(`?id=${id}`))).json()).open).toBe(false);
-    expect((await (await GET(request(`?id=${id}`))).json()).open).toBe(true);
+    const live = await (await GET(request(`?id=${id}`))).json();
+    expect(live.open).toBe(true);
+    expect(live.job.application_url).toBe('https://acme.com/jobs/1');
   });
 
   it('answers not found for a missing or malformed id', async () => {

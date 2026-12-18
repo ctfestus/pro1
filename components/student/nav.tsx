@@ -25,7 +25,7 @@ export const NAV_ITEMS = [
   { id: 'calendar',          label: 'Calendar',            Icon: CalendarCheck   },
   { id: 'community',         label: 'Community',           Icon: UsersThree           },
   { id: 'announcements',     label: 'Tech Blog',            Icon: Megaphone       },
-  { id: 'opportunities',     label: 'Opportunities',        Icon: Signpost        },
+  { id: 'opportunities',     label: 'Job board',            Icon: Signpost        },
   { id: 'schedule',          label: 'Study plan',            Icon: Calendar        },
   { id: 'recordings',       label: 'Recordings',          Icon: VideoCamera           },
   { id: 'leaderboard',       label: 'Leaderboard',         Icon: Trophy          },

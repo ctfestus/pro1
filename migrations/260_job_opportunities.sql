@@ -12,6 +12,8 @@
 --   deadline          the last day to apply. The job is open through the end of that day in
 --                     UTC. "Expired" is never stored: lists compare deadline with today.
 --   responsibilities  and qualifications: one item per line, shown as bullet points.
+--   search_text       title, company and skills in lower case, written by the API, so the
+--                     student search runs in the database.
 --   status            published or closed. Closing hides a job at once; reopening shows it.
 --
 -- Reads and writes go through app/api/opportunities and app/api/partners/jobs with the
@@ -37,8 +39,9 @@ CREATE TABLE IF NOT EXISTS public.job_opportunities (
   responsibilities  text        NOT NULL,
   qualifications    text,
   skills            text[]      NOT NULL DEFAULT '{}',
-  application_url   text        CHECK (application_url ~ '^https://'),
-  application_email text,
+  application_url   text        CHECK (application_url ~ '^https://[^/?#@[:space:]]+\.[^/?#@[:space:]]+([/?#][^[:space:]]*)?$'),
+  application_email text        CHECK (application_email ~ '^[^[:space:]@<>()",;:?&=/\\]+@[^[:space:]@<>()",;:?&=/\\]+\.[^[:space:]@<>()",;:?&=/\\]+$'),
+  search_text       text        NOT NULL DEFAULT '',
   status            text        NOT NULL DEFAULT 'published' CHECK (status IN ('published','closed')),
   created_by        uuid        REFERENCES public.students(id) ON DELETE SET NULL,
   created_at        timestamptz NOT NULL DEFAULT now(),
@@ -50,12 +53,14 @@ CREATE TABLE IF NOT EXISTS public.job_opportunities (
 CREATE INDEX IF NOT EXISTS idx_job_opportunities_open
   ON public.job_opportunities (deadline) WHERE status = 'published';
 
+DROP TRIGGER IF EXISTS trg_job_opportunities_updated_at ON public.job_opportunities;
 CREATE TRIGGER trg_job_opportunities_updated_at
   BEFORE UPDATE ON public.job_opportunities
   FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 
 ALTER TABLE public.job_opportunities ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Instructors manage job opportunities" ON public.job_opportunities;
 CREATE POLICY "Instructors manage job opportunities"
   ON public.job_opportunities FOR ALL TO authenticated
   USING ((SELECT public.is_instructor_or_admin()))

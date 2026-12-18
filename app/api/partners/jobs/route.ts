@@ -8,7 +8,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { requireRole, isAuthError, type AuthedRole } from '@/lib/api-auth';
-import { JOB_FIELDS, jobFormErrors, jobRowFromForm, type JobForm } from '@/lib/opportunities';
+import { JOB_FIELDS, jobFormErrors, jobRowFromForm, todayUtc, type JobForm } from '@/lib/opportunities';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +90,13 @@ export async function PUT(req: NextRequest) {
   if ('status' in body && Object.keys(body).length === 2) {
     if (body.status !== 'published' && body.status !== 'closed') {
       return NextResponse.json({ error: 'Status must be published or closed.' }, { status: 400 });
+    }
+    // A reopened job with a past deadline would still be hidden from students.
+    if (body.status === 'published') {
+      const { data: current } = await auth.serviceDb.from('job_opportunities').select('deadline').eq('id', id).maybeSingle();
+      if (current && current.deadline < todayUtc()) {
+        return NextResponse.json({ error: 'The deadline has passed. Edit the job and set a new deadline to reopen it.' }, { status: 400 });
+      }
     }
     update = { status: body.status };
   } else {

@@ -38,7 +38,7 @@ function request(method: string, payload: unknown) {
 }
 
 /** Records what the route writes to job_opportunities, and answers partner lookups. */
-function fakeDb(partner: { name: string } | null = null) {
+function fakeDb(partner: { name: string } | null = null, current = { deadline: '2099-01-01' }) {
   const writes: { op: string; row: Record<string, unknown> }[] = [];
   const chain = (result: unknown) => {
     const builder: any = {
@@ -52,6 +52,7 @@ function fakeDb(partner: { name: string } | null = null) {
     from(table: string) {
       if (table === 'partners') return chain(partner);
       return {
+        select: () => chain(current),
         insert(row: Record<string, unknown>) { writes.push({ op: 'insert', row }); return chain({ id: 'job-1', ...row }); },
         update(row: Record<string, unknown>) { writes.push({ op: 'update', row }); return chain({ id: 'job-1', ...row }); },
       };
@@ -115,6 +116,17 @@ describe('/api/partners/jobs', () => {
     expect((await PUT(request('PUT', { id: 'job-1', status: 'closed' }))).status).toBe(200);
     expect(writes[0]).toEqual({ op: 'update', row: { status: 'closed' } });
     expect((await PUT(request('PUT', { id: 'job-1', status: 'archived' }))).status).toBe(400);
+    expect((await PUT(request('PUT', { id: 'job-1', status: 'published' }))).status).toBe(200);
+    expect(writes[1]).toEqual({ op: 'update', row: { status: 'published' } });
+  });
+
+  it('will not reopen a job whose deadline has passed', async () => {
+    const { db, writes } = fakeDb(null, { deadline: '2020-01-01' });
+    asStaff(db);
+    const res = await PUT(request('PUT', { id: 'job-1', status: 'published' }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/new deadline/);
+    expect(writes).toHaveLength(0);
   });
 
   it('checks a full edit like a new job, except for a deadline already past', async () => {
