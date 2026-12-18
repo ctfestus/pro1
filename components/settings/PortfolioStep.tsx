@@ -10,7 +10,8 @@ import { deleteFromCloudinary } from '@/lib/uploadToCloudinary';
 import { useToolIcons } from '@/lib/use-tool-icons';
 import { FIELD, Hint, Label, Sect } from '@/components/create/EditorKit';
 import { Card, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
-import { EntryCard, TOOLS, panelField, type PortfolioItem } from './shared';
+import { EntryCard, panelField, type PortfolioItem } from './shared';
+import { SKILL_SUGGESTIONS as TOOLS } from '@/lib/skill-suggestions';
 
 export function PortfolioStep({ C, items, setItems, uploadToStorage }: {
   C: ThemeColors; items: PortfolioItem[]; setItems: Dispatch<SetStateAction<PortfolioItem[]>>;

@@ -7,7 +7,7 @@
 import {
   SquaresFour, PlayCircle, Stack, Briefcase, Database, CalendarDots, ClipboardText,
   CalendarCheck, UsersThree, Megaphone, Calendar, VideoCamera, Trophy, Certificate, Medal, CreditCard,
-  SealCheck, Compass, RocketLaunch, Package,
+  SealCheck, Compass, RocketLaunch, Package, Signpost,
 } from '@phosphor-icons/react';
 
 export const NAV_ITEMS = [
@@ -25,6 +25,7 @@ export const NAV_ITEMS = [
   { id: 'calendar',          label: 'Calendar',            Icon: CalendarCheck   },
   { id: 'community',         label: 'Community',           Icon: UsersThree           },
   { id: 'announcements',     label: 'Tech Blog',            Icon: Megaphone       },
+  { id: 'opportunities',     label: 'Job board',            Icon: Signpost        },
   { id: 'schedule',          label: 'Study plan',            Icon: Calendar        },
   { id: 'recordings',       label: 'Recordings',          Icon: VideoCamera           },
   { id: 'leaderboard',       label: 'Leaderboard',         Icon: Trophy          },
@@ -46,6 +47,8 @@ export const NAV_GROUPS: { label: string; items: SectionId[] }[] = [
   // because the recording emails link to /student#recordings (app/api/recording-notify).
   { label: 'Activities',  items: ['events', 'assignments', 'calendar', 'schedule'] },
   { label: 'Community',   items: ['community', 'announcements'] },
+  // Jobs and internships staff post under Partners > Jobs (components/student/opportunities).
+  { label: 'Career',      items: ['opportunities'] },
   { label: 'Achievements', items: ['leaderboard', 'certificates', 'badges'] },
   { label: 'Account',     items: ['payments'] },
 ];

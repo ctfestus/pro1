@@ -12,7 +12,8 @@ import { MenuSelect } from '@/components/MenuSelect';
 import { FIELD, Hint, Label, Sect, inputStyle } from '@/components/create/EditorKit';
 import { Tick } from '@/components/dashboard/cohorts/CohortModals';
 import { Card, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
-import { EntryCard, TOOLS, panelField, type EducationEntry, type WorkEntry } from './shared';
+import { EntryCard, panelField, type EducationEntry, type WorkEntry } from './shared';
+import { SKILL_SUGGESTIONS as TOOLS } from '@/lib/skill-suggestions';
 
 const YEARS = Array.from({ length: new Date().getFullYear() - 1969 }, (_, i) => String(new Date().getFullYear() - i));
 const DEGREES = ['High School', 'Diploma', 'Associate', "Bachelor's", "Master's", 'MBA', 'PhD', 'Certificate', 'Other'];
