@@ -470,6 +470,9 @@ export default function SQLExercisePlayer({
   const [linksAttempt, setLinksAttempt] = useState(0);
   // Bumped whenever the shown error goes away, so an explanation still on its way is dropped.
   const explainSeq = useRef(0);
+  // The query of the last run or check, so an error is explained against the query that
+  // produced it even if the learner has edited the editor since.
+  const ranQuery = useRef('');
   const resizingRef = useRef(false);
   const resizeStartX = useRef(0);
   const resizeStartW = useRef(0);
@@ -670,6 +673,7 @@ export default function SQLExercisePlayer({
     try {
       // Run query directly (same as checkAnswer) to avoid subquery-wrapping issues with malformed/placeholder SQL.
       // Cap rows in JS after the fact so the browser doesn't choke on huge result sets.
+      ranQuery.current = query;
       const res = await executeQuery(runtime.conn, query, false, { limit: null });
       const capped = res.rows.length > STUDENT_RESULT_LIMIT;
       setResult({
@@ -690,6 +694,7 @@ export default function SQLExercisePlayer({
     if (!runtime || !hasChecker) return;
     setChecking(true); setError(''); setActiveTab('result'); setFeedbackDismissed(false);
     try {
+      ranQuery.current = query;
       const out = await executeQuery(runtime.conn, query, false, { limit: null });
       setResult(out);
       let serverCheck: { passed: boolean; feedback: SQLCompareResult; proof?: string };
@@ -797,7 +802,7 @@ export default function SQLExercisePlayer({
       // render and may have gone stale.
       const d = await postWithFreshSession('/api/sql-ai', {
         action: 'explain-error',
-        query,
+        query: ranQuery.current || query,
         error: errorText,
         tables: tables.map(t => ({ tableName: t.tableName, columns: t.columns })),
       }, 'The AI could not be reached. Please try again.', supabaseSession(undefined, () => sessionToken));
