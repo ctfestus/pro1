@@ -124,10 +124,19 @@ export function findTableLinks(runtime: SQLRuntime): Promise<TableLink[]> {
   return result;
 }
 
-/** How many filled values of the pointing column are found in the column it points to. */
+/**
+ * How many filled values of the pointing column are found in the column it points to, and whether
+ * that column is a key (every value different). The diagram draws it as the 1 side, so repeats there
+ * would teach the wrong thing: a join on it can return more rows than the pointing table has.
+ */
 export async function matchCount(runtime: SQLRuntime, link: TableLink) {
   const { filled } = await stats(runtime.conn, link.many.table, link.many.column);
-  return { found: filled ? await found(runtime.conn, link.many, link.one) : 0, filled };
+  const target = await stats(runtime.conn, link.one.table, link.one.column);
+  return {
+    found: filled ? await found(runtime.conn, link.many, link.one) : 0,
+    filled,
+    unique: target.filled > 0 && target.filled === target.distinct,
+  };
 }
 
 /** An author's correction: a relationship to add, or (hidden) one found automatically to leave out. */

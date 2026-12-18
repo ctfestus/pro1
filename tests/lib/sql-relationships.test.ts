@@ -130,6 +130,13 @@ describe('author corrections to the table diagram', () => {
     const rt = await runtimeFor(`
       CREATE TABLE customers (customer_id INTEGER); INSERT INTO customers VALUES (1),(2),(3);
       CREATE TABLE orders (cust_ref INTEGER); INSERT INTO orders VALUES (1),(2),(9),(NULL)`);
-    expect(await matchCount(rt, link('orders.cust_ref', 'customers.customer_id'))).toEqual({ found: 2, filled: 3 });
+    expect(await matchCount(rt, link('orders.cust_ref', 'customers.customer_id'))).toEqual({ found: 2, filled: 3, unique: true });
+  });
+
+  it('says when the column pointed at repeats values, so it is not a key', async () => {
+    const rt = await runtimeFor(`
+      CREATE TABLE customers (id INTEGER); INSERT INTO customers VALUES (1),(1),(2);
+      CREATE TABLE orders (customer_id INTEGER); INSERT INTO orders VALUES (1),(2)`);
+    expect(await matchCount(rt, link('orders.customer_id', 'customers.id'))).toEqual({ found: 2, filled: 2, unique: false });
   });
 });

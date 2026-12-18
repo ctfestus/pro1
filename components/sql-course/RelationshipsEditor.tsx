@@ -42,7 +42,7 @@ export default function RelationshipsEditor({ questions, accentColor, onChange, 
   const [focusRow, setFocusRow] = useState<TableLink | null>(null);
   const [from, setFrom] = useState({ table: '', column: '' });
   const [to, setTo] = useState({ table: '', column: '' });
-  const [check, setCheck] = useState<{ key: string; found: number; filled: number } | null>(null);
+  const [check, setCheck] = useState<{ key: string; found: number; filled: number; unique: boolean } | null>(null);
 
   // The tables as they are when the panel opens, loaded the way learners get them.
   const [tables] = useState(() => courseSqlTables(questions));
@@ -88,13 +88,13 @@ export default function RelationshipsEditor({ questions, accentColor, onChange, 
     let cancelled = false;
     matchCount(runtime, draft)
       .then(c => { if (!cancelled) setCheck({ key: draftKey, ...c }); })
-      .catch(() => { if (!cancelled) setCheck({ key: draftKey, found: 0, filled: 0 }); });
+      .catch(() => { if (!cancelled) setCheck({ key: draftKey, found: 0, filled: 0, unique: false }); });
     return () => { cancelled = true; };
     // draft is rebuilt every render; its key says when it changed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runtime, draftKey, exists]);
   const counted = check?.key === draftKey ? check : null;
-  const good = !!counted && counted.filled > 0 && counted.found * 2 >= counted.filled;
+  const good = !!counted && counted.unique && counted.filled > 0 && counted.found * 2 >= counted.filled;
 
   const rows = [
     ...(found ?? []).map(link => ({ link, auto: true, hidden: fixes.some(f => f.hidden && sameLink(f, link)) })),
@@ -102,7 +102,7 @@ export default function RelationshipsEditor({ questions, accentColor, onChange, 
   ];
   const without = (link: TableLink, hidden: boolean) => fixes.filter(f => !(sameLink(f, link) && !!f.hidden === hidden));
   const add = () => {
-    if (!draft || exists) return;
+    if (!draft || exists || !counted) return;
     // One that was found and hidden comes back by showing it again.
     if (fixes.some(f => f.hidden && sameLink(f, draft))) onChange(without(draft, true));
     else onChange([...fixes, draft]);
@@ -236,6 +236,7 @@ export default function RelationshipsEditor({ questions, accentColor, onChange, 
                       {exists ? 'This relationship is already in the diagram.'
                         : !counted ? 'Checking the data...'
                         : good ? `${counted.found} of ${counted.filled} ${fromTable}.${fromCol} values are found in ${toTable}.${toCol}.`
+                        : !counted.unique ? `${toTable}.${toCol} has repeated values, so it is not a key. Joining on it can return more rows than ${fromTable} has.`
                         : `Only ${counted.found} of ${counted.filled} ${fromTable}.${fromCol} values are found in ${toTable}.${toCol}. Learners may join on it and get almost no rows.`}
                     </span>
                   </div>
@@ -243,9 +244,9 @@ export default function RelationshipsEditor({ questions, accentColor, onChange, 
                 <button
                   type="button"
                   onClick={add}
-                  disabled={!draft || exists}
+                  disabled={!draft || exists || !counted}
                   className="h-11 rounded-[10px] text-sm font-bold inline-flex items-center justify-center gap-2 text-white disabled:cursor-not-allowed"
-                  style={{ background: BLUE, opacity: !draft || exists ? 0.45 : 1 }}
+                  style={{ background: BLUE, opacity: !draft || exists || !counted ? 0.45 : 1 }}
                 >
                   <Plus weight="bold" className="w-4 h-4" />
                   {!counted || good ? 'Add relationship' : 'Add anyway'}
