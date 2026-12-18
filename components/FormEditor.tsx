@@ -6,7 +6,7 @@ import { LIGHT_C as DASH_LIGHT, DARK_C as DASH_DARK } from '@/lib/theme';
 import { btnClass, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { VenueFields } from '@/components/VenueFields';
 import { SpeakersEditor, useSpeakerDraft } from '@/components/SpeakersEditor';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { MenuSelect } from '@/components/MenuSelect';
 import { safeEmbedUrl, isHtmlEmbedUrl, HTML_EMBED_SANDBOX } from '@/lib/safe-embed-url';
@@ -29,7 +29,10 @@ import type {
 } from '@/lib/course-schema';
 import { itemIssues, courseIssues } from '@/lib/course-validation';
 import { quizRunsFor, projectNamesFor, itemNamesFor } from '@/lib/course-quizzes';
-import { ListChecks } from '@phosphor-icons/react';
+import { ListChecks, TreeStructure } from '@phosphor-icons/react';
+import RelationshipsEditor from '@/components/sql-course/RelationshipsEditor';
+import { courseSqlTables } from '@/lib/use-sql-runtime';
+import { withRelationshipFixes } from '@/lib/sql-relationships';
 import { groupOutline, moveModule, moduleIds } from '@/lib/course-outline';
 import { pointsSystemFromCourseRow, newLinkedInShareSlide, DEFAULT_LINKEDIN_SHARE_POINTS, MAX_LINKEDIN_SHARE_POINTS, COURSE_DIFFICULTIES, normalizeCoverVideo } from '@/lib/course-schema';
 import type { BusinessQuestion } from '@/lib/course-schema';
@@ -628,6 +631,9 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   }, []);
   const [formConfig, setFormConfig] = useState<FormConfig | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  // The SQL exercise whose table diagram panel is open, if any.
+  const [relationshipsFor, setRelationshipsFor] = useState<string | null>(null);
+  const closeRelationships = useCallback(() => setRelationshipsFor(null), []);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [fontPickerOpen, setFontPickerOpen] = useState(false);
@@ -1772,6 +1778,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
 
   // The course's own colour, for learners; the editor's controls use the shared blue.
   const courseAccent = formConfig.customAccent ?? themeAccentColors[formConfig.theme] ?? '#00bf63';
+  // The table diagram row shows once the course's SQL exercises use two or more tables.
+  const hasTableDiagram = new Set(courseSqlTables(formConfig.questions ?? []).map(t => t.tableName)).size > 1;
   const accentColor = FE.cta;
   const DC = FE === FE_DARK ? DASH_DARK : DASH_LIGHT_BLUE;
   const inputStyle = { background: FE.input, border: `1px solid ${FE.inputBorder}`, color: FE.text };
@@ -3719,6 +3727,26 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                                 <AiTextarea value={q.question} onValueChange={value => handleUpdateQuestion(q.id, { question: value })} className={`${inputCls} min-h-[72px] resize-y`} style={inputStyle} placeholder="Ask the student to write a query..." />
                               </div>
                               {renderSqlTables(q)}
+                              {hasTableDiagram && (
+                                <div className="flex flex-wrap items-center gap-3.5 rounded-xl px-4 py-3.5" style={{ background: FE === FE_DARK ? 'rgba(62,147,255,0.12)' : '#EAF3FF' }}>
+                                  <TreeStructure weight="duotone" className="w-[22px] h-[22px] flex-shrink-0" style={{ color: FE.cta }} />
+                                  <div className="flex-1 min-w-[200px]">
+                                    <div className="text-sm font-bold" style={{ color: FE.text }}>Table diagram</div>
+                                    <div className="text-xs leading-relaxed" style={{ color: FE.muted }}>Shows learners how the tables in this course relate. Changes apply to every SQL exercise in the course.</div>
+                                  </div>
+                                  <button type="button" onClick={() => setRelationshipsFor(q.id)} className="h-10 px-4 rounded-[10px] text-[13px] font-bold flex-shrink-0" style={{ background: FE.cta, color: FE.ctaText }}>
+                                    Review relationships
+                                  </button>
+                                </div>
+                              )}
+                              {relationshipsFor === q.id && (
+                                <RelationshipsEditor
+                                  questions={formConfig.questions ?? []}
+                                  accentColor={courseAccent}
+                                  onChange={fixes => updateConfig({ questions: withRelationshipFixes(formConfig.questions ?? [], fixes) })}
+                                  onClose={closeRelationships}
+                                />
+                              )}
                               <div>
                                 <label className={labelCls} style={labelStyle}>Starter SQL</label>
                                 <AiTextarea value={q.sqlStarterCode ?? ''} onValueChange={value => handleUpdateQuestion(q.id, { sqlStarterCode: value })} className={`${inputCls} min-h-[84px] resize-y font-mono text-xs`} style={inputStyle} />

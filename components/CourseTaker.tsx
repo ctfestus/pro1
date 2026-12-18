@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { relationshipFixes } from '@/lib/sql-relationships';
 import { isHtmlEmbedUrl } from '@/lib/safe-embed-url';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { RecommendedProducts } from '@/components/RecommendedProducts';
@@ -497,6 +498,7 @@ export function CourseTaker({
 
   // The in-browser SQL engine: loaded at the first SQL exercise, freed on the results screen.
   const { sqlRuntime, sqlPreparing, sqlPrepareError } = useSqlRuntime(questions, questionType === 'sql_exercise', phase === 'complete');
+  const diagramFixes = useMemo(() => relationshipFixes(questions), [questions]);
 
 
   // Auto-collapse sidebar when entering SQL/Python exercise questions to give the editor more space
@@ -2878,6 +2880,7 @@ export function CourseTaker({
               key={currentQuestion.id}
               question={currentQuestion}
               runtime={sqlRuntime}
+              relationshipFixes={diagramFixes}
               isPreparing={sqlPreparing}
               prepareError={sqlPrepareError}
               isDark={isDark}

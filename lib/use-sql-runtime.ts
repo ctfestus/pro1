@@ -7,6 +7,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { initSQLRuntime, type SQLRuntime } from '@/lib/sql-engine';
 
+/** Every table a course's SQL exercises use, each once: they all load into one shared engine. */
+export function courseSqlTables(questions: any[]) {
+  const byKey = new Map<string, any>();
+  for (const q of questions) {
+    if (q?.type !== 'sql_exercise') continue;
+    for (const table of (q.sqlTables ?? [])) {
+      const key = `${table.tableName}|${table.fileUrl || table.csvUrl || table.seedSql || ''}`;
+      if (table.tableName && !byKey.has(key)) byKey.set(key, table);
+    }
+  }
+  return Array.from(byKey.values());
+}
+
 export function useSqlRuntime(questions: any[], active: boolean, release = false) {
   const [sqlRuntime, setSqlRuntime] = useState<SQLRuntime | null>(null);
   const [sqlPreparing, setSqlPreparing] = useState(false);
@@ -14,17 +27,7 @@ export function useSqlRuntime(questions: any[], active: boolean, release = false
   const runtimeRef = useRef<SQLRuntime | null>(null);
   const startedRef = useRef(false);
 
-  const sqlTables = useMemo(() => {
-    const byKey = new Map<string, any>();
-    for (const q of questions) {
-      if (q?.type !== 'sql_exercise') continue;
-      for (const table of (q.sqlTables ?? [])) {
-        const key = `${table.tableName}|${table.fileUrl || table.csvUrl || table.seedSql || ''}`;
-        if (table.tableName && !byKey.has(key)) byKey.set(key, table);
-      }
-    }
-    return Array.from(byKey.values());
-  }, [questions]);
+  const sqlTables = useMemo(() => courseSqlTables(questions), [questions]);
 
   useEffect(() => {
     if (!active || runtimeRef.current || startedRef.current || sqlTables.length === 0) return;

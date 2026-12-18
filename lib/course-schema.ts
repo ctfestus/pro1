@@ -158,7 +158,9 @@ export interface CourseQuestion {
   // `expectedAnswer` is grounding for the reviewer (a model answer), never rendered to the student.
   expectedAnswer?: string;
   writtenMaxWords?: number;   // word ceiling on the answer; 0/unset = no limit
-  sqlTables?: { id?: string; tableName: string; fileName?: string; fileUrl?: string; csvUrl?: string; seedSql?: string }[];
+  // `relationships`: the author's corrections to the table diagram's automatic relationships, kept on
+  // the table that points (orders for orders.cust_ref). The diagram covers every table in the course.
+  sqlTables?: { id?: string; tableName: string; fileName?: string; fileUrl?: string; csvUrl?: string; seedSql?: string; relationships?: SqlRelationship[] }[];
   sqlStarterCode?: string;
   sqlSolution?: string;
   sqlExpectedResult?: { columns: string[]; rows: unknown[][] };
@@ -315,6 +317,17 @@ export function normalizeCoverVideo(raw: unknown): CoverVideo | null {
     title: String(value.title ?? '').slice(0, 200),
     duration: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 0,
   };
+}
+
+/**
+ * A table diagram relationship set by the course author, on the table that points: column points to
+ * toTable.toColumn. hidden: it was found automatically but is wrong, so learners do not see it.
+ */
+export interface SqlRelationship {
+  column: string;
+  toTable: string;
+  toColumn: string;
+  hidden?: boolean;
 }
 
 export interface FormConfig {

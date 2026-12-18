@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { findTableLinks } from '@/lib/sql-relationships';
+import { applyRelationshipFixes, findTableLinks, matchCount, relationshipFixes, withRelationshipFixes, type TableLink } from '@/lib/sql-relationships';
+import type { CourseQuestion } from '@/lib/course-schema';
 import type { SQLRuntime } from '@/lib/sql-engine';
 
 // DuckDB's Node build, so the link checks run the same SQL the browser does.
@@ -73,5 +74,62 @@ describe('findTableLinks', () => {
     await expect(findTableLinks(rt)).rejects.toThrow('engine busy');
     rt.conn = real;
     expect(await brief(rt)).toEqual(['orders.customer_id -> customers.customer_id']);
+  });
+});
+
+const link = (many: string, one: string): TableLink => {
+  const [mt, mc] = many.split('.');
+  const [ot, oc] = one.split('.');
+  return { many: { table: mt, column: mc }, one: { table: ot, column: oc } };
+};
+const table = (tableName: string, ...cols: string[]) => ({ tableName, rowCount: 0, columns: cols.map(name => ({ name, type: 'INTEGER' })) });
+
+describe('author corrections to the table diagram', () => {
+  const tables = [
+    table('customers', 'customer_id'),
+    table('orders', 'order_id', 'cust_ref'),
+    table('payments', 'order_id', 'reference_id'),
+    table('refunds', 'reference_id'),
+  ];
+  const found = [link('payments.order_id', 'orders.order_id'), link('refunds.reference_id', 'payments.reference_id')];
+
+  it('hides what the author hid and adds what the author added', () => {
+    const shown = applyRelationshipFixes(found, [
+      { ...link('refunds.reference_id', 'payments.reference_id'), hidden: true },
+      link('orders.cust_ref', 'customers.customer_id'),
+    ], tables);
+    expect(shown).toEqual([link('payments.order_id', 'orders.order_id'), link('orders.cust_ref', 'customers.customer_id')]);
+  });
+
+  it('skips a correction whose column is gone, and never draws one twice', () => {
+    const shown = applyRelationshipFixes(found, [
+      link('orders.customer_ref', 'customers.customer_id'),
+      link('payments.order_id', 'orders.order_id'),
+    ], tables);
+    expect(shown).toEqual(found);
+  });
+
+  it('keeps corrections on every entry of the pointing table, and reads them back once', () => {
+    const questions = [
+      { id: 'q1', type: 'sql_exercise', sqlTables: [{ tableName: 'orders', seedSql: 'x' }, { tableName: 'refunds', seedSql: 'y' }] },
+      { id: 'q2', type: 'sql_exercise', sqlTables: [{ tableName: 'orders', seedSql: 'x' }] },
+      { id: 'q3', type: 'multiple_choice' },
+    ] as unknown as CourseQuestion[];
+    const fixes = [link('orders.cust_ref', 'customers.customer_id'), { ...link('refunds.reference_id', 'payments.reference_id'), hidden: true }];
+    const saved = withRelationshipFixes(questions, fixes);
+    expect(saved[0].sqlTables![0].relationships).toEqual([{ column: 'cust_ref', toTable: 'customers', toColumn: 'customer_id' }]);
+    expect(saved[0].sqlTables![1].relationships).toEqual([{ column: 'reference_id', toTable: 'payments', toColumn: 'reference_id', hidden: true }]);
+    expect(saved[1].sqlTables![0].relationships).toEqual(saved[0].sqlTables![0].relationships);
+    expect(saved[2]).toBe(questions[2]);
+    expect(relationshipFixes(saved)).toEqual(fixes);
+    // Removing the last correction on a table clears the field.
+    expect(withRelationshipFixes(saved, [])[0].sqlTables![0]).toEqual({ tableName: 'orders', seedSql: 'x' });
+  });
+
+  it('counts how many pointing values are found in the column pointed at', async () => {
+    const rt = await runtimeFor(`
+      CREATE TABLE customers (customer_id INTEGER); INSERT INTO customers VALUES (1),(2),(3);
+      CREATE TABLE orders (cust_ref INTEGER); INSERT INTO orders VALUES (1),(2),(9),(NULL)`);
+    expect(await matchCount(rt, link('orders.cust_ref', 'customers.customer_id'))).toEqual({ found: 2, filled: 3 });
   });
 });

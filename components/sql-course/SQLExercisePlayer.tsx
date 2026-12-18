@@ -29,7 +29,7 @@ import type { ReviewTarget } from '@/lib/review-target';
 import { hasBusinessQuestion } from '@/lib/business-question';
 import BusinessQuestionPanel, { parseBusinessReply, RequestDot, type BusinessReply } from '@/components/sql-course/BusinessQuestionPanel';
 import TableDiagram from '@/components/sql-course/TableDiagram';
-import { findTableLinks, type TableLink } from '@/lib/sql-relationships';
+import { applyRelationshipFixes, findTableLinks, type RelationshipFix, type TableLink } from '@/lib/sql-relationships';
 
 const vscDarkHighlight = syntaxHighlighting(HighlightStyle.define([
   { tag: tags.keyword,             color: '#569cd6', fontWeight: '600' },
@@ -87,6 +87,8 @@ function renderRichText(html: string): string {
 interface Props {
   question: any;
   runtime: SQLRuntime | null;
+  /** The course author's corrections to the table diagram, from every SQL table in the course. */
+  relationshipFixes?: RelationshipFix[];
   isPreparing: boolean;
   prepareError?: string;
   isDark: boolean;
@@ -408,7 +410,7 @@ function CodeMirrorEditor({
 
 // ---- Main ----
 export default function SQLExercisePlayer({
-  question, runtime, isPreparing, prepareError,
+  question, runtime, relationshipFixes, isPreparing, prepareError,
   isDark, accentColor, savedAnswer, completed,
   topOffset = 0,
   leftOffset = 0,
@@ -563,6 +565,10 @@ export default function SQLExercisePlayer({
     );
     return () => { live = false; };
   }, [showDiagram, runtime, linksAttempt]);
+  const diagramLinks = useMemo(
+    () => tableLinks && applyRelationshipFixes(tableLinks, relationshipFixes ?? [], tables),
+    [tableLinks, relationshipFixes, tables],
+  );
   const hasChecker = !!question.sqlHasExpectedResult || !!question.sqlExpectedResult || !!question.sqlSolution?.trim();
   const availableHints: string[] = (question.sqlHints?.length ? question.sqlHints : question.hint ? [question.hint] : []);
   const hasHints = !examMode && availableHints.length > 0;
@@ -1288,7 +1294,7 @@ export default function SQLExercisePlayer({
               <button
                 type="button"
                 onClick={() => setModal(activeTab === DIAGRAM_TAB
-                  ? { type: 'diagram', title: 'How the tables link' }
+                  ? { type: 'diagram', title: 'How the tables relate' }
                   : { type: 'grid', title: activeTab === 'result' ? 'Query result' : `${activeTab} sample`, result: visibleResult })}
                 className="flex-shrink-0 w-8 h-8 rounded-lg grid place-items-center transition-opacity hover:opacity-70"
                 style={{ background: subtle }}
@@ -1390,8 +1396,8 @@ export default function SQLExercisePlayer({
                   </div>
                 </div>
               ) : activeTab === DIAGRAM_TAB ? (
-                tableLinks
-                  ? <TableDiagram tables={tables} links={tableLinks} isDark={isDark} accentColor={accentColor} />
+                diagramLinks
+                  ? <TableDiagram tables={tables} links={diagramLinks} isDark={isDark} accentColor={accentColor} />
                   : linksFailed ? (
                     <div className="h-full flex flex-col items-center justify-center gap-3">
                       <p className="text-[12px]" style={{ color: muted }}>The diagram did not load.</p>
@@ -1513,7 +1519,7 @@ export default function SQLExercisePlayer({
                 </pre>
               ) : modal.type === 'diagram' ? (
                 <div className="rounded-xl overflow-hidden" style={{ height: '65vh' }}>
-                  {tableLinks && <TableDiagram tables={tables} links={tableLinks} isDark={isDark} accentColor={accentColor} />}
+                  {diagramLinks && <TableDiagram tables={tables} links={diagramLinks} isDark={isDark} accentColor={accentColor} />}
                 </div>
               ) : (
                 <div className="rounded-xl overflow-hidden" style={{ height: '65vh', background: isDark ? 'rgba(255,255,255,0.02)' : 'rgba(15,23,42,0.02)' }}>
