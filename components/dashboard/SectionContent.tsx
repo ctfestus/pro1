@@ -25,6 +25,7 @@ import { BrandingSection } from '@/components/dashboard/BrandingSection';
 import { SiteSettingsSection } from '@/components/dashboard/SiteSettingsSection';
 import { CohortsSection } from '@/components/dashboard/CohortsSection';
 import { PartnersSection } from '@/components/dashboard/PartnersSection';
+import { JobBoardSection } from '@/components/dashboard/JobBoardSection';
 import { DataCenterAdminSection } from '@/components/dashboard/DataCenterAdminSection';
 import { ApplicationsSection } from '@/components/dashboard/ApplicationsSection';
 import { EmailTemplatesSection } from '@/components/dashboard/EmailTemplatesSection';
@@ -47,6 +48,7 @@ export function SectionContent({ section, forms, setFormToDelete, onDuplicated, 
   if (section === 'products')          return <BooksManageSection C={C} />;
   if (section === 'data_center')    return <DataCenterAdminSection C={C} />;
   if (section === 'partners')       return <PartnersSection C={C} />;
+  if (section === 'job_board')      return <JobBoardSection C={C} />;
   if (section === 'applications')   return <ApplicationsSection C={C} />;
   if (section === 'email_templates') return <EmailTemplatesSection C={C} />;
   if (section === 'certificates') return <CertificatesSection C={C} />;

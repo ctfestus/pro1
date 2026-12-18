@@ -7,13 +7,15 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import {
-  ArrowUpRight, Briefcase, Clock, EnvelopeSimple, House, MagnifyingGlass, MapPin, SealCheck, Signpost, X,
+  ArrowUpRight, Briefcase, CalendarBlank, Check, EnvelopeSimple, House, MagnifyingGlass, MapPin, SealCheck, Signpost, X,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
+import { sanitizeRichText } from '@/lib/sanitize';
 import { LIGHT_C } from '@/lib/theme';
 import {
-  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobLines, linkHost, workModeLabel, type Job,
+  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, hasText, jobHtml, linkHost, todayUtc, workModeLabel, type Job,
 } from '@/lib/opportunities';
 import { MenuSelect } from '@/components/MenuSelect';
 import { formatDateKey } from '@/components/DatePicker';
@@ -94,7 +96,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
   const [query, setQuery] = useState('');
   const [retry, setRetry] = useState(0);
   // Apply waits for the recheck: the list may be older than a close or a changed link.
-  const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check } | null>(null);
+  const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check; signedIn: boolean } | null>(null);
   // Bumped by every new search, so a Show more that answers after the filters changed is dropped.
   const listRun = useRef(0);
 
@@ -158,7 +160,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
   }
 
   async function openDetail(job: Job) {
-    setDetail({ job, open: true, check: 'checking' });
+    setDetail({ job, open: true, check: 'checking', signedIn: false });
     const failed = () => setDetail(d => (d?.job.id === job.id ? { ...d, check: 'failed' } : d));
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -166,8 +168,8 @@ export function OpportunitiesSection({ C }: { C: C }) {
         headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
       });
       const json = await res.json().catch(() => ({}));
-      if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { job, open: false, check: 'done' } : d));
-      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done' } : d));
+      if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { ...d, open: false, check: 'done' } : d));
+      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn } : d));
       else failed();
     } catch {
       failed();
@@ -254,7 +256,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
       )}
 
       {detail && typeof document !== 'undefined' && createPortal(
-        <JobDetails job={detail.job} open={detail.open} check={detail.check} C={C} onRetry={() => openDetail(detail.job)} onClose={() => setDetail(null)} />,
+        <JobDetails job={detail.job} open={detail.open} check={detail.check} signedIn={detail.signedIn} C={C} onRetry={() => openDetail(detail.job)} onClose={() => setDetail(null)} />,
         document.body,
       )}
     </div>
@@ -273,20 +275,23 @@ function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
         <h2 className="text-[17px] leading-6 font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{job.title}</h2>
         <p className="mt-0.5 text-sm" style={{ color: C.muted }}>{companyOf(job)}</p>
       </div>
-      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px]" style={{ color: C.muted }}>
-        <span className="inline-flex items-center gap-1.5"><MapPin className="w-[15px] h-[15px]" />{job.location}</span>
-        <span className="inline-flex items-center gap-1.5"><House className="w-[15px] h-[15px]" />{workModeLabel(job.work_mode)}</span>
-        <span className="inline-flex items-center gap-1.5"><Clock className="w-[15px] h-[15px]" />{employmentTypeLabel(job.employment_type)}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {/* A remote job's location is often just "Remote": show it once. */}
+        {[...new Set([employmentTypeLabel(job.employment_type), workModeLabel(job.work_mode), job.location])].map(fact => (
+          <span key={fact} className="inline-flex items-center gap-1 rounded-full py-1 pl-2 pr-2.5 text-xs font-semibold" style={{ background: C.pill, color: C.text }}>
+            <Check className="w-3.5 h-3.5" weight="bold" style={{ color: C.page === LIGHT_C.page ? '#15803D' : '#4ADE80' }} />{fact}
+          </span>
+        ))}
       </div>
       {job.skills.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {job.skills.map(skill => (
-            <span key={skill} className="rounded-lg px-2 py-0.5 text-xs font-medium" style={{ background: C.pill, color: C.text }}>{skill}</span>
+            <span key={skill} className="rounded-md px-2 py-0.5 text-xs font-medium" style={{ border: `1px solid ${C.divider}`, color: C.muted }}>{skill}</span>
           ))}
         </div>
       )}
       <div className="mt-auto pt-3.5 flex items-center justify-between gap-3" style={{ borderTop: `1px solid ${C.divider}` }}>
-        <span className="text-[13px]" style={{ color: C.muted }}>Apply by <strong className="font-semibold" style={{ color: C.text }}>{formatDateKey(job.deadline)}</strong></span>
+        <Closes deadline={job.deadline} C={C} />
         {/* Apply lives in the details, which first check the job is still open. */}
         <button type="button" onClick={onOpen} className="shrink-0 h-9 px-4 rounded-[10px] text-[13px] font-semibold hover:opacity-90" style={PRIMARY}>Apply</button>
       </div>
@@ -294,14 +299,33 @@ function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
   );
 }
 
-type Check = 'checking' | 'done' | 'failed';
+/** When applications close: the date, or how soon in the last week, in the warning colour. */
+function Closes({ deadline, C }: { deadline: string; C: C }) {
+  const days = Math.round((Date.parse(deadline) - Date.parse(todayUtc())) / 86_400_000);
+  const soon = days <= 7;
+  const text = days <= 0 ? 'Closes today' : days === 1 ? 'Closes tomorrow' : soon ? `Closes in ${days} days` : `Closes ${formatDateKey(deadline)}`;
+  const tone = soon ? (C.page === LIGHT_C.page ? '#B45309' : '#F5B454') : C.muted;
+  return (
+    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium" style={{ color: tone }}>
+      <CalendarBlank className="w-4 h-4" weight="bold" />{text}
+    </span>
+  );
+}
 
-function JobDetails({ job, open, check, C, onRetry, onClose }: { job: Job; open: boolean; check: Check; C: C; onRetry: () => void; onClose: () => void }) {
+/** Rich text from the job editor, or the plain lines older jobs hold. */
+function RichText({ value, list, C }: { value: string | null; list: boolean; C: C }) {
+  return <div className="rich-preview text-sm leading-[22px]" style={{ color: C.text, overflowWrap: 'anywhere' }}
+    dangerouslySetInnerHTML={{ __html: sanitizeRichText(jobHtml(value, list)) }} />;
+}
+
+export type Check = 'checking' | 'done' | 'failed';
+
+export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: {
+  job: Job; open: boolean; check: Check; signedIn: boolean; C: C; onRetry: () => void; onClose: () => void;
+}) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   const apply = applyTarget(job);
-  const responsibilities = jobLines(job.responsibilities);
-  const qualifications = jobLines(job.qualifications);
   const website = safeWebsite(job.partner?.website_url);
   const facts = [
     { label: 'Job type', value: employmentTypeLabel(job.employment_type) },
@@ -345,20 +369,16 @@ function JobDetails({ job, open, check, C, onRetry, onClose }: { job: Job; open:
           </dl>
 
           <h3 className={`mt-6 ${heading}`} style={headingStyle}>About the role</h3>
-          <p className="text-sm leading-[22px] whitespace-pre-line" style={{ color: C.text }}>{job.description}</p>
+          <RichText value={job.description} list={false} C={C} />
 
-          {responsibilities.length > 0 && <>
+          {hasText(job.responsibilities) && <>
             <h3 className={`mt-6 ${heading}`} style={headingStyle}>Responsibilities</h3>
-            <ul className="grid gap-1.5 pl-5 list-disc text-sm leading-[22px]" style={{ color: C.text }}>
-              {responsibilities.map((line, i) => <li key={i}>{line}</li>)}
-            </ul>
+            <RichText value={job.responsibilities} list C={C} />
           </>}
 
-          {qualifications.length > 0 && <>
+          {hasText(job.qualifications) && <>
             <h3 className={`mt-6 ${heading}`} style={headingStyle}>Qualifications</h3>
-            <ul className="grid gap-1.5 pl-5 list-disc text-sm leading-[22px]" style={{ color: C.text }}>
-              {qualifications.map((line, i) => <li key={i}>{line}</li>)}
-            </ul>
+            <RichText value={job.qualifications} list C={C} />
           </>}
 
           {job.skills.length > 0 && <>
@@ -395,6 +415,12 @@ function JobDetails({ job, open, check, C, onRetry, onClose }: { job: Job; open:
           ) : check === 'failed' ? <>
             <button type="button" onClick={onRetry} className="h-11 w-full rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>Try again</button>
             <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>We could not check that this job is still open.</p>
+          </> : open && !signedIn ? <>
+            {/* The student page sends a visitor to sign in or sign up, then back to the Job board. */}
+            <Link href="/student#job-board" className="flex h-11 w-full items-center justify-center rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>
+              Sign in to apply
+            </Link>
+            <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>Create a free account or sign in to see how to apply.</p>
           </> : open ? <>
             <a href={apply.href} target={apply.email ? undefined : '_blank'} rel="noopener noreferrer"
               className="flex h-11 w-full items-center justify-center gap-2 rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>

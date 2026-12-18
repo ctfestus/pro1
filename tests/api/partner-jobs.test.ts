@@ -88,6 +88,20 @@ describe('/api/partners/jobs', () => {
     });
   });
 
+  it('keeps the editor formatting and strips anything else from the rich text', async () => {
+    const { db, writes } = fakeDb();
+    asStaff(db);
+    const res = await POST(request('POST', body({
+      description: '<p onclick="steal()">Join <b>us</b></p><script>steal()</script>',
+      responsibilities: '<ul><li>Reconcile</li></ul><img src="https://evil.example/x.png">',
+      qualifications: '<p><br></p>',
+    })));
+    expect(res.status).toBe(200);
+    expect(writes[0].row).toMatchObject({
+      description: '<p>Join <b>us</b></p>', responsibilities: '<ul><li>Reconcile</li></ul>', qualifications: null,
+    });
+  });
+
   it('names a partner job after the partner, whatever the form says', async () => {
     const { db, writes } = fakeDb({ name: 'Adinkra Microfinance' });
     asStaff(db);

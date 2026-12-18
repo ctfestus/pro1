@@ -6,11 +6,15 @@ vi.mock('@/lib/api-auth', async (importOriginal) => ({
   requireUser: vi.fn(),
 }));
 
+vi.mock('@/lib/admin-client', () => ({ adminClient: vi.fn() }));
+
 import { requireUser } from '@/lib/api-auth';
+import { adminClient } from '@/lib/admin-client';
 import { GET } from '@/app/api/opportunities/route';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
 
 const mockRequireUser = vi.mocked(requireUser);
+const mockAdminClient = vi.mocked(adminClient);
 
 const job = (id: string, patch: Record<string, unknown> = {}) => ({
   id, title: 'Analyst', company_name: 'Acme', partner: null, skills: ['SQL'], employment_type: 'full_time',
@@ -18,15 +22,21 @@ const job = (id: string, patch: Record<string, unknown> = {}) => ({
   application_url: 'https://acme.com/jobs/1', application_email: null, search_text: 'analyst\nacme\nsql', ...patch,
 });
 
-function request(query = '') {
-  return new NextRequest(`http://localhost/api/opportunities${query}`);
+/** A signed-in caller sends a bearer token; a visitor sends none. */
+function request(query = '', token = true) {
+  return new NextRequest(`http://localhost/api/opportunities${query}`, token ? { headers: { Authorization: 'Bearer t' } } : undefined);
+}
+
+function asStudent() {
+  mockRequireUser.mockResolvedValue({
+    user: { id: 'student-1' }, actor: { id: 'student-1' }, isStudentMode: false, token: 't',
+    getActorDb: () => ({} as any), serviceDb: {} as any,
+  });
 }
 
 function signedIn(byTable: Parameters<typeof makeSupabaseStub>[0]) {
-  mockRequireUser.mockResolvedValue({
-    user: { id: 'student-1' }, actor: { id: 'student-1' }, isStudentMode: false, token: 't',
-    getActorDb: () => ({} as any), serviceDb: makeSupabaseStub(byTable) as any,
-  });
+  asStudent();
+  mockAdminClient.mockReturnValue(makeSupabaseStub(byTable) as any);
 }
 
 /** A job table that applies the filters and range the route asks for, as the database would. */
@@ -54,18 +64,39 @@ function fakeTable(rows: Record<string, any>[]) {
 }
 
 function signedInWith(table: ReturnType<typeof fakeTable>) {
-  mockRequireUser.mockResolvedValue({
-    user: { id: 'student-1' }, actor: { id: 'student-1' }, isStudentMode: false, token: 't',
-    getActorDb: () => ({} as any), serviceDb: table.db as any,
-  });
+  asStudent();
+  mockAdminClient.mockReturnValue(table.db as any);
 }
 
-beforeEach(() => mockRequireUser.mockReset());
+beforeEach(() => { mockRequireUser.mockReset(); mockAdminClient.mockReset(); });
 
 describe('/api/opportunities', () => {
-  it('needs a signed-in account', async () => {
+  it('shows jobs to visitors, without where to apply', async () => {
+    mockAdminClient.mockReturnValue(fakeTable([job('a')]).db as any);
+    const list = await (await GET(request('', false))).json();
+    expect(list.signedIn).toBe(false);
+    expect(list.jobs[0]).toMatchObject({ id: 'a', application_url: null, application_email: null });
+    expect(mockRequireUser).not.toHaveBeenCalled();
+
+    const id = '11111111-2222-3333-4444-555555555555';
+    mockAdminClient.mockReturnValue(makeSupabaseStub({ job_opportunities: { data: job(id), error: null } }) as any);
+    const one = await (await GET(request(`?id=${id}`, false))).json();
+    expect(one).toMatchObject({ open: true, signedIn: false, job: { application_url: null } });
+  });
+
+  it('treats a token that does not check out as a visitor', async () => {
     mockRequireUser.mockResolvedValue({ error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) });
-    expect((await GET(request())).status).toBe(401);
+    mockAdminClient.mockReturnValue(fakeTable([job('a')]).db as any);
+    const list = await (await GET(request())).json();
+    expect(list.signedIn).toBe(false);
+    expect(list.jobs[0].application_url).toBeNull();
+  });
+
+  it('gives a signed-in student where to apply', async () => {
+    signedInWith(fakeTable([job('a')]));
+    const list = await (await GET(request())).json();
+    expect(list.signedIn).toBe(true);
+    expect(list.jobs[0].application_url).toBe('https://acme.com/jobs/1');
   });
 
   it('filters by type, arrangement, location and search in the query, and lists every location', async () => {

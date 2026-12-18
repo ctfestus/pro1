@@ -1,31 +1,37 @@
 'use client';
 
-// Partners > Jobs: the jobs students see under Opportunities. Staff post a job for a partner
+// Job Board: the jobs students see on their Job board. Staff post a job for a partner
 // (its logo and About the company come from the partner) or for an external company, and it
 // shows to students at once. Expired is not stored: a job leaves the students' list after its
 // deadline day (lib/opportunities). Closing hides it now; reopening shows it again.
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowCounterClockwise, CircleNotch, DotsThree, MagnifyingGlass, PencilSimple, Plus, Signpost,
+  ArrowCounterClockwise, CircleNotch, DotsThree, Eye, MagnifyingGlass, PencilSimple, Plus, Signpost,
   UploadSimple, X, XCircle,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
-import { modalStyle, type ThemeColors } from '@/lib/theme';
+import { DARK_C, modalStyle, type ThemeColors } from '@/lib/theme';
 import { SKILL_SUGGESTIONS } from '@/lib/skill-suggestions';
 import {
-  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobFormErrors, jobStatusLabel, todayUtc,
+  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobFormErrors, jobHtml, jobStatusLabel, todayUtc,
   type Job, type JobForm, type JobFormField,
 } from '@/lib/opportunities';
+import { createPortal } from 'react-dom';
 import { MenuSelect } from '@/components/MenuSelect';
+import { JobDetails } from '@/components/student/opportunities';
+import { RichTextEditor } from '@/components/RichTextEditor';
 import { DateField, formatDateKey } from '@/components/DatePicker';
 import { PageHeader } from '@/components/dashboard/content/kit';
 import { FloatingMenu, menuPosition, type MenuPosition } from '@/components/dashboard/subscriptions/Menus';
 import { Card, Pill, btnClass, btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
 import { EditorHeader, FIELD, Hint, Label, Sect, inputStyle } from '@/components/create/EditorKit';
 
-export type JobPartnerOption = { id: string; name: string; logo_url: string | null; is_active: boolean };
+type JobPartnerOption = {
+  id: string; name: string; logo_url: string | null; cover_url: string | null; description: string | null;
+  website_url: string | null; is_active: boolean;
+};
 
 type Source = 'partner' | 'external';
 type SourceFilter = 'all' | Source;
@@ -48,9 +54,9 @@ function formFromJob(job: Job): JobForm {
     location: job.location,
     deadline: job.deadline,
     salary: job.salary ?? '',
-    description: job.description,
-    responsibilities: job.responsibilities,
-    qualifications: job.qualifications ?? '',
+    description: jobHtml(job.description, false),
+    responsibilities: jobHtml(job.responsibilities, true),
+    qualifications: jobHtml(job.qualifications, true),
     skills: job.skills ?? [],
     apply_method: job.application_email ? 'email' : 'link',
     apply_to: job.application_email ?? job.application_url ?? '',
@@ -87,9 +93,12 @@ function Segmented<V extends string>({ value, options, onChange, label, C }: {
   );
 }
 
-export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPartnerOption[]; tabs: ReactNode }) {
+export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
+  // Buttons and switches in the shared button blue, as on Partners.
+  const C = useMemo(() => ({ ...theme, cta: DARK_C.cta }), [theme]);
   const P = palette(C);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [partners, setPartners] = useState<JobPartnerOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -102,6 +111,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
   const [uploading, setUploading] = useState(false);
   const [skillInput, setSkillInput] = useState('');
   const [skillFocus, setSkillFocus] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -120,10 +130,15 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/partners/jobs', { headers: await authHeaders() });
+      const headers = await authHeaders();
+      // Partners feed the company picker and the partner's About the company in the preview.
+      const [res, partnerRes] = await Promise.all([fetch('/api/partners/jobs', { headers }), fetch('/api/partners', { headers })]);
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error ?? 'Could not load jobs.');
       setJobs(json.jobs ?? []);
+      const partnerJson = await partnerRes.json().catch(() => ({}));
+      if (!partnerRes.ok) throw new Error(partnerJson.error ?? 'Could not load partners.');
+      setPartners(partnerJson.partners ?? []);
     } catch (e: any) {
       setError(e.message ?? 'Could not load jobs.');
     } finally {
@@ -142,6 +157,7 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
     setErrors({});
     setError('');
     setSkillInput('');
+    setPreviewing(false);
     setView('editor');
   }
 
@@ -217,6 +233,8 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
   if (view === 'editor') {
     const field = inputStyle(C);
     const bad = (key: JobFormField) => (errors[key] ? { ...field, border: `1px solid ${P.bad}` } : field);
+    // The rich-text editor draws its own frame, so a missing entry is marked around it.
+    const badBox = (key: JobFormField) => (errors[key] ? { outline: `1px solid ${P.bad}` } : undefined);
     const err = (key: JobFormField) => errors[key] && <Hint C={C} tone={P.bad}>{errors[key]}</Hint>;
     // Menus and the date field draw their own border inline, so a missing choice is marked through a class.
     const badMenu = (key: JobFormField) => (errors[key] ? '!border-[var(--job-bad)]' : '');
@@ -224,13 +242,30 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
     const query = skillInput.trim().toLowerCase();
     const has = (s: string) => form.skills.some(k => k.toLowerCase() === s.toLowerCase());
     const suggestions = SKILL_SUGGESTIONS.filter(s => !has(s) && (!query || s.toLowerCase().includes(query))).slice(0, 8);
-    const canAddCustom = query.length > 1 && !has(query) && !SKILL_SUGGESTIONS.some(s => s.toLowerCase() === query);
+    const canAddCustom = query.length > 0 && !has(query) && !SKILL_SUGGESTIONS.some(s => s.toLowerCase() === query);
+    // Any skill can be added, not only the suggestions. Typing one that is on the list keeps the
+    // list's spelling, so "power bi" is stored as "Power BI" and filters the same way.
     const addSkill = (skill: string) => {
       const trimmed = skill.trim();
-      if (trimmed && !has(trimmed) && form.skills.length < 20) set('skills', [...form.skills, trimmed]);
+      const known = SKILL_SUGGESTIONS.find(s => s.toLowerCase() === trimmed.toLowerCase());
+      if (trimmed && !has(trimmed) && form.skills.length < 20) set('skills', [...form.skills, known ?? trimmed]);
       setSkillInput('');
     };
     const link = form.apply_method === 'link';
+    // The job as students will see it in its details, from what is in the form now.
+    const chosen = source === 'partner' ? partners.find(p => p.id === form.partner_id) : undefined;
+    const preview: Job = {
+      id: editing?.id ?? 'preview', partner_id: chosen?.id ?? null,
+      company_name: chosen?.name ?? (form.company_name.trim() || 'Company name'), company_logo: chosen ? null : form.company_logo,
+      title: form.title.trim() || 'Job title',
+      employment_type: (form.employment_type || 'full_time') as Job['employment_type'],
+      work_mode: (form.work_mode || 'on_site') as Job['work_mode'],
+      location: form.location.trim() || 'Location', deadline: form.deadline || todayUtc(), salary: form.salary.trim() || null,
+      description: form.description, responsibilities: form.responsibilities, qualifications: form.qualifications || null,
+      skills: form.skills, application_url: link ? form.apply_to.trim() || null : null, application_email: link ? null : form.apply_to.trim() || null,
+      status: 'published', created_at: '',
+      partner: chosen ? { name: chosen.name, logo_url: chosen.logo_url, cover_url: chosen.cover_url, description: chosen.description, website_url: chosen.website_url } : null,
+    };
 
     return (
       <div className="max-w-3xl" style={{ ['--job-bad' as string]: P.bad }}>
@@ -238,6 +273,9 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
           error={error} onDismissError={() => setError('')}
           actions={<>
             <button type="button" onClick={() => { setView('list'); setError(''); }} className={btnClass} style={btnStyle('sec', C)}>Cancel</button>
+            <button type="button" onClick={() => setPreviewing(true)} className={btnClass} style={btnStyle('sec', C)}>
+              <Eye className="w-4 h-4" weight="bold" /> Preview
+            </button>
             <button type="button" onClick={save} disabled={saving} className={btnClass} style={btnStyle('pri', C)}>
               {saving && <CircleNotch className="w-4 h-4 animate-spin" />}
               {editing ? 'Save changes' : 'Publish'}
@@ -245,6 +283,10 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
           </>}>
           <p className="text-sm mt-1" style={{ color: C.muted }}>Students see it as soon as you publish. It leaves their list after the deadline day.</p>
         </EditorHeader>
+        {previewing && createPortal(
+          <JobDetails job={preview} open check="done" signedIn C={C} onRetry={() => {}} onClose={() => setPreviewing(false)} />,
+          document.body,
+        )}
 
         <Card C={C} className="mt-6">
           <Sect C={C} title="Company" first>
@@ -331,20 +373,24 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
           <Sect C={C} title="Details">
             <div>
               <Label C={C}>About the role</Label>
-              <textarea value={form.description} onChange={e => set('description', e.target.value)} rows={3}
-                placeholder="A short summary of the role and the team" className={`${FIELD} resize-y`} style={bad('description')} />
+              <div className="rounded-xl" style={badBox('description')}>
+                <RichTextEditor value={form.description} onChange={html => set('description', html)} images="off"
+                  placeholder="A short summary of the role and the team" />
+              </div>
               {err('description')}
             </div>
             <div>
               <Label C={C}>Responsibilities</Label>
-              <textarea value={form.responsibilities} onChange={e => set('responsibilities', e.target.value)} rows={4}
-                placeholder="One per line" className={`${FIELD} resize-y`} style={bad('responsibilities')} />
-              {err('responsibilities') || <Hint C={C}>Each line shows as a bullet point.</Hint>}
+              <div className="rounded-xl" style={badBox('responsibilities')}>
+                <RichTextEditor value={form.responsibilities} onChange={html => set('responsibilities', html)} images="off"
+                  placeholder="What the person will do. Use the bullet list button for a list." />
+              </div>
+              {err('responsibilities')}
             </div>
             <div>
               <Label C={C}>Qualifications, optional</Label>
-              <textarea value={form.qualifications} onChange={e => set('qualifications', e.target.value)} rows={3}
-                placeholder="One per line" className={`${FIELD} resize-y`} style={field} />
+              <RichTextEditor value={form.qualifications} onChange={html => set('qualifications', html)} images="off"
+                placeholder="Degrees, experience or tools the role needs" />
             </div>
             <div className="relative">
               <Label C={C}>Skills</Label>
@@ -359,9 +405,10 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
                   </span>
                 ))}
                 <input value={skillInput} onChange={e => setSkillInput(e.target.value)}
-                  onFocus={() => setSkillFocus(true)} onBlur={() => setSkillFocus(false)}
+                  onFocus={() => setSkillFocus(true)} onBlur={() => { setSkillFocus(false); addSkill(skillInput); }}
                   onKeyDown={e => {
-                    if (e.key === 'Enter') { e.preventDefault(); if (canAddCustom) addSkill(skillInput); else if (suggestions[0]) addSkill(suggestions[0]); }
+                    // Enter or a comma adds exactly what was typed; a suggestion is added by clicking it.
+                    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); addSkill(skillInput); }
                     if (e.key === 'Backspace' && !skillInput && form.skills.length) set('skills', form.skills.slice(0, -1));
                   }}
                   placeholder="Add a skill" aria-label="Add a skill"
@@ -369,21 +416,21 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
               </div>
               {skillFocus && (suggestions.length > 0 || canAddCustom) && (
                 <div role="listbox" aria-label="Skill suggestions" className="absolute z-20 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-2xl p-1.5 grid" style={modalStyle(C)}>
-                  {suggestions.map(s => (
-                    <button key={s} type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); addSkill(s); }}
-                      className="w-full text-left rounded-xl px-3 py-2.5 text-sm hover:opacity-70" style={{ color: C.text }}>
-                      {s}
-                    </button>
-                  ))}
                   {canAddCustom && (
                     <button type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); addSkill(skillInput); }}
                       className="w-full text-left rounded-xl px-3 py-2.5 text-sm hover:opacity-70" style={{ color: C.muted }}>
                       Add &quot;{skillInput.trim()}&quot;
                     </button>
                   )}
+                  {suggestions.map(s => (
+                    <button key={s} type="button" role="option" aria-selected={false} onMouseDown={e => { e.preventDefault(); addSkill(s); }}
+                      className="w-full text-left rounded-xl px-3 py-2.5 text-sm hover:opacity-70" style={{ color: C.text }}>
+                      {s}
+                    </button>
+                  ))}
                 </div>
               )}
-              <Hint C={C}>Suggestions come from the same list students use on their profiles. You can also type your own.</Hint>
+              <Hint C={C}>Type any skill and press Enter, or pick a suggestion from the list students use on their profiles.</Hint>
             </div>
           </Sect>
 
@@ -414,13 +461,12 @@ export function JobsTab({ C, partners, tabs }: { C: ThemeColors; partners: JobPa
 
   return (
     <div className="grid gap-4">
-      <PageHeader C={C} title="Partners" sub="Jobs and internships shown to students on the Job board."
+      <PageHeader C={C} title="Job Board" sub="Jobs and internships shown to students on the Job board."
         actions={
           <button type="button" onClick={() => openEditor(null)} className={btnClass} style={btnStyle('pri', C)}>
             <Plus className="w-4 h-4" weight="bold" /> Post a job
           </button>
         } />
-      {tabs}
 
       {error && (
         <div role="alert" className="rounded-2xl px-4 py-3 text-sm flex items-center gap-3" style={{ background: C.errorBg, color: C.errorText, border: `1px solid ${C.errorBorder}` }}>

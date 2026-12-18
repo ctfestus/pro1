@@ -5,7 +5,7 @@ import {
   PlayCircle, ClipboardText, CalendarDots, UsersThree, Megaphone, SealPercent, Briefcase, SealCheck,
   Calendar, VideoCamera, Stack, Package, Database, Certificate, Trophy, Medal, ChartLineUp, CheckCircle,
   Student, CurrencyCircleDollar, GraduationCap, CreditCard, Handshake, FileText, EnvelopeSimple, Palette,
-  Globe, IdentificationBadge,
+  Globe, IdentificationBadge, Signpost,
 } from '@phosphor-icons/react';
 import { LIGHT_C } from '@/lib/theme';
 
@@ -34,6 +34,7 @@ export const NAV_ITEMS = [
   { id: 'cohorts',       label: 'Cohorts',        Icon: GraduationCap, adminOnly: false },
   { id: 'payments',      label: 'Payments',       Icon: CreditCard,    adminOnly: false },
   { id: 'partners',      label: 'Partners',       Icon: Handshake,     adminOnly: false },
+  { id: 'job_board',     label: 'Job Board',      Icon: Signpost,      adminOnly: false },
   { id: 'applications',  label: 'Applications',   Icon: FileText,      adminOnly: false },
   { id: 'email_templates', label: 'Email Templates', Icon: EnvelopeSimple,       adminOnly: false },
   { id: 'branding',      label: 'Platform',       Icon: Palette,       adminOnly: false },
@@ -48,7 +49,7 @@ export const NAV_GROUPS: { label: string; items: SectionId[] }[] = [
   { label: 'Content',    items: ['courses', 'assignments', 'virtual_experiences', 'certifications', 'learning_paths', 'products', 'data_center'] },
   { label: 'Engagement', items: ['events', 'community', 'announcements', 'promotions', 'schedule', 'recordings'] },
   { label: 'Insights',   items: ['tracking', 'attendance', 'leaderboard', 'badges', 'certificates'] },
-  { label: 'Admin',      items: ['students', 'subscriptions', 'cohorts', 'payments', 'partners', 'applications', 'email_templates', 'branding', 'site'] },
+  { label: 'Admin',      items: ['students', 'subscriptions', 'cohorts', 'payments', 'partners', 'job_board', 'applications', 'email_templates', 'branding', 'site'] },
 ];
 
 // External-page nav links (rendered with same styling as NAV_ITEMS but as <Link> elements)

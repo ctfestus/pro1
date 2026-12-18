@@ -116,7 +116,7 @@ const SECTION_LINES: Partial<Record<SectionId, string>> = {
   recordings:    'Recordings for your courses, once your instructors publish them.',
   community:     'Discussion groups for your cohort.',
   announcements: 'Posts from your instructors and admins.',
-  opportunities: 'Jobs, internships and other openings. You apply on the employer\'s own site or by email.',
+  'job-board': 'Jobs, internships and other openings. You apply on the employer\'s own site or by email.',
   leaderboard:   'How your XP compares with others in your cohort.',
   certificates:  'Certificates you have earned. Download them or add them to LinkedIn.',
   badges:        'Badges you have earned, and the ones still to earn.',
@@ -900,7 +900,7 @@ export default function StudentDashboard() {
             {activeSection === 'data_center' && user && (
               <DataCenterSection C={C} />
             )}
-            {activeSection === 'opportunities' && user && (
+            {activeSection === 'job-board' && user && (
               <OpportunitiesSection C={C} />
             )}
             {activeSection === 'products' && user && (
