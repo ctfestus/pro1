@@ -1350,8 +1350,8 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   // Rich-text questions (authored via the rich editor) carry HTML -- render them sanitized and
   // left-aligned with proper typography. Plain legacy questions keep the centered heading.
   const isRich = /<[a-z][\s\S]*>/i.test(String(q.question ?? ''));
-  // Long plain questions (scenarios) read as one smaller left-aligned block; short ones keep the centered heading.
-  const longPlain = !isRich && String(q.question ?? '').length > 140;
+  // Plain questions of more than one sentence (scenarios) read as left-aligned body text; one-sentence questions keep the centered heading.
+  const longPlain = !isRich && /[.!?]\s+\S/.test(String(q.question ?? ''));
   const heading = isRich ? (
     <>
       <style>{`
@@ -1374,7 +1374,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     </>
   ) : (
     longPlain
-      ? <h2 style={{ fontSize: 17, fontWeight: 600, textAlign: 'left', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.55, color: t.text }}>{q.question}</h2>
+      ? <h2 style={{ fontSize: 14, fontWeight: 400, textAlign: 'left', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.65, color: t.text }}>{q.question}</h2>
       : <h2 style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: leftPanel ? 22 : 28, lineHeight: 1.4, color: t.text }}>{q.question}</h2>
   );
   const sectionName = q.section === 'practical' ? 'Practical / Case study' : q.section === 'technical' ? 'Technical' : '';
