@@ -21,7 +21,7 @@ import { adminClient } from '@/lib/admin-client';
 import { requireUser, isAuthError } from '@/lib/api-auth';
 import { fetchAllRows } from '@/lib/fetch-all-rows';
 import { courseProgressPct } from '@/lib/course-progress';
-import { matchJob, type Finished, type JobMatch, type Teaching } from '@/lib/job-match';
+import { matchJob, type EducationEntry, type EducationRank, type Finished, type JobMatch, type Teaching } from '@/lib/job-match';
 import { JOB_FIELDS, isJobOpen, todayUtc, type Job } from '@/lib/opportunities';
 
 export const dynamic = 'force-dynamic';
@@ -38,9 +38,36 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
 
 type CourseRow = { id: string; title: string | null; slug: string | null; tags: string[] | null; tools: string[] | null };
 
-/** What the student has finished or started that could show the job's skills. */
-async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, skills: string[]): Promise<JobMatch> {
-  const [courses, passedCourses, openCourses, doneVes, donePaths, passedCerts] = await Promise.all([
+type Entry = Record<string, unknown>;
+const entries = (value: unknown): Entry[] => (Array.isArray(value) ? value.filter((v): v is Entry => !!v && typeof v === 'object') : []);
+const str = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+
+/** The roles, projects and listed skills on the student's profile (app/settings), as evidence. */
+function fromProfile(row: { skills?: unknown; work_experience?: unknown; portfolio_items?: unknown } | null): Finished[] {
+  if (!row) return [];
+  const projects = entries(row.portfolio_items).filter(p => str(p.title)).map(p => ({
+    kind: 'project' as const,
+    title: str(p.title),
+    // Saved only as https links (app/settings), checked again here before it becomes a link.
+    ...(str(p.url).startsWith('https://') ? { href: str(p.url) } : {}),
+    labels: strings(p.tools),
+    text: [str(p.description)],
+  }));
+  const roles = entries(row.work_experience).filter(w => str(w.title)).map(w => ({
+    kind: 'work' as const,
+    title: str(w.title),
+    ...(str(w.company) ? { place: str(w.company) } : {}),
+    labels: [],
+    text: [str(w.description)],
+  }));
+  const listed = strings(row.skills);
+  return [...projects, ...roles, ...(listed.length ? [{ kind: 'profile' as const, title: '', labels: listed }] : [])];
+}
+
+/** What the student has finished, started or put on their profile that could show the job's skills and education. */
+async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, job: Job): Promise<JobMatch> {
+  const skills = job.skills;
+  const [courses, passedCourses, openCourses, doneVes, donePaths, passedCerts, profile] = await Promise.all([
     fetchAllRows<CourseRow>((from, to) => db.from('courses').select('id, title, slug, tags, tools', { count: 'exact' })
       .eq('status', 'published').order('id').range(from, to)),
     db.from('course_attempts').select('course_id').eq('student_id', userId).eq('passed', true).not('completed_at', 'is', null),
@@ -48,8 +75,9 @@ async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, ski
     db.from('guided_project_attempts').select('ve_id').eq('student_id', userId).not('completed_at', 'is', null),
     db.from('learning_path_progress').select('learning_path_id').eq('student_id', userId).not('completed_at', 'is', null),
     db.from('certification_attempts').select('certification_id, score').eq('student_id', userId).eq('passed', true).order('score', { ascending: false }),
+    db.from('students').select('skills, work_experience, portfolio_items, education').eq('id', userId).maybeSingle(),
   ]);
-  for (const r of [passedCourses, openCourses, doneVes, donePaths, passedCerts]) if (r.error) throw r.error;
+  for (const r of [passedCourses, openCourses, doneVes, donePaths, passedCerts, profile]) if (r.error) throw r.error;
 
   const veIds = [...new Set((doneVes.data ?? []).map(r => r.ve_id as string))];
   const pathIds = [...new Set((donePaths.data ?? []).map(r => r.learning_path_id as string))];
@@ -85,6 +113,7 @@ async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, ski
     ...(paths.data ?? []).map((r: { id: string; title: string | null; skills: unknown; tools: unknown }) => ({ kind: 'learning_path' as const, title: r.title ?? 'Untitled', href: detailHref('learning_path', r), labels: [...strings(r.skills), ...strings(r.tools)] })),
     ...courses.filter(c => passed.has(c.id)).map(c => ({ kind: 'course' as const, title: c.title ?? 'Untitled', href: detailHref('course', c), labels: [...strings(c.tags), ...strings(c.tools)] })),
   ];
+  const fromProfileRows = fromProfile(profile.data);
   const questionsOf = new Map<string, unknown[]>((questions.data ?? []).map((r: { id: string; questions: unknown }) => [r.id, Array.isArray(r.questions) ? r.questions : []]));
   const teaching: Teaching[] = courses.filter(c => !passed.has(c.id)).map(c => ({
     title: c.title ?? 'Untitled',
@@ -92,7 +121,14 @@ async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, ski
     labels: [...strings(c.tags), ...strings(c.tools)],
     progress: openAttempt.has(c.id) ? courseProgressPct(questionsOf.get(c.id) ?? [], openAttempt.get(c.id) ?? {}) : null,
   }));
-  return matchJob(skills, finished, teaching);
+  const required = job.min_education && job.min_education !== 'none' ? job.min_education as EducationRank : null;
+  return matchJob(skills, [...finished, ...fromProfileRows], teaching, {
+    required,
+    education: entries(profile.data?.education).map((e): EducationEntry => ({
+      school: str(e.school), degree: str(e.degree), field: str(e.field), current: e.current === true,
+    })),
+    empty: !fromProfileRows.length,
+  });
 }
 
 export async function GET(req: NextRequest) {
@@ -114,7 +150,7 @@ export async function GET(req: NextRequest) {
     // The match is extra: if it cannot be worked out, the job still opens without it.
     let match: JobMatch | null = null;
     if (user && job.skills.length) {
-      try { match = await loadMatch(db, user.id, job.skills); } catch (e) { console.error('[opportunities] match failed', e); }
+      try { match = await loadMatch(db, user.id, job); } catch (e) { console.error('[opportunities] match failed', e); }
     }
     return NextResponse.json({ job: open && signedIn ? job : withoutDestination(job), open, signedIn, match });
   }

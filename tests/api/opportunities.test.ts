@@ -41,6 +41,7 @@ const NOTHING_LEARNED = {
   guided_project_attempts: { data: [], error: null },
   learning_path_progress: { data: [], error: null },
   certification_attempts: { data: [], error: null },
+  students: { data: null, error: null },
 };
 
 function signedIn(byTable: Parameters<typeof makeSupabaseStub>[0]) {
@@ -182,6 +183,24 @@ describe('/api/opportunities', () => {
     expect(body.match.level).toBe('medium');
     expect(body.match.skills[0].shown).toEqual({ kind: 'course', title: 'SQL Basics', href: '/sql-basics?catalogueType=course' });
     expect(body.match.skills[1].learn).toEqual({ title: 'Power BI Essentials', href: '/pbi?catalogueType=course', progress: 0 });
+  });
+
+  it('uses the profile for skills and education', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    signedIn({
+      ...NOTHING_LEARNED,
+      job_opportunities: { data: job(id, { skills: ['SQL', 'Python'], min_education: 'bachelor' }), error: null },
+      students: { data: {
+        skills: ['Python'],
+        work_experience: [{ title: 'Data Intern', company: 'Adinkra', description: 'Weekly SQL reports' }],
+        portfolio_items: [],
+        education: [{ degree: 'BSc', field: 'Economics', school: 'University of Ghana', current: false }],
+      }, error: null },
+    });
+    const body = await (await GET(request(`?id=${id}`))).json();
+    expect(body.match.skills.map((s: any) => s.shown?.kind)).toEqual(['work', 'profile']);
+    expect(body.match.education).toEqual({ required: 'bachelor', status: 'met', entry: 'BSc Economics, University of Ghana' });
+    expect(body.match.profileEmpty).toBe(false);
   });
 
   it('opens the job without a match when the match cannot be worked out', async () => {

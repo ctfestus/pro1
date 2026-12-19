@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchJob, namesSkill, type Finished, type Teaching } from '@/lib/job-match';
+import { degreeRank, matchEducation, matchJob, namesSkill, type Finished, type Teaching } from '@/lib/job-match';
 
 const course = (title: string, labels: string[] = []): Finished => ({ kind: 'course', title, href: `/${title}`, labels });
 
@@ -42,5 +42,51 @@ describe('matchJob', () => {
     expect(matchJob(['SQL', 'Excel', 'Tableau', 'Python', 'R'], done, []).level).toBe('strong');
     expect(matchJob(['SQL', 'Python', 'R'], done, []).level).toBe('medium');
     expect(matchJob(['Python'], done, []).level).toBe('low');
+  });
+});
+
+describe('profile evidence', () => {
+  const project: Finished = { kind: 'project', title: 'Loan arrears dashboard', href: 'https://example.com/p', labels: ['Power BI'], text: ['Built in Power BI'] };
+  const role: Finished = { kind: 'work', title: 'Data Intern', place: 'Adinkra', labels: [], text: ['Wrote SQL reports every week'] };
+  const listed: Finished = { kind: 'profile', title: '', labels: ['Python'] };
+
+  it('shows skills from projects, roles and the skills list, after what the platform checked', () => {
+    const m = matchJob(['Power BI', 'SQL', 'Python', 'Excel'], [listed, role, project, course('Excel Fundamentals')], []);
+    expect(m.skills.map(s => s.shown?.kind)).toEqual(['project', 'work', 'profile', 'course']);
+    expect(m.skills[1].shown).toEqual({ kind: 'work', title: 'Data Intern', place: 'Adinkra' });
+  });
+
+  it('prefers a completed course to the skills list for the same skill', () => {
+    const listedSql: Finished = { kind: 'profile', title: '', labels: ['SQL'] };
+    expect(matchJob(['SQL'], [listedSql, course('SQL Basics')], []).skills[0].shown?.kind).toBe('course');
+  });
+
+  it('passes on whether the profile is empty', () => {
+    expect(matchJob(['SQL'], [], [], { education: [], required: null, empty: true }).profileEmpty).toBe(true);
+  });
+});
+
+describe('education', () => {
+  it('reads the level from common degree names', () => {
+    expect(degreeRank('BSc')).toBe(2);
+    expect(degreeRank('B.Sc. (Hons)')).toBe(2);
+    expect(degreeRank('Bachelor of Arts')).toBe(2);
+    expect(degreeRank('HND')).toBe(1);
+    expect(degreeRank('MBA')).toBe(3);
+    expect(degreeRank('PhD')).toBe(4);
+    expect(degreeRank('Certificate in Accounting')).toBeNull();
+  });
+
+  it('meets, studies towards, falls below, cannot tell, or has none', () => {
+    const bsc = { degree: 'BSc', field: 'Economics', school: 'University of Ghana' };
+    expect(matchEducation('bachelor', [bsc])).toEqual({ required: 'bachelor', status: 'met', entry: 'BSc Economics, University of Ghana' });
+    expect(matchEducation('master', [bsc, { degree: 'MSc', field: 'Finance', school: 'KNUST', current: true }]).status).toBe('studying');
+    expect(matchEducation('master', [bsc]).status).toBe('below');
+    expect(matchEducation('bachelor', [{ degree: 'Certificate in Accounting', school: 'ICAG' }]).status).toBe('unclear');
+    expect(matchEducation('diploma', []).status).toBe('missing');
+  });
+
+  it('is left out when the job asks for none', () => {
+    expect(matchJob(['SQL'], [], []).education).toBeNull();
   });
 });

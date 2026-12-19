@@ -9,17 +9,18 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  ArrowRight, ArrowUpRight, Info, Briefcase, CalendarBlank, Certificate, Check, CheckCircle, Circle, CircleDashed, EnvelopeSimple, House,
-  MagnifyingGlass, MapPin, MonitorPlay, Path, SealCheck, Signpost, Sparkle, X,
+  ArrowRight, ArrowUpRight, Info, Briefcase, Buildings, CalendarBlank, Certificate, Check, CheckCircle, Circle, CircleDashed, EnvelopeSimple,
+  GraduationCap, House, MagnifyingGlass, MapPin, MonitorPlay, Path, PresentationChart, Question, SealCheck, Signpost, Sparkle, UserCircle,
+  UserCirclePlus, X,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { signInHref } from '@/lib/auth-redirect';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { LIGHT_C } from '@/lib/theme';
 import {
-  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, hasText, jobHtml, linkHost, todayUtc, workModeLabel, type Job,
+  EMPLOYMENT_TYPES, WORK_MODES, educationLevelLabel, employmentTypeLabel, hasText, jobHtml, linkHost, todayUtc, workModeLabel, type Job,
 } from '@/lib/opportunities';
-import type { JobMatch, MatchKind, SkillMatch } from '@/lib/job-match';
+import type { EducationMatch, JobMatch, MatchKind, SkillMatch } from '@/lib/job-match';
 import { MenuSelect } from '@/components/MenuSelect';
 import { formatDateKey } from '@/components/DatePicker';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
@@ -468,11 +469,16 @@ export function JobDetails({ job, open, check, signedIn, match, C, onRetry, onCl
 // to sign in.
 const GOLD = '#D08C24';
 const LEVELS = {
-  strong: { step: 3, note: 'Your courses and certificates show most of the skills this job asks for.' },
-  medium: { step: 2, note: 'Your learning shows some of the skills this job asks for.' },
-  low: { step: 1, note: 'You have not covered these skills on the platform yet.' },
+  strong: { step: 3, note: 'Your learning and profile show most of the skills this job asks for.' },
+  medium: { step: 2, note: 'Your learning and profile show some of the skills this job asks for.' },
+  low: { step: 1, note: 'Your learning and profile do not show these skills yet.' },
 } as const;
-const KIND_ICON: Record<MatchKind, typeof Certificate> = { certification: Certificate, virtual_experience: Briefcase, learning_path: Path, course: MonitorPlay };
+const KIND_ICON: Record<MatchKind, typeof Certificate> = {
+  certification: Certificate, virtual_experience: Briefcase, learning_path: Path, course: MonitorPlay,
+  project: PresentationChart, work: Buildings, profile: UserCircle,
+};
+/** The profile's Experience tab, where skills and education are added. */
+const PROFILE_HREF = '/settings?tab=experience';
 /** Long enough to read "Analyzing" even when the answer is already in. */
 const ANALYZING_MS = 1200;
 const SWEEP_CSS = `@keyframes job-match-sweep { 0%, 100% { left: 8%; } 50% { left: 92%; } }
@@ -535,6 +541,14 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
           : analyzing ? 'Checking your courses, experiences and certificates against the skills this job asks for.'
             : 'Sign in to see which of these skills your courses and certificates already show.'}
       </p>
+      {result?.profileEmpty && (
+        <p className="mt-3 flex items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-[13px]" style={{ background: C.pill, color: C.text }}>
+          <UserCirclePlus className="h-5 w-5 flex-none" weight="duotone" />
+          <span>Add your experience, skills and projects to your profile for a fuller match.{' '}
+            <a href={PROFILE_HREF} className="font-bold underline">Update your profile</a>
+          </span>
+        </p>
+      )}
       {!analyzing && (
         <div className="mt-3.5 flex gap-2">
           {result ? (
@@ -552,15 +566,66 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
         // The match is a guide, never a bar to clear: students should apply whatever it says.
         <p className="mt-3 flex items-start gap-1.5 text-xs leading-[18px]" style={{ color: C.muted }}>
           <Info className="mt-px h-3.5 w-3.5 flex-none" weight="bold" />
-          <span>This match is based only on your learning on this platform, not your full experience. Whatever your match, you can still apply.</span>
+          <span>This match uses your learning on this platform and what you have added to your profile, not your full experience. Whatever your match, you can still apply.</span>
         </p>
       )}
       {result && showing && (
-        <ul className="mt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
-          {result.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}
-        </ul>
+        <div className="mt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
+          {result.education && <>
+            <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Education</p>
+            <EducationRow education={result.education} edge={edge} C={C} />
+            <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Skills</p>
+          </>}
+          <ul>{result.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}</ul>
+        </div>
       )}
     </section>
+  );
+}
+
+/** Neutral wording whatever the result: the requirement is the employer's, the decision theirs. */
+function EducationRow({ education, edge, C }: { education: EducationMatch; edge: string; C: C }) {
+  const { status, entry } = education;
+  const StateIcon = status === 'met' ? CheckCircle : status === 'studying' ? CircleDashed : status === 'unclear' ? Question : Circle;
+  const detail = status === 'met' || status === 'below' ? `You have ${entry}`
+    : status === 'studying' ? `You are studying for ${entry}`
+      : status === 'unclear' ? `We could not tell the level of ${entry}. Check the qualifications above.`
+        : 'No education on your profile yet.';
+  return (
+    <div className="flex items-start gap-3 py-3">
+      <StateIcon className="mt-px h-[22px] w-[22px] flex-none" weight={status === 'met' ? 'fill' : 'regular'} color={status === 'met' ? C.green : C.faint} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-bold" style={{ color: C.text }}>{educationLevelLabel(education.required)} asked for</p>
+        <div className="mt-0.5 flex items-start gap-1.5 text-[13px]" style={{ color: C.muted }}>
+          <GraduationCap className="mt-[3px] h-3.5 w-3.5 flex-none" weight="duotone" /><span>{detail}</span>
+        </div>
+        {status === 'missing' && <ProfileLink edge={edge} C={C}>Add your education to your profile</ProfileLink>}
+      </div>
+    </div>
+  );
+}
+
+function ProfileLink({ children, edge, C }: { children: string; edge: string; C: C }) {
+  return (
+    <a href={PROFILE_HREF} className="mt-1 inline-block text-xs font-semibold hover:opacity-80" style={{ color: C.muted, borderBottom: `1px dashed ${edge}` }}>
+      {children}
+    </a>
+  );
+}
+
+function Evidence({ shown, edge, C }: { shown: NonNullable<SkillMatch['shown']>; edge: string; C: C }) {
+  const link = { color: C.text, borderBottom: `1px solid ${edge}` };
+  const title = shown.href
+    ? <a href={shown.href} className="font-semibold" style={link} {...(shown.href.startsWith('https://') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{shown.title}</a>
+    : <span className="font-semibold" style={{ color: C.text }}>{shown.title}</span>;
+  if (shown.kind === 'profile') return <span>Listed on your profile</span>;
+  if (shown.kind === 'work') return <span>From your role as {shown.title}{shown.place && <> at {shown.place}</>}</span>;
+  if (shown.kind === 'project') return <span>Used in your project {title}</span>;
+  return (
+    <span>
+      {shown.kind === 'certification' ? 'Passed' : 'Completed'} {title}
+      {shown.score !== undefined && <> with {shown.score}%</>}
+    </span>
   );
 }
 
@@ -569,7 +634,6 @@ function SkillRow({ row, first, edge, C }: { row: SkillMatch; first: boolean; ed
   const learn = row.learn;
   const KindIcon = shown ? KIND_ICON[shown.kind] : MonitorPlay;
   const StateIcon = shown ? CheckCircle : learn?.progress != null ? CircleDashed : Circle;
-  const link = { color: C.text, borderBottom: `1px solid ${edge}` };
   return (
     <li className="flex items-start gap-3 py-3" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
       <StateIcon className="mt-px h-[22px] w-[22px] flex-none" weight={shown ? 'fill' : 'regular'} color={shown ? C.green : C.faint} />
@@ -577,13 +641,7 @@ function SkillRow({ row, first, edge, C }: { row: SkillMatch; first: boolean; ed
         <p className="text-[15px] font-bold" style={{ color: C.text }}>{row.skill}</p>
         <div className="mt-0.5 flex items-start gap-1.5 text-[13px]" style={{ color: C.muted }}>
           {(shown || learn) && <KindIcon className="mt-[3px] h-3.5 w-3.5 flex-none" weight="duotone" />}
-          {shown ? (
-            <span>
-              {shown.kind === 'certification' ? 'Passed' : 'Completed'}{' '}
-              <a href={shown.href} className="font-semibold" style={link}>{shown.title}</a>
-              {shown.score !== undefined && <> with {shown.score}%</>}
-            </span>
-          ) : learn ? (
+          {shown ? <Evidence shown={shown} edge={edge} C={C} /> : learn ? (
             <span>{learn.title}{learn.progress !== null && ', in progress'}</span>
           ) : (
             <span>Not taught on the platform yet</span>
@@ -594,6 +652,7 @@ function SkillRow({ row, first, edge, C }: { row: SkillMatch; first: boolean; ed
             <span className="block h-full" style={{ width: `${learn.progress}%`, background: '#3E93FF' }} />
           </span>
         )}
+        {!shown && <div><ProfileLink edge={edge} C={C}>Have this skill? Add it to your profile</ProfileLink></div>}
       </div>
       {learn && (
         <a href={learn.href} className="inline-flex h-[34px] flex-none items-center gap-1.5 self-center whitespace-nowrap rounded-[10px] px-3 text-[13px] font-semibold hover:opacity-80"

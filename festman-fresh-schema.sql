@@ -8924,6 +8924,8 @@ CREATE TABLE IF NOT EXISTS public.job_opportunities (
   responsibilities  text        NOT NULL,
   qualifications    text,
   skills            text[]      NOT NULL DEFAULT '{}',
+  -- migration 261: the lowest education the job asks for; NULL or 'none' means none shown.
+  min_education     text        CHECK (min_education IS NULL OR min_education IN ('none','diploma','bachelor','master')),
   application_url   text        CHECK (application_url ~ '^https://[^/?#@[:space:]]+\.[^/?#@[:space:]]+([/?#][^[:space:]]*)?$'),
   application_email text        CHECK (application_email ~ '^[^[:space:]@<>()",;:?&=/\\]+@[^[:space:]@<>()",;:?&=/\\]+\.[^[:space:]@<>()",;:?&=/\\]+$'),
   search_text       text        NOT NULL DEFAULT '',

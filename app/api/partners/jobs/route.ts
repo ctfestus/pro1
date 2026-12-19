@@ -32,6 +32,7 @@ function formFrom(body: Record<string, unknown>): JobForm {
     responsibilities: text(body.responsibilities),
     qualifications: text(body.qualifications),
     skills: Array.isArray(body.skills) ? body.skills : [],
+    min_education: text(body.min_education),
     apply_method: body.apply_method === 'email' ? 'email' : 'link',
     apply_to: text(body.apply_to),
   };

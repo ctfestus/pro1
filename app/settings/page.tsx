@@ -59,6 +59,9 @@ export default function SettingsPage() {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user) { window.location.href = '/auth'; return; }
       setAccessToken(session.access_token);
+      // ?tab=experience opens that tab: the job board's How you match links there.
+      const tab = STEPS.find(([id]) => id === new URLSearchParams(window.location.search).get('tab'));
+      if (tab) setStep(tab[0]);
       const [{ data: { user } }, { data: studentProfile }] = await Promise.all([
         supabase.auth.getUser(),
         supabase.from('students').select('full_name, bio, avatar_url, country, city, social_links, username, education, work_experience, skills, portfolio_items').eq('id', session.user.id).single(),
