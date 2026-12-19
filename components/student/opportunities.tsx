@@ -9,7 +9,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  ArrowUpRight, Briefcase, CalendarBlank, Check, EnvelopeSimple, House, MagnifyingGlass, MapPin, SealCheck, Signpost, X,
+  ArrowRight, ArrowUpRight, Briefcase, CalendarBlank, Certificate, Check, CheckCircle, Circle, CircleDashed, EnvelopeSimple, House,
+  MagnifyingGlass, MapPin, MonitorPlay, Path, SealCheck, Signpost, Sparkle, X,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { signInHref } from '@/lib/auth-redirect';
@@ -18,6 +19,7 @@ import { LIGHT_C } from '@/lib/theme';
 import {
   EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, hasText, jobHtml, linkHost, todayUtc, workModeLabel, type Job,
 } from '@/lib/opportunities';
+import type { JobMatch, MatchKind, SkillMatch } from '@/lib/job-match';
 import { MenuSelect } from '@/components/MenuSelect';
 import { formatDateKey } from '@/components/DatePicker';
 import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
@@ -97,7 +99,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
   const [query, setQuery] = useState('');
   const [retry, setRetry] = useState(0);
   // Apply waits for the recheck: the list may be older than a close or a changed link.
-  const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check; signedIn: boolean } | null>(null);
+  const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check; signedIn: boolean; match?: JobMatch | null } | null>(null);
   // Bumped by every new search, so a Show more that answers after the filters changed is dropped.
   const listRun = useRef(0);
 
@@ -174,7 +176,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
     try {
       const { res, json } = await fetchJob(job.id);
       if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { ...d, open: false, check: 'done' } : d));
-      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn } : d));
+      else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn, match: json.match ?? null } : d));
       else failed();
     } catch {
       failed();
@@ -191,7 +193,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
     const rest = params.toString();
     window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
     fetchJob(id)
-      .then(({ res, json }) => { if (res.ok) setDetail({ job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn }); })
+      .then(({ res, json }) => { if (res.ok) setDetail({ job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn, match: json.match ?? null }); })
       .catch(() => { /* the list is still there to pick the job from */ });
   }, []);
 
@@ -275,7 +277,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
       )}
 
       {detail && typeof document !== 'undefined' && createPortal(
-        <JobDetails job={detail.job} open={detail.open} check={detail.check} signedIn={detail.signedIn} C={C} onRetry={() => openDetail(detail.job)} onClose={() => setDetail(null)} />,
+        <JobDetails job={detail.job} open={detail.open} check={detail.check} signedIn={detail.signedIn} match={detail.match} C={C} onRetry={() => openDetail(detail.job)} onClose={() => setDetail(null)} />,
         document.body,
       )}
     </div>
@@ -337,8 +339,8 @@ function RichText({ value, list, C }: { value: string | null; list: boolean; C: 
 
 export type Check = 'checking' | 'done' | 'failed';
 
-export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: {
-  job: Job; open: boolean; check: Check; signedIn: boolean; C: C; onRetry: () => void; onClose: () => void;
+export function JobDetails({ job, open, check, signedIn, match, C, onRetry, onClose }: {
+  job: Job; open: boolean; check: Check; signedIn: boolean; match?: JobMatch | null; C: C; onRetry: () => void; onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
@@ -382,6 +384,8 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
             ))}
           </ul>
           {open && <div className="mt-3"><Closes deadline={job.deadline} C={C} /></div>}
+          {match ? <MatchCard match={match} C={C} />
+            : check === 'done' && !signedIn && open && job.skills.length > 0 && <MatchCard visitorJobId={job.id} C={C} />}
 
           <h3 className={`mt-6 ${heading}`} style={headingStyle}>About the role</h3>
           <RichText value={job.description} list={false} C={C} />
@@ -396,7 +400,8 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
             <RichText value={job.qualifications} list C={C} />
           </>}
 
-          {job.skills.length > 0 && <>
+          {/* The match lists the same skills, each with what shows it. */}
+          {job.skills.length > 0 && !match && <>
             <h3 className={`mt-6 ${heading}`} style={headingStyle}>Skills</h3>
             <div className="flex flex-wrap gap-1.5">
               {job.skills.map(skill => (
@@ -450,5 +455,107 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
         </div>
       </aside>
     </div>
+  );
+}
+
+// How you match: the student's level on this job, opened into a row per skill with what shows it
+// (lib/job-match). A visitor gets the same card asking them to sign in.
+const GOLD = '#D08C24';
+const LEVELS = {
+  strong: { step: 3, title: 'you are ready to apply', note: 'Your courses and certificates show most of the skills this job asks for.' },
+  medium: { step: 2, title: 'review the details', note: 'Your learning shows some of the skills this job asks for.' },
+  early: { step: 1, title: 'here is where to start', note: 'You have not covered these skills on the platform yet.' },
+} as const;
+const KIND_ICON: Record<MatchKind, typeof Certificate> = { certification: Certificate, virtual_experience: Briefcase, learning_path: Path, course: MonitorPlay };
+
+function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?: string; C: C }) {
+  const [showing, setShowing] = useState(false);
+  const light = C.page === LIGHT_C.page;
+  const edge = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.18)';
+  const tone = light ? '#56687A' : '#8FA3B8';
+  const level = match ? LEVELS[match.level] : null;
+  const action = 'inline-flex h-[42px] flex-none items-center gap-2 rounded-xl px-4 text-sm font-semibold hover:opacity-80';
+
+  return (
+    <section className="mt-6 rounded-xl px-[18px] pt-[18px] pb-4" style={{ border: `1px solid ${edge}` }} aria-label="How you match">
+      <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: C.text }}>
+        <span className="h-[18px] w-[18px] flex-none rounded-[3px]" style={{ background: 'linear-gradient(135deg, #E3A33B 50%, #C47F1A 50%)' }} />
+        How you match
+        {level && (
+          <span className="relative ml-auto flex w-24 flex-none items-center gap-[3px]" role="img" aria-label={`Match ${match!.level}`}>
+            {[1, 2, 3].map(i => (
+              <span key={i} className={`h-2 flex-1 ${i === 1 ? 'rounded-l' : i === 3 ? 'rounded-r' : ''}`} style={{ background: i <= level.step ? tone : C.pill }} />
+            ))}
+            <span className="absolute top-1/2 grid h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"
+              style={{ left: `${[17, 50, 83][level.step - 1]}%`, background: tone, border: `2px solid ${C.card}` }}>
+              <Sparkle className="h-3.5 w-3.5" weight="fill" color="#fff" />
+            </span>
+          </span>
+        )}
+      </div>
+      <h3 className="mt-2 text-xl font-black leading-tight" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>
+        {level ? <>Your match is <span style={{ color: tone }}>{match!.level}</span>, {level.title}</> : 'See how your learning matches this job'}
+      </h3>
+      <p className="mt-1.5 text-sm" style={{ color: C.muted }}>
+        {level ? level.note : 'Sign in to see which of these skills your courses and certificates already show.'}
+      </p>
+      <div className="mt-3.5 flex gap-2">
+        {match ? (
+          <button type="button" onClick={() => setShowing(v => !v)} aria-expanded={showing} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
+            <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />{showing ? 'Hide match details' : 'Show match details'}
+          </button>
+        ) : (
+          <Link href={signInHref(`/student?job=${visitorJobId}#job-board`)} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
+            <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />Sign in to see your match
+          </Link>
+        )}
+      </div>
+      {match && showing && (
+        <ul className="mt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
+          {match.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function SkillRow({ row, first, edge, C }: { row: SkillMatch; first: boolean; edge: string; C: C }) {
+  const shown = row.shown;
+  const learn = row.learn;
+  const KindIcon = shown ? KIND_ICON[shown.kind] : MonitorPlay;
+  const StateIcon = shown ? CheckCircle : learn?.progress != null ? CircleDashed : Circle;
+  const link = { color: C.text, borderBottom: `1px solid ${edge}` };
+  return (
+    <li className="flex items-start gap-3 py-3" style={first ? undefined : { borderTop: `1px solid ${C.divider}` }}>
+      <StateIcon className="mt-px h-[22px] w-[22px] flex-none" weight={shown ? 'fill' : 'regular'} color={shown ? C.green : C.faint} />
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-bold" style={{ color: C.text }}>{row.skill}</p>
+        <div className="mt-0.5 flex items-start gap-1.5 text-[13px]" style={{ color: C.muted }}>
+          {(shown || learn) && <KindIcon className="mt-[3px] h-3.5 w-3.5 flex-none" weight="duotone" />}
+          {shown ? (
+            <span>
+              {shown.kind === 'certification' ? 'Passed' : 'Completed'}{' '}
+              <a href={shown.href} className="font-semibold" style={link}>{shown.title}</a>
+              {shown.score !== undefined && <> with {shown.score}%</>}
+            </span>
+          ) : learn ? (
+            <span>{learn.title}{learn.progress !== null && ', in progress'}</span>
+          ) : (
+            <span>Not taught on the platform yet</span>
+          )}
+        </div>
+        {learn && learn.progress !== null && (
+          <span className="mt-1.5 block h-1 w-[90px] overflow-hidden rounded" style={{ background: C.pill }}>
+            <span className="block h-full" style={{ width: `${learn.progress}%`, background: '#3E93FF' }} />
+          </span>
+        )}
+      </div>
+      {learn && (
+        <a href={learn.href} className="inline-flex h-[34px] flex-none items-center gap-1.5 self-center whitespace-nowrap rounded-[10px] px-3 text-[13px] font-semibold hover:opacity-80"
+          style={{ background: C.pill, color: C.text }}>
+          {learn.progress !== null ? 'Continue' : 'Learn'}<ArrowRight className="h-3.5 w-3.5" weight="bold" />
+        </a>
+      )}
+    </li>
   );
 }

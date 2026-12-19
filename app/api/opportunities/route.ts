@@ -4,7 +4,9 @@
 //                                       of every open job for the location filter.
 // GET ?id=                              one job, open or not, so details opened from a list
 //                                       loaded earlier can say the job has since closed. A
-//                                       closed job comes without its link or email.
+//                                       closed job comes without its link or email. A
+//                                       signed-in caller also gets `match`: how their learning
+//                                       shows the job's skills (lib/job-match).
 //
 // Anyone may read, so the public /job-board page and shared links show the jobs. Applying needs an
 // account: only a signed-in caller gets a job's link or email; everyone else gets them as null
@@ -17,6 +19,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminClient } from '@/lib/admin-client';
 import { requireUser, isAuthError } from '@/lib/api-auth';
+import { fetchAllRows } from '@/lib/fetch-all-rows';
+import { courseProgressPct } from '@/lib/course-progress';
+import { matchJob, type Finished, type JobMatch, type Teaching } from '@/lib/job-match';
 import { JOB_FIELDS, isJobOpen, todayUtc, type Job } from '@/lib/opportunities';
 
 export const dynamic = 'force-dynamic';
@@ -27,8 +32,73 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A job without where to apply, for a visitor who has not signed in or a job that has closed. */
 const withoutDestination = (job: Job): Job => ({ ...job, application_url: null, application_email: null });
 
+const detailHref = (kind: string, row: { id: string; slug?: string | null }) =>
+  `/${encodeURIComponent(kind === 'learning_path' ? row.id : row.slug || row.id)}?catalogueType=${kind}`;
+const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+
+type CourseRow = { id: string; title: string | null; slug: string | null; tags: string[] | null; tools: string[] | null };
+
+/** What the student has finished or started that could show the job's skills. */
+async function loadMatch(db: ReturnType<typeof adminClient>, userId: string, skills: string[]): Promise<JobMatch> {
+  const [courses, passedCourses, openCourses, doneVes, donePaths, passedCerts] = await Promise.all([
+    fetchAllRows<CourseRow>((from, to) => db.from('courses').select('id, title, slug, tags, tools', { count: 'exact' })
+      .eq('status', 'published').order('id').range(from, to)),
+    db.from('course_attempts').select('course_id').eq('student_id', userId).eq('passed', true).not('completed_at', 'is', null),
+    db.from('course_attempts').select('course_id, answers, updated_at').eq('student_id', userId).is('completed_at', null).order('updated_at', { ascending: false }),
+    db.from('guided_project_attempts').select('ve_id').eq('student_id', userId).not('completed_at', 'is', null),
+    db.from('learning_path_progress').select('learning_path_id').eq('student_id', userId).not('completed_at', 'is', null),
+    db.from('certification_attempts').select('certification_id, score').eq('student_id', userId).eq('passed', true).order('score', { ascending: false }),
+  ]);
+  for (const r of [passedCourses, openCourses, doneVes, donePaths, passedCerts]) if (r.error) throw r.error;
+
+  const veIds = [...new Set((doneVes.data ?? []).map(r => r.ve_id as string))];
+  const pathIds = [...new Set((donePaths.data ?? []).map(r => r.learning_path_id as string))];
+  const bestScore = new Map<string, number>();
+  for (const r of passedCerts.data ?? []) if (!bestScore.has(r.certification_id)) bestScore.set(r.certification_id, r.score);
+  const certIds = [...bestScore.keys()];
+  // The latest unfinished attempt per course is the one its progress bar shows.
+  const openAttempt = new Map<string, Record<string, unknown>>();
+  for (const r of openCourses.data ?? []) if (!openAttempt.has(r.course_id)) openAttempt.set(r.course_id, r.answers ?? {});
+  const openIds = [...openAttempt.keys()];
+  const none = Promise.resolve({ data: [], error: null });
+
+  const [ves, paths, certs, certificates, questions] = await Promise.all([
+    veIds.length ? db.from('virtual_experiences').select('id, title, slug, tags, tools').in('id', veIds).eq('status', 'published') : none,
+    pathIds.length ? db.from('learning_paths').select('id, title, skills, tools').in('id', pathIds).eq('status', 'published') : none,
+    certIds.length ? db.from('certifications').select('id, title, slug, skill_areas').in('id', certIds).eq('status', 'published') : none,
+    certIds.length ? db.from('certificates').select('id, certification_id').eq('student_id', userId).eq('revoked', false).in('certification_id', certIds) : none,
+    openIds.length ? db.from('courses').select('id, questions').in('id', openIds).eq('status', 'published') : none,
+  ]);
+  for (const r of [ves, paths, certs, certificates, questions]) if (r.error) throw r.error;
+
+  const certificateOf = new Map<string, string>((certificates.data ?? []).map((r: { id: string; certification_id: string }) => [r.certification_id, r.id]));
+  const passed = new Set((passedCourses.data ?? []).map(r => r.course_id as string));
+  const finished: Finished[] = [
+    ...(certs.data ?? []).map((r: { id: string; title: string | null; slug: string | null; skill_areas: unknown }) => ({
+      kind: 'certification' as const,
+      title: r.title ?? 'Untitled',
+      href: certificateOf.has(r.id) ? `/certificate/${certificateOf.get(r.id)}` : detailHref('certification', r),
+      labels: (Array.isArray(r.skill_areas) ? r.skill_areas : []).map((a: { name?: unknown }) => (typeof a?.name === 'string' ? a.name : '')).filter(Boolean),
+      score: bestScore.get(r.id),
+    })),
+    ...(ves.data ?? []).map((r: CourseRow) => ({ kind: 'virtual_experience' as const, title: r.title ?? 'Untitled', href: detailHref('virtual_experience', r), labels: [...strings(r.tags), ...strings(r.tools)] })),
+    ...(paths.data ?? []).map((r: { id: string; title: string | null; skills: unknown; tools: unknown }) => ({ kind: 'learning_path' as const, title: r.title ?? 'Untitled', href: detailHref('learning_path', r), labels: [...strings(r.skills), ...strings(r.tools)] })),
+    ...courses.filter(c => passed.has(c.id)).map(c => ({ kind: 'course' as const, title: c.title ?? 'Untitled', href: detailHref('course', c), labels: [...strings(c.tags), ...strings(c.tools)] })),
+  ];
+  const questionsOf = new Map<string, unknown[]>((questions.data ?? []).map((r: { id: string; questions: unknown }) => [r.id, Array.isArray(r.questions) ? r.questions : []]));
+  const teaching: Teaching[] = courses.filter(c => !passed.has(c.id)).map(c => ({
+    title: c.title ?? 'Untitled',
+    href: detailHref('course', c),
+    labels: [...strings(c.tags), ...strings(c.tools)],
+    progress: openAttempt.has(c.id) ? courseProgressPct(questionsOf.get(c.id) ?? [], openAttempt.get(c.id) ?? {}) : null,
+  }));
+  return matchJob(skills, finished, teaching);
+}
+
 export async function GET(req: NextRequest) {
-  const signedIn = !!req.headers.get('authorization') && !isAuthError(await requireUser(req));
+  const auth = req.headers.get('authorization') ? await requireUser(req) : null;
+  const user = auth && !isAuthError(auth) ? auth.user : null;
+  const signedIn = !!user;
   const params = req.nextUrl.searchParams;
   const today = todayUtc();
   const db = adminClient();
@@ -41,7 +111,12 @@ export async function GET(req: NextRequest) {
     if (!data) return NextResponse.json({ error: 'This opportunity no longer exists.' }, { status: 404 });
     const job = data as unknown as Job;
     const open = isJobOpen(job, today);
-    return NextResponse.json({ job: open && signedIn ? job : withoutDestination(job), open, signedIn });
+    // The match is extra: if it cannot be worked out, the job still opens without it.
+    let match: JobMatch | null = null;
+    if (user && job.skills.length) {
+      try { match = await loadMatch(db, user.id, job.skills); } catch (e) { console.error('[opportunities] match failed', e); }
+    }
+    return NextResponse.json({ job: open && signedIn ? job : withoutDestination(job), open, signedIn, match });
   }
 
   const page = Math.max(0, Number.parseInt(params.get('page') ?? '0', 10) || 0);

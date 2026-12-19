@@ -34,6 +34,15 @@ function asStudent() {
   });
 }
 
+/** A student with nothing finished or started, for the match a signed-in job lookup works out. */
+const NOTHING_LEARNED = {
+  courses: { data: [], count: 0, error: null },
+  course_attempts: { data: [], error: null },
+  guided_project_attempts: { data: [], error: null },
+  learning_path_progress: { data: [], error: null },
+  certification_attempts: { data: [], error: null },
+};
+
 function signedIn(byTable: Parameters<typeof makeSupabaseStub>[0]) {
   asStudent();
   mockAdminClient.mockReturnValue(makeSupabaseStub(byTable) as any);
@@ -137,7 +146,7 @@ describe('/api/opportunities', () => {
 
   it('returns one job with whether it is still open', async () => {
     const id = '11111111-2222-3333-4444-555555555555';
-    signedIn({ job_opportunities: [
+    signedIn({ ...NOTHING_LEARNED, job_opportunities: [
       { data: job(id, { deadline: '2020-01-01' }), error: null },
       { data: job(id, { status: 'closed' }), error: null },
       { data: job(id), error: null },
@@ -150,6 +159,46 @@ describe('/api/opportunities', () => {
     const live = await (await GET(request(`?id=${id}`))).json();
     expect(live.open).toBe(true);
     expect(live.job.application_url).toBe('https://acme.com/jobs/1');
+  });
+
+  it('tells a signed-in student how their learning matches the job', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    signedIn({
+      ...NOTHING_LEARNED,
+      job_opportunities: { data: job(id, { skills: ['SQL', 'Power BI'] }), error: null },
+      courses: [
+        { data: [
+          { id: 'c1', title: 'SQL Basics', slug: 'sql-basics', tags: ['SQL'], tools: [] },
+          { id: 'c2', title: 'Power BI Essentials', slug: 'pbi', tags: [], tools: ['Power BI'] },
+        ], count: 2, error: null },
+        { data: [{ id: 'c2', questions: [] }], error: null },
+      ],
+      course_attempts: [
+        { data: [{ course_id: 'c1' }], error: null },
+        { data: [{ course_id: 'c2', answers: {}, updated_at: '2026-12-01' }], error: null },
+      ],
+    });
+    const body = await (await GET(request(`?id=${id}`))).json();
+    expect(body.match.level).toBe('medium');
+    expect(body.match.skills[0].shown).toEqual({ kind: 'course', title: 'SQL Basics', href: '/sql-basics?catalogueType=course' });
+    expect(body.match.skills[1].learn).toEqual({ title: 'Power BI Essentials', href: '/pbi?catalogueType=course', progress: 0 });
+  });
+
+  it('opens the job without a match when the match cannot be worked out', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    signedIn({ ...NOTHING_LEARNED, job_opportunities: { data: job(id), error: null }, course_attempts: { data: null, error: { message: 'down' } } });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const body = await (await GET(request(`?id=${id}`))).json();
+    expect(body.job.id).toBe(id);
+    expect(body.match).toBeNull();
+  });
+
+  it('gives a visitor no match', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    mockAdminClient.mockReturnValue(makeSupabaseStub({ job_opportunities: { data: job(id), error: null } }) as any);
+    const body = await (await GET(request(`?id=${id}`, false))).json();
+    expect(body.signedIn).toBe(false);
+    expect(body.match).toBeNull();
   });
 
   it('answers not found for a missing or malformed id', async () => {
