@@ -1350,6 +1350,8 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   // Rich-text questions (authored via the rich editor) carry HTML -- render them sanitized and
   // left-aligned with proper typography. Plain legacy questions keep the centered heading.
   const isRich = /<[a-z][\s\S]*>/i.test(String(q.question ?? ''));
+  // Long plain questions (scenarios) read as one smaller left-aligned block; short ones keep the centered heading.
+  const longPlain = !isRich && String(q.question ?? '').length > 140;
   const heading = isRich ? (
     <>
       <style>{`
@@ -1371,12 +1373,14 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
       <div className="cert-q-rich" style={{ marginBottom: leftPanel ? 20 : 26, color: t.text }} dangerouslySetInnerHTML={{ __html: sanitizeQuestionContent(q.question) }} />
     </>
   ) : (
-    <h2 style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: leftPanel ? 22 : 28, lineHeight: 1.4, color: t.text }}>{q.question}</h2>
+    longPlain
+      ? <h2 style={{ fontSize: 17, fontWeight: 600, textAlign: 'left', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.55, color: t.text }}>{q.question}</h2>
+      : <h2 style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: leftPanel ? 22 : 28, lineHeight: 1.4, color: t.text }}>{q.question}</h2>
   );
   const sectionName = q.section === 'practical' ? 'Practical / Case study' : q.section === 'technical' ? 'Technical' : '';
   const Title = (
     <>
-      {sectionName && <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: accentColor, marginBottom: 8, textAlign: isRich ? 'left' : 'center' }}>{sectionName} section</div>}
+      {sectionName && <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.07em', textTransform: 'uppercase', color: accentColor, marginBottom: 8, textAlign: isRich || longPlain ? 'left' : 'center' }}>{sectionName} section</div>}
       {heading}
     </>
   );
