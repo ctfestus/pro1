@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
-  ArrowRight, ArrowUpRight, Briefcase, CalendarBlank, Certificate, Check, CheckCircle, Circle, CircleDashed, EnvelopeSimple, House,
+  ArrowRight, ArrowUpRight, Info, Briefcase, CalendarBlank, Certificate, Check, CheckCircle, Circle, CircleDashed, EnvelopeSimple, House,
   MagnifyingGlass, MapPin, MonitorPlay, Path, SealCheck, Signpost, Sparkle, X,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
@@ -100,6 +100,8 @@ export function OpportunitiesSection({ C }: { C: C }) {
   const [retry, setRetry] = useState(0);
   // Apply waits for the recheck: the list may be older than a close or a changed link.
   const [detail, setDetail] = useState<{ job: Job; open: boolean; check: Check; signedIn: boolean; match?: JobMatch | null } | null>(null);
+  // From the list: lets details opened by a signed-in student show the match being worked out.
+  const [signedIn, setSignedIn] = useState(false);
   // Bumped by every new search, so a Show more that answers after the filters changed is dropped.
   const listRun = useRef(0);
 
@@ -123,6 +125,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(json.error || 'Could not load jobs.');
+    setSignedIn(!!json.signedIn);
     return json as { jobs: Job[]; hasMore: boolean; locations: string[] };
   }
 
@@ -171,7 +174,7 @@ export function OpportunitiesSection({ C }: { C: C }) {
   }
 
   async function openDetail(job: Job) {
-    setDetail({ job, open: true, check: 'checking', signedIn: false });
+    setDetail({ job, open: true, check: 'checking', signedIn });
     const failed = () => setDetail(d => (d?.job.id === job.id ? { ...d, check: 'failed' } : d));
     try {
       const { res, json } = await fetchJob(job.id);
@@ -384,7 +387,8 @@ export function JobDetails({ job, open, check, signedIn, match, C, onRetry, onCl
             ))}
           </ul>
           {open && <div className="mt-3"><Closes deadline={job.deadline} C={C} /></div>}
-          {match ? <MatchCard match={match} C={C} />
+          {/* One card throughout, so it can move from analyzing to the result. */}
+          {match || (check === 'checking' && signedIn && job.skills.length > 0) ? <MatchCard match={match ?? undefined} C={C} />
             : check === 'done' && !signedIn && open && job.skills.length > 0 && <MatchCard visitorJobId={job.id} C={C} />}
 
           <h3 className={`mt-6 ${heading}`} style={headingStyle}>About the role</h3>
@@ -459,60 +463,101 @@ export function JobDetails({ job, open, check, signedIn, match, C, onRetry, onCl
 }
 
 // How you match: the student's level on this job, opened into a row per skill with what shows it
-// (lib/job-match). A visitor gets the same card asking them to sign in.
+// (lib/job-match). While the match is worked out the card says so, with the marker sweeping the
+// bar; then the marker slides to the level and the bar fills. A visitor gets the card asking them
+// to sign in.
 const GOLD = '#D08C24';
 const LEVELS = {
-  strong: { step: 3, title: 'you are ready to apply', note: 'Your courses and certificates show most of the skills this job asks for.' },
-  medium: { step: 2, title: 'review the details', note: 'Your learning shows some of the skills this job asks for.' },
-  early: { step: 1, title: 'here is where to start', note: 'You have not covered these skills on the platform yet.' },
+  strong: { step: 3, note: 'Your courses and certificates show most of the skills this job asks for.' },
+  medium: { step: 2, note: 'Your learning shows some of the skills this job asks for.' },
+  low: { step: 1, note: 'You have not covered these skills on the platform yet.' },
 } as const;
 const KIND_ICON: Record<MatchKind, typeof Certificate> = { certification: Certificate, virtual_experience: Briefcase, learning_path: Path, course: MonitorPlay };
+/** Long enough to read "Analyzing" even when the answer is already in. */
+const ANALYZING_MS = 1200;
+const SWEEP_CSS = `@keyframes job-match-sweep { 0%, 100% { left: 8%; } 50% { left: 92%; } }
+@media (prefers-reduced-motion: reduce) { .job-match-sweep { animation: none !important; left: 50% !important; } .job-match-move { transition: none !important; } }`;
 
 function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?: string; C: C }) {
   const [showing, setShowing] = useState(false);
+  const [waited, setWaited] = useState(false);
+  const [settled, setSettled] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), ANALYZING_MS); return () => clearTimeout(t); }, []);
+  const result = match && waited ? match : null;
+  // The marker starts at the left and moves once the result is drawn, so the move is seen.
+  useEffect(() => {
+    if (!result) return;
+    const t = setTimeout(() => setSettled(true), 40);
+    return () => clearTimeout(t);
+  }, [result]);
+
   const light = C.page === LIGHT_C.page;
   const edge = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.18)';
-  const tone = light ? '#56687A' : '#8FA3B8';
-  const level = match ? LEVELS[match.level] : null;
+  const neutral = light ? '#56687A' : '#8FA3B8';
+  const level = result ? LEVELS[result.level] : null;
+  const analyzing = !visitorJobId && !result;
+  // Strong in green, medium in the shared blue; low stays neutral so it does not read as a fail.
+  const tone = result?.level === 'strong' ? (light ? '#00A855' : '#4ADE80') : result?.level === 'medium' ? '#3E93FF' : neutral;
+  const filled = settled && level ? level.step : 0;
   const action = 'inline-flex h-[42px] flex-none items-center gap-2 rounded-xl px-4 text-sm font-semibold hover:opacity-80';
 
   return (
-    <section className="mt-6 rounded-xl px-[18px] pt-[18px] pb-4" style={{ border: `1px solid ${edge}` }} aria-label="How you match">
+    <section className="mt-6 rounded-xl px-[18px] pt-[18px] pb-4" style={{ border: `1px solid ${edge}` }} aria-label="How you match" aria-busy={analyzing}>
+      <style>{SWEEP_CSS}</style>
       <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: C.text }}>
-        <span className="h-[18px] w-[18px] flex-none rounded-[3px]" style={{ background: 'linear-gradient(135deg, #E3A33B 50%, #C47F1A 50%)' }} />
+        <span className="h-[18px] w-[18px] flex-none rounded-[3px]" style={{ background: 'linear-gradient(135deg, #F2BC55 0%, #E3A33B 45%, #B8731A 100%)' }} />
         How you match
-        {level && (
-          <span className="relative ml-auto flex w-24 flex-none items-center gap-[3px]" role="img" aria-label={`Match ${match!.level}`}>
+        {!visitorJobId && (
+          <span className="relative ml-auto flex w-24 flex-none items-center gap-[3px]" role="img" aria-label={result ? `Match ${result.level}` : 'Analyzing'}>
             {[1, 2, 3].map(i => (
-              <span key={i} className={`h-2 flex-1 ${i === 1 ? 'rounded-l' : i === 3 ? 'rounded-r' : ''}`} style={{ background: i <= level.step ? tone : C.pill }} />
+              <span key={i} className={`job-match-move h-2 flex-1 ${i === 1 ? 'rounded-l' : i === 3 ? 'rounded-r' : ''}`}
+                style={{ background: i <= filled ? tone : C.pill, transition: `background-color 250ms ease ${(i - 1) * 180}ms` }} />
             ))}
-            <span className="absolute top-1/2 grid h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full"
-              style={{ left: `${[17, 50, 83][level.step - 1]}%`, background: tone, border: `2px solid ${C.card}` }}>
+            <span className={`absolute top-1/2 grid h-[26px] w-[26px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full ${analyzing ? 'job-match-sweep' : 'job-match-move'}`}
+              style={{
+                background: result ? tone : neutral,
+                border: `2px solid ${C.card}`,
+                ...(analyzing
+                  ? { animation: 'job-match-sweep 1.4s ease-in-out infinite' }
+                  : { left: `${settled && level ? [17, 50, 83][level.step - 1] : 8}%`, transition: 'left 700ms cubic-bezier(0.22, 1, 0.36, 1), background-color 250ms ease' }),
+              }}>
               <Sparkle className="h-3.5 w-3.5" weight="fill" color="#fff" />
             </span>
           </span>
         )}
       </div>
       <h3 className="mt-2 text-xl font-black leading-tight" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>
-        {level ? <>Your match is <span style={{ color: tone }}>{match!.level}</span>, {level.title}</> : 'See how your learning matches this job'}
+        {level ? <>Your job match is <span style={{ color: tone }}>{result!.level}</span>, review match details</>
+          : analyzing ? 'Analyzing your learning progress' : 'See how your learning matches this job'}
       </h3>
       <p className="mt-1.5 text-sm" style={{ color: C.muted }}>
-        {level ? level.note : 'Sign in to see which of these skills your courses and certificates already show.'}
+        {level ? level.note
+          : analyzing ? 'Checking your courses, experiences and certificates against the skills this job asks for.'
+            : 'Sign in to see which of these skills your courses and certificates already show.'}
       </p>
-      <div className="mt-3.5 flex gap-2">
-        {match ? (
-          <button type="button" onClick={() => setShowing(v => !v)} aria-expanded={showing} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
-            <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />{showing ? 'Hide match details' : 'Show match details'}
-          </button>
-        ) : (
-          <Link href={signInHref(`/student?job=${visitorJobId}#job-board`)} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
-            <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />Sign in to see your match
-          </Link>
-        )}
-      </div>
-      {match && showing && (
+      {!analyzing && (
+        <div className="mt-3.5 flex gap-2">
+          {result ? (
+            <button type="button" onClick={() => setShowing(v => !v)} aria-expanded={showing} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
+              <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />{showing ? 'Hide match details' : 'Show match details'}
+            </button>
+          ) : (
+            <Link href={signInHref(`/student?job=${visitorJobId}#job-board`)} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
+              <Sparkle className="h-4 w-4" weight="fill" color={GOLD} />Sign in to see your match
+            </Link>
+          )}
+        </div>
+      )}
+      {result && (
+        // The match is a guide, never a bar to clear: students should apply whatever it says.
+        <p className="mt-3 flex items-start gap-1.5 text-xs leading-[18px]" style={{ color: C.muted }}>
+          <Info className="mt-px h-3.5 w-3.5 flex-none" weight="bold" />
+          <span>This match is based only on your learning on this platform, not your full experience. Whatever your match, you can still apply.</span>
+        </p>
+      )}
+      {result && showing && (
         <ul className="mt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
-          {match.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}
+          {result.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}
         </ul>
       )}
     </section>

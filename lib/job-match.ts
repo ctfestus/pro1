@@ -32,7 +32,7 @@ export interface SkillMatch {
   learn?: { title: string; href: string; progress: number | null };
 }
 
-export type MatchLevel = 'strong' | 'medium' | 'early';
+export type MatchLevel = 'strong' | 'medium' | 'low';
 
 export interface JobMatch {
   level: MatchLevel;
@@ -73,5 +73,5 @@ export function matchJob(skills: string[], finished: Finished[], teaching: Teach
   });
 
   const share = skills.length ? rows.filter(r => r.shown).length / skills.length : 0;
-  return { level: share >= 0.6 ? 'strong' : share > 0 ? 'medium' : 'early', skills: rows };
+  return { level: share >= 0.6 ? 'strong' : share > 0 ? 'medium' : 'low', skills: rows };
 }

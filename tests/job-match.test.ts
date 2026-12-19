@@ -41,6 +41,6 @@ describe('matchJob', () => {
     const done = [course('SQL'), course('Excel'), course('Tableau')];
     expect(matchJob(['SQL', 'Excel', 'Tableau', 'Python', 'R'], done, []).level).toBe('strong');
     expect(matchJob(['SQL', 'Python', 'R'], done, []).level).toBe('medium');
-    expect(matchJob(['Python'], done, []).level).toBe('early');
+    expect(matchJob(['Python'], done, []).level).toBe('low');
   });
 });
