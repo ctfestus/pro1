@@ -34,8 +34,10 @@ export default async function JobBoardPage() {
     <StoreChrome siteConfig={config} primaryColor={config.primaryColor || tenant.primaryColor}
       bodyFont={config.bodyFont} programmes={programmes} navBooks={navBooks} navEvents={navEvents}>
       <section className="max-w-[1240px] mx-auto px-4 sm:px-6 md:px-10 pt-10 sm:pt-14 pb-16">
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight" style={{ color: LIGHT_C.text }}>Job board</h1>
-        <p className="mt-3 mb-8 max-w-2xl text-base" style={{ color: LIGHT_C.muted }}>{LINE}</p>
+        {/* Colours written out, as on /products: lib/theme is client code, so its values are not
+            available here, and without them the platform's dark theme turns this text near-white. */}
+        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight" style={{ color: '#0f172a' }}>Job board</h1>
+        <p className="mt-3 mb-8 max-w-2xl text-base" style={{ color: '#475569' }}>{LINE}</p>
         <OpportunitiesSection C={LIGHT_C} />
       </section>
     </StoreChrome>

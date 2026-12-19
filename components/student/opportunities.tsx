@@ -275,18 +275,16 @@ function JobCard({ job, C, onOpen }: { job: Job; C: C; onOpen: () => void }) {
         <h2 className="text-[17px] leading-6 font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{job.title}</h2>
         <p className="mt-0.5 text-sm" style={{ color: C.muted }}>{companyOf(job)}</p>
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        {/* A remote job's location is often just "Remote": show it once. */}
-        {[...new Set([employmentTypeLabel(job.employment_type), workModeLabel(job.work_mode), job.location])].map(fact => (
-          <span key={fact} className="inline-flex items-center gap-1 rounded-full py-1 pl-2 pr-2.5 text-xs font-semibold" style={{ background: C.pill, color: C.text }}>
-            <Check className="w-3.5 h-3.5" weight="bold" style={{ color: C.page === LIGHT_C.page ? '#15803D' : '#4ADE80' }} />{fact}
-          </span>
-        ))}
+      <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px]" style={{ color: C.muted }}>
+        {/* Two-tone, like the meta icons on the course and path cards. */}
+        <span className="inline-flex items-center gap-1.5"><MapPin weight="duotone" className="w-4 h-4" />{job.location}</span>
+        <span className="inline-flex items-center gap-1.5"><House weight="duotone" className="w-4 h-4" />{workModeLabel(job.work_mode)}</span>
+        <span className="inline-flex items-center gap-1.5"><Briefcase weight="duotone" className="w-4 h-4" />{employmentTypeLabel(job.employment_type)}</span>
       </div>
       {job.skills.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {job.skills.map(skill => (
-            <span key={skill} className="rounded-md px-2 py-0.5 text-xs font-medium" style={{ border: `1px solid ${C.divider}`, color: C.muted }}>{skill}</span>
+            <span key={skill} className="rounded-lg px-2 py-0.5 text-xs font-medium" style={{ background: C.pill, color: C.text }}>{skill}</span>
           ))}
         </div>
       )}
@@ -307,7 +305,7 @@ function Closes({ deadline, C }: { deadline: string; C: C }) {
   const tone = soon ? (C.page === LIGHT_C.page ? '#B45309' : '#F5B454') : C.muted;
   return (
     <span className="inline-flex items-center gap-1.5 text-[13px] font-medium" style={{ color: tone }}>
-      <CalendarBlank className="w-4 h-4" weight="bold" />{text}
+      <CalendarBlank className="w-4 h-4" weight="duotone" />{text}
     </span>
   );
 }
@@ -327,13 +325,11 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
   useEffect(() => { closeRef.current?.focus(); }, []);
   const apply = applyTarget(job);
   const website = safeWebsite(job.partner?.website_url);
-  const facts = [
-    { label: 'Job type', value: employmentTypeLabel(job.employment_type) },
-    { label: 'Work arrangement', value: workModeLabel(job.work_mode) },
-    { label: 'Location', value: job.location },
-    ...(job.salary ? [{ label: 'Salary', value: job.salary }] : []),
-    { label: open ? 'Apply by' : 'Closed on', value: formatDateKey(job.deadline) },
-  ];
+  // A remote job's location is often just "Remote": show it once.
+  const facts = [...new Set([employmentTypeLabel(job.employment_type), workModeLabel(job.work_mode), job.location, ...(job.salary ? [job.salary] : [])])];
+  const light = C.page === LIGHT_C.page;
+  // Outlined, no fill: the theme's own divider is too faint to read as a pill edge.
+  const pillEdge = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.18)';
   const heading = 'mb-2 text-base font-bold';
   const headingStyle = { color: C.text, fontFamily: DISPLAY_FONT };
   const warn = C.page === LIGHT_C.page ? { color: '#B45309', background: 'rgba(217,119,6,0.12)' } : { color: '#F5B454', background: 'rgba(245,180,84,0.14)' };
@@ -359,14 +355,14 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
           <p className="text-[15px]" style={{ color: C.muted }}>{companyOf(job)}</p>
           {job.partner && <div className="mt-2.5"><PartnerLabel C={C} /></div>}
 
-          <dl className="mt-5 grid grid-cols-2 gap-x-5 gap-y-4 rounded-[14px] p-4" style={{ background: C.input }}>
-            {facts.map(f => (
-              <div key={f.label}>
-                <dt className="text-xs font-semibold" style={{ color: C.muted }}>{f.label}</dt>
-                <dd className="mt-0.5 text-sm font-medium" style={{ color: C.text }}>{f.value}</dd>
-              </div>
+          <ul className="mt-5 flex flex-wrap gap-2" aria-label="About this job">
+            {facts.map(fact => (
+              <li key={fact} className="inline-flex items-center gap-1.5 rounded-full py-1.5 pl-2.5 pr-3 text-[13px] font-semibold" style={{ border: `1px solid ${pillEdge}`, color: C.text }}>
+                <Check className="w-3.5 h-3.5" weight="bold" />{fact}
+              </li>
             ))}
-          </dl>
+          </ul>
+          {open && <div className="mt-3"><Closes deadline={job.deadline} C={C} /></div>}
 
           <h3 className={`mt-6 ${heading}`} style={headingStyle}>About the role</h3>
           <RichText value={job.description} list={false} C={C} />
@@ -392,15 +388,16 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
 
           {job.partner && <>
             <h3 className={`mt-7 ${heading}`} style={headingStyle}>About the company</h3>
-            <section className="overflow-hidden rounded-2xl" style={{ background: C.input }}>
+            {/* Square, on the card colour, lifted by a shadow rather than a grey fill. */}
+            <section className="overflow-hidden" style={{ background: C.card, boxShadow: light ? '0 1px 3px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.08)' : '0 1px 3px rgba(0,0,0,0.5), 0 8px 24px rgba(0,0,0,0.45)' }}>
               {job.partner.cover_url && <img src={job.partner.cover_url} alt={`${job.partner.name} cover`} className="h-[132px] w-full object-cover" />}
               <div className={`px-[18px] pb-[18px] ${job.partner.cover_url ? '' : 'pt-[18px]'}`}>
-                <div className={job.partner.cover_url ? 'relative -mt-[30px]' : ''}><Logo job={job} size={60} C={C} ring={C.input} /></div>
+                <div className={job.partner.cover_url ? 'relative -mt-[30px]' : ''}><Logo job={job} size={60} C={C} ring={C.card} /></div>
                 <p className="mt-2.5 mb-1 text-base font-bold" style={headingStyle}>{job.partner.name}</p>
                 {job.partner.description && <p className="text-sm leading-[22px]" style={{ color: C.muted }}>{job.partner.description}</p>}
                 {website && (
                   <a href={website} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-[34px] items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold hover:opacity-80"
-                    style={{ background: C.card, color: C.text }}>
+                    style={{ background: C.pill, color: C.text }}>
                     Visit {linkHost(website)} <ArrowUpRight className="w-3.5 h-3.5" weight="bold" />
                   </a>
                 )}
