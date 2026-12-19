@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowCounterClockwise, CircleNotch, DotsThree, Eye, MagnifyingGlass, PencilSimple, Plus, Signpost,
+  ArrowCounterClockwise, CircleNotch, DotsThree, Eye, ImagesSquare, MagnifyingGlass, PencilSimple, Plus, Signpost,
   UploadSimple, X, XCircle,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
@@ -112,6 +112,7 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
   const [skillInput, setSkillInput] = useState('');
   const [skillFocus, setSkillFocus] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [logoPicker, setLogoPicker] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
@@ -158,6 +159,7 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
     setError('');
     setSkillInput('');
     setPreviewing(false);
+    setLogoPicker(false);
     setView('editor');
   }
 
@@ -252,6 +254,23 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
       setSkillInput('');
     };
     const link = form.apply_method === 'link';
+    // Logos the board already has, from earlier external jobs and from partners, so a company that
+    // posts again does not need its logo uploaded again. Shared by every staff member, unlike the
+    // image library, which only lists the signed-in person's own uploads.
+    const knownLogos = [...new Map([
+      ...jobs.filter(j => !j.partner_id && j.company_logo).map(j => [j.company_logo!, j.company_name] as const),
+      ...partners.filter(p => p.logo_url).map(p => [p.logo_url!, p.name] as const),
+    ]).entries()].map(([url, name]) => ({ url, name })).sort((a, b) => a.name.localeCompare(b.name));
+    // Typing a company that has posted before brings its logo back when none is set yet.
+    const nameChanged = (name: string) => setForm(f => {
+      const earlier = !f.company_logo && jobs.find(j => !j.partner_id && j.company_logo && j.company_name.trim().toLowerCase() === name.trim().toLowerCase());
+      return { ...f, company_name: name, company_logo: earlier ? earlier.company_logo : f.company_logo };
+    });
+    const pickLogo = (logo: { url: string; name: string }) => {
+      setForm(f => ({ ...f, company_logo: logo.url, company_name: f.company_name.trim() ? f.company_name : logo.name }));
+      setLogoPicker(false);
+    };
+    const pastCompanies = [...new Set(jobs.filter(j => !j.partner_id).map(j => j.company_name))].sort((a, b) => a.localeCompare(b));
     // The job as students will see it in its details, from what is in the form now.
     const chosen = source === 'partner' ? partners.find(p => p.id === form.partner_id) : undefined;
     const preview: Job = {
@@ -307,12 +326,14 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label C={C}>Company name</Label>
-                    <input value={form.company_name} onChange={e => set('company_name', e.target.value)} placeholder="Company name" className={FIELD} style={bad('company_name')} />
+                    <input value={form.company_name} onChange={e => nameChanged(e.target.value)} placeholder="Company name" list="job-board-companies"
+                      className={FIELD} style={bad('company_name')} />
+                    <datalist id="job-board-companies">{pastCompanies.map(name => <option key={name} value={name} />)}</datalist>
                     {err('company_name')}
                   </div>
                   <div>
                     <Label C={C}>Logo, optional</Label>
-                    <div className="flex items-center gap-3">
+                    <div className="relative flex flex-wrap items-center gap-2">
                       <CompanyLogo url={form.company_logo} name={form.company_name || 'Logo'} size="w-11 h-11" C={C} />
                       <input ref={fileRef} type="file" accept="image/*,.svg" className="hidden"
                         onChange={e => { const file = e.target.files?.[0]; if (file) uploadLogo(file); e.target.value = ''; }} />
@@ -320,6 +341,29 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
                         {uploading ? <CircleNotch className="w-4 h-4 animate-spin" /> : <UploadSimple className="w-4 h-4" />}
                         Upload logo
                       </button>
+                      {knownLogos.length > 0 && (
+                        <button type="button" onClick={() => setLogoPicker(v => !v)} aria-expanded={logoPicker} className={btnSmClass} style={btnStyle('sec', C)}>
+                          <ImagesSquare className="w-4 h-4" /> Saved logos
+                        </button>
+                      )}
+                      {form.company_logo && (
+                        <button type="button" aria-label="Remove logo" title="Remove logo" onClick={() => set('company_logo', null)}
+                          className="w-8 h-8 grid place-items-center rounded-[10px] hover:opacity-70" style={{ color: C.muted }}>
+                          <X className="w-4 h-4" weight="bold" />
+                        </button>
+                      )}
+                      {logoPicker && (
+                        <div role="listbox" aria-label="Saved logos" className="absolute z-20 left-0 top-full mt-1 w-[min(100%,360px)] max-h-72 overflow-y-auto rounded-2xl p-1.5 grid gap-0.5" style={modalStyle(C)}>
+                          {knownLogos.map(logo => (
+                            <button key={logo.url} type="button" role="option" aria-selected={form.company_logo === logo.url} onClick={() => pickLogo(logo)}
+                              className="flex items-center gap-3 rounded-xl px-2.5 py-2 text-left text-sm hover:opacity-70"
+                              style={form.company_logo === logo.url ? { background: C.pill, color: C.text } : { color: C.text }}>
+                              <CompanyLogo url={logo.url} name={logo.name} size="w-8 h-8" C={C} />
+                              <span className="truncate">{logo.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
