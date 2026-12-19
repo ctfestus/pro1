@@ -4,7 +4,7 @@
 // visitor's head -- and a struck-through rate with nothing behind it is a fake discount.
 import { describe, expect, it } from 'vitest';
 import { featuredOffer, featuredOfferForDuration, formatMoney, durationLabel, planPromotions, promotionForItem, offerKey } from '@/lib/pricing-offer';
-import type { PricingPlan } from '@/lib/pricing-contract';
+import { emptyContentCounts, type PricingPlan } from '@/lib/pricing-contract';
 
 const plan = (name: string, prices: [number, number][], recommended = false): PricingPlan => ({
   id: name.toLowerCase(),
@@ -134,7 +134,9 @@ describe('planPromotions', () => {
 
   it('states a percentage promotion as the seller set it', () => {
     const [teaser] = planPromotions([promo('Pro', [{ months: 12, amount: 800, list: 1000, type: 'percentage', value: 20, label: 'Back to school' }])]);
-    expect(teaser).toEqual({ planId: 'pro', planName: 'Pro', recommended: false, percentOff: 20, durationMonths: 12, label: 'Back to school', priceId: 'Pro-12' });
+    expect(teaser).toMatchObject({ planId: 'pro', planName: 'Pro', recommended: false, percentOff: 20, durationMonths: 12, label: 'Back to school', priceId: 'Pro-12' });
+    // The plan's lengths travel with it, so the prompt can offer the same choice as the pricing page.
+    expect(teaser.prices.map(price => price.id)).toEqual(['Pro-12']);
   });
 
   it('expresses a fixed promotion against the list price, never rounding up', () => {
@@ -188,7 +190,7 @@ describe('planPromotions', () => {
 
 describe('offerKey', () => {
   const teaser = (priceId: string, percentOff: number) => ({
-    planId: 'pro', planName: 'Pro', recommended: false, percentOff, durationMonths: 12, label: null, priceId,
+    planId: 'pro', planName: 'Pro', recommended: false, percentOff, durationMonths: 12, label: null, priceId, prices: [], coverage: emptyContentCounts(),
   });
 
   it('treats a re-discounted price as a different offer', () => {

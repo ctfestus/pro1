@@ -9,17 +9,22 @@
 // plan) never see it. Closing it is remembered per browser for that same offer, so it does not
 // nag on every page they open.
 //
+// It offers the plan's lengths the way the pricing page does, each priced per month, and starts
+// the same checkout, so someone ready to pay does not have to find the plan again.
+//
 // Inside a course it waits for the learner to finish the midpoint lesson instead; see `reached`.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import Link from 'next/link';
-import { ArrowRight, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Briefcase, Certificate, CircleNotch, MonitorPlay, Path, ShieldCheck, Tag, Timer, X, type Icon } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useC } from '@/lib/theme';
-import { useTenant } from '@/components/TenantProvider';
-import { contrastRatio } from '@/lib/ve-accent';
+import { useTheme } from '@/components/ThemeProvider';
+import { useNow } from '@/lib/use-now';
 import { promotionHeading } from '@/lib/subscription-discount';
-import { durationLabel, offerKey, type PromotionTeaser } from '@/lib/pricing-offer';
+import { formatMoney, offerEndsAt, offerKey, percentOff, type PromotionTeaser } from '@/lib/pricing-offer';
+import { startPlanCheckout } from '@/lib/start-plan-checkout';
+import type { PricingPrice } from '@/lib/pricing-contract';
+import type { PurchasableContentTable } from '@/lib/subscription-plan-access';
 
 const CLOSED_KEY = 'discount-popup-closed';
 // Long enough that one offer does not follow a learner around every page, short enough that a
@@ -29,12 +34,14 @@ const REMIND_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 // is the page's own scroller rather than a carousel or a code block someone happens to scroll.
 const MIN_SCROLLABLE_PX = 240;
 const MAIN_SCROLLER_SHARE = 0.6;
-// Faint percent marks in the brand band, echoing the pricing hero. Decoration only.
-const PERCENT_MARKS: React.CSSProperties[] = [
-  { top: '18%', left: '9%', width: 18, height: 18 },
-  { top: '58%', left: '17%', width: 13, height: 13 },
-  { top: '22%', right: '19%', width: 15, height: 15 },
-  { bottom: '20%', right: '9%', width: 21, height: 21 },
+// Buttons and selections use the shared blue in both themes.
+const BLUE = '#3E93FF';
+// What an upgrade includes, one line per kind the plan opens, in the pricing page's order.
+const INCLUDES: { kind: PurchasableContentTable; label: string; icon: Icon }[] = [
+  { kind: 'courses', label: 'Full access to every course in the plan', icon: MonitorPlay },
+  { kind: 'learning_paths', label: 'Guided learning paths', icon: Path },
+  { kind: 'virtual_experiences', label: 'Virtual work experiences', icon: Briefcase },
+  { kind: 'certifications', label: 'Professional certifications', icon: Certificate },
 ];
 
 // Offer key to when it was closed. Keyed per offer, so closing one does not forget another: a
@@ -103,8 +110,10 @@ function scrolledShare(target: EventTarget | null): number | null {
   return el.scrollTop / range;
 }
 
-export function DiscountScrollPopup({ promotion, reached }: {
+export function DiscountScrollPopup({ promotion, reached, paystackEnabled }: {
   promotion: PromotionTeaser | null;
+  /** Whether a card checkout can be opened from here, as on the pricing page. */
+  paystackEnabled: boolean;
   /**
    * When given, the host says when the moment has come instead of the scroll position. A
    * signed-in learner on an open course goes straight into the course with no overview to
@@ -113,7 +122,6 @@ export function DiscountScrollPopup({ promotion, reached }: {
   reached?: boolean;
 }) {
   const C = useC();
-  const { primaryColor } = useTenant();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inCourse = reached !== undefined;
   // Who may see the offer, read once when the page loads. Null until known, and again once closed.
@@ -151,25 +159,23 @@ export function DiscountScrollPopup({ promotion, reached }: {
   // so mid-course the prompt is up before the next slide is painted rather than a frame after.
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
-    if (open && dialog && !dialog.open) dialog.showModal();
+    if (open && dialog && !dialog.open) {
+      dialog.showModal();
+      // showModal focuses the close button, which then wears a focus ring before anyone has
+      // touched the keyboard. Focusing the dialog keeps it quiet; Tab still reaches the button first.
+      dialog.focus();
+    }
   }, [open]);
 
   if (!promotion || !open || !audience) return null;
 
-  // Every way out -- the buttons, the backdrop, Escape -- ends in the dialog's close event, so the
-  // closing is remembered once, in onClose, rather than by each control.
+  // Every way out -- the close button, the backdrop, Escape -- ends in the dialog's close event, so
+  // the closing is remembered once, in onClose, rather than by each control.
   const dismiss = () => dialogRef.current?.close();
   const onClosed = () => {
     rememberClosed(promotion);
     setAudience(null);
   };
-  const term = durationLabel(promotion.durationMonths);
-  const badge = promotionHeading(promotion.label, 'Limited offer');
-  // The band is the tenant's brand colour, as the pricing hero is; its text is white unless the
-  // colour is too pale for that, the same rule the promo card uses.
-  const bandColor = primaryColor || C.cta;
-  const bandText = /^#[0-9a-f]{6}$/i.test(bandColor) && contrastRatio('#ffffff', bandColor) < contrastRatio('#111827', bandColor)
-    ? '#111827' : '#ffffff';
 
   return (
     <dialog
@@ -178,86 +184,187 @@ export function DiscountScrollPopup({ promotion, reached }: {
       onClose={onClosed}
       onClick={event => { if (event.target === dialogRef.current) dismiss(); }}
       className="discount-popup"
+      tabIndex={-1}
       // margin: auto is what centres a modal dialog; the CSS reset zeroes it, which left the
       // dialog pinned to the left edge.
-      style={{ margin: 'auto', background: C.card, color: C.text, border: 'none', borderRadius: 24, padding: 0, overflow: 'hidden', width: 'min(420px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)', boxShadow: '0 32px 80px rgba(0,0,0,0.30), 0 4px 16px rgba(0,0,0,0.12)' }}
+      style={{ margin: 'auto', background: C.card, color: C.text, border: 'none', borderRadius: 24, padding: 0, width: 'min(880px, calc(100vw - 32px))', maxHeight: 'calc(100dvh - 32px)', overflowY: 'auto', boxShadow: '0 40px 100px -20px rgba(15,23,42,0.45)' }}
     >
       <style>{`
-        .discount-popup::backdrop { background: rgba(15,23,42,0.55); backdrop-filter: blur(3px); }
+        .discount-popup { outline: none; }
+        .discount-popup::backdrop { background: rgba(15,23,42,0.6); backdrop-filter: blur(3px); }
         @media (prefers-reduced-motion: no-preference) {
           .discount-popup[open] { animation: discount-popup-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
           .discount-popup[open]::backdrop { animation: discount-popup-fade 260ms ease-out; }
-          @keyframes discount-popup-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
+          @keyframes discount-popup-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } }
           @keyframes discount-popup-fade { from { opacity: 0; } }
         }
       `}</style>
-
-      {/* Brand band: the offer in one glance. */}
-      <div style={{ position: 'relative', overflow: 'hidden', background: bandColor, color: bandText, padding: '28px 24px 40px', textAlign: 'center' }}>
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          <div className="absolute rounded-full" style={{ right: '-30%', top: '-60%', width: 320, height: 320, background: 'radial-gradient(circle, rgba(255,255,255,0.22), transparent 68%)' }} />
-          {PERCENT_MARKS.map((mark, i) => (
-            <svg key={i} className="absolute" style={{ ...mark, opacity: 0.35 }} viewBox="0 0 24 24" fill="none" stroke={bandText} strokeWidth="1.75">
-              <circle cx="7.5" cy="7.5" r="2.5" />
-              <circle cx="16.5" cy="16.5" r="2.5" />
-              <path d="M18.5 5.5 5.5 18.5" strokeLinecap="round" />
-            </svg>
-          ))}
-        </div>
-        <button type="button" onClick={dismiss} aria-label="Close"
-          className="absolute flex items-center justify-center rounded-full transition-opacity hover:opacity-80"
-          style={{ top: 12, right: 12, width: 32, height: 32, background: 'rgba(255,255,255,0.22)', border: 'none', cursor: 'pointer' }}>
-          <X className="w-4 h-4" style={{ color: bandText }} />
-        </button>
-        <span className="relative inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold"
-          style={{ background: '#FFFFFF', color: C.successText }}>
-          <Sparkles className="h-3 w-3" />
-          {badge}
-        </span>
-        <p className="relative mt-4 font-semibold" style={{ fontSize: 60, lineHeight: 1, fontFamily: 'var(--font-display), sans-serif' }}>
-          {promotion.percentOff}%
-          <span className="ml-1 text-2xl">off</span>
-        </p>
-      </div>
-
-      {/* The ticket, in the same treatment the pricing page gives a promotion. */}
-      <div style={{ padding: '0 24px', marginTop: -24, position: 'relative' }}>
-        <div className="ticket-cutout rounded-2xl px-5 py-3.5" style={{ background: '#FFCC00', boxShadow: '0 8px 24px rgba(0,0,0,0.12)' }}>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
-            <div className="min-w-0 text-left">
-              <p className="truncate text-sm font-black" style={{ color: '#101828' }}>{promotion.planName}</p>
-              <p className="text-xs font-bold" style={{ color: 'rgba(16,24,40,0.62)' }}>{term} of full access</p>
-            </div>
-            <div className="border-l-2 border-dashed pl-4 text-right" style={{ borderColor: 'rgba(16,24,40,0.35)' }}>
-              <p className="text-[11px] font-bold" style={{ color: 'rgba(16,24,40,0.62)' }}>You save</p>
-              <p className="text-base font-black" style={{ color: '#101828' }}>{promotion.percentOff}%</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ padding: '20px 24px 24px', textAlign: 'center' }}>
-        <h2 id="discount-popup-title" className="text-xl font-semibold leading-snug" style={{ color: C.text, textWrap: 'balance', fontFamily: 'var(--font-display), sans-serif' }}>
-          Get {promotion.planName} for {term} and save {promotion.percentOff}%
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed" style={{ color: C.muted }}>
-          {audience.signedIn
-            ? `Choose ${term} on the pricing page while the offer lasts.`
-            : `Create a free account, then choose ${term} on the pricing page while the offer lasts.`}
-        </p>
-        <Link href="/pricing" onClick={() => rememberClosed(promotion)}
-          // Mid-course the plans open in a new tab, so the lesson is still there behind it.
-          {...(inCourse ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-          className="mt-5 flex items-center justify-center gap-2 rounded-xl text-sm font-semibold transition-transform duration-200 hover:-translate-y-0.5 motion-reduce:transition-none"
-          style={{ background: C.cta, color: C.ctaText, padding: '14px 16px', textDecoration: 'none' }}>
-          See plans <ArrowRight className="h-4 w-4" />
-        </Link>
-        <button type="button" onClick={dismiss}
-          className="mt-2 w-full rounded-xl text-sm font-semibold transition-opacity hover:opacity-70"
-          style={{ background: 'transparent', color: C.muted, padding: '10px 16px', border: 'none', cursor: 'pointer' }}>
-          {inCourse ? 'Continue learning' : 'Not now'}
-        </button>
-      </div>
+      <OfferBody promotion={promotion} signedIn={audience.signedIn} paystackEnabled={paystackEnabled} onClose={dismiss} />
     </dialog>
+  );
+}
+
+function lengthName(months: number): string {
+  if (months === 1) return 'Monthly';
+  if (months === 3) return 'Quarterly';
+  if (months === 12) return 'Yearly';
+  return `${months} months`;
+}
+
+function lengthAdjective(months: number): string {
+  if (months === 1) return 'monthly';
+  if (months === 3) return 'quarterly';
+  if (months === 12) return 'yearly';
+  return `${months}-month`;
+}
+
+function billedLine(price: PricingPrice): string {
+  if (price.durationMonths === 1) return 'Billed monthly';
+  const total = formatMoney(price.currency, price.amount);
+  return price.durationMonths === 12 ? `Billed ${total} yearly` : `Billed ${total} every ${price.durationMonths} months`;
+}
+
+function timeLeft(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  return days > 0 ? `${days}d ${hours}h ${pad(minutes)}m` : `${hours}h ${pad(minutes)}m ${pad(seconds % 60)}s`;
+}
+
+/**
+ * The offer itself. Its own component so the clock ticks only while the dialog is up, and the
+ * chosen length starts fresh each time it opens.
+ */
+function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
+  promotion: PromotionTeaser;
+  signedIn: boolean;
+  paystackEnabled: boolean;
+  onClose: () => void;
+}) {
+  const C = useC();
+  const dark = useTheme().theme === 'dark';
+  const now = useNow();
+  // The discounted length is chosen first: it is what the prompt is about.
+  const [pickedId, setPickedId] = useState(promotion.priceId);
+  const [busy, setBusy] = useState(false);
+  // Longest first, as on the sample the design follows; the per-month figures then read downwards.
+  const prices = [...promotion.prices].sort((a, b) => b.durationMonths - a.durationMonths);
+  const picked = prices.find(price => price.id === pickedId) ?? prices[0];
+  const pickedOff = percentOff(picked);
+  const end = offerEndsAt(picked, now);
+  const includes = INCLUDES.filter(item => promotion.coverage[item.kind] > 0);
+  const badge = promotionHeading(promotion.label, 'Limited offer');
+  const tone = dark
+    ? { offer: '#fb923c', saveBg: 'rgba(22,163,74,0.18)', saveText: '#4ade80', selectedBg: 'rgba(62,147,255,0.10)', idle: 'rgba(255,255,255,0.08)', dot: '#4a4c57' }
+    : { offer: '#c2410c', saveBg: '#DCFCE7', saveText: '#15803d', selectedBg: 'rgba(62,147,255,0.06)', idle: 'rgba(16,24,40,0.10)', dot: '#C9D0DA' };
+  const footnote = signedIn
+    ? (paystackEnabled ? 'Secure checkout by Paystack' : null)
+    : (paystackEnabled ? 'Create a free account, then pay securely with Paystack' : 'Create a free account first, then choose how to pay');
+
+  // The pricing page's checkout: signed out, the choice is kept through sign-up; without a card
+  // provider, the payments screen takes over with the same length chosen.
+  const checkout = async () => {
+    setBusy(true);
+    rememberClosed(promotion);
+    const outcome = await startPlanCheckout(picked.id, { paystackEnabled, quotedAmount: picked.amount, quotedCurrency: picked.currency });
+    if (outcome.kind !== 'redirecting') window.location.assign(outcome.href);
+  };
+
+  return (
+    <div className="relative grid gap-8 p-6 md:grid-cols-[minmax(0,1fr)_400px] md:gap-12 md:p-10">
+      <button type="button" onClick={onClose} aria-label="Close"
+        className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full transition-opacity hover:opacity-70"
+        style={{ background: C.pill, color: C.text, border: 'none', cursor: 'pointer' }}>
+        <X size={18} />
+      </button>
+
+      <div className="flex min-w-0 flex-col">
+        <span className="self-start rounded-full px-3 py-1.5 text-xs font-black uppercase tracking-[0.1em]" style={{ background: C.text, color: C.card }}>
+          {promotion.planName}
+        </span>
+        <h2 id="discount-popup-title" className="mt-6 text-[30px] font-black leading-[1.1] tracking-[-0.02em] md:text-[40px]"
+          style={{ color: C.text, fontFamily: 'var(--font-display), sans-serif', textWrap: 'balance' }}>
+          Upgrade to {promotion.planName} for less
+        </h2>
+        <p className="mt-4 flex items-center gap-2 text-[15px] font-bold" style={{ color: tone.offer }}>
+          <Tag size={18} className="shrink-0" />
+          {badge}: {promotion.percentOff}% off the {lengthAdjective(promotion.durationMonths)} plan
+        </p>
+        {includes.length > 0 && (
+          <ul className="mt-8 flex flex-col gap-4 pt-7" style={{ borderTop: `1px solid ${C.divider}` }}>
+            {includes.map(({ kind, label, icon: ItemIcon }) => (
+              <li key={kind} className="flex items-center gap-3 text-[15px]" style={{ color: C.muted }}>
+                <ItemIcon size={22} className="shrink-0" style={{ color: C.text }} />
+                {label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div className="flex min-w-0 flex-col">
+        <p id="discount-popup-lengths" className="mb-3.5 mt-1.5 text-[13px] font-bold" style={{ color: C.muted }}>Choose how you pay</p>
+        <div role="radiogroup" aria-labelledby="discount-popup-lengths" className="flex flex-col gap-2.5">
+          {prices.map(price => {
+            const selected = price.id === picked.id;
+            const off = percentOff(price);
+            return (
+              <button key={price.id} type="button" role="radio" aria-checked={selected} onClick={() => setPickedId(price.id)}
+                className="flex items-center gap-3 rounded-2xl px-4 py-4 text-left sm:gap-3.5 sm:px-[18px] transition-[box-shadow,background-color] duration-150"
+                style={{ border: 'none', cursor: 'pointer', fontFamily: 'inherit', background: selected ? tone.selectedBg : C.card, boxShadow: `inset 0 0 0 ${selected ? `2px ${BLUE}` : `1px ${tone.idle}`}` }}>
+                <span aria-hidden="true" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full" style={{ border: `2px solid ${selected ? BLUE : tone.dot}` }}>
+                  {selected && <span className="h-2.5 w-2.5 rounded-full" style={{ background: BLUE }} />}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                  <span className="flex flex-wrap items-center gap-2 text-base font-bold" style={{ color: C.text }}>
+                    {lengthName(price.durationMonths)}
+                    {off > 0 && (
+                      <span className="rounded-full px-2 py-0.5 text-[11px] font-black tracking-[0.04em]" style={{ background: tone.saveBg, color: tone.saveText }}>
+                        SAVE {off}%
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[13px]" style={{ color: C.muted }}>{billedLine(price)}</span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end">
+                  {off > 0 && price.listAmount && (
+                    <span className="text-[13px] line-through" style={{ color: C.muted }}>
+                      {formatMoney(price.currency, price.listAmount / price.durationMonths)}
+                    </span>
+                  )}
+                  <span className="whitespace-nowrap text-lg font-black sm:text-xl tracking-[-0.01em]" style={{ color: C.text }}>
+                    {formatMoney(price.currency, price.amount / price.durationMonths)}
+                    <span className="ml-0.5 text-[13px] font-bold tracking-normal" style={{ color: C.muted }}>/mo</span>
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {end !== null && now !== null && (
+          <p role="timer" className="mt-[18px] flex items-center justify-center gap-1.5 text-[13px] font-bold tabular-nums" style={{ color: tone.offer }}>
+            <Timer size={16} className="shrink-0" />
+            Offer ends in {timeLeft(end - now)}
+          </p>
+        )}
+
+        <button type="button" onClick={checkout} disabled={busy}
+          className="mt-3.5 flex h-14 items-center justify-center gap-2.5 rounded-[14px] text-base font-bold transition-[filter,transform] duration-150 hover:-translate-y-px hover:brightness-95 disabled:cursor-wait motion-reduce:transition-none"
+          style={{ background: BLUE, color: '#ffffff', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
+          {busy
+            ? <>Opening checkout <CircleNotch size={18} className="animate-spin" /></>
+            : <>{pickedOff > 0 ? `Upgrade with ${pickedOff}% off` : 'Continue to checkout'} <ArrowRight size={18} /></>}
+        </button>
+        {footnote && (
+          <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[13px]" style={{ color: C.muted }}>
+            <ShieldCheck size={16} className="shrink-0" />
+            {footnote}
+          </p>
+        )}
+      </div>
+    </div>
   );
 }
