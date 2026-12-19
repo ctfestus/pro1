@@ -6,8 +6,9 @@
 // skills), or, from the profile, a portfolio project (title, tools, description), a role (title,
 // description) or the student's own skills list. A skill not shown points to a course that teaches
 // it, the one they have started first. Matching is by name, ignoring case and punctuation, so
-// "Excel" matches a course tagged "Microsoft Excel"; words shorter than three letters ("R", "AI")
-// must match whole. No AI: the same profile and job always give the same answer.
+// "Excel" matches a course tagged "Microsoft Excel" and "PowerBI" matches "Power BI". A general
+// skill never stands for a more specific one ("Excel" does not show "Advanced Excel"), and a
+// mention right after "no" or "without" does not count. No AI: the same profile and job always give the same answer.
 //
 // Education is compared by level only (diploma, bachelor's, master's), read from common degree
 // names such as BSc, HND or MBA. A degree it cannot place is reported as such, never guessed. It
@@ -66,35 +67,65 @@ export interface EducationMatch {
   status: 'met' | 'studying' | 'below' | 'unclear' | 'missing';
   /** The entry the status is about, as "BSc Economics, University of Ghana". */
   entry?: string;
+  /** A below-level entry still being studied for. */
+  inProgress?: boolean;
 }
 
 export interface JobMatch {
-  level: MatchLevel;
+  /** Null when the job lists no skills: only its education is compared. */
+  level: MatchLevel | null;
   skills: SkillMatch[];
   education: EducationMatch | null;
   /** No skills, roles or projects on their profile: the card asks them to add some. */
   profileEmpty: boolean;
 }
 
-const norm = (s: string) => ` ${s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim()} `;
-
-/** Whether a name a piece of learning carries stands for the skill. */
-export function namesSkill(skill: string, label: string): boolean {
-  const a = norm(skill);
-  const b = norm(label);
-  if (!a.trim() || !b.trim()) return false;
-  if (a === b) return true;
-  if (Math.min(a.trim().length, b.trim().length) < 3) return false;
-  return b.includes(a) || a.includes(b);
+// A skill is compared as a key: lower case, punctuation and spaces dropped, a leading vendor name
+// dropped ("Microsoft Excel" is Excel), British -isation spelt -ization, then a few common
+// alternative names. So "PowerBI", "Power BI" and "Microsoft Power BI" are one skill, but
+// "Advanced Excel" and "Data Analysis" stay their own: a general skill never stands for a more
+// specific one.
+const VENDORS = /^(microsoft|ms|google|adobe) /;
+const ALIASES: Record<string, string> = {
+  js: 'javascript', postgres: 'postgresql', ml: 'machinelearning', ai: 'artificialintelligence',
+  genai: 'generativeai', gsheets: 'sheets', googlesheets: 'sheets',
+};
+const words = (s: string) => s.toLowerCase().replace(/isation/g, 'ization').replace(/[^a-z0-9+#]+/g, ' ').trim();
+export function skillKey(s: string): string {
+  const compact = words(s).replace(VENDORS, '').replace(/ /g, '');
+  return ALIASES[compact] ?? compact;
 }
 
-/** A title names the skill only by containing it: "Excel Fundamentals" shows Excel, not the reverse. */
-const titleNames = (skill: string, title: string) => norm(skill).trim().length >= 3 && norm(title).includes(norm(skill));
+/** Whether a name (a tag, tool, skill area or listed skill) is the skill. */
+export const namesSkill = (skill: string, label: string) => !!skillKey(skill) && skillKey(skill) === skillKey(label);
+
+// Words that, just before a skill, say the person does not have it: "no SQL experience".
+const NEGATIONS = new Set(['no', 'not', 'without', 'never', 'lack', 'lacking', 'non']);
+// Words that can sit between a negation and the skill: "lack of SQL", "no prior Excel".
+const FILLERS = new Set(['of', 'any', 'prior', 'previous', 'real', 'much']);
+const negated = (tokens: string[], i: number) =>
+  NEGATIONS.has(tokens[i - 1]) || (FILLERS.has(tokens[i - 1]) && NEGATIONS.has(tokens[i - 2]));
+
+/**
+ * Whether free text (a title, a role or project description) mentions the skill as words of its
+ * own, in any of its spellings, and not straight after a negation.
+ */
+export function mentionsSkill(skill: string, text: string): boolean {
+  const key = skillKey(skill);
+  if (!key) return false;
+  const tokens = words(text).split(' ').filter(Boolean);
+  for (let i = 0; i < tokens.length; i++) {
+    for (let n = 1; n <= 4 && i + n <= tokens.length; n++) {
+      if (skillKey(tokens.slice(i, i + n).join(' ')) !== key) continue;
+      if (!negated(tokens, i)) return true;
+    }
+  }
+  return false;
+}
 
 const shows = (skill: string, item: { title: string; labels: string[]; text?: string[] }) =>
-  titleNames(skill, item.title)
-  || (item.text ?? []).some(text => titleNames(skill, text))
-  || item.labels.some(label => namesSkill(skill, label));
+  item.labels.some(label => namesSkill(skill, label))
+  || [item.title, ...(item.text ?? [])].some(text => mentionsSkill(skill, text));
 
 // What the platform checked comes before what the student wrote about themselves.
 const STRENGTH: MatchKind[] = ['certification', 'virtual_experience', 'learning_path', 'course', 'project', 'work', 'profile'];
@@ -124,8 +155,9 @@ export function matchEducation(required: EducationRank, entries: EducationEntry[
   if (done && done.rank >= RANK[required]) return { required, status: 'met', entry: entryText(done.e) };
   const studying = best(placed.filter(x => x.e.current));
   if (studying && studying.rank >= RANK[required]) return { required, status: 'studying', entry: entryText(studying.e) };
+  // Below the level: say "studying for" if the highest is still in progress, never "you have".
   const highest = best(placed)!;
-  return { required, status: 'below', entry: entryText(highest.e) };
+  return { required, status: 'below', entry: entryText(highest.e), ...(highest.e.current ? { inProgress: true } : {}) };
 }
 
 export function matchJob(
@@ -151,7 +183,7 @@ export function matchJob(
 
   const share = skills.length ? rows.filter(r => r.shown).length / skills.length : 0;
   return {
-    level: share >= 0.6 ? 'strong' : share > 0 ? 'medium' : 'low',
+    level: !skills.length ? null : share >= 0.75 ? 'strong' : share >= 0.4 ? 'medium' : 'low',
     skills: rows,
     education: profile.required ? matchEducation(profile.required, profile.education) : null,
     profileEmpty: profile.empty,

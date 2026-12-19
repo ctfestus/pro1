@@ -469,10 +469,19 @@ export function JobDetails({ job, open, check, signedIn, match, C, onRetry, onCl
 // to sign in.
 const GOLD = '#D08C24';
 const LEVELS = {
-  strong: { step: 3, note: 'Your learning and profile show most of the skills this job asks for.' },
-  medium: { step: 2, note: 'Your learning and profile show some of the skills this job asks for.' },
-  low: { step: 1, note: 'Your learning and profile do not show these skills yet.' },
+  strong: { step: 3 },
+  medium: { step: 2 },
+  low: { step: 1 },
 } as const;
+
+/** "Your learning and profile show 6 of the 8 skills this job asks for." */
+function countNote(match: JobMatch) {
+  const total = match.skills.length;
+  const shown = match.skills.filter(r => r.shown).length;
+  if (total === 1) return shown ? 'Your learning and profile show the skill this job asks for.' : 'Your learning and profile do not show the skill this job asks for yet.';
+  if (!shown) return `Your learning and profile do not show any of the ${total} skills this job asks for yet.`;
+  return `Your learning and profile show ${shown} of the ${total} skills this job asks for.`;
+}
 const KIND_ICON: Record<MatchKind, typeof Certificate> = {
   certification: Certificate, virtual_experience: Briefcase, learning_path: Path, course: MonitorPlay,
   project: PresentationChart, work: Buildings, profile: UserCircle,
@@ -500,7 +509,9 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
   const light = C.page === LIGHT_C.page;
   const edge = light ? 'rgba(0,0,0,0.14)' : 'rgba(255,255,255,0.18)';
   const neutral = light ? '#56687A' : '#8FA3B8';
-  const level = result ? LEVELS[result.level] : null;
+  const level = result?.level ? LEVELS[result.level] : null;
+  // A job with education but no skills: no level to show, only the education row.
+  const educationOnly = !!result && !result.level;
   const analyzing = !visitorJobId && !result;
   // Strong in green, medium in the shared blue; low stays neutral so it does not read as a fail.
   const tone = result?.level === 'strong' ? (light ? '#00A855' : '#4ADE80') : result?.level === 'medium' ? '#3E93FF' : neutral;
@@ -513,7 +524,7 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
       <div className="flex items-center gap-2 text-sm font-semibold" style={{ color: C.text }}>
         <span className="h-[18px] w-[18px] flex-none rounded-[3px]" style={{ background: 'linear-gradient(135deg, #F2BC55 0%, #E3A33B 45%, #B8731A 100%)' }} />
         How you match
-        {!visitorJobId && (
+        {!visitorJobId && !educationOnly && (
           <span className="relative ml-auto flex w-24 flex-none items-center gap-[3px]" role="img" aria-label={result ? `Match ${result.level}` : 'Analyzing'}>
             {[1, 2, 3].map(i => (
               <span key={i} className={`job-match-move h-2 flex-1 ${i === 1 ? 'rounded-l' : i === 3 ? 'rounded-r' : ''}`}
@@ -533,14 +544,17 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
         )}
       </div>
       <h3 className="mt-2 text-xl font-black leading-tight" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>
-        {level ? <>Your job match is <span style={{ color: tone }}>{result!.level}</span>, review match details</>
-          : analyzing ? 'Analyzing your learning progress' : 'See how your learning matches this job'}
+        {level ? <>Your skills match is <span style={{ color: tone }}>{result!.level}</span>, review match details</>
+          : educationOnly ? 'Check the education this job asks for'
+            : analyzing ? 'Analyzing your learning progress' : 'See how your learning matches this job'}
       </h3>
-      <p className="mt-1.5 text-sm" style={{ color: C.muted }}>
-        {level ? level.note
-          : analyzing ? 'Checking your courses, experiences and certificates against the skills this job asks for.'
-            : 'Sign in to see which of these skills your courses and certificates already show.'}
-      </p>
+      {!educationOnly && (
+        <p className="mt-1.5 text-sm" style={{ color: C.muted }}>
+          {result ? countNote(result)
+            : analyzing ? 'Checking your courses, experiences and certificates against the skills this job asks for.'
+              : 'Sign in to see which of these skills your courses and certificates already show.'}
+        </p>
+      )}
       {result?.profileEmpty && (
         <p className="mt-3 flex items-start gap-2.5 rounded-[10px] px-3 py-2.5 text-[13px]" style={{ background: C.pill, color: C.text }}>
           <UserCirclePlus className="h-5 w-5 flex-none" weight="duotone" />
@@ -549,7 +563,7 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
           </span>
         </p>
       )}
-      {!analyzing && (
+      {!analyzing && !educationOnly && (
         <div className="mt-3.5 flex gap-2">
           {result ? (
             <button type="button" onClick={() => setShowing(v => !v)} aria-expanded={showing} className={action} style={{ border: `1px solid ${edge}`, color: C.text }}>
@@ -569,14 +583,14 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
           <span>This match uses your learning on this platform and what you have added to your profile, not your full experience. Whatever your match, you can still apply.</span>
         </p>
       )}
-      {result && showing && (
+      {result && (showing || educationOnly) && (
         <div className="mt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
           {result.education && <>
-            <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Education</p>
+            <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Education level</p>
             <EducationRow education={result.education} edge={edge} C={C} />
-            <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Skills</p>
+            {!educationOnly && <p className="mt-3.5 text-xs font-bold" style={{ color: C.muted }}>Skills</p>}
           </>}
-          <ul>{result.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}</ul>
+          {!educationOnly && <ul>{result.skills.map((row, i) => <SkillRow key={row.skill} row={row} first={i === 0} edge={edge} C={C} />)}</ul>}
         </div>
       )}
     </section>
@@ -585,10 +599,10 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
 
 /** Neutral wording whatever the result: the requirement is the employer's, the decision theirs. */
 function EducationRow({ education, edge, C }: { education: EducationMatch; edge: string; C: C }) {
-  const { status, entry } = education;
+  const { status, entry, inProgress } = education;
   const StateIcon = status === 'met' ? CheckCircle : status === 'studying' ? CircleDashed : status === 'unclear' ? Question : Circle;
-  const detail = status === 'met' || status === 'below' ? `You have ${entry}`
-    : status === 'studying' ? `You are studying for ${entry}`
+  const detail = status === 'studying' || (status === 'below' && inProgress) ? `You are studying for ${entry}`
+    : status === 'met' || status === 'below' ? `You have ${entry}`
       : status === 'unclear' ? `We could not tell the level of ${entry}. Check the qualifications above.`
         : 'No education on your profile yet.';
   return (

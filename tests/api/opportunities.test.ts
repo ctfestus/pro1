@@ -4,16 +4,17 @@ import { NextRequest, NextResponse } from 'next/server';
 vi.mock('@/lib/api-auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/api-auth')>()),
   requireUser: vi.fn(),
+  requireStudentUser: vi.fn(),
 }));
 
 vi.mock('@/lib/admin-client', () => ({ adminClient: vi.fn() }));
 
-import { requireUser } from '@/lib/api-auth';
+import { requireStudentUser } from '@/lib/api-auth';
 import { adminClient } from '@/lib/admin-client';
 import { GET } from '@/app/api/opportunities/route';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
 
-const mockRequireUser = vi.mocked(requireUser);
+const mockRequireUser = vi.mocked(requireStudentUser);
 const mockAdminClient = vi.mocked(adminClient);
 
 const job = (id: string, patch: Record<string, unknown> = {}) => ({
@@ -201,6 +202,36 @@ describe('/api/opportunities', () => {
     expect(body.match.skills.map((s: any) => s.shown?.kind)).toEqual(['work', 'profile']);
     expect(body.match.education).toEqual({ required: 'bachelor', status: 'met', entry: 'BSc Economics, University of Ghana' });
     expect(body.match.profileEmpty).toBe(false);
+  });
+
+  it('compares education for a job that lists no skills', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    signedIn({
+      job_opportunities: { data: job(id, { skills: [], min_education: 'bachelor' }), error: null },
+      students: { data: { education: [{ degree: 'HND', field: 'Accounting', school: 'ATU', current: false }] }, error: null },
+    });
+    const body = await (await GET(request(`?id=${id}`))).json();
+    expect(body.match.level).toBeNull();
+    expect(body.match.education).toEqual({ required: 'bachelor', status: 'below', entry: 'HND Accounting, ATU' });
+  });
+
+  it('reads course progress only for a started course the match suggests', async () => {
+    const id = '11111111-2222-3333-4444-555555555555';
+    signedIn({
+      ...NOTHING_LEARNED,
+      job_opportunities: { data: job(id, { skills: ['Power BI'] }), error: null },
+      courses: [
+        { data: [{ id: 'c2', title: 'Power BI Essentials', slug: 'pbi', tags: [], tools: ['Power BI'] }], count: 1, error: null },
+        { data: [{ id: 'c2', questions: [{ id: 'q1' }, { id: 'q2' }] }], error: null },
+      ],
+      course_attempts: [
+        { data: [], error: null },
+        { data: [{ course_id: 'c2' }, { course_id: 'other' }], error: null },
+        { data: [{ course_id: 'c2', answers: {}, updated_at: '2026-12-01' }], error: null },
+      ],
+    });
+    const body = await (await GET(request(`?id=${id}`))).json();
+    expect(body.match.skills[0].learn).toEqual({ title: 'Power BI Essentials', href: '/pbi?catalogueType=course', progress: 0 });
   });
 
   it('opens the job without a match when the match cannot be worked out', async () => {
