@@ -218,10 +218,10 @@ function lengthAdjective(months: number): string {
   return `${months}-month`;
 }
 
-function billedLine(price: PricingPrice): string {
-  if (price.durationMonths === 1) return 'Billed monthly';
-  const total = formatMoney(price.currency, price.amount);
-  return price.durationMonths === 12 ? `Billed ${total} yearly` : `Billed ${total} every ${price.durationMonths} months`;
+// A plan is one payment for its length and does not renew, so the line says so rather than
+// "billed yearly", which reads as a charge every year. The length is already the card's name.
+function paymentLine(price: PricingPrice): string {
+  return `${formatMoney(price.currency, price.amount)} paid once`;
 }
 
 function timeLeft(ms: number): string {
@@ -326,7 +326,7 @@ function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
                       </span>
                     )}
                   </span>
-                  <span className="text-[13px]" style={{ color: C.muted }}>{billedLine(price)}</span>
+                  <span className="text-[13px]" style={{ color: C.muted }}>{paymentLine(price)}</span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end">
                   {off > 0 && price.listAmount && (
@@ -344,26 +344,31 @@ function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
           })}
         </div>
 
+        {/* On a phone the plans push the button below the fold, so it stays pinned to the bottom of
+            the dialog while the rest scrolls. */}
+        <div className="sticky bottom-0 -mx-6 -mb-6 mt-[18px] flex flex-col gap-3.5 border-t px-6 pb-6 pt-4 md:static md:m-0 md:mt-[18px] md:border-t-0 md:p-0"
+          style={{ background: C.card, borderColor: C.divider }}>
         {end !== null && now !== null && (
-          <p role="timer" className="mt-[18px] flex items-center justify-center gap-1.5 text-[13px] font-bold tabular-nums" style={{ color: tone.offer }}>
+          <p role="timer" className="flex items-center justify-center gap-1.5 text-[13px] font-bold tabular-nums" style={{ color: tone.offer }}>
             <Timer size={16} className="shrink-0" />
             Offer ends in {timeLeft(end - now)}
           </p>
         )}
 
         <button type="button" onClick={checkout} disabled={busy}
-          className="mt-3.5 flex h-14 items-center justify-center gap-2.5 rounded-[14px] text-base font-bold transition-[filter,transform] duration-150 hover:-translate-y-px hover:brightness-95 disabled:cursor-wait motion-reduce:transition-none"
+          className="flex h-14 w-full items-center justify-center gap-2.5 rounded-[14px] text-base font-bold transition-[filter,transform] duration-150 hover:-translate-y-px hover:brightness-95 disabled:cursor-wait motion-reduce:transition-none"
           style={{ background: BLUE, color: '#ffffff', border: 'none', cursor: 'pointer', fontFamily: 'inherit' }}>
           {busy
             ? <>Opening checkout <CircleNotch size={18} className="animate-spin" /></>
             : <>{pickedOff > 0 ? `Upgrade with ${pickedOff}% off` : 'Continue to checkout'} <ArrowRight size={18} /></>}
         </button>
         {footnote && (
-          <p className="mt-3.5 flex items-center justify-center gap-1.5 text-center text-[13px]" style={{ color: C.muted }}>
-            <ShieldCheck size={16} className="shrink-0" />
+          <p className="text-center text-[13px]" style={{ color: C.muted }}>
+            <ShieldCheck size={16} className="mr-1.5 inline-block align-[-3px]" />
             {footnote}
           </p>
         )}
+        </div>
       </div>
     </div>
   );
