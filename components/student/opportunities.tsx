@@ -12,6 +12,7 @@ import {
   ArrowUpRight, Briefcase, CalendarBlank, Check, EnvelopeSimple, House, MagnifyingGlass, MapPin, SealCheck, Signpost, X,
 } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
+import { signInHref } from '@/lib/auth-redirect';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { LIGHT_C } from '@/lib/theme';
 import {
@@ -159,15 +160,19 @@ export function OpportunitiesSection({ C }: { C: C }) {
     }
   }
 
+  async function fetchJob(id: string) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const res = await fetch(`/api/opportunities?id=${encodeURIComponent(id)}`, {
+      headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
+    });
+    return { res, json: await res.json().catch(() => ({})) };
+  }
+
   async function openDetail(job: Job) {
     setDetail({ job, open: true, check: 'checking', signedIn: false });
     const failed = () => setDetail(d => (d?.job.id === job.id ? { ...d, check: 'failed' } : d));
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const res = await fetch(`/api/opportunities?id=${encodeURIComponent(job.id)}`, {
-        headers: session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {},
-      });
-      const json = await res.json().catch(() => ({}));
+      const { res, json } = await fetchJob(job.id);
       if (res.status === 404) setDetail(d => (d?.job.id === job.id ? { ...d, open: false, check: 'done' } : d));
       else if (res.ok) setDetail(d => (d?.job.id === job.id ? { job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn } : d));
       else failed();
@@ -175,6 +180,20 @@ export function OpportunitiesSection({ C }: { C: C }) {
       failed();
     }
   }
+
+  // "Sign in to apply" returns the person here with ?job=<id>, through sign-up and onboarding too
+  // (lib/auth-redirect): open that job, and drop the parameter so a reload does not reopen it.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get('job');
+    if (!id) return;
+    params.delete('job');
+    const rest = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+    fetchJob(id)
+      .then(({ res, json }) => { if (res.ok) setDetail({ job: json.job, open: json.open, check: 'done', signedIn: !!json.signedIn }); })
+      .catch(() => { /* the list is still there to pick the job from */ });
+  }, []);
 
   const clearFilters = () => { setType('all'); setMode('all'); setLocation('all'); setSearch(''); setQuery(''); };
   const fieldStyle = {
@@ -413,8 +432,8 @@ export function JobDetails({ job, open, check, signedIn, C, onRetry, onClose }: 
             <button type="button" onClick={onRetry} className="h-11 w-full rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>Try again</button>
             <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>We could not check that this job is still open.</p>
           </> : open && !signedIn ? <>
-            {/* The student page sends a visitor to sign in or sign up, then back to the Job board. */}
-            <Link href="/student#job-board" className="flex h-11 w-full items-center justify-center rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>
+            {/* Sign in or sign up, then straight back to this job on the student Job board. */}
+            <Link href={signInHref(`/student?job=${job.id}#job-board`)} className="flex h-11 w-full items-center justify-center rounded-xl text-[15px] font-semibold hover:opacity-90" style={PRIMARY}>
               Sign in to apply
             </Link>
             <p className="mt-2 text-center text-xs" style={{ color: C.muted }}>Create a free account or sign in to see how to apply.</p>
