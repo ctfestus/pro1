@@ -1374,7 +1374,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     </>
   ) : (
     longPlain
-      ? <h2 style={{ fontSize: 14, fontWeight: 400, textAlign: 'left', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.65, color: t.text }}>{q.question}</h2>
+      ? <h2 style={{ fontSize: 14, fontWeight: 400, textAlign: 'left', textWrap: 'pretty', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.65, color: t.text }}>{q.question}</h2>
       : <h2 style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: leftPanel ? 22 : 28, lineHeight: 1.4, color: t.text }}>{q.question}</h2>
   );
   const sectionName = q.section === 'practical' ? 'Practical / Case study' : q.section === 'technical' ? 'Technical' : '';
