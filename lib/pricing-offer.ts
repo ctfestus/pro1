@@ -7,7 +7,7 @@
  * advertising an option that was withdrawn or repriced.
  */
 import { comparePlanPrice } from '@/lib/plan-price-comparison';
-import type { PricingPlan, PricingPrice } from '@/lib/pricing-contract';
+import type { ContentCounts, PricingPlan, PricingPrice } from '@/lib/pricing-contract';
 import { sellablePlans, type UnlockInfo } from '@/lib/unlock-pricing';
 
 export interface FeaturedOffer {
@@ -131,6 +131,10 @@ export interface PromotionTeaser {
   /** What the seller called the promotion, or null when they did not name it. */
   label: string | null;
   priceId: string;
+  /** Every length the plan sells, so the prompt can offer the choice the pricing page does. */
+  prices: PricingPrice[];
+  /** What the plan opens, for the list of what an upgrade includes. */
+  coverage: ContentCounts;
 }
 
 /**
@@ -141,7 +145,8 @@ export function offerKey(promotion: PromotionTeaser): string {
   return `${promotion.priceId}:${promotion.percentOff}`;
 }
 
-function percentOff(price: PricingPrice): number {
+/** The promotion on one price as a whole percent, or 0 when it has none. */
+export function percentOff(price: PricingPrice): number {
   const list = Number(price.listAmount ?? price.amount);
   if (!(list > price.amount)) return 0;
   // A percentage promotion states its own figure; a fixed one is expressed against the list
@@ -159,7 +164,7 @@ export function planPromotions(plans: PricingPlan[]): PromotionTeaser[] {
     for (const price of plan.prices) {
       const off = percentOff(price);
       if (off <= 0 || (best && off <= best.percentOff)) continue;
-      best = { planId: plan.id, planName: plan.name, recommended: plan.recommended, percentOff: off, durationMonths: price.durationMonths, label: price.discountLabel ?? null, priceId: price.id };
+      best = { planId: plan.id, planName: plan.name, recommended: plan.recommended, percentOff: off, durationMonths: price.durationMonths, label: price.discountLabel ?? null, priceId: price.id, prices: plan.prices, coverage: plan.coverage };
     }
     return best ? [best] : [];
   });

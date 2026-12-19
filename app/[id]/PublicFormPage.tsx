@@ -1191,7 +1191,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
       return (
         <>
           <PublicLearningPathOverview path={pathPreview} C={C} authHref={backHere} signedIn={!signedOut} paystackEnabled={paystackEnabled} instructor={instructor} programmes={programmes} sitePrimary={sitePrimary} />
-          <DiscountScrollPopup promotion={promotionForItem(promotions, !!pathPreview.locked, pathPreview.unlock)} />
+          <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!pathPreview.locked, pathPreview.unlock)} />
         </>
       );
     }
@@ -1285,7 +1285,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
           palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true, accent: accentColor } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false, accent: accentColor }} />}
       />
       {/* Only while the overview is all there is: a signed-in candidate with access may be mid-exam. */}
-      {(certNoAccess || certSignedOut) && <DiscountScrollPopup promotion={promotionForItem(promotions, certNoAccess, form.unlock)} />}
+      {(certNoAccess || certSignedOut) && <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, certNoAccess, form.unlock)} />}
       </>
     );
   }
@@ -1570,7 +1570,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
 
         <MoreLikeThis kind="virtual_experience" currentId={form.id} category={config.industry ? String(config.industry) : null} programmes={programmes} palette={{ text: gp.title, muted: gp.muted, tile: gp.subtle, card: gp.card, dark: !isLight }} />
 
-        <DiscountScrollPopup promotion={promotionForItem(promotions, !!form.locked, form.unlock)} />
+        <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!form.locked, form.unlock)} />
       </div>
     );
   }
@@ -1828,6 +1828,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
         <PromoCard placement="course" />
         {/* On the overview it waits for half scroll; inside the course, for the midpoint lesson. */}
         <DiscountScrollPopup
+          paystackEnabled={paystackEnabled}
           promotion={promotionForItem(promotions, !!form.locked, form.unlock)}
           reached={courseStarted ? courseHalfway : undefined}
         />
