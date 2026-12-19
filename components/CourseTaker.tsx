@@ -3426,8 +3426,8 @@ export function CourseTaker({
                       </div>
                     );
                   })()}
-                  {/* Long questions (scenarios) read as one smaller block; short ones keep the heading size. */}
-                  <h2 className={`${String(currentQuestion.question ?? '').length > 140 ? 'text-base sm:text-[17px] leading-relaxed max-w-[680px] [text-wrap:pretty] mb-5 sm:mb-6' : 'text-lg sm:text-2xl leading-snug mb-5 sm:mb-8'} font-semibold ${textColor}`}>
+                  {/* Questions of more than one sentence (scenarios) read as plain body text; one-sentence questions keep the heading. */}
+                  <h2 className={`${/[.!?]\s+\S/.test(String(currentQuestion.question ?? '')) ? 'text-sm font-normal leading-relaxed max-w-[680px] [text-wrap:pretty] mb-5 sm:mb-6' : 'text-lg sm:text-2xl font-semibold leading-snug mb-5 sm:mb-8'} ${textColor}`}>
                     {questionType === 'fill_blank' && /_{3,}/.test(currentQuestion.question)
                       ? currentQuestion.question.split(/_{3,}/).map((part: string, partIdx: number, parts: string[]) => (
                         <span key={`${partIdx}-${part}`}>
