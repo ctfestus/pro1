@@ -118,7 +118,8 @@ describe('education', () => {
     expect(degreeRank('HND')).toBe(1);
     expect(degreeRank('MBA')).toBe(3);
     expect(degreeRank('PhD')).toBe(4);
-    expect(degreeRank('Certificate in Accounting')).toBeNull();
+    expect(degreeRank('Certificate in Accounting')).toBe(0);
+    expect(degreeRank('Other')).toBeNull();
   });
 
   it('meets, studies towards, falls below, cannot tell, or has none', () => {
@@ -126,8 +127,11 @@ describe('education', () => {
     expect(matchEducation('bachelor', [bsc])).toEqual({ required: 'bachelor', status: 'met', entry: 'BSc Economics, University of Ghana' });
     expect(matchEducation('master', [bsc, { degree: 'MSc', field: 'Finance', school: 'KNUST', current: true }]).status).toBe('studying');
     expect(matchEducation('master', [bsc]).status).toBe('below');
+    expect(matchEducation('diploma', [{ degree: 'Certificate', field: 'Accounting', school: 'ICAG', current: false }]).status).toBe('below');
+    expect(matchEducation('bachelor', [{ degree: 'High School', school: 'Achimota School', current: false }]).status).toBe('below');
+    expect(matchEducation('bachelor', [{ degree: 'Other', school: 'Achimota School', current: false }]).status).toBe('unclear');
     expect(matchEducation('master', [{ ...bsc, current: true }])).toEqual({ required: 'master', status: 'below', entry: 'BSc Economics, University of Ghana', inProgress: true });
-    expect(matchEducation('bachelor', [{ degree: 'Certificate in Accounting', school: 'ICAG' }]).status).toBe('unclear');
+    expect(matchEducation('bachelor', [{ degree: 'Certificate in Accounting', school: 'ICAG' }]).status).toBe('below');
     expect(matchEducation('diploma', []).status).toBe('missing');
   });
 

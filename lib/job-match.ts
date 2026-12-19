@@ -139,6 +139,8 @@ export function degreeRank(degree: string): number | null {
   if (/ (master|masters|msc|ma|mba|mphil|meng|mres|llm|med|mcom|mpa|mph) /.test(d)) return RANK.master;
   if (/ (bachelor|bachelors|bsc|ba|beng|bed|bcom|bba|llb|btech|bfa|first degree|undergraduate degree) /.test(d)) return RANK.bachelor;
   if (/ (hnd|diploma|associate|ond|higher national) /.test(d)) return RANK.diploma;
+  // Not a degree or diploma, so below every level a job can ask for.
+  if (/ (high school|secondary|shs|wassce|certificate) /.test(d)) return 0;
   return null;
 }
 

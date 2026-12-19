@@ -597,14 +597,16 @@ function MatchCard({ match, visitorJobId, C }: { match?: JobMatch; visitorJobId?
   );
 }
 
-/** Neutral wording whatever the result: the requirement is the employer's, the decision theirs. */
+/** Says plainly whether the education meets the employer's requirement; applying is still the student's call. */
 function EducationRow({ education, edge, C }: { education: EducationMatch; edge: string; C: C }) {
   const { status, entry, inProgress } = education;
   const StateIcon = status === 'met' ? CheckCircle : status === 'studying' ? CircleDashed : status === 'unclear' ? Question : Circle;
-  const detail = status === 'studying' || (status === 'below' && inProgress) ? `You are studying for ${entry}`
-    : status === 'met' || status === 'below' ? `You have ${entry}`
-      : status === 'unclear' ? `We could not tell the level of ${entry}. Check the qualifications above.`
-        : 'No education on your profile yet.';
+  const has = (status === 'studying' || inProgress) ? `You are studying for ${entry}.` : `You have ${entry}.`;
+  const detail = status === 'met' ? `Meets this. ${has}`
+    : status === 'studying' ? `Meets this when you finish. ${has}`
+      : status === 'below' ? `Does not meet this. ${has}`
+        : status === 'unclear' ? 'We could not tell whether you meet the education requirement. Check the Qualifications section for details.'
+          : 'No education on your profile yet.';
   return (
     <div className="flex items-start gap-3 py-3">
       <StateIcon className="mt-px h-[22px] w-[22px] flex-none" weight={status === 'met' ? 'fill' : 'regular'} color={status === 'met' ? C.green : C.faint} />
