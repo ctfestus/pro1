@@ -20,6 +20,7 @@ const form = (patch: Partial<JobForm> = {}): JobForm => ({
   responsibilities: ' <ul><li>Reconcile accounts</li><li>Prepare schedules</li></ul> ',
   qualifications: '',
   skills: ['Excel'],
+  min_education: 'none',
   apply_method: 'link',
   apply_to: 'https://voltashared.com/careers',
   ...patch,

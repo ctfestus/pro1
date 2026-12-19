@@ -15,7 +15,7 @@ import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { DARK_C, modalStyle, type ThemeColors } from '@/lib/theme';
 import { SKILL_SUGGESTIONS } from '@/lib/skill-suggestions';
 import {
-  EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobFormErrors, jobHtml, jobStatusLabel, todayUtc,
+  EDUCATION_LEVELS, EMPLOYMENT_TYPES, WORK_MODES, employmentTypeLabel, jobFormErrors, jobHtml, jobStatusLabel, todayUtc,
   type Job, type JobForm, type JobFormField,
 } from '@/lib/opportunities';
 import { createPortal } from 'react-dom';
@@ -40,7 +40,7 @@ type StatusFilter = 'all' | 'published' | 'expired' | 'closed';
 const EMPTY: JobForm = {
   partner_id: null, company_name: '', company_logo: null, title: '', employment_type: '', work_mode: '',
   location: '', deadline: '', salary: '', description: '', responsibilities: '', qualifications: '',
-  skills: [], apply_method: 'link', apply_to: '',
+  skills: [], min_education: 'none', apply_method: 'link', apply_to: '',
 };
 
 function formFromJob(job: Job): JobForm {
@@ -58,6 +58,7 @@ function formFromJob(job: Job): JobForm {
     responsibilities: jobHtml(job.responsibilities, true),
     qualifications: jobHtml(job.qualifications, true),
     skills: job.skills ?? [],
+    min_education: job.min_education ?? 'none',
     apply_method: job.application_email ? 'email' : 'link',
     apply_to: job.application_email ?? job.application_url ?? '',
   };
@@ -281,7 +282,7 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
       work_mode: (form.work_mode || 'on_site') as Job['work_mode'],
       location: form.location.trim() || 'Location', deadline: form.deadline || todayUtc(), salary: form.salary.trim() || null,
       description: form.description, responsibilities: form.responsibilities, qualifications: form.qualifications || null,
-      skills: form.skills, application_url: link ? form.apply_to.trim() || null : null, application_email: link ? null : form.apply_to.trim() || null,
+      skills: form.skills, min_education: form.min_education === 'none' ? null : form.min_education as Job['min_education'], application_url: link ? form.apply_to.trim() || null : null, application_email: link ? null : form.apply_to.trim() || null,
       status: 'published', created_at: '',
       partner: chosen ? { name: chosen.name, logo_url: chosen.logo_url, cover_url: chosen.cover_url, description: chosen.description, website_url: chosen.website_url } : null,
     };
@@ -431,6 +432,15 @@ export function JobBoardSection({ C: theme }: { C: ThemeColors }) {
               </div>
               {err('responsibilities')}
             </div>
+            <div className="sm:max-w-[50%]">
+              <Label C={C}>Minimum education</Label>
+              <MenuSelect field label="Minimum education" C={C} value={form.min_education}
+                options={EDUCATION_LEVELS.map(l => ({ value: l.value as string, label: l.label }))}
+                onChange={v => set('min_education', v)} />
+            </div>
+            <p className="-mt-2 text-xs" style={{ color: C.muted }}>
+              Students see whether the education on their profile meets this. Write anything more specific, such as the field of study, in Qualifications.
+            </p>
             <div>
               <Label C={C}>Qualifications, optional</Label>
               <RichTextEditor value={form.qualifications} onChange={html => set('qualifications', html)} images="off"

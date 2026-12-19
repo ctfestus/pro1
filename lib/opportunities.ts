@@ -23,6 +23,16 @@ export const WORK_MODES = [
 ] as const;
 export type WorkMode = typeof WORK_MODES[number]['value'];
 
+/** The lowest education a job asks for (migration 261); How you match compares the student's. */
+export const EDUCATION_LEVELS = [
+  { value: 'none',     label: 'None' },
+  { value: 'diploma',  label: 'Diploma or HND' },
+  { value: 'bachelor', label: "Bachelor's degree" },
+  { value: 'master',   label: "Master's degree" },
+] as const;
+export type EducationLevel = typeof EDUCATION_LEVELS[number]['value'];
+export const educationLevelLabel = (v: string) => EDUCATION_LEVELS.find(l => l.value === v)?.label ?? v;
+
 export const employmentTypeLabel = (v: string) => EMPLOYMENT_TYPES.find(t => t.value === v)?.label ?? v;
 export const workModeLabel = (v: string) => WORK_MODES.find(m => m.value === v)?.label ?? v;
 
@@ -51,6 +61,8 @@ export type Job = {
   responsibilities: string;
   qualifications: string | null;
   skills: string[];
+  /** NULL or 'none': no education requirement is shown. */
+  min_education: EducationLevel | null;
   application_url: string | null;
   application_email: string | null;
   status: 'published' | 'closed';
@@ -59,7 +71,7 @@ export type Job = {
 };
 
 export const JOB_FIELDS =
-  'id,partner_id,company_name,company_logo,title,employment_type,work_mode,location,deadline,salary,description,responsibilities,qualifications,skills,application_url,application_email,status,created_at,'
+  'id,partner_id,company_name,company_logo,title,employment_type,work_mode,location,deadline,salary,description,responsibilities,qualifications,skills,min_education,application_url,application_email,status,created_at,'
   + 'partner:partners(name,logo_url,cover_url,description,website_url)';
 
 /** Today as "YYYY-MM-DD" in UTC. A job is open through the end of its deadline day in UTC. */
@@ -150,6 +162,7 @@ export type JobForm = {
   responsibilities: string;
   qualifications: string;
   skills: string[];
+  min_education: string;
   apply_method: 'link' | 'email';
   apply_to: string;
 };
@@ -200,6 +213,8 @@ export function jobRowFromForm(form: JobForm) {
     responsibilities: form.responsibilities.trim(),
     qualifications: hasText(form.qualifications) ? form.qualifications.trim() : null,
     skills,
+    // Anything else (an old client, a typo) saves as no requirement rather than failing the job.
+    min_education: EDUCATION_LEVELS.some(l => l.value === form.min_education) && form.min_education !== 'none' ? form.min_education : null,
     application_url: link ? safeApplicationUrl(form.apply_to) : null,
     application_email: link ? null : form.apply_to.trim(),
     // What the student search matches: role, company and skills.
