@@ -77,7 +77,6 @@ describe('GET /api/assignments/solution-file', () => {
       assignment_solutions: { data: FILE_ROW, error: null },
       students: { data: { role: 'student' }, error: null },
       assignments: { data: { config: null }, error: null },
-      group_members: { data: [], error: null },
       assignment_submissions: { data: [], error: null },
     }));
     const res = await get();
@@ -91,7 +90,6 @@ describe('GET /api/assignments/solution-file', () => {
       assignment_solutions: { data: FILE_ROW, error: null },
       students: { data: { role: 'student' }, error: null },
       assignments: { data: { config: null }, error: null },
-      group_members: { data: [], error: null },
       assignment_submissions: { data: [{ id: 'sub1' }], error: null },
     }));
     const res = await get();
@@ -101,17 +99,30 @@ describe('GET /api/assignments/solution-file', () => {
     expect(body.name).toBe('model-answer.xlsx');
   });
 
-  it('200 for a group member once the GROUP submission has passed', async () => {
+  it('200 for a participant of a passing GROUP submission, even after leaving the group', async () => {
+    // Moving to the alumni cohort removes group membership (migration 262). Release follows the
+    // participant list on the submission, as the RLS policy does, not current membership.
     authed('s1');
-    mockAdminClient.mockReturnValue(db({
+    const stub = db({
       assignment_solutions: { data: FILE_ROW, error: null },
       students: { data: { role: 'student' }, error: null },
       assignments: { data: { config: null }, error: null },
-      group_members: { data: [{ group_id: 'g1' }], error: null },
-      // own lookup first (none), then the group lookup (graded)
-      assignment_submissions: [{ data: [], error: null }, { data: [{ id: 'sub9' }], error: null }],
-    }));
+      assignment_submissions: { data: [{ id: 'sub9' }], error: null },
+    });
+    const filters: string[] = [];
+    const from = stub.from.bind(stub);
+    stub.from = (table: string) => {
+      const builder = from(table);
+      if (table !== 'assignment_submissions') return builder;
+      const chain: any = new Proxy(builder, {
+        get: (t: any, p) => p === 'or' ? (f: string) => { filters.push(f); return chain; }
+          : ['then', 'catch', 'finally'].includes(p as string) ? t[p] : () => chain,
+      });
+      return chain;
+    };
+    mockAdminClient.mockReturnValue(stub);
     expect((await get()).status).toBe(200);
+    expect(filters).toEqual(['student_id.eq.s1,and(group_id.not.is.null,participants.cs.{s1})']);
   });
 
   it('200 for a grader without consulting submissions at all', async () => {

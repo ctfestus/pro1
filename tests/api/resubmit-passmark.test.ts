@@ -27,7 +27,7 @@ function post(submissionId = 'sub1') {
 
 // A graded, owned submission scoring `score`, on an assignment whose config is `config`.
 function sub(score: number, config: any) {
-  return { id: 'sub1', student_id: 'stu1', group_id: null, status: 'graded', score, assignment: { config } };
+  return { id: 'sub1', student_id: 'stu1', group_id: null, status: 'graded', score, assignment: { config, status: 'published' } };
 }
 
 // The learner is still in the assignment's cohort unless `inCohort` says otherwise.
@@ -95,6 +95,14 @@ describe('POST /api/assignments/resubmit - passing-score threshold', () => {
     mockAdminClient.mockReturnValue(stub({
       assignment_submissions: { data: sub(40, {}), error: null },
     }, false) as any);
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/closed/i);
+  });
+
+  it('403 once the assignment is closed, even for a learner still in its cohort', async () => {
+    const closed = { ...sub(40, {}), assignment: { config: {}, status: 'closed' } };
+    mockAdminClient.mockReturnValue(stub({ assignment_submissions: { data: closed, error: null } }) as any);
     const res = await post();
     expect(res.status).toBe(403);
     expect((await res.json()).error).toMatch(/closed/i);

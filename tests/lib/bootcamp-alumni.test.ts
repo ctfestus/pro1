@@ -29,7 +29,7 @@ describe('alumni dates', () => {
 
 type Write = { table: string; op: 'update' | 'upsert'; values: any; filters: [string, string, any][] };
 
-// A stand-in for the Supabase client. Reads return the table's rows, narrowed only by is-null and
+// A stand-in for the Supabase client. Reads return the table's rows, narrowed by in, is-null and
 // not-null filters; writes are recorded and succeed. The graduation function, when it moves a
 // learner, stamps moved_at on their graduation row as the real one does.
 function fakeDb(tables: Record<string, any[]>, config: any, { content = {} as Record<string, any[]>, claimTaken = false, graduates = true } = {}) {
@@ -52,7 +52,8 @@ function fakeDb(tables: Record<string, any[]>, config: any, { content = {} as Re
       limit: async () => ({ data: content[table] ?? [], error: null }),
       range: async () => {
         const rows = (tables[table] ?? []).filter((row: any) => state.filters.every(([kind, col, v]: [string, string, any]) =>
-          kind === 'is' && v === null ? row[col] == null : kind === 'notnull' ? row[col] != null : true));
+          kind === 'is' && v === null ? row[col] == null : kind === 'notnull' ? row[col] != null
+            : kind === 'in' ? v.includes(row[col]) : true));
         return { data: rows, count: rows.length, error: null };
       },
       maybeSingle: async () => ({ data: config, error: null }),
@@ -204,6 +205,13 @@ describe('sweepBootcampAlumni', () => {
     expect(result.skipped.map(s => s.reason)).toEqual(['payment overdue', 'held in the outstanding cohort', 'no email address']);
     expect(result.notices).toHaveLength(1);
     expect(writes).toHaveLength(0);
+  });
+
+  it('counts, on a dry run, a learner the outstanding sweep is about to restore to the cohort', async () => {
+    const tables = { ...base, students: [student({ id: 'parked', cohort_id: 'outstanding-1', original_cohort_id: 'boot-1' })] };
+    expect((await sweepBootcampAlumni(fakeDb(tables, configured).db, { dryRun: true })).notices).toHaveLength(0);
+    const result = await sweepBootcampAlumni(fakeDb(tables, configured).db, { dryRun: true, restoring: new Map([['parked', 'boot-1']]) });
+    expect(result.notices).toEqual([expect.objectContaining({ cohort: 'Cohort 2' })]);
   });
 
   it('reports what it would do on a dry run without writing or sending', async () => {

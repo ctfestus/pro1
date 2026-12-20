@@ -205,7 +205,10 @@ export async function POST(req: NextRequest) {
       statusUpdates: statusUpdates.length, moves, restores,
       overdueEmails: overdueCandidates.length,
       outstandingCohortConfigured: !!outstandingCohortId,
-      alumni: await sweepBootcampAlumni(db, { dryRun: true, standing }),
+      alumni: await sweepBootcampAlumni(db, {
+        dryRun: true, standing,
+        restoring: new Map(cohortActions.filter(a => a.type === 'restore').map(a => [a.studentId, a.toCohortId])),
+      }),
     });
   }
 

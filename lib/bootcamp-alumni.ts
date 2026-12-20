@@ -91,7 +91,7 @@ async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
 
 const WELCOME_RETRY_DAYS = 7; // a welcome that keeps failing (a dead address) stops being retried
 
-export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude }: {
+export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude, restoring }: {
   dryRun?: boolean;
   /**
    * Each student's payment statuses on their unreleased enrollments, as the outstanding sweep
@@ -101,6 +101,12 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   standing?: Map<string, string[]>;
   /** Students whose payment enforcement failed to save this run: they wait for a run that lands. */
   exclude?: Set<string>;
+  /**
+   * Dry run only: students the outstanding sweep would restore from the outstanding cohort this
+   * run, and the cohort each returns to. The live run sees them back in that cohort, so the dry
+   * run counts them there too.
+   */
+  restoring?: Map<string, string>;
 } = {}): Promise<AlumniSweepResult> {
   const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
@@ -136,9 +142,19 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   }
   if (!ended.size) return result;
 
-  const students = await fetchAllRowsByIds<any>([...ended.keys()], (ids, from, to) => db.from('students')
-    .select('id, full_name, email, cohort_id, original_cohort_id, payment_exempt', { count: 'exact' })
-    .in('cohort_id', ids).eq('role', 'student').order('id').range(from, to));
+  const columns = 'id, full_name, email, cohort_id, original_cohort_id, payment_exempt';
+  const returning = [...(restoring ?? [])].filter(([, cohortId]) => ended.has(cohortId));
+  const [inCohorts, restored] = await Promise.all([
+    fetchAllRowsByIds<any>([...ended.keys()], (ids, from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).in('cohort_id', ids).eq('role', 'student').order('id').range(from, to)),
+    fetchAllRowsByIds<any>(returning.map(([id]) => id), (ids, from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).in('id', ids).eq('role', 'student').order('id').range(from, to)),
+  ]);
+  const returnTo = new Map(returning);
+  const students = [
+    ...inCohorts,
+    ...restored.map(s => ({ ...s, cohort_id: returnTo.get(s.id), original_cohort_id: null })),
+  ];
   const studentIds = students.map(s => s.id as string);
   const [enrollments, graduations] = await Promise.all([
     standing ? [] : fetchAllRowsByIds<any>(studentIds, (ids, from, to) => db.from('bootcamp_enrollments')
