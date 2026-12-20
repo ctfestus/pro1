@@ -1704,6 +1704,33 @@ export function adminNewSubscriptionEmail(data: {
   });
 }
 
+// -- Bootcamp access ending (alumni move, migration 262) ---
+export function bootcampAccessEndingEmail(data: {
+  name: string;
+  cohortName: string;
+  accessEndDate: string;
+  dashboardUrl: string;
+  branding?: EmailBranding;
+}) {
+  const { name, cohortName, accessEndDate, dashboardUrl, branding } = data;
+  const content = `
+    <p style="margin:0 0 14px;"><b>Hi ${esc(name)},</b></p>
+    <p style="margin:0 0 14px;">Your bootcamp has ended. Your access to the ${esc(cohortName)} courses closes on <b>${esc(accessEndDate)}</b>, when your account moves to the alumni cohort.</p>
+    ${card(detailRows([
+      { icon: 'calendar-blank', label: 'Course access ends', value: esc(accessEndDate) },
+      { icon: 'certificate', label: 'You keep', value: 'Certificates, portfolio and submissions' },
+    ]))}
+    <p style="margin:0 0 14px;">To continue learning after that date, choose a subscription plan from your dashboard.</p>
+    ${cta('View plans', dashboardUrl)}
+    ${signoff()}
+  `;
+  return shell(content, {
+    ...branding, kind: 'Bootcamp',
+    hero: hero('hourglass', 'Bootcamp access', 'Your bootcamp access is ending',
+      `Course access closes on ${esc(accessEndDate)}.`),
+  });
+}
+
 // -- Cohort Invitation ---
 export function cohortInviteEmail(data: {
   cohortName: string;

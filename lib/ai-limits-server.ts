@@ -7,6 +7,7 @@
  */
 import type { AuthedUser } from '@/lib/api-auth';
 import { adminClient } from '@/lib/admin-client';
+import { isAlumniCohort } from '@/lib/alumni';
 import { mergeAiLimits, type AiAudience, type AiLimits } from '@/lib/ai-limits';
 
 // Read once a minute rather than once a request. A limit is not an access gate -- the worst a
@@ -91,8 +92,10 @@ export async function aiTierFor(
   // Staff read the shipped numbers, not the learner settings -- see the note above.
   if (student.role !== 'student') return 'staff';
   // A bootcamp learner bought a programme rather than a plan, but they are a learner: the paid
-  // allowances are theirs, and they are never shown an upgrade.
-  if (student.enrollment_model === 'bootcamp') return 'paid';
+  // allowances are theirs, and they are never shown an upgrade. An alumnus has finished the
+  // programme, so their allowance comes from a subscription like anyone else's.
+  const alumni = await isAlumniCohort(auth.serviceDb, student.cohort_id);
+  if (student.enrollment_model === 'bootcamp' && !alumni) return 'paid';
 
   const { data: subscription, error: subscriptionError } = await auth.serviceDb
     .from('individual_subscriptions')
@@ -104,7 +107,7 @@ export async function aiTierFor(
   // Manually-cohorted learners are not on a subscription tier, so they read the paid column.
   // Individual subscribers also have a synthetic cohort, which is why this only applies when there
   // is no subscription row tying the learner to the subscription system at all.
-  if (!subscription && student.cohort_id) return 'paid';
+  if (!subscription && student.cohort_id && !alumni) return 'paid';
 
   if (subscription?.status !== 'active') return 'free';
   const endMs = new Date(subscription.current_period_end ?? '').getTime();

@@ -1200,27 +1200,30 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [{ data: student }, { data: gmRow }] = await Promise.all([
+      const [{ data: student }, { data: gmRow }, { data: handedIn }] = await Promise.all([
         supabase.from('students').select('cohort_id').eq('id', userId).maybeSingle(),
         supabase.from('group_members').select('group_id').eq('student_id', userId).maybeSingle(),
+        // Work already handed in stays listed whatever cohort the learner is in now, so an
+        // alumnus of a finished bootcamp still finds their past submissions here.
+        supabase.from('assignment_submissions').select('assignment_id')
+          .or(`student_id.eq.${userId},participants.cs.{${userId}}`).neq('status', 'draft'),
       ]);
-      if (!student?.cohort_id) { setLoading(false); return; }
+      const handedInIds = [...new Set((handedIn ?? []).map((row: any) => row.assignment_id as string))];
+      if (!student?.cohort_id && !handedInIds.length) { setLoading(false); return; }
 
       const myGroupId: string | null = gmRow?.group_id ?? null;
 
-      // Build assignment filter: cohort match OR group match
-      let assignmentQuery = supabase.from('assignments')
+      // Build assignment filter: cohort match OR group match OR already handed in
+      const matches = [
+        student?.cohort_id && `cohort_ids.cs.{${student.cohort_id}}`,
+        myGroupId && `group_ids.cs.{${myGroupId}}`,
+        handedInIds.length && `id.in.(${handedInIds.join(',')})`,
+      ].filter(Boolean);
+      const assignmentQuery = supabase.from('assignments')
         .select('id, title, scenario, brief, tasks, requirements, cover_image, status, created_at, deadline_date, related_course, type, config, group_ids')
         .eq('status', 'published')
+        .or(matches.join(','))
         .order('created_at', { ascending: false });
-
-      if (myGroupId) {
-        assignmentQuery = assignmentQuery.or(
-          `cohort_ids.cs.{${student.cohort_id}},group_ids.cs.{${myGroupId}}`
-        );
-      } else {
-        assignmentQuery = assignmentQuery.contains('cohort_ids', [student.cohort_id]);
-      }
 
       // Submissions: individual + any group submission for this student's group
       let subsQuery = supabase

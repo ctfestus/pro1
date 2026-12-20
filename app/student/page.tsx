@@ -25,7 +25,7 @@ import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 import type { LearningStatusFilter } from '@/components/student/learning-card';
 import { NAV_ITEMS, NAV_GROUPS, type SectionId } from '@/components/student/nav';
 import { LearningSwitch } from '@/components/student/learning-switch';
-import { GearSix } from '@phosphor-icons/react';
+import { GearSix, GraduationCap } from '@phosphor-icons/react';
 import { OverviewSection } from '@/components/student/overview';
 import {
   type CohortTimeline,
@@ -39,6 +39,7 @@ import { StudentModeBanner } from '@/components/student/StudentModeBanner';
 import { NextSessionBanner } from '@/components/student/next-session-banner';
 import { PromoCard } from '@/components/PromoCard';
 import { COHORT_KIND_BOOTCAMP } from '@/lib/cohort-kind';
+import { isAlumniCohort } from '@/lib/alumni';
 import { rememberPurchaseIntent, takePurchaseIntent, purchaseIntentHref } from '@/lib/pending-purchase';
 import { rememberBookReturn, takeBookPageHref, takeBookReturnHref } from '@/lib/books/pending-return';
 import { hasPendingVeReview, rememberVeReviewTarget } from '@/lib/pending-ve-review';
@@ -96,8 +97,10 @@ const ACTIVITY_POLL_MIN_GAP_MS = 30_000;
 const MY_LEARNING_SECTIONS: SectionId[] = ['learning_paths', 'courses', 'virtual_experiences'];
 const COHORT_ONLY_SECTIONS: SectionId[] = ['my_program', 'events', 'assignments', 'calendar', 'schedule', 'recordings', 'community', 'leaderboard'];
 
-function isSectionVisibleForStudent(id: SectionId, showExplore: boolean, showCohortActivities: boolean) {
+function isSectionVisibleForStudent(id: SectionId, showExplore: boolean, showCohortActivities: boolean, alumni = false) {
   if (id === 'explore') return showExplore;
+  // An alumnus keeps Assignments, which lists the work they submitted during the bootcamp.
+  if (id === 'assignments' && alumni) return true;
   if (COHORT_ONLY_SECTIONS.includes(id)) return showCohortActivities;
   return true;
 }
@@ -154,6 +157,8 @@ export default function StudentDashboard() {
   const [cohortTimeline,       setCohortTimeline]       = useState<CohortTimeline | null>(null);
   const [subscriptionTimeline, setSubscriptionTimeline] = useState<SubscriptionTimeline | null>(null);
   const [showUpgradeButton, setShowUpgradeButton] = useState(false);
+  // In the alumni cohort: the bootcamp and its access period are over (migration 262).
+  const [isAlumni, setIsAlumni] = useState(false);
 
   // Live activity ticker (persists across all tabs)
   const [activeTicker,       setActiveTicker]       = useState<{ name: string; title: string } | null>(null);
@@ -228,9 +233,9 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     if (loading || cohortAccessStatus !== 'resolved') return;
-    if (isSectionVisibleForStudent(activeSection, showExplore, showCohortActivities)) return;
+    if (isSectionVisibleForStudent(activeSection, showExplore, showCohortActivities, isAlumni)) return;
     goSection(showExplore ? 'explore' : 'overview');
-  }, [activeSection, cohortAccessStatus, goSection, loading, showCohortActivities, showExplore]);
+  }, [activeSection, cohortAccessStatus, goSection, isAlumni, loading, showCohortActivities, showExplore]);
 
   // Activity feed polling. Background tabs do no network work, and returning to a tab
   // refreshes immediately rather than waiting for the next interval.
@@ -400,6 +405,7 @@ export default function StudentDashboard() {
       const loadCohortAndPaymentState = async () => {
         const studentId = resolvedViewingAs?.studentId ?? authUser.id;
         let s: any = null;
+        let alumni = false;
         let cohortResolved = false;
 
         try {
@@ -417,7 +423,12 @@ export default function StudentDashboard() {
                 .eq('id', s.cohort_id)
                 .maybeSingle();
               if (!cohortResult.error) {
-                if (cohortResult.data?.cohort_kind === COHORT_KIND_BOOTCAMP) {
+                // The alumni cohort is an ordinary cohort, so it is asked about by id. An alumnus
+                // gets the subscriber's dashboard, not the finished bootcamp's tabs.
+                alumni = cohortResult.data?.cohort_kind === COHORT_KIND_BOOTCAMP
+                  && await isAlumniCohort(supabase, s.cohort_id).catch(() => false);
+                setIsAlumni(alumni);
+                if (cohortResult.data?.cohort_kind === COHORT_KIND_BOOTCAMP && !alumni) {
                   setBootcampCohortId(s.cohort_id);
                   setCohortTimeline(cohortResult.data);
                 } else {
@@ -440,7 +451,7 @@ export default function StudentDashboard() {
         // guard, a cohort tab is briefly treated as hidden and redirected on every refresh.
         setCohortAccessStatus(cohortResolved ? 'resolved' : 'error');
 
-        if (!s || s.role !== 'student' || s.enrollment_model === 'bootcamp') {
+        if (!s || s.role !== 'student' || (s.enrollment_model === 'bootcamp' && !alumni)) {
           setSubscriptionTimeline(null);
           setShowUpgradeButton(false);
         } else {
@@ -460,7 +471,7 @@ export default function StudentDashboard() {
                 duration_months: subscription.duration_months,
               });
               setShowUpgradeButton(false);
-            } else if (!error && !subscription && !s.cohort_id) {
+            } else if (!error && !subscription && (!s.cohort_id || alumni)) {
               setSubscriptionTimeline(null);
               setShowUpgradeButton(true);
             } else if (!error) {
@@ -641,7 +652,7 @@ export default function StudentDashboard() {
                   const groupItems = group.items
                     .map(id => NAV_ITEMS.find(n => n.id === id)!)
                     .filter(Boolean)
-                    .filter(item => isSectionVisibleForStudent(item.id, showExplore, showCohortActivities));
+                    .filter(item => isSectionVisibleForStudent(item.id, showExplore, showCohortActivities, isAlumni));
                   if (groupItems.length === 0) return null;
                   return (
                     <div key={group.label}>
@@ -821,6 +832,25 @@ export default function StudentDashboard() {
                   )}
                   {enrollmentStatus !== 'expired' && ' to submit a payment confirmation.'}
                 </p>
+              </div>
+            )}
+
+            {/* Alumni note -- the bootcamp and its access period are over; on the overview only */}
+            {isAlumni && activeSection === 'overview' && (
+              <div className="flex flex-wrap items-center gap-3 px-4 py-3 rounded-xl mb-4"
+                style={{ background: C.card, border: `1px solid ${C.cardBorder}` }}>
+                <GraduationCap className="w-5 h-5 flex-shrink-0" style={{ color: C.text }}/>
+                <p className="text-sm flex-1 min-w-[220px]" style={{ color: C.muted }}>
+                  <span className="font-semibold" style={{ color: C.text }}>Your bootcamp has ended.</span>
+                  {' Your certificates, portfolio and past submissions remain available. To continue learning, choose a plan.'}
+                </p>
+                {!viewingAs && (
+                  <button type="button" onClick={() => goSection('payments')}
+                    className="inline-flex h-9 flex-shrink-0 items-center rounded-full px-4 text-sm font-semibold transition-opacity hover:opacity-90"
+                    style={{ background: DARK_C.cta, color: '#ffffff' }}>
+                    View plans
+                  </button>
+                )}
               </div>
             )}
 

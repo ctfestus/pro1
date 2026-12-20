@@ -15,8 +15,12 @@ function dbStub(args: {
   subscription?: any;
   studentError?: any;
   subscriptionError?: any;
+  alumniCohortId?: string;
 }) {
   return {
+    // is_alumni_cohort (migration 262): true only for the configured alumni cohort.
+    rpc: async (_name: string, params: { p_cohort_id: string }) =>
+      ({ data: !!args.alumniCohortId && params.p_cohort_id === args.alumniCohortId, error: null }),
     from(table: string) {
       let askedFor = '';
       const chain: any = {
@@ -42,6 +46,13 @@ const future = '2099-01-01T00:00:00Z';
 const past = '2020-01-01T00:00:00Z';
 
 describe('which plan a caller is on', () => {
+  it('puts an alumnus of a finished bootcamp on the free plan unless they subscribe', async () => {
+    const alumnus = { 'student-1': { role: 'student', cohort_id: 'alumni-1', enrollment_model: 'bootcamp' } };
+    expect(await aiTierFor(authFor(dbStub({ studentsById: alumnus, alumniCohortId: 'alumni-1' })))).toBe('free');
+    expect(await aiTierFor(authFor(dbStub({ studentsById: alumnus, alumniCohortId: 'alumni-1',
+      subscription: { status: 'active', current_period_end: future } })))).toBe('paid');
+  });
+
   it('puts a learner with no subscription on the free plan', async () => {
     expect(await aiTierFor(authFor(dbStub({})))).toBe('free');
   });

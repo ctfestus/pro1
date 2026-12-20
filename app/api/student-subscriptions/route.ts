@@ -6,6 +6,7 @@ import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { adminPaymentConfirmationEmail, paymentConfirmationAcknowledgedEmail } from '@/lib/email-templates';
 import { applyEmailTemplate } from '@/lib/email-template-service';
 import { adminAlertCc } from '@/lib/admin-alerts';
+import { isAlumniCohort } from '@/lib/alumni';
 import {
   createPaystackDirectCheckout,
   createPaystackSubscriptionCheckout,
@@ -58,10 +59,12 @@ export async function GET(req: NextRequest) {
 
   try {
     const { data: student, error: studentError } = await db.from('students')
-      .select('enrollment_model').eq('id', studentId).maybeSingle();
+      .select('enrollment_model, cohort_id').eq('id', studentId).maybeSingle();
     if (studentError) throw studentError;
     if (!student) return NextResponse.json({ error: 'Student not found' }, { status: 404 });
-    const subscriptionEligible = student.enrollment_model !== 'bootcamp';
+    // An alumnus keeps the bootcamp model but has finished the bootcamp, so plans are theirs to buy.
+    const alumni = student.enrollment_model === 'bootcamp' && await isAlumniCohort(db, student.cohort_id);
+    const subscriptionEligible = student.enrollment_model !== 'bootcamp' || alumni;
     // Whether this learner actually has bootcamp installments to pay. Used to decide who sees the
     // bootcamp payments screen: falling back to it merely because no plans are on sale showed an
     // installment page to people who had never been near a bootcamp.
@@ -124,7 +127,8 @@ export async function GET(req: NextRequest) {
       plans,
       enrollmentModel: student.enrollment_model,
       subscriptionEligible,
-      hasBootcampPayments: Number(bootcampEnrollments ?? 0) > 0,
+      // An alumnus sees the plans, not the finished bootcamp's installments.
+      hasBootcampPayments: !alumni && Number(bootcampEnrollments ?? 0) > 0,
       cart: cartRes.error ? null : cartRes.data,
       purchaseTarget: target,
       // Titles of what this plan grants. The shared lookup filters to published rows -- the
@@ -152,9 +156,9 @@ async function assertLearnerMayBuy(
   planId: string,
 ) {
   const { data: student, error: studentError } = await db.from('students')
-    .select('enrollment_model').eq('id', studentId).maybeSingle();
+    .select('enrollment_model, cohort_id').eq('id', studentId).maybeSingle();
   if (studentError) throw studentError;
-  if (student?.enrollment_model === 'bootcamp') {
+  if (student?.enrollment_model === 'bootcamp' && !(await isAlumniCohort(db, student.cohort_id))) {
     throw new PaymentError('forbidden', 'Your bootcamp payment plan is managed separately.', 403);
   }
 

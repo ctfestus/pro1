@@ -21,6 +21,7 @@ import { computeAccess } from '@/lib/enrollment-access';
 import { getOutstandingCohortAction, applyCohortAction, type CohortAction } from '@/lib/db-payments';
 import { sendOverdueNotice, loadOverdueNoticeSettings } from '@/lib/overdue-notice';
 import { fetchAllRows } from '@/lib/fetch-all-rows';
+import { sweepBootcampAlumni } from '@/lib/bootcamp-alumni';
 
 export const dynamic = 'force-dynamic';
 // The sweep reads every live enrollment and writes one row per status change and per cohort move,
@@ -201,6 +202,7 @@ export async function POST(req: NextRequest) {
       statusUpdates: statusUpdates.length, moves, restores,
       overdueEmails: overdueCandidates.length,
       outstandingCohortConfigured: !!outstandingCohortId,
+      alumni: await sweepBootcampAlumni(db, { dryRun: true }),
     });
   }
 
@@ -271,6 +273,18 @@ export async function POST(req: NextRequest) {
     console.error(`[cron/outstanding-sweep] ${emailFinalizeFailed} ambiguous episode(s) could not be closed`);
   }
 
+  // -- Alumni ---
+  // After this run's access statuses are written, because only settled enrollments move. Its own
+  // failure is reported but does not fail the sweep: the payment enforcement above has landed.
+  let alumni: Awaited<ReturnType<typeof sweepBootcampAlumni>> | { error: string };
+  try {
+    alumni = await sweepBootcampAlumni(db);
+  } catch (err: any) {
+    console.error('[cron/outstanding-sweep] alumni sweep failed:', err);
+    alumni = { error: err?.message ?? 'Alumni sweep failed' };
+  }
+  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumni)}`);
+
   const summary = {
     scanned: enrollments.length, statusWritten, statusFailed, moved, restored, cohortFailed,
     emailed, emailSkipped, emailFailed, emailFinalizedUnsent, emailFinalizeFailed,
@@ -288,8 +302,8 @@ export async function POST(req: NextRequest) {
   // skipped until then -- so this is a signal rather than a repair. It cannot cause a resend: on
   // any retry the episode is either still claimed, or ambiguous and closed without sending.
   if (statusFailed || cohortFailed || emailFinalizeFailed) {
-    return NextResponse.json({ ok: false, error: 'Some enforcement writes failed', ...summary }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Some enforcement writes failed', ...summary, alumni }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, ...summary });
+  return NextResponse.json({ ok: true, ...summary, alumni });
 }

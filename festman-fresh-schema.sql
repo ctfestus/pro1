@@ -2386,6 +2386,19 @@ CREATE POLICY "certifications: staff published select"
   USING ((SELECT public.is_staff()) AND status = 'published');
 
 -- ── assignments (migration 097: my_group_ids() helper; 146: students see only published) ──
+-- migration 262: a learner keeps sight of assignments they handed in (alumni).
+CREATE OR REPLACE FUNCTION public.has_submitted_assignment(p_assignment_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.assignment_submissions s
+    WHERE s.assignment_id = p_assignment_id
+      AND s.status <> 'draft'
+      AND (s.student_id = (SELECT auth.uid()) OR (SELECT auth.uid()) = ANY (s.participants))
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.has_submitted_assignment(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_submitted_assignment(uuid) TO authenticated, service_role;
+
 CREATE POLICY "assignments: select"
   ON public.assignments FOR SELECT
   USING (
@@ -2396,6 +2409,7 @@ CREATE POLICY "assignments: select"
       AND (
         public.is_bootcamp_cohort_member(cohort_ids)
         OR (group_ids && public.my_group_ids())
+        OR public.has_submitted_assignment(id)
       )
     )
   );
@@ -3514,6 +3528,8 @@ GRANT EXECUTE ON FUNCTION public.save_email_template_override(text,text,text,uui
 CREATE TABLE IF NOT EXISTS public.payment_config (
   id                    text PRIMARY KEY DEFAULT 'default',
   outstanding_cohort_id uuid REFERENCES public.cohorts(id),
+  -- migration 262: where bootcamp students go once their bootcamp access has ended.
+  alumni_cohort_id      uuid REFERENCES public.cohorts(id) ON DELETE SET NULL,
   updated_at            timestamptz DEFAULT now()
 );
 
@@ -3626,6 +3642,8 @@ CREATE TABLE public.bootcamp_enrollments (
   -- Set when a student is explicitly removed from their cohort. The row is kept as
   -- financial history with student_id intact; payment enforcement skips released rows.
   released_at          timestamptz,
+  -- migration 262: when the access-ending notice went out; the alumni move follows 14 days on.
+  alumni_notice_sent_at timestamptz,
   -- Overdue notice delivery, per episode, at most once (migration 181). An episode is the due
   -- date of the installment that caused it: matching for_due_date means this student has been
   -- told and never will be again for that debt, while a later installment falling due is a new
@@ -5754,7 +5772,7 @@ GRANT EXECUTE ON FUNCTION public.delete_unused_subscription_plan(uuid) TO servic
 
 CREATE OR REPLACE FUNCTION public.close_individual_subscription(p_subscription_id uuid, p_new_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v_student_id uuid; v_cohort_id uuid; v_status text; v_period_end timestamptz;
+DECLARE v_student_id uuid; v_cohort_id uuid; v_status text; v_period_end timestamptz; v_next_cohort uuid;
 BEGIN
   IF p_new_status NOT IN ('cancelled','expired') THEN RAISE EXCEPTION 'invalid target status: %', p_new_status; END IF;
   SELECT student_id,cohort_id INTO v_student_id,v_cohort_id FROM public.individual_subscriptions WHERE id=p_subscription_id;
@@ -5767,7 +5785,10 @@ BEGIN
   UPDATE public.individual_subscriptions SET status=p_new_status,
     cancelled_at=CASE WHEN p_new_status='cancelled' THEN COALESCE(cancelled_at,now()) ELSE cancelled_at END
   WHERE id=p_subscription_id;
-  UPDATE public.students SET cohort_id=NULL WHERE id=v_student_id AND cohort_id=v_cohort_id;
+  IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments WHERE student_id=v_student_id) THEN
+    SELECT alumni_cohort_id INTO v_next_cohort FROM public.payment_config WHERE id='default';
+  END IF;
+  UPDATE public.students SET cohort_id=v_next_cohort WHERE id=v_student_id AND cohort_id=v_cohort_id;
   RETURN jsonb_build_object('ok',true,'skipped',false,'status',p_new_status);
 END;
 $$;
@@ -5928,29 +5949,43 @@ GRANT EXECUTE ON FUNCTION public.toggle_content_cohort_tag(text,uuid,uuid,boolea
 
 -- Migration 173: final reversible enrollment-model transition rules. This override is
 -- intentionally after subscription_payment_requests exists because it checks open requests.
+-- migration 262: the configured alumni cohort.
+CREATE OR REPLACE FUNCTION public.is_alumni_cohort(p_cohort_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT p_cohort_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.payment_config WHERE id='default' AND alumni_cohort_id=p_cohort_id
+  );
+$$;
+-- Signed-in learners may ask too: the student page uses it to tell an alumnus from a bootcamp
+-- learner, and the answer says nothing beyond whether a cohort is the alumni one.
+REVOKE EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) TO authenticated, service_role;
+
+-- migration 262: the alumni cohort counts as no cohort.
 CREATE OR REPLACE FUNCTION public.claim_student_enrollment_model(p_student_id uuid,p_requested_model text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE v_current text; v_cohort_id uuid; v_original_cohort_id uuid;
+DECLARE v_current text; v_cohort_id uuid; v_original_cohort_id uuid; v_free boolean;
 BEGIN
   IF p_requested_model NOT IN ('bootcamp','individual') THEN RAISE EXCEPTION 'invalid enrollment model: %',p_requested_model; END IF;
   SELECT enrollment_model,cohort_id,original_cohort_id INTO v_current,v_cohort_id,v_original_cohort_id
   FROM public.students WHERE id=p_student_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'student % not found',p_student_id; END IF;
   IF v_current=p_requested_model THEN RETURN; END IF;
+  v_free := (v_cohort_id IS NULL OR public.is_alumni_cohort(v_cohort_id)) AND v_original_cohort_id IS NULL;
   IF v_current IS NULL THEN
-    IF p_requested_model='individual' AND (v_cohort_id IS NOT NULL OR v_original_cohort_id IS NOT NULL) THEN
+    IF p_requested_model='individual' AND NOT v_free THEN
       RAISE EXCEPTION 'remove this student from their bootcamp cohort before assigning an individual subscription' USING ERRCODE='unique_violation';
     END IF;
     UPDATE public.students SET enrollment_model=p_requested_model WHERE id=p_student_id;
     RETURN;
   END IF;
-  IF v_current='bootcamp' AND p_requested_model='individual' AND v_cohort_id IS NULL AND v_original_cohort_id IS NULL THEN
+  IF v_current='bootcamp' AND p_requested_model='individual' AND v_free THEN
     UPDATE public.bootcamp_enrollments SET released_at=COALESCE(released_at,now()),updated_at=now()
     WHERE student_id=p_student_id AND released_at IS NULL;
     UPDATE public.students SET enrollment_model='individual' WHERE id=p_student_id;
     RETURN;
   END IF;
-  IF v_current='individual' AND p_requested_model='bootcamp' AND v_cohort_id IS NULL AND v_original_cohort_id IS NULL
+  IF v_current='individual' AND p_requested_model='bootcamp' AND v_free
      AND NOT EXISTS (SELECT 1 FROM public.individual_subscriptions WHERE student_id=p_student_id AND status='active')
      AND NOT EXISTS (SELECT 1 FROM public.subscription_payment_requests WHERE student_id=p_student_id AND status IN ('pending','confirmation_submitted')) THEN
     UPDATE public.students SET enrollment_model='bootcamp' WHERE id=p_student_id;
@@ -6679,6 +6714,7 @@ DECLARE
   v_plan_kind text;
   v_subscription public.individual_subscriptions%ROWTYPE;
   v_student_model text;
+  v_student_cohort uuid;
   v_request_id uuid;
   v_currency text;
 BEGIN
@@ -6688,9 +6724,9 @@ BEGIN
   v_currency := upper(btrim(COALESCE(p_currency,'')));
   IF v_currency='' THEN RAISE EXCEPTION 'currency is required'; END IF;
 
-  SELECT enrollment_model INTO v_student_model FROM public.students WHERE id=p_student_id FOR UPDATE;
+  SELECT enrollment_model,cohort_id INTO v_student_model,v_student_cohort FROM public.students WHERE id=p_student_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'student not found'; END IF;
-  IF v_student_model='bootcamp' THEN
+  IF v_student_model='bootcamp' AND NOT public.is_alumni_cohort(v_student_cohort) THEN
     RAISE EXCEPTION 'bootcamp learners cannot purchase an individual subscription' USING ERRCODE='unique_violation';
   END IF;
 
@@ -8948,3 +8984,17 @@ CREATE POLICY "Instructors manage job opportunities"
   ON public.job_opportunities FOR ALL TO authenticated
   USING ((SELECT public.is_instructor_or_admin()))
   WITH CHECK ((SELECT public.is_instructor_or_admin()));
+
+-- migration 262: titles and covers of the caller's own certificates (alumni keep their card names).
+CREATE OR REPLACE FUNCTION public.my_certificate_titles()
+RETURNS TABLE(certificate_id uuid, title text, cover_image text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT c.id, COALESCE(co.title, ve.title, lp.title), COALESCE(co.cover_image, ve.cover_image)
+  FROM public.certificates c
+  LEFT JOIN public.courses co ON co.id = c.course_id
+  LEFT JOIN public.virtual_experiences ve ON ve.id = c.ve_id
+  LEFT JOIN public.learning_paths lp ON lp.id = c.learning_path_id
+  WHERE c.student_id = (SELECT auth.uid()) AND NOT c.revoked;
+$$;
+REVOKE EXECUTE ON FUNCTION public.my_certificate_titles() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_certificate_titles() TO authenticated, service_role;

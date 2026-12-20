@@ -29,6 +29,7 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
   const [cohorts, setCohorts] = useState<any[]>([]);
   const [confs, setConfs] = useState<any[]>([]);
   const [outstandingCohortId, setOutstandingCohortId] = useState('');
+  const [alumniCohortId, setAlumniCohortId] = useState('');
   const [gracePeriods, setGracePeriods] = useState<Record<string, number | null>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -53,6 +54,7 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
       setRows(summary.rows ?? []);
       setCohorts(summary.cohorts ?? []);
       setOutstandingCohortId(config.config?.outstanding_cohort_id ?? '');
+      setAlumniCohortId(config.config?.alumni_cohort_id ?? '');
       setGracePeriods(Object.fromEntries((grace.gracePeriods ?? []).map((g: any) => [g.cohort_id, g.grace_period_days ?? null])));
       setConfs(proofs.confirmations ?? []);
     } catch (err: any) {
@@ -239,6 +241,7 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
         <SettingsModal
           cohorts={cohorts}
           outstandingCohortId={outstandingCohortId}
+          alumniCohortId={alumniCohortId}
           gracePeriods={gracePeriods}
           C={C}
           onClose={() => setSettingsOpen(false)}

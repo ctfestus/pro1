@@ -209,7 +209,7 @@ export async function GET(req: NextRequest) {
       const db = adminClient();
       const { data, error } = await db
         .from('payment_config')
-        .select('outstanding_cohort_id')
+        .select('outstanding_cohort_id, alumni_cohort_id')
         .eq('id', 'default')
         .maybeSingle();
       if (error) throw error;
@@ -1630,7 +1630,7 @@ export async function POST(req: NextRequest) {
 
   // save-payment-config -- upsert global payment behaviour settings
   if (body.action === 'save-payment-config') {
-    const { outstandingCohortId } = body;
+    const { outstandingCohortId, alumniCohortId } = body;
     try {
       if (outstandingCohortId) {
         const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', outstandingCohortId).maybeSingle();
@@ -1638,9 +1638,22 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'A synthetic individual-enrollment cohort cannot be the outstanding cohort -- every overdue student platform-wide would inherit that one student\'s course access.' }, { status: 400 });
         }
       }
+      if (alumniCohortId) {
+        // Alumni and overdue learners are treated differently (alumni may subscribe), so one
+        // cohort cannot be both. It must be a bootcamp cohort: a plan's cohort carries course access.
+        if (alumniCohortId === outstandingCohortId) {
+          return NextResponse.json({ error: 'The alumni cohort and the outstanding cohort must be different cohorts.' }, { status: 400 });
+        }
+        const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', alumniCohortId).maybeSingle();
+        if (targetCohort?.cohort_kind !== 'bootcamp') {
+          return NextResponse.json({ error: 'The alumni cohort must be a bootcamp cohort.' }, { status: 400 });
+        }
+      }
       const { error } = await db.from('payment_config').upsert({
         id:                    'default',
         outstanding_cohort_id: outstandingCohortId || null,
+        // Left as it is when a caller does not send it.
+        ...(alumniCohortId === undefined ? {} : { alumni_cohort_id: alumniCohortId || null }),
         updated_at:            new Date().toISOString(),
       }, { onConflict: 'id' });
       if (error) throw error;
