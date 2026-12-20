@@ -66,7 +66,7 @@ export default function StudentAssignmentPage() {
         const [{ data: student, error: studentError }, { data: memberships }, { data: row, error: assignmentError }, { data: handedIn }] = await Promise.all([
           supabase.from('students').select('full_name, email, cohort_id').eq('id', effectiveId).maybeSingle(),
           supabase.from('group_members').select('group_id').eq('student_id', effectiveId),
-          supabase.from('assignments').select('*').eq('id', assignmentId).eq('status', 'published').maybeSingle(),
+          supabase.from('assignments').select('*').eq('id', assignmentId).in('status', ['published', 'closed']).maybeSingle(),
           supabase.from('assignment_submissions').select('id').eq('assignment_id', assignmentId)
             .or(`student_id.eq.${effectiveId},participants.cs.{${effectiveId}}`).neq('status', 'draft').limit(1),
         ]);
@@ -82,7 +82,10 @@ export default function StudentAssignmentPage() {
           || assignedGroupIds.some((groupId: string) => groupIds.includes(groupId));
         // Work already handed in stays open to its author after they leave the cohort (alumni),
         // read-only.
-        const isAssigned = currentlyAssigned || (handedIn ?? []).length > 0;
+        // A closed assignment stays open only as the record of work handed in.
+        const isAssigned = row.status === 'published'
+          ? currentlyAssigned || (handedIn ?? []).length > 0
+          : (handedIn ?? []).length > 0;
 
         if (!isAssigned) throw new Error('This assignment is not assigned to your cohort or group.');
 
@@ -93,7 +96,7 @@ export default function StudentAssignmentPage() {
         }
 
         if (cancelled) return;
-        setPastWork(!currentlyAssigned);
+        setPastWork(!currentlyAssigned || row.status === 'closed');
         setLearner({
           id: effectiveId,
           name: modeName || student.full_name || session.user.email?.split('@')[0] || 'Student',

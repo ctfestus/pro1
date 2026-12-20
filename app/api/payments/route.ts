@@ -1655,6 +1655,20 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: `The alumni cohort must have no content. Remove its ${content.join(', ')} first.` }, { status: 400 });
         }
       }
+      if (alumniCohortId !== undefined) {
+        // Alumni are known by the configured cohort. Pointing it elsewhere while learners sit in
+        // the current one would turn them back into bootcamp learners, so it must be empty first.
+        const { data: current, error: currentError } = await db.from('payment_config').select('alumni_cohort_id').eq('id', 'default').maybeSingle();
+        if (currentError) throw currentError;
+        const currentAlumni = current?.alumni_cohort_id ?? null;
+        if (currentAlumni && currentAlumni !== (alumniCohortId || null)) {
+          const { data: members, error: membersError } = await db.from('students').select('id').eq('cohort_id', currentAlumni).limit(1);
+          if (membersError) throw membersError;
+          if (members?.length) {
+            return NextResponse.json({ error: 'The current alumni cohort still has learners. Move them out before choosing another alumni cohort or clearing it.' }, { status: 400 });
+          }
+        }
+      }
       const { error } = await db.from('payment_config').upsert({
         id:                    'default',
         outstanding_cohort_id: outstandingCohortId || null,

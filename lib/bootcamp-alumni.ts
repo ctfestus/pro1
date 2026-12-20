@@ -81,14 +81,28 @@ export type AlumniSweepResult = {
   noticesFailed: number;
   moved: number;
   moveFailed: number;
+  welcomesSent: number;
+  welcomesFailed: number;
 };
 
 async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
   for (let i = 0; i < items.length; i += CONCURRENCY) await Promise.all(items.slice(i, i + CONCURRENCY).map(run));
 }
 
-export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false } = {}): Promise<AlumniSweepResult> {
-  const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0 };
+const WELCOME_RETRY_DAYS = 7; // a welcome that keeps failing (a dead address) stops being retried
+
+export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude }: {
+  dryRun?: boolean;
+  /**
+   * Each student's payment statuses on their unreleased enrollments, as the outstanding sweep
+   * computed them this run, so its dry run and live run judge a learner the same way. Read from
+   * the stored statuses when absent.
+   */
+  standing?: Map<string, string[]>;
+  /** Students whose payment enforcement failed to save this run: they wait for a run that lands. */
+  exclude?: Set<string>;
+} = {}): Promise<AlumniSweepResult> {
+  const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
   const { data: config, error: configError } = await db.from('payment_config')
     .select('alumni_cohort_id, outstanding_cohort_id').eq('id', 'default').maybeSingle();
@@ -127,14 +141,14 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false }
     .in('cohort_id', ids).eq('role', 'student').order('id').range(from, to));
   const studentIds = students.map(s => s.id as string);
   const [enrollments, graduations] = await Promise.all([
-    fetchAllRowsByIds<any>(studentIds, (ids, from, to) => db.from('bootcamp_enrollments')
+    standing ? [] : fetchAllRowsByIds<any>(studentIds, (ids, from, to) => db.from('bootcamp_enrollments')
       .select('id, student_id, access_status', { count: 'exact' })
       .in('student_id', ids).is('released_at', null).order('id').range(from, to)),
     fetchAllRowsByIds<any>(studentIds, (ids, from, to) => db.from('bootcamp_graduations')
       .select('student_id, cohort_id, notice_sent_at', { count: 'exact' })
       .in('student_id', ids).order('student_id').range(from, to)),
   ]);
-  const statuses = new Map<string, string[]>();
+  const statuses = standing ?? new Map<string, string[]>();
   for (const e of enrollments) statuses.set(e.student_id, [...(statuses.get(e.student_id) ?? []), e.access_status]);
   const sentOnFor = new Map<string, string>(graduations.filter(g => g.notice_sent_at)
     .map(g => [`${g.student_id}:${g.cohort_id}`, String(g.notice_sent_at).slice(0, 10)]));
@@ -149,6 +163,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false }
     };
     const listed: Listed = { name: learner.name, email: learner.email, cohort: cohort.name };
     if (s.original_cohort_id) { result.skipped.push({ ...listed, reason: 'held in the outstanding cohort' }); continue; }
+    if (exclude?.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment update failed this run' }); continue; }
     // The same standing the outstanding sweep uses: every live enrollment must be settled.
     const unsettled = (statuses.get(s.id) ?? []).filter(status => !['completed', 'waived'].includes(status));
     if (unsettled.length && !s.payment_exempt) { result.skipped.push({ ...listed, reason: `payment ${unsettled.join(', ')}` }); continue; }
@@ -181,28 +196,48 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false }
     if (error) throw new Error(error.message);
   };
 
-  // -- Moves --- guarded on the cohort the learner is leaving, so a learner moved or released by
-  // someone else since the read above stays where they are.
+  // -- Moves --- one transaction in the database: the cohort change and the graduation record
+  // land together, after a last check that the learner is still in that bootcamp cohort, was
+  // told, and owes nothing. A learner moved or released by someone else since the read above
+  // stays where they are.
   await inBatches(moves, async m => {
-    const { data: movedRows, error } = await db.from('students').update({ cohort_id: alumniCohortId })
-      .eq('id', m.studentId).eq('cohort_id', m.cohortId).is('original_cohort_id', null).select('id');
+    const { data: movedNow, error } = await db.rpc('graduate_bootcamp_student', { p_student_id: m.studentId, p_cohort_id: m.cohortId });
     if (error) { result.moveFailed++; console.error('[bootcamp-alumni] move failed', m.studentId, error.message); return; }
-    if (!movedRows?.length) return;
-    result.moved++;
-    const { error: stampError } = await db.from('bootcamp_graduations').update({ moved_at: new Date().toISOString() })
-      .eq('student_id', m.studentId).eq('cohort_id', m.cohortId);
-    if (stampError) console.error('[bootcamp-alumni] moved_at stamp failed', m.studentId, stampError.message);
-    // The welcome is a courtesy: a failed send is logged, not retried, and never undoes the move.
-    if (!canMail || !m.email) return;
-    try {
-      await mail({
-        key: 'bootcamp_alumni_welcome', to: m.email, subject: 'Your plans are now open',
-        html: bootcampAlumniWelcomeEmail({ name: m.name, cohortName: m.cohortName, plansUrl: `${appUrl}/student#payments`, branding }),
-        variables: { student_name: m.name, cohort_name: m.cohortName },
-        idempotencyKey: `bootcamp-alumni-welcome/${m.studentId}/${m.cohortId}`,
-      });
-    } catch (err: any) { console.error('[bootcamp-alumni] welcome failed', m.studentId, err?.message ?? err); }
+    if (movedNow) result.moved++;
   });
+
+  // -- Welcomes --- for every learner moved in the last week whose welcome has not gone out,
+  // including any whose send failed on an earlier run. The idempotency key keeps a retry from
+  // sending twice while Resend remembers it; the sent stamp covers the time after.
+  if (canMail) {
+    const since = new Date(Date.now() - WELCOME_RETRY_DAYS * 86400_000).toISOString();
+    const pending = await fetchAllRows<any>((from, to) => db.from('bootcamp_graduations')
+      .select('student_id, cohort_id, students ( full_name, email ), cohorts ( name )', { count: 'exact' })
+      .not('moved_at', 'is', null).gte('moved_at', since).is('welcome_sent_at', null)
+      .order('student_id').range(from, to));
+    await inBatches(pending, async g => {
+      const email = String(g.students?.email ?? '').trim().toLowerCase();
+      if (!email) return;
+      const name = g.students?.full_name || 'there';
+      const cohortName = g.cohorts?.name ?? 'bootcamp';
+      try {
+        await mail({
+          key: 'bootcamp_alumni_welcome', to: email, subject: 'Your plans are now open',
+          html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, branding }),
+          variables: { student_name: name, cohort_name: cohortName },
+          idempotencyKey: `bootcamp-alumni-welcome/${g.student_id}/${g.cohort_id}`,
+        });
+      } catch (err: any) {
+        result.welcomesFailed++;
+        console.error('[bootcamp-alumni] welcome failed', g.student_id, err?.message ?? err);
+        return;
+      }
+      const { error } = await db.from('bootcamp_graduations').update({ welcome_sent_at: new Date().toISOString() })
+        .eq('student_id', g.student_id).eq('cohort_id', g.cohort_id);
+      if (error) console.error('[bootcamp-alumni] welcome stamp failed', g.student_id, error.message);
+      result.welcomesSent++;
+    });
+  }
 
   // -- Notices --- claimed, sent, then marked sent. Only a sent notice starts the 14 days, so a run
   // that dies after claiming leaves the learner where they are; the claim lapses and a later run

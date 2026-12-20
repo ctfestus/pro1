@@ -182,6 +182,10 @@ export async function getCollectedThisMonth(db: SupabaseClient, subscriptionIds:
 }
 
 export async function getEligibleSubscriptionStudents(db: SupabaseClient) {
+  // Learners with no cohort, and bootcamp alumni (migration 262), who may buy a plan too.
+  const { data: config, error: configError } = await db.from('payment_config').select('alumni_cohort_id').eq('id', 'default').maybeSingle();
+  if (configError) throw configError;
+  const alumniCohortId: string | null = config?.alumni_cohort_id ?? null;
   const [
     { data: students, error: studentError },
     { data: subscriptions, error: subscriptionError },
@@ -190,7 +194,7 @@ export async function getEligibleSubscriptionStudents(db: SupabaseClient) {
     db.from('students')
       .select('id, full_name, email, cohort_id, enrollment_model')
       .eq('role', 'student')
-      .is('cohort_id', null)
+      .or(alumniCohortId ? `cohort_id.is.null,cohort_id.eq.${alumniCohortId}` : 'cohort_id.is.null')
       .order('full_name'),
     db.from('individual_subscriptions').select('student_id').not('student_id', 'is', null),
     db.from('subscription_payment_requests').select('student_id')

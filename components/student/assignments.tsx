@@ -990,7 +990,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
               </p>
             )}
           </div>
-        ) : isGraded ? (
+        ) : isGraded || (pastWork && submission) ? (
           <div>
             {submission.response_text && (
               <div className="rounded-xl p-4 mb-4" style={{ background: C.input }}>
@@ -1021,7 +1021,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
               return (
                 <>
                   <div className="flex items-center gap-3 flex-wrap">
-                    <StatusBadge status="graded"/>
+                    <StatusBadge status={isGraded ? 'graded' : 'submitted'}/>
                     {submission.score != null && (
                       <span className="text-sm font-semibold" style={{ color: passed ? '#10b981' : '#ef4444' }}>
                         Score: {submission.score}
@@ -1213,15 +1213,17 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [{ data: student }, { data: gmRow }, { data: handedIn }] = await Promise.all([
+      // Submissions by the learner or crediting them. Group work is found by its participant
+      // list, not the current group, so it keeps its status after the learner leaves the group.
+      const [{ data: student }, { data: gmRow }, { data: subs }] = await Promise.all([
         supabase.from('students').select('cohort_id').eq('id', userId).maybeSingle(),
         supabase.from('group_members').select('group_id').eq('student_id', userId).maybeSingle(),
-        // Work already handed in stays listed whatever cohort the learner is in now, so an
-        // alumnus of a finished bootcamp still finds their past submissions here.
-        supabase.from('assignment_submissions').select('assignment_id')
-          .or(`student_id.eq.${userId},participants.cs.{${userId}}`).neq('status', 'draft'),
+        supabase.from('assignment_submissions').select('assignment_id, status, score, group_id, participants')
+          .or(`student_id.eq.${userId},participants.cs.{${userId}}`),
       ]);
-      const handedInIds = [...new Set((handedIn ?? []).map((row: any) => row.assignment_id as string))];
+      // Work already handed in stays listed whatever cohort the learner is in now, so an
+      // alumnus of a finished bootcamp still finds their past submissions here.
+      const handedInIds = [...new Set((subs ?? []).filter((row: any) => row.status !== 'draft').map((row: any) => row.assignment_id as string))];
       if (!student?.cohort_id && !handedInIds.length) { setLoading(false); return; }
 
       const myGroupId: string | null = gmRow?.group_id ?? null;
@@ -1234,24 +1236,12 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
       ].filter(Boolean);
       const assignmentQuery = supabase.from('assignments')
         .select('id, title, scenario, brief, tasks, requirements, cover_image, status, created_at, deadline_date, related_course, type, config, group_ids')
-        .eq('status', 'published')
+        .in('status', ['published', 'closed'])
         .or(matches.join(','))
         .order('created_at', { ascending: false });
-
-      // Submissions: individual + any group submission for this student's group
-      let subsQuery = supabase
-        .from('assignment_submissions')
-        .select('assignment_id, status, score, group_id, participants');
-      if (myGroupId) {
-        subsQuery = subsQuery.or(`student_id.eq.${userId},group_id.eq.${myGroupId}`);
-      } else {
-        subsQuery = subsQuery.eq('student_id', userId);
-      }
-
-      const [{ data: assignments }, { data: subs }] = await Promise.all([
-        assignmentQuery,
-        subsQuery,
-      ]);
+      const { data: listed } = await assignmentQuery;
+      // A closed assignment stays only as the record of work handed in.
+      const assignments = (listed ?? []).filter((a: any) => a.status === 'published' || handedInIds.includes(a.id));
 
       // Resolve related course data from courses table
       const courseIds = [...new Set((assignments ?? []).map((a: any) => a.related_course).filter(Boolean))];

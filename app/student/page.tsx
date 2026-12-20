@@ -417,10 +417,10 @@ export default function StudentDashboard() {
               .select('cohort_id, original_cohort_id, payment_exempt, enrollment_model, role')
               .eq('id', studentId)
               .single(),
-            supabase.from('assignment_submissions').select('id', { count: 'exact', head: true })
-              .or(`student_id.eq.${studentId},participants.cs.{${studentId}}`).neq('status', 'draft'),
+            supabase.from('assignment_submissions').select('id')
+              .or(`student_id.eq.${studentId},participants.cs.{${studentId}}`).neq('status', 'draft').limit(1),
           ]);
-          setHasHandedInWork((handedInResult.count ?? 0) > 0);
+          setHasHandedInWork((handedInResult.data ?? []).length > 0);
           if (!studentResult.error) {
             s = studentResult.data;
             if (s?.cohort_id) {

@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS public.bootcamp_graduations (
   notice_claimed_at timestamptz,
   notice_sent_at    timestamptz,
   moved_at          timestamptz,
+  welcome_sent_at   timestamptz,
   created_at        timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (student_id, cohort_id)
 );
@@ -162,9 +163,10 @@ CREATE POLICY "assignments: select"
       AND (
         public.is_bootcamp_cohort_member(cohort_ids)
         OR (group_ids && public.my_group_ids())
-        OR public.has_submitted_assignment(id)
       )
     )
+    -- Work handed in keeps its assignment readable, even once the assignment is closed.
+    OR (status IN ('published','closed') AND public.has_submitted_assignment(id))
   );
 
 -- The title and cover of each of the caller's own certificates. The cards read them from the
@@ -239,3 +241,98 @@ CREATE POLICY "assignment_submissions: student update"
     )
   );
 
+-- The move to the alumni cohort, in one transaction: the cohort change and the graduation record
+-- land together or not at all. Rechecked under the row lock: still in that bootcamp cohort, not
+-- held in the outstanding cohort, sent a notice (the sweep decides the day), and nothing unpaid
+-- unless payment exempt. False when any of that no longer holds: the learner stays where they are.
+CREATE OR REPLACE FUNCTION public.graduate_bootcamp_student(p_student_id uuid, p_cohort_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_alumni uuid; v_student public.students%ROWTYPE;
+BEGIN
+  SELECT alumni_cohort_id INTO v_alumni FROM public.payment_config WHERE id='default';
+  IF v_alumni IS NULL OR v_alumni = p_cohort_id THEN RETURN false; END IF;
+  SELECT * INTO v_student FROM public.students WHERE id=p_student_id FOR UPDATE;
+  IF NOT FOUND OR v_student.cohort_id IS DISTINCT FROM p_cohort_id OR v_student.original_cohort_id IS NOT NULL
+     OR v_student.role <> 'student' THEN
+    RETURN false;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.bootcamp_graduations
+                 WHERE student_id=p_student_id AND cohort_id=p_cohort_id
+                   AND notice_sent_at IS NOT NULL AND moved_at IS NULL) THEN
+    RETURN false;
+  END IF;
+  IF NOT v_student.payment_exempt AND EXISTS (
+    SELECT 1 FROM public.bootcamp_enrollments
+    WHERE student_id=p_student_id AND released_at IS NULL AND access_status NOT IN ('completed','waived')
+  ) THEN
+    RETURN false;
+  END IF;
+  UPDATE public.students SET cohort_id=v_alumni WHERE id=p_student_id;
+  UPDATE public.bootcamp_graduations SET moved_at=now() WHERE student_id=p_student_id AND cohort_id=p_cohort_id;
+  RETURN true;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) TO service_role;
+
+-- A group submission's files stay readable to everyone credited on it, as the submission does.
+-- Files are added or removed only while the assignment is still assigned to the learner: work
+-- handed in before leaving the cohort is read-only, attachments included.
+DROP POLICY IF EXISTS "assignment_submission_files: select" ON public.assignment_submission_files;
+CREATE POLICY "assignment_submission_files: select"
+  ON public.assignment_submission_files FOR SELECT
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.assignment_submissions s
+      WHERE s.id = submission_id AND (
+        s.student_id = (SELECT auth.uid())
+        OR (SELECT auth.uid()) = ANY (s.participants)
+        OR (SELECT public.is_admin())
+        OR EXISTS (SELECT 1 FROM public.students WHERE id = (SELECT auth.uid()) AND role = 'instructor')
+        OR EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = s.assignment_id AND a.created_by = (SELECT auth.uid()))
+      )
+    )
+  );
+DROP POLICY IF EXISTS "assignment_submission_files: student upload" ON public.assignment_submission_files;
+CREATE POLICY "assignment_submission_files: student upload"
+  ON public.assignment_submission_files FOR INSERT
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.assignment_submissions s
+      JOIN public.assignments a ON a.id = s.assignment_id
+      WHERE s.id = submission_id AND s.student_id = (SELECT auth.uid()) AND s.status != 'graded'
+        AND a.status = 'published' AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids())
+    )
+  );
+DROP POLICY IF EXISTS "assignment_submission_files: student delete own" ON public.assignment_submission_files;
+CREATE POLICY "assignment_submission_files: student delete own"
+  ON public.assignment_submission_files FOR DELETE
+  USING (
+    EXISTS (
+      SELECT 1 FROM public.assignment_submissions s
+      JOIN public.assignments a ON a.id = s.assignment_id
+      WHERE s.id = submission_id AND s.student_id = (SELECT auth.uid()) AND s.status = 'draft'
+        AND a.status = 'published' AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids())
+    )
+  );
+
+-- A released solution stays visible to the participants of a passing group submission after the
+-- group is gone (migrations 145, 149, 150 required current group membership as well).
+DROP POLICY IF EXISTS "assignment_solutions: released select" ON public.assignment_solutions;
+CREATE POLICY "assignment_solutions: released select"
+  ON public.assignment_solutions FOR SELECT
+  USING (EXISTS (
+    SELECT 1 FROM public.assignment_submissions s
+    JOIN public.assignments a ON a.id = s.assignment_id
+    WHERE s.assignment_id = assignment_solutions.assignment_id
+      AND s.status = 'graded'
+      AND s.score IS NOT NULL
+      AND s.score >= public.assignment_pass_mark(a.config)
+      AND (
+        s.student_id = (SELECT auth.uid())
+        OR (
+          s.group_id IS NOT NULL
+          AND (SELECT auth.uid()) = ANY(s.participants)
+        )
+      )
+  ));
