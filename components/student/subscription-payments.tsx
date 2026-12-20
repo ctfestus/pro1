@@ -480,17 +480,18 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
     if (hasActiveAccess) {
       return <StatusHeader C={C} t={t} eyebrow="Your plan" title={planName}
         badge={endingSoon ? { tone: 'wait', label: 'Ends soon' } : { tone: 'ok', label: 'Active' }}
-        body={renewal ? `Your plan is active until ${until}. Your renewal will be applied once your payment is confirmed.`
-          : endingSoon ? `Your plan expires on ${until}. Extend it now to keep uninterrupted access.`
-          : `Your plan is active until ${until}. This is a one-time payment and will not renew automatically.`}
-        progress={{ left: `Started ${fmtDate(subscription.current_period_start)}`, right: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`, pct: accessProgress, bar: endingSoon ? t.waitText : BLUE, rightColor: endingSoon ? t.waitText : undefined }}
+        // The end date and days left are named once, in the box on the right.
+        body={renewal ? 'Your renewal will be applied once your payment is confirmed.'
+          : endingSoon ? 'Your plan ends soon. Extend it now to keep uninterrupted access.'
+          : 'This is a one-time payment and will not renew automatically.'}
+        progress={{ left: `Started ${fmtDate(subscription.current_period_start)}`, pct: accessProgress, bar: endingSoon ? t.waitText : BLUE }}
         stat={{ label: 'Access until', value: until, sub: `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`, subColor: endingSoon ? t.waitText : undefined, strong: endingSoon, children: action }}/>;
     }
     const cancelled = subscription.status === 'cancelled';
     return <StatusHeader C={C} t={t} eyebrow="Your plan" title={planName}
       badge={cancelled ? { tone: 'bad', label: 'Cancelled' } : { tone: 'grey', label: 'Ended' }}
       body={cancelled ? 'Your plan was cancelled. Contact your learning team if you believe this is an error.'
-        : `Your plan expired on ${until}. Renew to continue learning. Your progress has been saved.`}
+        : 'Your access has ended. Your progress has been saved.'}
       stat={cancelled ? { label: 'Access', value: 'Cancelled', sub: 'Reactivate to continue', children: action }
         : { label: 'Access ended', value: until, sub: 'Renew to continue', children: action }}/>;
   })();

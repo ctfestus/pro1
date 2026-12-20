@@ -56,8 +56,9 @@ describe('how access is described to a learner', () => {
 
   it('names the end date instead of only a status word', () => {
     expect(component).toContain('const until = fmtDate(subscription.current_period_end);');
-    expect(component).toContain('Your plan expired on ${until}');
-    expect(component).toContain('Your plan is active until ${until}');
+    // Named once, in the header's box rather than repeated in its sentence.
+    expect(component).toContain("label: 'Access ended', value: until");
+    expect(component).toContain("label: 'Access until', value: until");
   });
 
   it('points a lapsed learner at the way back', () => {

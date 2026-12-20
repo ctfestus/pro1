@@ -106,7 +106,7 @@ export function StatusHeader({ C, t, eyebrow, title, badge, body, progress, stat
   C: Colors; t: PlanTokens; eyebrow: string; title: string;
   badge?: { tone: Tone; label: string } | null;
   body: React.ReactNode;
-  progress?: { left: React.ReactNode; right: React.ReactNode; rightColor?: string; pct: number; bar?: string } | null;
+  progress?: { left: React.ReactNode; right?: React.ReactNode; rightColor?: string; pct: number; bar?: string } | null;
   stat?: { label: string; value: string; sub: React.ReactNode; subColor?: string; strong?: boolean; children?: React.ReactNode } | null;
 }) {
   return <section className={`${CARD} flex flex-col gap-6 p-5 sm:p-7 lg:flex-row lg:items-stretch`} style={{ background: C.card }}>
