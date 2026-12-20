@@ -17,6 +17,7 @@ import {
 import { PURCHASABLE_CONTENT_TABLES } from '@/lib/subscription-plan-access';
 import { revalidatePricingPage } from '@/lib/revalidate-pricing';
 import { isIndividualCohort } from '@/lib/cohort-kind';
+import { cohortContentKinds } from '@/lib/bootcamp-alumni';
 import { notifySubscriptionPaymentRequest } from '@/lib/notify-subscription-payment-request';
 import { notifySubscriptionActivated } from '@/lib/notify-subscription-activated';
 import { provisionIndividualStudent } from '@/lib/provision-individual-student';
@@ -209,7 +210,7 @@ export async function GET(req: NextRequest) {
       const db = adminClient();
       const { data, error } = await db
         .from('payment_config')
-        .select('outstanding_cohort_id')
+        .select('outstanding_cohort_id, alumni_cohort_id')
         .eq('id', 'default')
         .maybeSingle();
       if (error) throw error;
@@ -1630,7 +1631,7 @@ export async function POST(req: NextRequest) {
 
   // save-payment-config -- upsert global payment behaviour settings
   if (body.action === 'save-payment-config') {
-    const { outstandingCohortId } = body;
+    const { outstandingCohortId, alumniCohortId } = body;
     try {
       if (outstandingCohortId) {
         const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', outstandingCohortId).maybeSingle();
@@ -1638,9 +1639,41 @@ export async function POST(req: NextRequest) {
           return NextResponse.json({ error: 'A synthetic individual-enrollment cohort cannot be the outstanding cohort -- every overdue student platform-wide would inherit that one student\'s course access.' }, { status: 400 });
         }
       }
+      if (alumniCohortId) {
+        // Alumni and overdue learners are treated differently (alumni may subscribe), so one
+        // cohort cannot be both. It must be a bootcamp cohort: a plan's cohort carries course access.
+        if (alumniCohortId === outstandingCohortId) {
+          return NextResponse.json({ error: 'The alumni cohort and the outstanding cohort must be different cohorts.' }, { status: 400 });
+        }
+        const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', alumniCohortId).maybeSingle();
+        if (targetCohort?.cohort_kind !== 'bootcamp') {
+          return NextResponse.json({ error: 'The alumni cohort must be a bootcamp cohort.' }, { status: 400 });
+        }
+        // Learners move there to lose the bootcamp's content, so the cohort must have none.
+        const content = await cohortContentKinds(db, alumniCohortId);
+        if (content.length) {
+          return NextResponse.json({ error: `The alumni cohort must have no content. Remove its ${content.join(', ')} first.` }, { status: 400 });
+        }
+      }
+      if (alumniCohortId !== undefined) {
+        // Alumni are known by the configured cohort. Pointing it elsewhere while learners sit in
+        // the current one would turn them back into bootcamp learners, so it must be empty first.
+        const { data: current, error: currentError } = await db.from('payment_config').select('alumni_cohort_id').eq('id', 'default').maybeSingle();
+        if (currentError) throw currentError;
+        const currentAlumni = current?.alumni_cohort_id ?? null;
+        if (currentAlumni && currentAlumni !== (alumniCohortId || null)) {
+          const { data: members, error: membersError } = await db.from('students').select('id').eq('cohort_id', currentAlumni).limit(1);
+          if (membersError) throw membersError;
+          if (members?.length) {
+            return NextResponse.json({ error: 'The current alumni cohort still has learners. Move them out before choosing another alumni cohort or clearing it.' }, { status: 400 });
+          }
+        }
+      }
       const { error } = await db.from('payment_config').upsert({
         id:                    'default',
         outstanding_cohort_id: outstandingCohortId || null,
+        // Left as it is when a caller does not send it.
+        ...(alumniCohortId === undefined ? {} : { alumni_cohort_id: alumniCohortId || null }),
         updated_at:            new Date().toISOString(),
       }, { onConflict: 'id' });
       if (error) throw error;

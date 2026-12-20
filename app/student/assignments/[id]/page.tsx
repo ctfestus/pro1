@@ -27,6 +27,7 @@ export default function StudentAssignmentPage() {
   const [learner, setLearner] = useState<LearnerContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pastWork, setPastWork] = useState(false);
 
   useEffect(() => installStudentModeFetchBridge(), []);
 
@@ -62,10 +63,12 @@ export default function StudentAssignmentPage() {
           modeEmail = result.email || studentMode.email;
         }
 
-        const [{ data: student, error: studentError }, { data: memberships }, { data: row, error: assignmentError }] = await Promise.all([
+        const [{ data: student, error: studentError }, { data: memberships }, { data: row, error: assignmentError }, { data: handedIn }] = await Promise.all([
           supabase.from('students').select('full_name, email, cohort_id').eq('id', effectiveId).maybeSingle(),
           supabase.from('group_members').select('group_id').eq('student_id', effectiveId),
-          supabase.from('assignments').select('*').eq('id', assignmentId).eq('status', 'published').maybeSingle(),
+          supabase.from('assignments').select('*').eq('id', assignmentId).in('status', ['published', 'closed']).maybeSingle(),
+          supabase.from('assignment_submissions').select('id').eq('assignment_id', assignmentId)
+            .or(`student_id.eq.${effectiveId},participants.cs.{${effectiveId}}`).neq('status', 'draft').limit(1),
         ]);
 
         if (studentError) throw studentError;
@@ -75,8 +78,14 @@ export default function StudentAssignmentPage() {
         const groupIds = (memberships ?? []).map((membership: any) => membership.group_id).filter(Boolean);
         const cohortIds = Array.isArray(row.cohort_ids) ? row.cohort_ids : [];
         const assignedGroupIds = Array.isArray(row.group_ids) ? row.group_ids : [];
-        const isAssigned = (student.cohort_id && cohortIds.includes(student.cohort_id))
+        const currentlyAssigned = !!(student.cohort_id && cohortIds.includes(student.cohort_id))
           || assignedGroupIds.some((groupId: string) => groupIds.includes(groupId));
+        // Work already handed in stays open to its author after they leave the cohort (alumni),
+        // read-only.
+        // A closed assignment stays open only as the record of work handed in.
+        const isAssigned = row.status === 'published'
+          ? currentlyAssigned || (handedIn ?? []).length > 0
+          : (handedIn ?? []).length > 0;
 
         if (!isAssigned) throw new Error('This assignment is not assigned to your cohort or group.');
 
@@ -87,6 +96,7 @@ export default function StudentAssignmentPage() {
         }
 
         if (cancelled) return;
+        setPastWork(!currentlyAssigned || row.status === 'closed');
         setLearner({
           id: effectiveId,
           name: modeName || student.full_name || session.user.email?.split('@')[0] || 'Student',
@@ -172,6 +182,7 @@ export default function StudentAssignmentPage() {
           studentEmail={learner.email}
           C={C}
           onBack={() => router.push('/student#assignments')}
+          pastWork={pastWork}
         />
       </div>
     </main>

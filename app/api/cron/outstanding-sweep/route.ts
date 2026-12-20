@@ -21,6 +21,7 @@ import { computeAccess } from '@/lib/enrollment-access';
 import { getOutstandingCohortAction, applyCohortAction, type CohortAction } from '@/lib/db-payments';
 import { sendOverdueNotice, loadOverdueNoticeSettings } from '@/lib/overdue-notice';
 import { fetchAllRows } from '@/lib/fetch-all-rows';
+import { sweepBootcampAlumni } from '@/lib/bootcamp-alumni';
 
 export const dynamic = 'force-dynamic';
 // The sweep reads every live enrollment and writes one row per status change and per cohort move,
@@ -102,7 +103,9 @@ export async function POST(req: NextRequest) {
     graceDaysByCohort.set(s.cohort_id, s.grace_period_days ?? null);
   }
 
-  const statusUpdates: { id: string; access_status: string; access_until: string | null }[] = [];
+  const statusUpdates: { id: string; studentId: string; access_status: string; access_until: string | null }[] = [];
+  // Every student's computed statuses, for the alumni sweep: the same standing in a dry run and a live one.
+  const standing = new Map<string, string[]>();
   const overdueCandidates: { enrollmentId: string; email: string; studentName: string; dueDate: string }[] = [];
   // Cohort membership belongs to the student, not to one enrollment, so the decision is made once
   // per student over all of their enrollments. Deciding per enrollment lets someone holding two --
@@ -131,9 +134,10 @@ export async function POST(req: NextRequest) {
       installments:                (e.payment_installments ?? []).map((i: any) => ({ due_date: new Date(i.due_date), status: i.status })),
     });
 
+    standing.set(e.student_id, [...(standing.get(e.student_id) ?? []), access.access_status]);
     const nextUntil = access.access_until ? access.access_until.toISOString().slice(0, 10) : null;
     if (access.access_status !== e.access_status || nextUntil !== (e.access_until ?? null)) {
-      statusUpdates.push({ id: e.id, access_status: access.access_status, access_until: nextUntil });
+      statusUpdates.push({ id: e.id, studentId: e.student_id, access_status: access.access_status, access_until: nextUntil });
     }
 
     // The student's own cohort_id is what the email jobs read, so that -- not the cohort recorded
@@ -201,22 +205,29 @@ export async function POST(req: NextRequest) {
       statusUpdates: statusUpdates.length, moves, restores,
       overdueEmails: overdueCandidates.length,
       outstandingCohortConfigured: !!outstandingCohortId,
+      alumni: await sweepBootcampAlumni(db, {
+        dryRun: true, standing,
+        restoring: new Map(cohortActions.filter(a => a.type === 'restore').map(a => [a.studentId, a.toCohortId])),
+      }),
     });
   }
 
   // -- Persist recomputed access ---
   let statusWritten = 0, statusFailed = 0;
+  // Students whose enforcement did not land this run: the alumni sweep leaves them for a later run.
+  const enforcementFailed = new Set<string>();
   for (const group of chunk(statusUpdates, WRITE_CONCURRENCY)) {
     const results = await Promise.allSettled(group.map(u => db
       .from('bootcamp_enrollments')
       .update({ access_status: u.access_status, access_until: u.access_until, updated_at: new Date().toISOString() })
       .eq('id', u.id)
       .then(({ error }) => { if (error) throw new Error(error.message); })));
-    for (const r of results) {
-      if (r.status === 'fulfilled') { statusWritten++; continue; }
+    results.forEach((r, i) => {
+      if (r.status === 'fulfilled') { statusWritten++; return; }
       statusFailed++;
+      enforcementFailed.add(group[i].studentId);
       console.error('[cron/outstanding-sweep] access status write failed:', r.reason);
-    }
+    });
   }
 
   // -- Apply cohort moves and restores ---
@@ -227,6 +238,7 @@ export async function POST(req: NextRequest) {
     results.forEach((r, i) => {
       if (r.status !== 'fulfilled') {
         cohortFailed++;
+        enforcementFailed.add(group[i].studentId);
         console.error(`[cron/outstanding-sweep] cohort ${group[i].type} failed for ${group[i].studentId}:`, r.reason);
         return;
       }
@@ -271,6 +283,23 @@ export async function POST(req: NextRequest) {
     console.error(`[cron/outstanding-sweep] ${emailFinalizeFailed} ambiguous episode(s) could not be closed`);
   }
 
+  // -- Alumni ---
+  // After this run's access statuses are written, judged on the same computed standing as the dry
+  // run. Counts only, in the log and the response: the lists name learners, and only a dry run
+  // returns them.
+  let alumni: Record<string, unknown>;
+  let alumniFailed = false;
+  try {
+    const { notices: _n, moves: _m, skipped: _s, ...counts } = await sweepBootcampAlumni(db, { standing, exclude: enforcementFailed });
+    alumni = counts;
+    alumniFailed = counts.moveFailed > 0;
+  } catch (err: any) {
+    console.error('[cron/outstanding-sweep] alumni sweep failed:', err);
+    alumni = { error: err?.message ?? 'Alumni sweep failed' };
+    alumniFailed = true;
+  }
+  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumni)}`);
+
   const summary = {
     scanned: enrollments.length, statusWritten, statusFailed, moved, restored, cohortFailed,
     emailed, emailSkipped, emailFailed, emailFinalizedUnsent, emailFinalizeFailed,
@@ -288,8 +317,12 @@ export async function POST(req: NextRequest) {
   // skipped until then -- so this is a signal rather than a repair. It cannot cause a resend: on
   // any retry the episode is either still claimed, or ambiguous and closed without sending.
   if (statusFailed || cohortFailed || emailFinalizeFailed) {
-    return NextResponse.json({ ok: false, error: 'Some enforcement writes failed', ...summary }, { status: 500 });
+    return NextResponse.json({ ok: false, error: 'Some enforcement writes failed', ...summary, alumni }, { status: 500 });
+  }
+  // A failed move to the alumni cohort is retried with the run; every step of it is idempotent.
+  if (alumniFailed) {
+    return NextResponse.json({ ok: false, error: 'Some alumni moves failed', ...summary, alumni }, { status: 500 });
   }
 
-  return NextResponse.json({ ok: true, ...summary });
+  return NextResponse.json({ ok: true, ...summary, alumni });
 }

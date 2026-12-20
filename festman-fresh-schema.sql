@@ -2386,6 +2386,19 @@ CREATE POLICY "certifications: staff published select"
   USING ((SELECT public.is_staff()) AND status = 'published');
 
 -- ── assignments (migration 097: my_group_ids() helper; 146: students see only published) ──
+-- migration 262: a learner keeps sight of assignments they handed in (alumni).
+CREATE OR REPLACE FUNCTION public.has_submitted_assignment(p_assignment_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.assignment_submissions s
+    WHERE s.assignment_id = p_assignment_id
+      AND s.status <> 'draft'
+      AND (s.student_id = (SELECT auth.uid()) OR (SELECT auth.uid()) = ANY (s.participants))
+  );
+$$;
+REVOKE EXECUTE ON FUNCTION public.has_submitted_assignment(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.has_submitted_assignment(uuid) TO authenticated, service_role;
+
 CREATE POLICY "assignments: select"
   ON public.assignments FOR SELECT
   USING (
@@ -2398,6 +2411,8 @@ CREATE POLICY "assignments: select"
         OR (group_ids && public.my_group_ids())
       )
     )
+    -- Work handed in keeps its assignment readable, even once the assignment is closed.
+    OR (status IN ('published','closed') AND public.has_submitted_assignment(id))
   );
 
 CREATE POLICY "assignments: instructor insert"
@@ -2473,6 +2488,7 @@ CREATE POLICY "assignment_solutions: staff read"
 -- score (assignment_pass_mark validates config.passingScore -> [1,100] else 85, matching passMarkOf so
 -- a failing grade that can still be reset to draft never releases the answer). Group release is limited
 -- to the submitter or a member in participants[], never every group member. (migrations 145, 149, 150)
+-- migration 262: participants, without current group membership
 CREATE POLICY "assignment_solutions: released select"
   ON public.assignment_solutions FOR SELECT
   USING (EXISTS (
@@ -2486,7 +2502,6 @@ CREATE POLICY "assignment_solutions: released select"
         s.student_id = (SELECT auth.uid())
         OR (
           s.group_id IS NOT NULL
-          AND s.group_id = ANY(public.my_group_ids())
           AND (SELECT auth.uid()) = ANY(s.participants)
         )
       )
@@ -2524,10 +2539,12 @@ CREATE POLICY "group_members: student select own group"
   USING (group_id = ANY(public.my_group_ids()));
 
 -- ── assignment_submissions (migration 015 + 093) ──────────────
+-- migration 262: participants keep reading a group submission after leaving the group.
 CREATE POLICY "assignment_submissions: select"
   ON public.assignment_submissions FOR SELECT
   USING (
     student_id = (SELECT auth.uid())
+    OR (SELECT auth.uid()) = ANY (participants)
     OR group_id IN (SELECT group_id FROM public.group_members WHERE student_id = (SELECT auth.uid()))
     OR (SELECT public.is_admin())
     OR EXISTS (SELECT 1 FROM public.students WHERE id = (SELECT auth.uid()) AND role = 'instructor')
@@ -2572,11 +2589,13 @@ CREATE POLICY "assignment_submissions: student insert"
 -- trg_protect_submission_graded_fields instead.
 DROP POLICY IF EXISTS "assignment_submissions: student update" ON public.assignment_submissions;
 -- migration 148: student may update only while the assignment is published.
+-- migration 262: edits only while the assignment is still assigned to the learner; past work is read-only.
 CREATE POLICY "assignment_submissions: student update"
   ON public.assignment_submissions FOR UPDATE
   USING (
     status IN ('draft','submitted')
-    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
     AND (
       (group_id IS NULL AND student_id = (SELECT auth.uid()))
       OR EXISTS (
@@ -2589,7 +2608,8 @@ CREATE POLICY "assignment_submissions: student update"
   )
   WITH CHECK (
     status IN ('draft','submitted')
-    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
     AND (
       (group_id IS NULL AND student_id = (SELECT auth.uid()))
       OR EXISTS (
@@ -2623,6 +2643,7 @@ CREATE POLICY "assignment_submissions: instructor grade"
   );
 
 -- ── assignment_submission_files ───────────────────────────────
+-- migration 262: participants of group work keep its files
 CREATE POLICY "assignment_submission_files: select"
   ON public.assignment_submission_files FOR SELECT
   USING (
@@ -2630,6 +2651,7 @@ CREATE POLICY "assignment_submission_files: select"
       SELECT 1 FROM public.assignment_submissions s
       WHERE s.id = submission_id AND (
         s.student_id = (SELECT auth.uid())
+        OR (SELECT auth.uid()) = ANY (s.participants)
         OR (SELECT public.is_admin())
         OR EXISTS (SELECT 1 FROM public.students WHERE id = (SELECT auth.uid()) AND role = 'instructor')
         OR EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = s.assignment_id AND a.created_by = (SELECT auth.uid()))
@@ -2637,21 +2659,27 @@ CREATE POLICY "assignment_submission_files: select"
     )
   );
 
+-- migration 262: only while the assignment is still assigned
 CREATE POLICY "assignment_submission_files: student upload"
   ON public.assignment_submission_files FOR INSERT
   WITH CHECK (
     EXISTS (
       SELECT 1 FROM public.assignment_submissions s
+      JOIN public.assignments a ON a.id = s.assignment_id
       WHERE s.id = submission_id AND s.student_id = (SELECT auth.uid()) AND s.status != 'graded'
+        AND a.status = 'published' AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids())
     )
   );
 
+-- migration 262: only while the assignment is still assigned
 CREATE POLICY "assignment_submission_files: student delete own"
   ON public.assignment_submission_files FOR DELETE
   USING (
     EXISTS (
       SELECT 1 FROM public.assignment_submissions s
+      JOIN public.assignments a ON a.id = s.assignment_id
       WHERE s.id = submission_id AND s.student_id = (SELECT auth.uid()) AND s.status = 'draft'
+        AND a.status = 'published' AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids())
     )
   );
 
@@ -3514,6 +3542,8 @@ GRANT EXECUTE ON FUNCTION public.save_email_template_override(text,text,text,uui
 CREATE TABLE IF NOT EXISTS public.payment_config (
   id                    text PRIMARY KEY DEFAULT 'default',
   outstanding_cohort_id uuid REFERENCES public.cohorts(id),
+  -- migration 262: where bootcamp students go once their bootcamp access has ended.
+  alumni_cohort_id      uuid REFERENCES public.cohorts(id) ON DELETE SET NULL,
   updated_at            timestamptz DEFAULT now()
 );
 
@@ -5928,29 +5958,43 @@ GRANT EXECUTE ON FUNCTION public.toggle_content_cohort_tag(text,uuid,uuid,boolea
 
 -- Migration 173: final reversible enrollment-model transition rules. This override is
 -- intentionally after subscription_payment_requests exists because it checks open requests.
+-- migration 262: the configured alumni cohort.
+CREATE OR REPLACE FUNCTION public.is_alumni_cohort(p_cohort_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT p_cohort_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.payment_config WHERE id='default' AND alumni_cohort_id=p_cohort_id
+  );
+$$;
+-- Signed-in learners may ask too: the student page uses it to tell an alumnus from a bootcamp
+-- learner, and the answer says nothing beyond whether a cohort is the alumni one.
+REVOKE EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) TO authenticated, service_role;
+
+-- migration 262: the alumni cohort counts as no cohort.
 CREATE OR REPLACE FUNCTION public.claim_student_enrollment_model(p_student_id uuid,p_requested_model text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE v_current text; v_cohort_id uuid; v_original_cohort_id uuid;
+DECLARE v_current text; v_cohort_id uuid; v_original_cohort_id uuid; v_free boolean;
 BEGIN
   IF p_requested_model NOT IN ('bootcamp','individual') THEN RAISE EXCEPTION 'invalid enrollment model: %',p_requested_model; END IF;
   SELECT enrollment_model,cohort_id,original_cohort_id INTO v_current,v_cohort_id,v_original_cohort_id
   FROM public.students WHERE id=p_student_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'student % not found',p_student_id; END IF;
   IF v_current=p_requested_model THEN RETURN; END IF;
+  v_free := (v_cohort_id IS NULL OR public.is_alumni_cohort(v_cohort_id)) AND v_original_cohort_id IS NULL;
   IF v_current IS NULL THEN
-    IF p_requested_model='individual' AND (v_cohort_id IS NOT NULL OR v_original_cohort_id IS NOT NULL) THEN
+    IF p_requested_model='individual' AND NOT v_free THEN
       RAISE EXCEPTION 'remove this student from their bootcamp cohort before assigning an individual subscription' USING ERRCODE='unique_violation';
     END IF;
     UPDATE public.students SET enrollment_model=p_requested_model WHERE id=p_student_id;
     RETURN;
   END IF;
-  IF v_current='bootcamp' AND p_requested_model='individual' AND v_cohort_id IS NULL AND v_original_cohort_id IS NULL THEN
+  IF v_current='bootcamp' AND p_requested_model='individual' AND v_free THEN
     UPDATE public.bootcamp_enrollments SET released_at=COALESCE(released_at,now()),updated_at=now()
     WHERE student_id=p_student_id AND released_at IS NULL;
     UPDATE public.students SET enrollment_model='individual' WHERE id=p_student_id;
     RETURN;
   END IF;
-  IF v_current='individual' AND p_requested_model='bootcamp' AND v_cohort_id IS NULL AND v_original_cohort_id IS NULL
+  IF v_current='individual' AND p_requested_model='bootcamp' AND v_free
      AND NOT EXISTS (SELECT 1 FROM public.individual_subscriptions WHERE student_id=p_student_id AND status='active')
      AND NOT EXISTS (SELECT 1 FROM public.subscription_payment_requests WHERE student_id=p_student_id AND status IN ('pending','confirmation_submitted')) THEN
     UPDATE public.students SET enrollment_model='bootcamp' WHERE id=p_student_id;
@@ -6679,6 +6723,7 @@ DECLARE
   v_plan_kind text;
   v_subscription public.individual_subscriptions%ROWTYPE;
   v_student_model text;
+  v_student_cohort uuid;
   v_request_id uuid;
   v_currency text;
 BEGIN
@@ -6688,9 +6733,9 @@ BEGIN
   v_currency := upper(btrim(COALESCE(p_currency,'')));
   IF v_currency='' THEN RAISE EXCEPTION 'currency is required'; END IF;
 
-  SELECT enrollment_model INTO v_student_model FROM public.students WHERE id=p_student_id FOR UPDATE;
+  SELECT enrollment_model,cohort_id INTO v_student_model,v_student_cohort FROM public.students WHERE id=p_student_id FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'student not found'; END IF;
-  IF v_student_model='bootcamp' THEN
+  IF v_student_model='bootcamp' AND NOT public.is_alumni_cohort(v_student_cohort) THEN
     RAISE EXCEPTION 'bootcamp learners cannot purchase an individual subscription' USING ERRCODE='unique_violation';
   END IF;
 
@@ -8948,3 +8993,66 @@ CREATE POLICY "Instructors manage job opportunities"
   ON public.job_opportunities FOR ALL TO authenticated
   USING ((SELECT public.is_instructor_or_admin()))
   WITH CHECK ((SELECT public.is_instructor_or_admin()));
+
+-- migration 262: titles and covers of the caller's own certificates (alumni keep their card names).
+CREATE OR REPLACE FUNCTION public.my_certificate_titles()
+RETURNS TABLE(certificate_id uuid, title text, cover_image text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+  SELECT c.id, COALESCE(co.title, ve.title, lp.title), COALESCE(co.cover_image, ve.cover_image)
+  FROM public.certificates c
+  LEFT JOIN public.courses co ON co.id = c.course_id
+  LEFT JOIN public.virtual_experiences ve ON ve.id = c.ve_id
+  LEFT JOIN public.learning_paths lp ON lp.id = c.learning_path_id
+  WHERE c.student_id = (SELECT auth.uid()) AND NOT c.revoked;
+$$;
+REVOKE EXECUTE ON FUNCTION public.my_certificate_titles() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.my_certificate_titles() TO authenticated, service_role;
+
+-- migration 262: who graduated from which bootcamp cohort, and when they were told and moved.
+CREATE TABLE public.bootcamp_graduations (
+  student_id        uuid        NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  cohort_id         uuid        NOT NULL REFERENCES public.cohorts(id) ON DELETE CASCADE,
+  notice_claimed_at timestamptz,
+  notice_sent_at    timestamptz,
+  moved_at          timestamptz,
+  welcome_sent_at   timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, cohort_id)
+);
+ALTER TABLE public.bootcamp_graduations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "bootcamp_graduations: staff read" ON public.bootcamp_graduations FOR SELECT
+  USING ((SELECT public.is_instructor_or_admin()));
+
+-- The move to the alumni cohort, in one transaction: the cohort change and the graduation record
+-- land together or not at all. Rechecked under the row lock: still in that bootcamp cohort, not
+-- held in the outstanding cohort, sent a notice (the sweep decides the day), and nothing unpaid
+-- unless payment exempt. False when any of that no longer holds: the learner stays where they are.
+CREATE OR REPLACE FUNCTION public.graduate_bootcamp_student(p_student_id uuid, p_cohort_id uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE v_alumni uuid; v_student public.students%ROWTYPE;
+BEGIN
+  SELECT alumni_cohort_id INTO v_alumni FROM public.payment_config WHERE id='default';
+  IF v_alumni IS NULL OR v_alumni = p_cohort_id THEN RETURN false; END IF;
+  SELECT * INTO v_student FROM public.students WHERE id=p_student_id FOR UPDATE;
+  IF NOT FOUND OR v_student.cohort_id IS DISTINCT FROM p_cohort_id OR v_student.original_cohort_id IS NOT NULL
+     OR v_student.role <> 'student' THEN
+    RETURN false;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.bootcamp_graduations
+                 WHERE student_id=p_student_id AND cohort_id=p_cohort_id
+                   AND notice_sent_at IS NOT NULL AND moved_at IS NULL) THEN
+    RETURN false;
+  END IF;
+  IF NOT v_student.payment_exempt AND EXISTS (
+    SELECT 1 FROM public.bootcamp_enrollments
+    WHERE student_id=p_student_id AND released_at IS NULL AND access_status NOT IN ('completed','waived')
+  ) THEN
+    RETURN false;
+  END IF;
+  UPDATE public.students SET cohort_id=v_alumni WHERE id=p_student_id;
+  UPDATE public.bootcamp_graduations SET moved_at=now() WHERE student_id=p_student_id AND cohort_id=p_cohort_id;
+  RETURN true;
+END;
+$$;
+REVOKE EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) TO service_role;

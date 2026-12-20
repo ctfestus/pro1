@@ -13,6 +13,7 @@ import {
   day7EncouragementEmail,
   deadlineReminderEmail,
   gracePeriodWarningEmail,
+  bootcampAccessEndingEmail, bootcampAlumniWelcomeEmail,
   groupAssignedEmail,
   groupSubmissionReceivedEmail,
   individualLearnerWelcomeEmail,
@@ -103,6 +104,7 @@ export function buildEmailTemplateSample(key: EmailTemplateKey, branding: EmailB
     duration_months: 3,
     duration: '3 months',
     grace_end_date: '11 October 2026',
+    access_end_date: '11 October 2026',
   };
 
   const courseItems = [
@@ -190,6 +192,10 @@ export function buildEmailTemplateSample(key: EmailTemplateKey, branding: EmailB
       return { subject: 'Your Professional Plan subscription is active', html: subscriptionActivatedEmail({ name, planName: 'Professional Plan', durationMonths: 3, periodStart: '2026-10-04', periodEnd: '2027-01-04', isActivation: true, dashboardUrl: appUrl, branding }), variables };
     case 'subscription_expiring':
       return { subject: 'Your Professional Plan access ends soon', html: subscriptionExpiringEmail({ name, planName: 'Professional Plan', periodEnd: '2027-01-04', daysLeft: 3, dashboardUrl: appUrl, branding }), variables };
+    case 'bootcamp_access_ending':
+      return { subject: 'Your bootcamp access is ending', html: bootcampAccessEndingEmail({ name, cohortName: 'October Cohort', accessEndDate: '11 October 2026', dashboardUrl: appUrl, branding }), variables };
+    case 'bootcamp_alumni_welcome':
+      return { subject: 'Subscription plans are now available', html: bootcampAlumniWelcomeEmail({ name, cohortName: 'October Cohort', plansUrl: paymentsUrl, branding }), variables };
     case 'grace_period':
       return { subject: 'Your payment is overdue', html: gracePeriodWarningEmail({ name, graceEndDate: '11 October 2026', daysLeft: 3, dashboardUrl: paymentsUrl, branding }), variables };
     case 'overdue_payment':

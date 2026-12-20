@@ -45,24 +45,15 @@ export async function GET(req: NextRequest) {
       .select('config').eq('id', solution.assignment_id).maybeSingle();
     const passMark = passMarkOf(assignment?.config);
 
-    // Released to this student? Their own graded+passed submission, or a group submission they were
-    // actually part of. Mirrors the "assignment_solutions: released select" RLS policy.
-    const { data: groupRows } = await supabase.from('group_members')
-      .select('group_id').eq('student_id', user.id);
-    const groupIds = (groupRows ?? []).map(r => r.group_id).filter(Boolean);
-
-    const { data: own } = await supabase.from('assignment_submissions')
-      .select('id').eq('assignment_id', solution.assignment_id).eq('student_id', user.id)
+    // Released to this student? Their own graded+passed submission, or a group submission they are
+    // credited on as a participant -- whether or not they are still in that group, since leaving
+    // the bootcamp removes group membership. Mirrors the "assignment_solutions: released select"
+    // RLS policy (migration 262).
+    const { data: passed } = await supabase.from('assignment_submissions')
+      .select('id').eq('assignment_id', solution.assignment_id)
+      .or(`student_id.eq.${user.id},and(group_id.not.is.null,participants.cs.{${user.id}})`)
       .eq('status', 'graded').gte('score', passMark).limit(1);
-
-    let released = (own ?? []).length > 0;
-    if (!released && groupIds.length > 0) {
-      // Only a group submission that includes this student (they are one of its participants).
-      const { data: group } = await supabase.from('assignment_submissions')
-        .select('id').eq('assignment_id', solution.assignment_id).in('group_id', groupIds)
-        .eq('status', 'graded').gte('score', passMark).contains('participants', [user.id]).limit(1);
-      released = (group ?? []).length > 0;
-    }
+    const released = (passed ?? []).length > 0;
     if (!released) {
       return NextResponse.json({ error: 'The solution is released once your submission passes.' }, { status: 403 });
     }

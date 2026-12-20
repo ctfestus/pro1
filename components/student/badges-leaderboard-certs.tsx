@@ -446,12 +446,16 @@ export function CertificatesSection({ userId, userEmail, C }: { userId: string; 
             body: JSON.stringify({ action: 'meta', ids: certIds }),
           }).then(r => r.ok ? r.json() : { certifications: [] }).then((j: any) => ({ data: j.certifications ?? [] })).catch(() => ({ data: [] }))
         : Promise.resolve({ data: [] });
-      const [{ data: courseRows }, { data: veRows }, { data: pathRows }, { data: certRows }] = await Promise.all([
+      const [{ data: courseRows }, { data: veRows }, { data: pathRows }, { data: certRows }, { data: ownTitles }] = await Promise.all([
         courseIds.length ? supabase.from('courses').select('id, title, cover_image').in('id', courseIds) : Promise.resolve({ data: [] }),
         veIds.length     ? supabase.from('virtual_experiences').select('id, title, cover_image').in('id', veIds) : Promise.resolve({ data: [] }),
         pathIds.length   ? supabase.from('learning_paths').select('id, title').in('id', pathIds) : Promise.resolve({ data: [] }),
         certMetaFetch,
+        // Names for certificates whose course the learner can no longer open, such as an alumnus's
+        // bootcamp courses. Only the learner's own certificates, so not in student mode.
+        supabase.rpc('my_certificate_titles'),
       ]);
+      const ownTitleMap = Object.fromEntries(((ownTitles as any[]) ?? []).map((r: any) => [r.certificate_id, r]));
 
       const courseMap = Object.fromEntries((courseRows ?? []).map((r: any) => [r.id, r]));
       const veMap     = Object.fromEntries((veRows     ?? []).map((r: any) => [r.id, r]));
@@ -464,7 +468,7 @@ export function CertificatesSection({ userId, userEmail, C }: { userId: string; 
           : cert.learning_path_id ? pathMap[cert.learning_path_id]
           : cert.certification_id ? certMap[cert.certification_id]
           : null;
-        return { ...cert, content };
+        return { ...cert, content: content ?? ownTitleMap[cert.id] ?? null };
       }));
       setLoading(false);
     };

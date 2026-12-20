@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   // Fetch the submission
   const { data: submission, error: fetchErr } = await db
     .from('assignment_submissions')
-    .select('id, student_id, group_id, status, score, assignment:assignments!assignment_id(config)')
+    .select('id, student_id, group_id, status, score, assignment:assignments!assignment_id(config, cohort_ids, group_ids, status)')
     .eq('id', submissionId)
     .maybeSingle();
 
@@ -53,11 +53,32 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // The assignment must still be open and assigned to the caller, through their bootcamp cohort or
+  // one of their groups. Work on a closed assignment, or handed in before leaving the bootcamp
+  // (alumni), is read-only.
+  const assignment: any = Array.isArray(submission.assignment) ? submission.assignment[0] : submission.assignment;
+  if (assignment?.status !== 'published') {
+    return NextResponse.json({ error: 'This assignment is closed.' }, { status: 403 });
+  }
+  const [{ data: inCohort, error: cohortErr }, { data: groupRows, error: groupErr }] = await Promise.all([
+    db.rpc('is_bootcamp_cohort_member_for_student', { p_student_id: user.id, p_cohort_ids: assignment?.cohort_ids ?? [] }),
+    db.from('group_members').select('group_id').eq('student_id', user.id),
+  ]);
+  if (cohortErr || groupErr) {
+    console.error('[resubmit] assignment check', cohortErr ?? groupErr);
+    return NextResponse.json({ error: 'Failed to check the assignment' }, { status: 500 });
+  }
+  const assignedGroups: string[] = assignment?.group_ids ?? [];
+  const inGroup = (groupRows ?? []).some((g: any) => assignedGroups.includes(g.group_id));
+  if (!inCohort && !inGroup) {
+    return NextResponse.json({ error: 'This assignment is closed.' }, { status: 403 });
+  }
+
   // Must be graded and failed
   if (submission.status !== 'graded') {
     return NextResponse.json({ error: 'Submission is not graded' }, { status: 400 });
   }
-  const passMark = passMarkOf(Array.isArray(submission.assignment) ? submission.assignment[0]?.config : (submission.assignment as any)?.config);
+  const passMark = passMarkOf(assignment?.config);
   if (submission.score !== null && submission.score >= passMark) {
     return NextResponse.json({ error: 'Submission already passed' }, { status: 400 });
   }

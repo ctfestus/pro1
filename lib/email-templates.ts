@@ -1704,6 +1704,59 @@ export function adminNewSubscriptionEmail(data: {
   });
 }
 
+// -- Bootcamp access ending (alumni move, migration 262) ---
+export function bootcampAccessEndingEmail(data: {
+  name: string;
+  cohortName: string;
+  accessEndDate: string;
+  dashboardUrl: string;
+  branding?: EmailBranding;
+}) {
+  const { name, cohortName, accessEndDate, dashboardUrl, branding } = data;
+  const content = `
+    <p style="margin:0 0 14px;"><b>Hi ${esc(name)},</b></p>
+    <p style="margin:0 0 14px;">Your bootcamp has ended. Your access to the ${esc(cohortName)} courses closes on <b>${esc(accessEndDate)}</b>, when your account moves to the alumni cohort.</p>
+    ${card(detailRows([
+      { icon: 'calendar-blank', label: 'Course access ends', value: esc(accessEndDate) },
+      { icon: 'certificate', label: 'You keep', value: 'Certificates, portfolio and submissions' },
+    ]))}
+    <p style="margin:0 0 14px;">After that date, you can choose a subscription plan from your dashboard.</p>
+    ${cta('Open dashboard', dashboardUrl)}
+    ${signoff()}
+  `;
+  return shell(content, {
+    ...branding, kind: 'Bootcamp',
+    hero: hero('hourglass', 'Bootcamp access', 'Your bootcamp access is ending',
+      `Course access closes on ${esc(accessEndDate)}.`),
+  });
+}
+
+// -- Bootcamp Alumni Welcome ---
+export function bootcampAlumniWelcomeEmail(data: {
+  name: string;
+  cohortName: string;
+  plansUrl: string;
+  branding?: EmailBranding;
+}) {
+  const { name, cohortName, plansUrl, branding } = data;
+  const content = `
+    <p style="margin:0 0 14px;"><b>Hi ${esc(name)},</b></p>
+    <p style="margin:0 0 14px;">Your access to the ${esc(cohortName)} courses has closed and your account is now in the alumni cohort.</p>
+    ${card(detailRows([
+      { icon: 'certificate', label: 'You keep', value: 'Certificates, portfolio and submissions' },
+      { icon: 'rocket-launch', label: 'Next step', value: 'Choose a subscription plan' },
+    ]))}
+    <p style="margin:0 0 14px;">Subscription plans are now available to you. Choose one to continue learning.</p>
+    ${cta('View plans', plansUrl)}
+    ${signoff()}
+  `;
+  return shell(content, {
+    ...branding, kind: 'Bootcamp',
+    hero: hero('rocket-launch', 'Bootcamp alumni', 'Subscription plans are now available',
+      'Continue learning with a subscription plan.'),
+  });
+}
+
 // -- Cohort Invitation ---
 export function cohortInviteEmail(data: {
   cohortName: string;

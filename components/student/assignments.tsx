@@ -41,13 +41,17 @@ const DocumentReviewPlayer    = dynamic(() => import('@/components/DocumentRevie
 const AssignmentExperiencePlayer = dynamic(() => import('@/components/AssignmentExperiencePlayer'), { ssr: false, loading: () => <div className="flex justify-center py-10"><CircleNotch weight="bold" className="w-6 h-6 animate-spin" style={{ color: '#888' }}/></div> });
 const StandardAssignmentPlayer = dynamic(() => import('@/components/StandardAssignmentPlayer'), { ssr: false, loading: () => <div className="flex justify-center py-10"><CircleNotch weight="bold" className="w-6 h-6 animate-spin" style={{ color: '#888' }}/></div> });
 
-export function AssignmentDetail({ assignment, userId, studentName, studentEmail, C, onBack }: { assignment: any; userId: string; studentName: string; studentEmail: string; C: typeof LIGHT_C; onBack: () => void }) {
+export function AssignmentDetail({ assignment, userId, studentName, studentEmail, C, onBack, pastWork = false }: { assignment: any; userId: string; studentName: string; studentEmail: string; C: typeof LIGHT_C; onBack: () => void; pastWork?: boolean }) {
   type ReadyFile = { name: string; url: string; status: 'uploading' | 'done' | 'error'; error?: string };
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   // Student Mode is read-only for graded work: an instructor/admin viewing a
   // student may review but must never submit on the student's behalf.
   const inStudentMode = useRef(!!getStudentMode()).current;
+  // Past work: handed in during a bootcamp the learner has left. They may read it and its
+  // grade, but the assignment is no longer theirs to change (migration 262).
+  const closedReason = inStudentMode ? 'Submitting is disabled in Student Mode.'
+    : pastWork ? 'This assignment is closed. Your submission and grade remain available.' : null;
   const [submission, setSubmission] = useState<any>(null);
   const [savedFiles, setSavedFiles] = useState<any[]>([]);
   const [resources, setResources] = useState<any[]>([]);
@@ -124,14 +128,22 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
         }
       }
 
+      // Without a current group (the learner has left the bootcamp, which prunes group
+      // membership), group work is found by the participant list it was handed in with.
       const subQuery = isGroupAssignment && resolvedGroupId
         ? supabase.from('assignment_submissions')
             .select('*, submitted_by_student:students!submitted_by(full_name)')
             .eq('assignment_id', assignment.id)
             .eq('group_id', resolvedGroupId)
             .maybeSingle()
-        : supabase.from('assignment_submissions')
-            .select('*').eq('assignment_id', assignment.id).eq('student_id', userId).maybeSingle();
+        : isGroupAssignment
+          ? supabase.from('assignment_submissions')
+              .select('*, submitted_by_student:students!submitted_by(full_name)')
+              .eq('assignment_id', assignment.id)
+              .or(`student_id.eq.${userId},participants.cs.{${userId}}`).neq('status', 'draft')
+              .order('submitted_at', { ascending: false }).limit(1).maybeSingle()
+          : supabase.from('assignment_submissions')
+              .select('*').eq('assignment_id', assignment.id).eq('student_id', userId).maybeSingle();
 
       const [{ data: subRow, error: subError }, { data: res }, { data: sol }] = await Promise.all([
         subQuery,
@@ -285,7 +297,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
 
   async function handleSubmit(asDraft: boolean) {
     setSubmitError('');
-    if (inStudentMode) { setSubmitError('Submitting on a student behalf is disabled in Student Mode.'); return; }
+    if (closedReason) { setSubmitError(inStudentMode ? 'Submitting on a student behalf is disabled in Student Mode.' : closedReason); return; }
     setSubmitting(true);
     try {
       const newStatus = asDraft ? 'draft' : 'submitted';
@@ -370,7 +382,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
   async function handleResubmit() {
     if (!submission) return;
     setSubmitError('');
-    if (inStudentMode) { setSubmitError('Resubmitting on a student behalf is disabled in Student Mode.'); return; }
+    if (closedReason) { setSubmitError(inStudentMode ? 'Resubmitting on a student behalf is disabled in Student Mode.' : closedReason); return; }
     setSubmitting(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -411,7 +423,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
   }
 
   async function autoSubmit(aiScore: number | null, summaryText: string) {
-    if (inStudentMode) { setSubmitError('Submitting on a student behalf is disabled in Student Mode.'); return; }
+    if (closedReason) { setSubmitError(inStudentMode ? 'Submitting on a student behalf is disabled in Student Mode.' : closedReason); return; }
     const participantIds = Array.from(new Set(selectedParticipants));
     if (isGroupAssignment && myGroupId && participantIds.length === 0) {
       setSubmitError('Select at least one participant before submitting.');
@@ -435,6 +447,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
   // player passes RAW answers only.
   async function postScenario(answers: any[], asDraft: boolean): Promise<any> {
     if (inStudentMode) throw new Error(`${asDraft ? 'Saving' : 'Submitting'} on a student behalf is disabled in Student Mode.`);
+    if (closedReason) throw new Error(closedReason);
     if (!asDraft && isGroupAssignment && myGroupId && Array.from(new Set(selectedParticipants)).length === 0) {
       throw new Error('Select at least one participant before submitting.');
     }
@@ -748,7 +761,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
                         <div className="rich-content text-sm" dangerouslySetInnerHTML={{ __html: sanitizeRichText(submission.feedback) }}/>
                       </div>
                     )}
-                    {failed && (
+                    {failed && !pastWork && (
                       <button onClick={handleResubmit} disabled={submitting}
                         className="mt-3 w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
                         style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1.5px solid rgba(239,68,68,0.25)' }}>
@@ -865,7 +878,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
                 isDark={isDark}
                 groupId={isGroupAssignment && isLeader ? myGroupId ?? undefined : undefined}
                 participants={isGroupAssignment && isLeader ? selectedParticipants : undefined}
-                canSubmit={!isGroupAssignment || isLeader}
+                canSubmit={(!isGroupAssignment || isLeader) && !pastWork}
                 submitted={isSubmitted}
                 onComplete={isGroupAssignment && !isLeader ? () => {} : (submission) => { if (submission) setSubmission(submission); }}
               />
@@ -898,7 +911,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
                     <div className="rich-content text-sm" dangerouslySetInnerHTML={{ __html: sanitizeRichText(submission.feedback) }}/>
                   </div>
                 )}
-                {failed && (
+                {failed && !pastWork && (
                   <button onClick={handleResubmit} disabled={submitting}
                     className="mt-3 w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
                     style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1.5px solid rgba(239,68,68,0.25)' }}>
@@ -918,8 +931,8 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
             graded={isGraded}
             taskGrades={isGraded ? parseTaskGrades(submission?.task_grades) : undefined}
             submitted={isSubmitted}
-            canSubmit={(!isGroupAssignment || isLeader) && !inStudentMode}
-            disabledReason={inStudentMode ? 'Submitting is disabled in Student Mode.' : undefined}
+            canSubmit={(!isGroupAssignment || isLeader) && !closedReason}
+            disabledReason={closedReason ?? undefined}
             onSubmit={submitScenarios}
             onSaveDraft={saveScenarioDraft}
             title={assignment.title}
@@ -977,7 +990,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
               </p>
             )}
           </div>
-        ) : isGraded ? (
+        ) : isGraded || (pastWork && submission) ? (
           <div>
             {submission.response_text && (
               <div className="rounded-xl p-4 mb-4" style={{ background: C.input }}>
@@ -1008,7 +1021,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
               return (
                 <>
                   <div className="flex items-center gap-3 flex-wrap">
-                    <StatusBadge status="graded"/>
+                    <StatusBadge status={isGraded ? 'graded' : 'submitted'}/>
                     {submission.score != null && (
                       <span className="text-sm font-semibold" style={{ color: passed ? '#10b981' : '#ef4444' }}>
                         Score: {submission.score}
@@ -1024,7 +1037,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
                       <div className="rich-content text-sm" dangerouslySetInnerHTML={{ __html: sanitizeRichText(submission.feedback) }}/>
                     </div>
                   )}
-                  {failed && (
+                  {failed && !pastWork && (
                     <button
                       onClick={handleResubmit}
                       disabled={submitting}
@@ -1141,8 +1154,8 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
             {submitError && <p className="text-xs mb-3" style={{ color: '#ef4444' }}>{submitError}</p>}
 
             {(!isGroupAssignment || isLeader) && (
-              inStudentMode ? (
-                <p className="text-xs" style={{ color: C.faint }}>Submitting is disabled in Student Mode.</p>
+              closedReason ? (
+                <p className="text-xs" style={{ color: C.faint }}>{closedReason}</p>
               ) : (
                 <div className="flex gap-3">
                   <button onClick={() => handleSubmit(true)} disabled={submitting}
@@ -1200,42 +1213,35 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
   useEffect(() => {
     const load = async () => {
       setLoading(true);
-      const [{ data: student }, { data: gmRow }] = await Promise.all([
+      // Submissions by the learner or crediting them. Group work is found by its participant
+      // list, not the current group, so it keeps its status after the learner leaves the group.
+      const [{ data: student }, { data: gmRow }, { data: subs }] = await Promise.all([
         supabase.from('students').select('cohort_id').eq('id', userId).maybeSingle(),
         supabase.from('group_members').select('group_id').eq('student_id', userId).maybeSingle(),
+        supabase.from('assignment_submissions').select('assignment_id, status, score, group_id, participants')
+          .or(`student_id.eq.${userId},participants.cs.{${userId}}`),
       ]);
-      if (!student?.cohort_id) { setLoading(false); return; }
+      // Work already handed in stays listed whatever cohort the learner is in now, so an
+      // alumnus of a finished bootcamp still finds their past submissions here.
+      const handedInIds = [...new Set((subs ?? []).filter((row: any) => row.status !== 'draft').map((row: any) => row.assignment_id as string))];
+      if (!student?.cohort_id && !handedInIds.length) { setLoading(false); return; }
 
       const myGroupId: string | null = gmRow?.group_id ?? null;
 
-      // Build assignment filter: cohort match OR group match
-      let assignmentQuery = supabase.from('assignments')
+      // Build assignment filter: cohort match OR group match OR already handed in
+      const matches = [
+        student?.cohort_id && `cohort_ids.cs.{${student.cohort_id}}`,
+        myGroupId && `group_ids.cs.{${myGroupId}}`,
+        handedInIds.length && `id.in.(${handedInIds.join(',')})`,
+      ].filter(Boolean);
+      const assignmentQuery = supabase.from('assignments')
         .select('id, title, scenario, brief, tasks, requirements, cover_image, status, created_at, deadline_date, related_course, type, config, group_ids')
-        .eq('status', 'published')
+        .in('status', ['published', 'closed'])
+        .or(matches.join(','))
         .order('created_at', { ascending: false });
-
-      if (myGroupId) {
-        assignmentQuery = assignmentQuery.or(
-          `cohort_ids.cs.{${student.cohort_id}},group_ids.cs.{${myGroupId}}`
-        );
-      } else {
-        assignmentQuery = assignmentQuery.contains('cohort_ids', [student.cohort_id]);
-      }
-
-      // Submissions: individual + any group submission for this student's group
-      let subsQuery = supabase
-        .from('assignment_submissions')
-        .select('assignment_id, status, score, group_id, participants');
-      if (myGroupId) {
-        subsQuery = subsQuery.or(`student_id.eq.${userId},group_id.eq.${myGroupId}`);
-      } else {
-        subsQuery = subsQuery.eq('student_id', userId);
-      }
-
-      const [{ data: assignments }, { data: subs }] = await Promise.all([
-        assignmentQuery,
-        subsQuery,
-      ]);
+      const { data: listed } = await assignmentQuery;
+      // A closed assignment stays only as the record of work handed in.
+      const assignments = (listed ?? []).filter((a: any) => a.status === 'published' || handedInIds.includes(a.id));
 
       // Resolve related course data from courses table
       const courseIds = [...new Set((assignments ?? []).map((a: any) => a.related_course).filter(Boolean))];

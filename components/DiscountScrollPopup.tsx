@@ -17,6 +17,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowRight, Briefcase, Certificate, CircleNotch, MonitorPlay, Path, ShieldCheck, Tag, Timer, X, type Icon } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
+import { isAlumniCohort } from '@/lib/alumni';
 import { useC } from '@/lib/theme';
 import { useTheme } from '@/components/ThemeProvider';
 import { useNow } from '@/lib/use-now';
@@ -81,7 +82,7 @@ async function viewerCanSubscribe(): Promise<{ eligible: boolean; signedIn: bool
   if (!session) return { eligible: true, signedIn: false };
   const studentId = session.user.id;
   const [{ data: student }, { data: subscription, error }] = await Promise.all([
-    supabase.from('students').select('role, enrollment_model').eq('id', studentId).maybeSingle(),
+    supabase.from('students').select('role, enrollment_model, cohort_id').eq('id', studentId).maybeSingle(),
     supabase.from('individual_subscriptions')
       .select('status, current_period_end')
       .eq('student_id', studentId)
@@ -89,7 +90,9 @@ async function viewerCanSubscribe(): Promise<{ eligible: boolean; signedIn: bool
   ]);
   // When in doubt, stay quiet: offering a discount to someone who already paid is worse than
   // missing one visitor.
-  if (error || !student || student.role !== 'student' || student.enrollment_model === 'bootcamp') {
+  if (error || !student || student.role !== 'student') return { eligible: false, signedIn: true };
+  // A bootcamp learner is not offered plans, unless they have moved on to the alumni cohort.
+  if (student.enrollment_model === 'bootcamp' && !(await isAlumniCohort(supabase, student.cohort_id).catch(() => false))) {
     return { eligible: false, signedIn: true };
   }
   const running = subscription?.status === 'active'

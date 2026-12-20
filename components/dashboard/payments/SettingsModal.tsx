@@ -7,10 +7,14 @@ import type { ThemeColors } from '@/lib/theme';
 import { postPayments } from '../subscriptions/api';
 import { BUTTON, Modal } from '../subscriptions/Modal';
 
-/** Where learners who miss a payment go, and how long each bootcamp waits before moving them. */
-export function SettingsModal({ cohorts, outstandingCohortId, gracePeriods, onClose, onSaved, C }: {
+/**
+ * Where learners who miss a payment go, how long each bootcamp waits before moving them, and where
+ * bootcamp learners go once their bootcamp and its post-bootcamp access have ended.
+ */
+export function SettingsModal({ cohorts, outstandingCohortId, alumniCohortId, gracePeriods, onClose, onSaved, C }: {
   cohorts: any[];
   outstandingCohortId: string;
+  alumniCohortId: string;
   gracePeriods: Record<string, number | null>;
   onClose: () => void;
   onSaved: () => void;
@@ -18,6 +22,7 @@ export function SettingsModal({ cohorts, outstandingCohortId, gracePeriods, onCl
 }) {
   const bootcamps = cohorts.filter((c) => c.cohort_kind === 'bootcamp');
   const [outstanding, setOutstanding] = useState(outstandingCohortId);
+  const [alumni, setAlumni] = useState(alumniCohortId);
   const [days, setDays] = useState<Record<string, string>>(() =>
     Object.fromEntries(bootcamps.map((c) => [c.id, gracePeriods[c.id] == null ? '' : String(gracePeriods[c.id])])));
   const [saving, setSaving] = useState(false);
@@ -27,8 +32,8 @@ export function SettingsModal({ cohorts, outstandingCohortId, gracePeriods, onCl
     setSaving(true);
     setError('');
     try {
-      if (outstanding !== outstandingCohortId) {
-        await postPayments({ action: 'save-payment-config', outstandingCohortId: outstanding || null }, 'Failed to save the outstanding cohort');
+      if (outstanding !== outstandingCohortId || alumni !== alumniCohortId) {
+        await postPayments({ action: 'save-payment-config', outstandingCohortId: outstanding || null, alumniCohortId: alumni || null }, 'Failed to save the payment settings');
       }
       for (const c of bootcamps) {
         const before = gracePeriods[c.id] == null ? '' : String(gracePeriods[c.id]);
@@ -45,7 +50,7 @@ export function SettingsModal({ cohorts, outstandingCohortId, gracePeriods, onCl
   }
 
   return (
-    <Modal title="Payment settings" eyebrow="What happens when a payment is missed" onClose={onClose} C={C} error={error}>
+    <Modal title="Payment settings" eyebrow="Missed payments and finished bootcamps" onClose={onClose} C={C} error={error}>
       <div className="grid gap-5">
         <div>
           <span className="block text-xs font-semibold mb-2" style={{ color: C.muted }}>Outstanding cohort</span>
@@ -54,11 +59,26 @@ export function SettingsModal({ cohorts, outstandingCohortId, gracePeriods, onCl
             label="Outstanding cohort"
             placeholder="Choose the outstanding cohort"
             value={outstanding}
-            options={cohorts.filter((c) => !isIndividualCohort(c.cohort_kind)).map((c) => ({ value: c.id as string, label: c.name as string }))}
+            options={cohorts.filter((c) => !isIndividualCohort(c.cohort_kind) && c.id !== alumni).map((c) => ({ value: c.id as string, label: c.name as string }))}
             onChange={setOutstanding}
             C={C}
           />
           <p className="text-xs mt-2" style={{ color: C.muted }}>Learners moved here lose course access until they pay.</p>
+        </div>
+        <div>
+          <span className="block text-xs font-semibold mb-2" style={{ color: C.muted }}>Alumni cohort</span>
+          <MenuSelect
+            field
+            label="Alumni cohort"
+            placeholder="Choose the alumni cohort"
+            value={alumni}
+            options={bootcamps.filter((c) => c.id !== outstanding).map((c) => ({ value: c.id as string, label: c.name as string }))}
+            onChange={setAlumni}
+            C={C}
+          />
+          <p className="text-xs mt-2" style={{ color: C.muted }}>
+            Learners move here when their bootcamp and post-bootcamp access end, 14 days after a notice email. Give this cohort no courses. Learners here can buy a subscription plan.
+          </p>
         </div>
         <div>
           <span className="block text-xs font-semibold mb-2" style={{ color: C.muted }}>Grace period after a missed installment</span>
