@@ -1,17 +1,32 @@
 -- Bootcamp alumni: a cohort, chosen in Payments settings, that bootcamp students move into once
 -- their bootcamp and its post-bootcamp access period have ended. It has no content, so their
--- bootcamp courses close, while certificates, portfolio and submissions stay theirs.
+-- bootcamp courses close, while certificates, portfolio and handed-in work stay theirs.
 --
 -- The move itself is made by the daily outstanding sweep (lib/bootcamp-alumni.ts), 14 days after
--- a notice email. This migration adds the setting and the notice stamp, and lets an alumnus buy a
--- subscription: until now a bootcamp student could subscribe only with no cohort at all.
+-- a notice email. This migration adds the setting and the graduation record, lets an alumnus buy
+-- a subscription (until now a bootcamp student could subscribe only with no cohort at all), and
+-- keeps past assignment work readable, and closed to edits, once its author has left the cohort.
 
 ALTER TABLE public.payment_config
   ADD COLUMN IF NOT EXISTS alumni_cohort_id uuid REFERENCES public.cohorts(id) ON DELETE SET NULL;
 
--- When the access-ending notice went out. The move happens 14 days after it at the earliest.
-ALTER TABLE public.bootcamp_enrollments
-  ADD COLUMN IF NOT EXISTS alumni_notice_sent_at timestamptz;
+-- One row per learner and bootcamp cohort they graduated from: when the notice was claimed and
+-- sent, and when they moved. It outlives the move, so a graduate is still known as one after
+-- they subscribe (and leave the alumni cohort) or their subscription lapses. Written only by the
+-- sweep with the service role; staff may read it.
+CREATE TABLE IF NOT EXISTS public.bootcamp_graduations (
+  student_id        uuid        NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  cohort_id         uuid        NOT NULL REFERENCES public.cohorts(id) ON DELETE CASCADE,
+  notice_claimed_at timestamptz,
+  notice_sent_at    timestamptz,
+  moved_at          timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, cohort_id)
+);
+ALTER TABLE public.bootcamp_graduations ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "bootcamp_graduations: staff read" ON public.bootcamp_graduations;
+CREATE POLICY "bootcamp_graduations: staff read" ON public.bootcamp_graduations FOR SELECT
+  USING ((SELECT public.is_instructor_or_admin()));
 
 -- True when the cohort is the configured alumni cohort.
 CREATE OR REPLACE FUNCTION public.is_alumni_cohort(p_cohort_id uuid)
@@ -25,8 +40,8 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.is_alumni_cohort(uuid) TO authenticated, service_role;
 
--- Migration 173's rules, with the alumni cohort counted as no cohort: an alumnus may move to the
--- individual model (subscribe), and an alumnus on the individual model may join a new bootcamp.
+-- Migration 173's rules, with the alumni cohort counted as no cohort, so an alumnus may move to
+-- the individual model (subscribe).
 CREATE OR REPLACE FUNCTION public.claim_student_enrollment_model(p_student_id uuid,p_requested_model text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_current text; v_cohort_id uuid; v_original_cohort_id uuid; v_free boolean;
@@ -121,33 +136,6 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.create_individual_subscription_payment_request(uuid,uuid,integer,numeric,text,date,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_individual_subscription_payment_request(uuid,uuid,integer,numeric,text,date,uuid) TO service_role;
 
--- When a subscription ends, a learner who came from a bootcamp returns to the alumni cohort
--- rather than to no cohort. Everyone else still leaves with no cohort.
-CREATE OR REPLACE FUNCTION public.close_individual_subscription(p_subscription_id uuid, p_new_status text)
-RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v_student_id uuid; v_cohort_id uuid; v_status text; v_period_end timestamptz; v_next_cohort uuid;
-BEGIN
-  IF p_new_status NOT IN ('cancelled','expired') THEN RAISE EXCEPTION 'invalid target status: %', p_new_status; END IF;
-  SELECT student_id,cohort_id INTO v_student_id,v_cohort_id FROM public.individual_subscriptions WHERE id=p_subscription_id;
-  IF NOT FOUND OR v_student_id IS NULL THEN RETURN jsonb_build_object('ok',true,'skipped',true,'reason','not_found'); END IF;
-  PERFORM public.claim_student_enrollment_model(v_student_id,'individual');
-  SELECT status,current_period_end INTO v_status,v_period_end FROM public.individual_subscriptions WHERE id=p_subscription_id FOR UPDATE;
-  IF p_new_status='expired' AND (v_status <> 'active' OR v_period_end >= now()) THEN
-    RETURN jsonb_build_object('ok',true,'skipped',true,'reason','no_longer_applicable');
-  END IF;
-  UPDATE public.individual_subscriptions SET status=p_new_status,
-    cancelled_at=CASE WHEN p_new_status='cancelled' THEN COALESCE(cancelled_at,now()) ELSE cancelled_at END
-  WHERE id=p_subscription_id;
-  IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments WHERE student_id=v_student_id) THEN
-    SELECT alumni_cohort_id INTO v_next_cohort FROM public.payment_config WHERE id='default';
-  END IF;
-  UPDATE public.students SET cohort_id=v_next_cohort WHERE id=v_student_id AND cohort_id=v_cohort_id;
-  RETURN jsonb_build_object('ok',true,'skipped',false,'status',p_new_status);
-END;
-$$;
-REVOKE EXECUTE ON FUNCTION public.close_individual_subscription(uuid,text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.close_individual_subscription(uuid,text) TO service_role;
-
 -- A learner keeps sight of every assignment they handed in, whatever cohort they are in now, so an
 -- alumnus still finds their past submissions under Assignments. A definer function, because the
 -- submissions policy reads assignments and a direct subquery here would recurse.
@@ -194,3 +182,60 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION public.my_certificate_titles() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_certificate_titles() TO authenticated, service_role;
+
+-- A group submission stays readable to everyone credited on it after the group is gone: moving
+-- cohort removes group membership, which was the only way a participant could read it.
+DROP POLICY IF EXISTS "assignment_submissions: select" ON public.assignment_submissions;
+CREATE POLICY "assignment_submissions: select"
+  ON public.assignment_submissions FOR SELECT
+  USING (
+    student_id = (SELECT auth.uid())
+    OR (SELECT auth.uid()) = ANY (participants)
+    OR group_id IN (SELECT group_id FROM public.group_members WHERE student_id = (SELECT auth.uid()))
+    OR (SELECT public.is_admin())
+    OR EXISTS (SELECT 1 FROM public.students WHERE id = (SELECT auth.uid()) AND role = 'instructor')
+    OR EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_id AND a.created_by = (SELECT auth.uid()))
+  );
+
+-- Edits only while the assignment is still assigned to the learner (their bootcamp cohort or
+-- group). Work handed in before leaving the cohort becomes read-only.
+DROP POLICY IF EXISTS "assignment_submissions: student update" ON public.assignment_submissions;
+CREATE POLICY "assignment_submissions: student update"
+  ON public.assignment_submissions FOR UPDATE
+  USING (
+    status IN ('draft','submitted')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
+    AND (
+      (group_id IS NULL AND student_id = (SELECT auth.uid()))
+      OR EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = assignment_submissions.group_id
+          AND student_id = (SELECT auth.uid())
+          AND is_leader = true
+      )
+    )
+  )
+  WITH CHECK (
+    status IN ('draft','submitted')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
+    AND (
+      (group_id IS NULL AND student_id = (SELECT auth.uid()))
+      OR EXISTS (
+        SELECT 1 FROM public.group_members
+        WHERE group_id = assignment_submissions.group_id
+          AND student_id = (SELECT auth.uid())
+          AND is_leader = true
+          AND public.valid_group_participants(
+            assignment_submissions.group_id,
+            assignment_submissions.participants
+          )
+          AND (
+            assignment_submissions.status = 'draft'
+            OR cardinality(assignment_submissions.participants) > 0
+          )
+      )
+    )
+  );
+

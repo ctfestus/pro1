@@ -97,10 +97,11 @@ const ACTIVITY_POLL_MIN_GAP_MS = 30_000;
 const MY_LEARNING_SECTIONS: SectionId[] = ['learning_paths', 'courses', 'virtual_experiences'];
 const COHORT_ONLY_SECTIONS: SectionId[] = ['my_program', 'events', 'assignments', 'calendar', 'schedule', 'recordings', 'community', 'leaderboard'];
 
-function isSectionVisibleForStudent(id: SectionId, showExplore: boolean, showCohortActivities: boolean, alumni = false) {
+function isSectionVisibleForStudent(id: SectionId, showExplore: boolean, showCohortActivities: boolean, hasHandedInWork = false) {
   if (id === 'explore') return showExplore;
-  // An alumnus keeps Assignments, which lists the work they submitted during the bootcamp.
-  if (id === 'assignments' && alumni) return true;
+  // Anyone with handed-in work keeps Assignments, which lists it: an alumnus of a finished
+  // bootcamp, and one who has since subscribed.
+  if (id === 'assignments' && hasHandedInWork) return true;
   if (COHORT_ONLY_SECTIONS.includes(id)) return showCohortActivities;
   return true;
 }
@@ -159,6 +160,7 @@ export default function StudentDashboard() {
   const [showUpgradeButton, setShowUpgradeButton] = useState(false);
   // In the alumni cohort: the bootcamp and its access period are over (migration 262).
   const [isAlumni, setIsAlumni] = useState(false);
+  const [hasHandedInWork, setHasHandedInWork] = useState(false);
 
   // Live activity ticker (persists across all tabs)
   const [activeTicker,       setActiveTicker]       = useState<{ name: string; title: string } | null>(null);
@@ -233,9 +235,9 @@ export default function StudentDashboard() {
 
   useEffect(() => {
     if (loading || cohortAccessStatus !== 'resolved') return;
-    if (isSectionVisibleForStudent(activeSection, showExplore, showCohortActivities, isAlumni)) return;
+    if (isSectionVisibleForStudent(activeSection, showExplore, showCohortActivities, hasHandedInWork)) return;
     goSection(showExplore ? 'explore' : 'overview');
-  }, [activeSection, cohortAccessStatus, goSection, isAlumni, loading, showCohortActivities, showExplore]);
+  }, [activeSection, cohortAccessStatus, goSection, hasHandedInWork, loading, showCohortActivities, showExplore]);
 
   // Activity feed polling. Background tabs do no network work, and returning to a tab
   // refreshes immediately rather than waiting for the next interval.
@@ -409,11 +411,16 @@ export default function StudentDashboard() {
         let cohortResolved = false;
 
         try {
-          const studentResult = await supabase
-            .from('students')
-            .select('cohort_id, original_cohort_id, payment_exempt, enrollment_model, role')
-            .eq('id', studentId)
-            .single();
+          const [studentResult, handedInResult] = await Promise.all([
+            supabase
+              .from('students')
+              .select('cohort_id, original_cohort_id, payment_exempt, enrollment_model, role')
+              .eq('id', studentId)
+              .single(),
+            supabase.from('assignment_submissions').select('id', { count: 'exact', head: true })
+              .or(`student_id.eq.${studentId},participants.cs.{${studentId}}`).neq('status', 'draft'),
+          ]);
+          setHasHandedInWork((handedInResult.count ?? 0) > 0);
           if (!studentResult.error) {
             s = studentResult.data;
             if (s?.cohort_id) {
@@ -652,7 +659,7 @@ export default function StudentDashboard() {
                   const groupItems = group.items
                     .map(id => NAV_ITEMS.find(n => n.id === id)!)
                     .filter(Boolean)
-                    .filter(item => isSectionVisibleForStudent(item.id, showExplore, showCohortActivities, isAlumni));
+                    .filter(item => isSectionVisibleForStudent(item.id, showExplore, showCohortActivities, hasHandedInWork));
                   if (groupItems.length === 0) return null;
                   return (
                     <div key={group.label}>

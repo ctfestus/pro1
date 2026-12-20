@@ -2538,10 +2538,12 @@ CREATE POLICY "group_members: student select own group"
   USING (group_id = ANY(public.my_group_ids()));
 
 -- ── assignment_submissions (migration 015 + 093) ──────────────
+-- migration 262: participants keep reading a group submission after leaving the group.
 CREATE POLICY "assignment_submissions: select"
   ON public.assignment_submissions FOR SELECT
   USING (
     student_id = (SELECT auth.uid())
+    OR (SELECT auth.uid()) = ANY (participants)
     OR group_id IN (SELECT group_id FROM public.group_members WHERE student_id = (SELECT auth.uid()))
     OR (SELECT public.is_admin())
     OR EXISTS (SELECT 1 FROM public.students WHERE id = (SELECT auth.uid()) AND role = 'instructor')
@@ -2586,11 +2588,13 @@ CREATE POLICY "assignment_submissions: student insert"
 -- trg_protect_submission_graded_fields instead.
 DROP POLICY IF EXISTS "assignment_submissions: student update" ON public.assignment_submissions;
 -- migration 148: student may update only while the assignment is published.
+-- migration 262: edits only while the assignment is still assigned to the learner; past work is read-only.
 CREATE POLICY "assignment_submissions: student update"
   ON public.assignment_submissions FOR UPDATE
   USING (
     status IN ('draft','submitted')
-    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
     AND (
       (group_id IS NULL AND student_id = (SELECT auth.uid()))
       OR EXISTS (
@@ -2603,7 +2607,8 @@ CREATE POLICY "assignment_submissions: student update"
   )
   WITH CHECK (
     status IN ('draft','submitted')
-    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published')
+    AND EXISTS (SELECT 1 FROM public.assignments a WHERE a.id = assignment_submissions.assignment_id AND a.status = 'published'
+      AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))
     AND (
       (group_id IS NULL AND student_id = (SELECT auth.uid()))
       OR EXISTS (
@@ -3642,8 +3647,6 @@ CREATE TABLE public.bootcamp_enrollments (
   -- Set when a student is explicitly removed from their cohort. The row is kept as
   -- financial history with student_id intact; payment enforcement skips released rows.
   released_at          timestamptz,
-  -- migration 262: when the access-ending notice went out; the alumni move follows 14 days on.
-  alumni_notice_sent_at timestamptz,
   -- Overdue notice delivery, per episode, at most once (migration 181). An episode is the due
   -- date of the installment that caused it: matching for_due_date means this student has been
   -- told and never will be again for that debt, while a later installment falling due is a new
@@ -5772,7 +5775,7 @@ GRANT EXECUTE ON FUNCTION public.delete_unused_subscription_plan(uuid) TO servic
 
 CREATE OR REPLACE FUNCTION public.close_individual_subscription(p_subscription_id uuid, p_new_status text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
-DECLARE v_student_id uuid; v_cohort_id uuid; v_status text; v_period_end timestamptz; v_next_cohort uuid;
+DECLARE v_student_id uuid; v_cohort_id uuid; v_status text; v_period_end timestamptz;
 BEGIN
   IF p_new_status NOT IN ('cancelled','expired') THEN RAISE EXCEPTION 'invalid target status: %', p_new_status; END IF;
   SELECT student_id,cohort_id INTO v_student_id,v_cohort_id FROM public.individual_subscriptions WHERE id=p_subscription_id;
@@ -5785,10 +5788,7 @@ BEGIN
   UPDATE public.individual_subscriptions SET status=p_new_status,
     cancelled_at=CASE WHEN p_new_status='cancelled' THEN COALESCE(cancelled_at,now()) ELSE cancelled_at END
   WHERE id=p_subscription_id;
-  IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments WHERE student_id=v_student_id) THEN
-    SELECT alumni_cohort_id INTO v_next_cohort FROM public.payment_config WHERE id='default';
-  END IF;
-  UPDATE public.students SET cohort_id=v_next_cohort WHERE id=v_student_id AND cohort_id=v_cohort_id;
+  UPDATE public.students SET cohort_id=NULL WHERE id=v_student_id AND cohort_id=v_cohort_id;
   RETURN jsonb_build_object('ok',true,'skipped',false,'status',p_new_status);
 END;
 $$;
@@ -8998,3 +8998,17 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
 $$;
 REVOKE EXECUTE ON FUNCTION public.my_certificate_titles() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.my_certificate_titles() TO authenticated, service_role;
+
+-- migration 262: who graduated from which bootcamp cohort, and when they were told and moved.
+CREATE TABLE public.bootcamp_graduations (
+  student_id        uuid        NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
+  cohort_id         uuid        NOT NULL REFERENCES public.cohorts(id) ON DELETE CASCADE,
+  notice_claimed_at timestamptz,
+  notice_sent_at    timestamptz,
+  moved_at          timestamptz,
+  created_at        timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, cohort_id)
+);
+ALTER TABLE public.bootcamp_graduations ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "bootcamp_graduations: staff read" ON public.bootcamp_graduations FOR SELECT
+  USING ((SELECT public.is_instructor_or_admin()));

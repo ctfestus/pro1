@@ -17,6 +17,7 @@ import {
 import { PURCHASABLE_CONTENT_TABLES } from '@/lib/subscription-plan-access';
 import { revalidatePricingPage } from '@/lib/revalidate-pricing';
 import { isIndividualCohort } from '@/lib/cohort-kind';
+import { cohortContentKinds } from '@/lib/bootcamp-alumni';
 import { notifySubscriptionPaymentRequest } from '@/lib/notify-subscription-payment-request';
 import { notifySubscriptionActivated } from '@/lib/notify-subscription-activated';
 import { provisionIndividualStudent } from '@/lib/provision-individual-student';
@@ -1647,6 +1648,11 @@ export async function POST(req: NextRequest) {
         const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', alumniCohortId).maybeSingle();
         if (targetCohort?.cohort_kind !== 'bootcamp') {
           return NextResponse.json({ error: 'The alumni cohort must be a bootcamp cohort.' }, { status: 400 });
+        }
+        // Learners move there to lose the bootcamp's content, so the cohort must have none.
+        const content = await cohortContentKinds(db, alumniCohortId);
+        if (content.length) {
+          return NextResponse.json({ error: `The alumni cohort must have no content. Remove its ${content.join(', ')} first.` }, { status: 400 });
         }
       }
       const { error } = await db.from('payment_config').upsert({

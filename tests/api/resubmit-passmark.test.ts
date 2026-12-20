@@ -30,6 +30,11 @@ function sub(score: number, config: any) {
   return { id: 'sub1', student_id: 'stu1', group_id: null, status: 'graded', score, assignment: { config } };
 }
 
+// The learner is still in the assignment's cohort unless `inCohort` says otherwise.
+function stub(byTable: Record<string, any>, inCohort = true) {
+  return makeSupabaseStub({ group_members: { data: [], error: null }, ...byTable }, () => ({ data: inCohort, error: null }));
+}
+
 beforeEach(() => {
   mockRequireUser.mockReset();
   mockAdminClient.mockReset();
@@ -38,7 +43,7 @@ beforeEach(() => {
 
 describe('POST /api/assignments/resubmit - passing-score threshold', () => {
   it('80 counts as PASSED (resubmit refused) when the assignment passes at 70', async () => {
-    mockAdminClient.mockReturnValue(makeSupabaseStub({
+    mockAdminClient.mockReturnValue(stub({
       assignment_submissions: { data: sub(80, { passingScore: 70 }), error: null },
     }) as any);
     const res = await post();
@@ -47,7 +52,7 @@ describe('POST /api/assignments/resubmit - passing-score threshold', () => {
   });
 
   it('80 counts as FAILED (resubmit allowed) when the assignment passes at 90', async () => {
-    mockAdminClient.mockReturnValue(makeSupabaseStub({
+    mockAdminClient.mockReturnValue(stub({
       // first call = fetch, second call = the reset UPDATE
       assignment_submissions: [
         { data: sub(80, { passingScore: 90 }), error: null },
@@ -60,7 +65,7 @@ describe('POST /api/assignments/resubmit - passing-score threshold', () => {
   });
 
   it('an out-of-range passingScore falls back to 85 (88 refused)', async () => {
-    mockAdminClient.mockReturnValue(makeSupabaseStub({
+    mockAdminClient.mockReturnValue(stub({
       assignment_submissions: { data: sub(88, { passingScore: 0 }), error: null },
     }) as any);
     const res = await post();
@@ -68,7 +73,7 @@ describe('POST /api/assignments/resubmit - passing-score threshold', () => {
   });
 
   it('defaults to 85 when no passingScore is set (80 allowed to resubmit)', async () => {
-    mockAdminClient.mockReturnValue(makeSupabaseStub({
+    mockAdminClient.mockReturnValue(stub({
       assignment_submissions: [
         { data: sub(80, {}), error: null },
         { data: null, error: null },
@@ -83,5 +88,15 @@ describe('POST /api/assignments/resubmit - passing-score threshold', () => {
     mockRequireUser.mockResolvedValue({ error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) } as any);
     mockAdminClient.mockReturnValue(makeSupabaseStub({}) as any);
     expect((await post()).status).toBe(401);
+  });
+
+  // Work handed in before leaving the bootcamp is read-only (migration 262).
+  it('403 when the assignment is no longer assigned to the learner', async () => {
+    mockAdminClient.mockReturnValue(stub({
+      assignment_submissions: { data: sub(40, {}), error: null },
+    }, false) as any);
+    const res = await post();
+    expect(res.status).toBe(403);
+    expect((await res.json()).error).toMatch(/closed/i);
   });
 });

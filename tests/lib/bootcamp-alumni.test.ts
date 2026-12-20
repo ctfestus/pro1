@@ -15,40 +15,40 @@ import { alumniMoveDay, alumniNoticeDue, sweepBootcampAlumni } from '@/lib/bootc
 
 describe('alumni dates', () => {
   it('sends the notice 14 days before access ends, and moves the day after it ends', () => {
-    const c = { accessEnd: '2027-01-31', noticeSentOn: null };
-    expect(alumniNoticeDue(c, '2027-01-17')).toBe(false);
-    expect(alumniNoticeDue(c, '2027-01-18')).toBe(true);
-    expect(alumniMoveDay({ ...c, noticeSentOn: '2027-01-18' }, '2027-01-20')).toBe('2027-02-01');
+    expect(alumniNoticeDue('2027-01-31', '2027-01-17')).toBe(false);
+    expect(alumniNoticeDue('2027-01-31', '2027-01-18')).toBe(true);
+    expect(alumniMoveDay('2027-01-31', '2027-01-18', '2027-01-20')).toBe('2027-02-01');
   });
 
   it('gives a learner already past their date the full 14 days from the notice', () => {
-    expect(alumniNoticeDue({ accessEnd: '2026-10-04', noticeSentOn: null }, '2026-12-21')).toBe(true);
-    expect(alumniMoveDay({ accessEnd: '2026-10-04', noticeSentOn: '2026-12-21' }, '2026-12-21')).toBe('2027-01-04');
-  });
-
-  it('never sends the notice twice', () => {
-    expect(alumniNoticeDue({ accessEnd: '2026-10-04', noticeSentOn: '2026-12-21' }, '2026-12-22')).toBe(false);
+    expect(alumniNoticeDue('2026-10-04', '2026-12-21')).toBe(true);
+    expect(alumniMoveDay('2026-10-04', '2026-12-21', '2026-12-30')).toBe('2027-01-04');
+    expect(alumniMoveDay('2026-10-04', null, '2026-12-21')).toBe('2027-01-04');
   });
 });
 
-// A stand-in for the Supabase client: reads return the table's rows, writes are recorded.
-function fakeDb(tables: Record<string, any[]>, config: any) {
-  const writes: { table: string; values: any; filters: [string, string, any][] }[] = [];
+type Write = { table: string; op: 'update' | 'upsert'; values: any; filters: [string, string, any][] };
+
+// A stand-in for the Supabase client. Reads return the table's rows as given (the test supplies
+// only rows the real filters would match); writes are recorded and succeed.
+function fakeDb(tables: Record<string, any[]>, config: any, { content = {} as Record<string, any[]>, claimTaken = false } = {}) {
+  const writes: Write[] = [];
   const from = (table: string) => {
-    const state: any = { table, filters: [] as [string, string, any][], values: null };
+    const state: any = { op: null, values: null, filters: [] as [string, string, any][] };
+    const filter = (kind: string) => (col: string, v: any) => { state.filters.push([kind, col, v]); return chain; };
     const chain: any = {
       select: () => chain,
-      update: (values: any) => { state.values = values; return chain; },
-      eq: (col: string, v: any) => { state.filters.push(['eq', col, v]); return chain; },
-      neq: (col: string, v: any) => { state.filters.push(['neq', col, v]); return chain; },
-      is: (col: string, v: any) => { state.filters.push(['is', col, v]); return chain; },
-      not: () => chain,
-      order: () => chain,
+      update: (values: any) => { state.op = 'update'; state.values = values; return chain; },
+      upsert: (values: any) => { state.op = 'upsert'; state.values = values; return chain; },
+      eq: filter('eq'), neq: filter('neq'), is: filter('is'), in: filter('in'), or: (v: string) => filter('or')('', v),
+      not: () => chain, contains: () => chain, order: () => chain,
+      limit: async () => ({ data: content[table] ?? [], error: null }),
       range: async () => ({ data: tables[table] ?? [], count: (tables[table] ?? []).length, error: null }),
       maybeSingle: async () => ({ data: config, error: null }),
       then: (resolve: any) => {
-        if (state.values) writes.push({ table, values: state.values, filters: state.filters });
-        return Promise.resolve({ data: state.values ? [{ id: 'row' }] : [], error: null }).then(resolve);
+        if (state.op) writes.push({ table, op: state.op, values: state.values, filters: state.filters });
+        const taken = claimTaken && (state.op === 'upsert' || state.filters.some(([kind]: [string]) => kind === 'or'));
+        return Promise.resolve({ data: state.op && !taken ? [{ id: 'row' }] : [], error: null }).then(resolve);
       },
     };
     return chain;
@@ -56,12 +56,14 @@ function fakeDb(tables: Record<string, any[]>, config: any) {
   return { db: { from } as any, writes };
 }
 
-const enrollment = (over: any = {}) => ({
-  id: 'enr-1', student_id: 'stu-1', cohort_id: 'boot-1', access_status: 'completed', payment_plan: 'full',
-  bootcamp_ends_at: '2026-07-04', alumni_notice_sent_at: null,
-  students: { full_name: 'Ama Mensah', email: 'ama@example.com', role: 'student', cohort_id: 'boot-1', original_cohort_id: null, payment_exempt: false },
-  ...over,
+const student = (over: any = {}) => ({
+  id: 'stu-1', full_name: 'Learner One', email: 'learner@example.com', cohort_id: 'boot-1', original_cohort_id: null, payment_exempt: false, ...over,
 });
+const base = {
+  cohorts: [{ id: 'boot-1', name: 'Cohort 2', end_date: '2026-07-04' }],
+  cohort_payment_settings: [{ cohort_id: 'boot-1', post_bootcamp_access_months: 3 }],
+};
+const configured = { alumni_cohort_id: 'alumni-1', outstanding_cohort_id: 'outstanding-1' };
 
 describe('sweepBootcampAlumni', () => {
   beforeEach(() => {
@@ -75,83 +77,127 @@ describe('sweepBootcampAlumni', () => {
     delete process.env.RESEND_API_KEY;
   });
 
-  const settings = [{ cohort_id: 'boot-1', post_bootcamp_access_months: 3 }];
-  const cohorts = [{ id: 'boot-1', name: 'Cohort 2', end_date: '2026-07-04' }];
-
   it('does nothing until an alumni cohort is chosen', async () => {
-    const { db, writes } = fakeDb({ bootcamp_enrollments: [enrollment()] }, null);
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, null);
     expect(await sweepBootcampAlumni(db)).toMatchObject({ configured: false });
     expect(writes).toHaveLength(0);
   });
 
-  it('notifies a paid-up learner whose access ended, with a move date 14 days on, and does not move them yet', async () => {
-    const { db, writes } = fakeDb({ bootcamp_enrollments: [enrollment()], cohort_payment_settings: settings, cohorts }, { alumni_cohort_id: 'alumni-1' });
+  it('does nothing while the alumni cohort has content', async () => {
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, configured, { content: { courses: [{ id: 'c1' }] } });
     const result = await sweepBootcampAlumni(db);
-    expect(result).toMatchObject({ noticesSent: 1, moved: 0 });
-    expect(writes.map(w => w.table)).toEqual(['bootcamp_enrollments']);
-    const [message, options] = send.mock.calls[0];
-    expect(message.to).toBe('ama@example.com');
-    expect(message.html).toContain('4 January 2027');
-    expect(message.html).toContain('Cohort 2');
-    expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-notice/enr-1' });
-  });
-
-  it('moves the learner 14 days after the notice, only from the bootcamp cohort they are in', async () => {
-    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
-    const { db, writes } = fakeDb({
-      bootcamp_enrollments: [enrollment({ alumni_notice_sent_at: '2026-12-21T06:00:00Z' })], cohort_payment_settings: settings, cohorts,
-    }, { alumni_cohort_id: 'alumni-1' });
-    expect(await sweepBootcampAlumni(db)).toMatchObject({ moved: 1, noticesSent: 0 });
-    expect(writes).toEqual([{ table: 'students', values: { cohort_id: 'alumni-1' }, filters: [['eq', 'id', 'stu-1'], ['eq', 'cohort_id', 'boot-1'], ['is', 'original_cohort_id', null]] }]);
+    expect(result.blocked).toMatch(/courses/);
+    expect(writes).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
   });
 
-  it('leaves alone learners who owe money, sit in the outstanding cohort, or are staff', async () => {
+  it('claims, sends, then marks the notice sent, and does not move the learner yet', async () => {
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ noticesSent: 1, moved: 0 });
+    expect(writes.map(w => [w.table, w.op])).toEqual([['bootcamp_graduations', 'upsert'], ['bootcamp_graduations', 'update']]);
+    expect(writes[1].values).toHaveProperty('notice_sent_at');
+    const [message, options] = send.mock.calls[0];
+    expect(message.to).toBe('learner@example.com');
+    expect(message.html).toContain('4 January 2027');
+    expect(message.html).toContain('Open dashboard');
+    expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-notice/stu-1/boot-1' });
+  });
+
+  it('covers a learner with no enrollment record', async () => {
+    const { db } = fakeDb({ ...base, students: [student()], bootcamp_enrollments: [] }, configured);
+    expect((await sweepBootcampAlumni(db, { dryRun: true })).notices).toHaveLength(1);
+  });
+
+  it('sends nothing when another run holds the claim', async () => {
+    const { db } = fakeDb({ ...base, students: [student()] }, configured, { claimTaken: true });
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ noticesSent: 0, noticesFailed: 0 });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('releases the claim when the email fails, so nobody is scheduled to move', async () => {
+    send.mockResolvedValueOnce({ data: null, error: { message: 'domain not verified' } });
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ noticesSent: 0, noticesFailed: 1 });
+    expect(writes.at(-1)).toMatchObject({ table: 'bootcamp_graduations', op: 'update', values: { notice_claimed_at: null } });
+    expect(writes.some(w => w.values?.notice_sent_at)).toBe(false);
+  });
+
+  it('moves the learner 14 days after the notice, from the cohort they are in, and tells them plans are open', async () => {
+    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
     const { db, writes } = fakeDb({
-      bootcamp_enrollments: [
-        enrollment({ id: 'owes', access_status: 'overdue' }),
-        enrollment({ id: 'parked', students: { ...enrollment().students, cohort_id: 'outstanding', original_cohort_id: 'boot-1' } }),
-        enrollment({ id: 'staff', students: { ...enrollment().students, role: 'instructor' } }),
-      ],
-      cohort_payment_settings: settings, cohorts,
-    }, { alumni_cohort_id: 'alumni-1' });
-    expect(await sweepBootcampAlumni(db)).toMatchObject({ noticesDue: 0, movesDue: 0 });
+      ...base, students: [student()],
+      bootcamp_graduations: [{ student_id: 'stu-1', cohort_id: 'boot-1', notice_sent_at: '2026-12-21T06:00:00Z' }],
+    }, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ moved: 1, noticesSent: 0 });
+    expect(writes[0]).toEqual({ table: 'students', op: 'update', values: { cohort_id: 'alumni-1' }, filters: [['eq', 'id', 'stu-1'], ['eq', 'cohort_id', 'boot-1'], ['is', 'original_cohort_id', null]] });
+    expect(writes[1]).toMatchObject({ table: 'bootcamp_graduations', values: { moved_at: expect.any(String) } });
+    const [message, options] = send.mock.calls[0];
+    expect(message.subject).toBe('Your plans are now open');
+    expect(message.html).toContain('https://app.example.com/student#payments');
+    expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-welcome/stu-1/boot-1' });
+  });
+
+  it('waits until 14 days after the notice', async () => {
+    vi.setSystemTime(new Date('2027-01-03T06:00:00Z'));
+    const { db, writes } = fakeDb({
+      ...base, students: [student()],
+      bootcamp_graduations: [{ student_id: 'stu-1', cohort_id: 'boot-1', notice_sent_at: '2026-12-21T06:00:00Z' }],
+    }, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ moved: 0, noticesSent: 0 });
     expect(writes).toHaveLength(0);
   });
 
-  it('clears the stamp when the email fails, so the next run tries again', async () => {
-    send.mockResolvedValueOnce({ data: null, error: { message: 'domain not verified' } });
-    const { db, writes } = fakeDb({ bootcamp_enrollments: [enrollment()], cohort_payment_settings: settings, cohorts }, { alumni_cohort_id: 'alumni-1' });
-    expect(await sweepBootcampAlumni(db)).toMatchObject({ noticesSent: 0, noticesFailed: 1 });
-    expect(writes.at(-1)).toMatchObject({ table: 'bootcamp_enrollments', values: { alumni_notice_sent_at: null } });
+  it('skips learners who owe money, sit in the outstanding cohort, or have no email, and says why', async () => {
+    const { db, writes } = fakeDb({
+      ...base,
+      students: [student({ id: 'owes' }), student({ id: 'parked', original_cohort_id: 'boot-1' }), student({ id: 'noemail', email: '' }), student({ id: 'exempt', payment_exempt: true })],
+      bootcamp_enrollments: [{ student_id: 'owes', access_status: 'overdue' }, { student_id: 'exempt', access_status: 'overdue' }],
+    }, configured);
+    const result = await sweepBootcampAlumni(db, { dryRun: true });
+    expect(result.skipped.map(s => s.reason)).toEqual(['payment overdue', 'held in the outstanding cohort', 'no email address']);
+    expect(result.notices).toHaveLength(1);
+    expect(writes).toHaveLength(0);
   });
 
   it('reports what it would do on a dry run without writing or sending', async () => {
-    const { db, writes } = fakeDb({ bootcamp_enrollments: [enrollment()], cohort_payment_settings: settings, cohorts }, { alumni_cohort_id: 'alumni-1' });
-    expect(await sweepBootcampAlumni(db, { dryRun: true })).toMatchObject({ noticesDue: 1, noticesSent: 0 });
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
+    const result = await sweepBootcampAlumni(db, { dryRun: true });
+    expect(result.notices).toEqual([{ name: 'Learner One', email: 'learner@example.com', cohort: 'Cohort 2', moveDay: '2027-01-04' }]);
     expect(writes).toHaveLength(0);
     expect(send).not.toHaveBeenCalled();
   });
+
+  it('claims nothing without a mail provider, so nobody is scheduled to move', async () => {
+    delete process.env.RESEND_API_KEY;
+    const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
+    await sweepBootcampAlumni(db);
+    expect(writes).toHaveLength(0);
+  });
 });
 
-describe('alumni can subscribe (migration 262)', () => {
+describe('migration 262', () => {
   const sql = readFileSync('migrations/262_bootcamp_alumni.sql', 'utf8');
   const schema = readFileSync('festman-fresh-schema.sql', 'utf8');
 
   it('treats the alumni cohort as no cohort when switching to a subscription', () => {
-    expect(sql).toContain("v_free := (v_cohort_id IS NULL OR public.is_alumni_cohort(v_cohort_id)) AND v_original_cohort_id IS NULL;");
+    expect(sql).toContain('v_free := (v_cohort_id IS NULL OR public.is_alumni_cohort(v_cohort_id)) AND v_original_cohort_id IS NULL;');
     expect(sql).toContain("IF v_student_model='bootcamp' AND NOT public.is_alumni_cohort(v_student_cohort) THEN");
   });
 
-  it('returns a former bootcamp learner to alumni when their subscription ends', () => {
-    expect(sql).toContain('SELECT alumni_cohort_id INTO v_next_cohort FROM public.payment_config');
+  it('is mirrored in the fresh schema', () => {
+    for (const piece of [
+      'alumni_cohort_id      uuid REFERENCES public.cohorts(id) ON DELETE SET NULL',
+      'CREATE TABLE public.bootcamp_graduations (',
+      'public.is_alumni_cohort(v_cohort_id)',
+      'public.has_submitted_assignment(id)',
+      'FUNCTION public.my_certificate_titles()',
+      'OR (SELECT auth.uid()) = ANY (participants)',
+      'AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))',
+    ]) expect(schema).toContain(piece);
   });
 
-  it('is mirrored in the fresh schema', () => {
-    for (const piece of ['alumni_cohort_id      uuid REFERENCES public.cohorts(id) ON DELETE SET NULL', 'alumni_notice_sent_at timestamptz',
-      'public.is_alumni_cohort(v_cohort_id)', 'public.has_submitted_assignment(id)', 'FUNCTION public.my_certificate_titles()',
-      'SELECT alumni_cohort_id INTO v_next_cohort']) {
-      expect(schema).toContain(piece);
-    }
+  it('makes past work readable to group participants and read-only', () => {
+    expect(sql).toContain('OR (SELECT auth.uid()) = ANY (participants)');
+    expect(sql).toContain('AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))');
   });
 });

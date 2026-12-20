@@ -283,7 +283,9 @@ export async function POST(req: NextRequest) {
     console.error('[cron/outstanding-sweep] alumni sweep failed:', err);
     alumni = { error: err?.message ?? 'Alumni sweep failed' };
   }
-  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumni)}`);
+  // Counts only: the result also lists learners by name and email.
+  const { notices: _n, moves: _m, skipped: _s, ...alumniCounts } = alumni as any;
+  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumniCounts)}`);
 
   const summary = {
     scanned: enrollments.length, statusWritten, statusFailed, moved, restored, cohortFailed,

@@ -27,6 +27,7 @@ export default function StudentAssignmentPage() {
   const [learner, setLearner] = useState<LearnerContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [pastWork, setPastWork] = useState(false);
 
   useEffect(() => installStudentModeFetchBridge(), []);
 
@@ -77,10 +78,11 @@ export default function StudentAssignmentPage() {
         const groupIds = (memberships ?? []).map((membership: any) => membership.group_id).filter(Boolean);
         const cohortIds = Array.isArray(row.cohort_ids) ? row.cohort_ids : [];
         const assignedGroupIds = Array.isArray(row.group_ids) ? row.group_ids : [];
-        // Work already handed in stays open to its author after they leave the cohort (alumni).
-        const isAssigned = (student.cohort_id && cohortIds.includes(student.cohort_id))
-          || assignedGroupIds.some((groupId: string) => groupIds.includes(groupId))
-          || (handedIn ?? []).length > 0;
+        const currentlyAssigned = !!(student.cohort_id && cohortIds.includes(student.cohort_id))
+          || assignedGroupIds.some((groupId: string) => groupIds.includes(groupId));
+        // Work already handed in stays open to its author after they leave the cohort (alumni),
+        // read-only.
+        const isAssigned = currentlyAssigned || (handedIn ?? []).length > 0;
 
         if (!isAssigned) throw new Error('This assignment is not assigned to your cohort or group.');
 
@@ -91,6 +93,7 @@ export default function StudentAssignmentPage() {
         }
 
         if (cancelled) return;
+        setPastWork(!currentlyAssigned);
         setLearner({
           id: effectiveId,
           name: modeName || student.full_name || session.user.email?.split('@')[0] || 'Student',
@@ -176,6 +179,7 @@ export default function StudentAssignmentPage() {
           studentEmail={learner.email}
           C={C}
           onBack={() => router.push('/student#assignments')}
+          pastWork={pastWork}
         />
       </div>
     </main>
