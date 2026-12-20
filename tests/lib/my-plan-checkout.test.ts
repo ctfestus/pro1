@@ -46,7 +46,9 @@ async function mount(data: any, verify?: { status: number; body: any }) {
       return new Response(JSON.stringify({ error: 'stop here' }), { status: 400 });
     }
     loads += 1;
-    return new Response(JSON.stringify(data), { status: 200 });
+    // A list of responses answers each load in turn, the last one repeating.
+    const next = Array.isArray(data) ? data[Math.min(loads, data.length) - 1] : data;
+    return new Response(JSON.stringify(next), { status: 200 });
   }));
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -108,6 +110,41 @@ describe('My plan checkout', () => {
     expect(posts[0]).toMatchObject({ action: 'verify-paystack-return', reference: 'stale-ref' });
     expect(document.body.textContent).toContain(shown);
     expect(document.body.textContent).toContain('Choose your plan');
+  });
+
+  it('keeps the learner\'s choices when an offer ends with the pop-up open', async () => {
+    const soon = new Date(Date.now() + 1200).toISOString();
+    const holder = {
+      ...page,
+      paymentOptions: [{ id: 'momo', label: 'MTN Mobile Money', type: 'mobile_money', mobile_money_number: '024 000 0000' }],
+      subscription: { id: 's1', plan_id: 'pro', status: 'active', current_period_start: new Date(Date.now() - 30 * 86_400_000).toISOString(), current_period_end: new Date(Date.now() + 90 * 86_400_000).toISOString() },
+      plans: [{ ...plan, prices: [
+        { id: 'p12', durationMonths: 12, amount: 1260, listAmount: 1800, currency: 'GHS', discountType: 'percentage', discountValue: 30, discountAmount: 540, discountEndsAt: soon },
+        { id: 'p1', durationMonths: 1, amount: 119, listAmount: 170, currency: 'GHS', discountType: 'percentage', discountValue: 30, discountAmount: 51, discountEndsAt: soon },
+      ] }],
+    };
+    const ended = { ...holder, plans: [{ ...plan, prices: [
+      { id: 'p12', durationMonths: 12, amount: 1800, currency: 'GHS' },
+      { id: 'p1', durationMonths: 1, amount: 170, currency: 'GHS' },
+    ] }] };
+    await mount([holder, ended]);
+    await act(async () => { byText('Extend your plan')!.click(); });
+    const radio = (text: string) => Array.from(document.querySelectorAll('dialog [role="radio"]')).find(el => el.textContent?.includes(text)) as HTMLElement;
+    await act(async () => { radio('Monthly').click(); });
+    await act(async () => { radio('Manual transfer').click(); });
+
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2300)); });
+
+    expect(loads).toBe(2);
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.open).toBe(true);
+    expect(radio('Monthly').getAttribute('aria-checked')).toBe('true');
+    expect(radio('Manual transfer').getAttribute('aria-checked')).toBe('true');
+    expect(dialog.textContent).toContain('The offer has ended');
+    expect(dialog.textContent).toContain('GHS 170, one-time payment');
+
+    await act(async () => { byText('Continue')!.click(); });
+    expect(posts.at(-1)).toMatchObject({ action: 'purchase-plan', priceId: 'p1', quotedAmount: 170, paystack: false });
   });
 
   it('reloads once when an offer on screen has ended', async () => {

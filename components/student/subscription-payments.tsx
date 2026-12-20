@@ -85,7 +85,7 @@ function planOffer(plan: any, now: number | null) {
   const price = [...(plan?.prices ?? [])].filter(hasOffer).sort((a, b) => b.durationMonths - a.durationMonths)[0];
   if (!price) return null;
   const end = offerEndsAt(price, now);
-  return { price, end, text: `${savingText(price)} ${lengthName(price.durationMonths).toLowerCase()}${end && now !== null ? `, ends in ${countdown(end, now)}` : ''}` };
+  return { price, end, text: `${savingText(price)} ${plan.name}${end && now !== null ? `, ends in ${countdown(end, now)}` : ''}` };
 }
 
 /** The length a plan opens on: the one picked on the pricing page, else its best value. */
@@ -124,8 +124,9 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   const [checkout, setCheckout] = useState<Checkout>(null);
   const returnVerificationStarted = useRef(false);
 
-  const load = useCallback(async () => {
-    setLoading(true); setError(''); setFailureEnrollmentModel(null);
+  // `quiet` refreshes the data in place: no skeleton, so an open checkout keeps its choices.
+  const load = useCallback(async (quiet = false) => {
+    if (!quiet) { setLoading(true); setError(''); setFailureEnrollmentModel(null); }
     let enrollmentModel: string | null = null;
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -141,22 +142,25 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Unable to load your plan');
       setData(body);
-    } catch (err: any) { setFailureEnrollmentModel(enrollmentModel); setError(err.message); }
-    finally { setLoading(false); }
+    } catch (err: any) {
+      if (quiet) return;
+      setFailureEnrollmentModel(enrollmentModel); setError(err.message);
+    } finally { if (!quiet) setLoading(false); }
   }, [userId]);
 
   useEffect(() => { load(); }, [load]);
 
-  // An offer that ends while the page is open: reload, so every price on screen is the one charged.
-  const endedOffers = useRef(new Set<string>());
+  // An offer that ends while the page is open: refresh in place, so every price on screen is the
+  // one charged. The ids stay listed so an open checkout can say its price has changed.
+  const [endedOffers, setEndedOffers] = useState<string[]>([]);
   useEffect(() => {
     if (now === null) return;
-    const ended = (data?.plans ?? []).flatMap((plan: any) => plan.prices ?? []).find((price: any) =>
-      hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.current.has(price.id));
-    if (!ended) return;
-    endedOffers.current.add(ended.id);
-    load();
-  }, [now, data?.plans, load]);
+    const ended = (data?.plans ?? []).flatMap((plan: any) => plan.prices ?? []).filter((price: any) =>
+      hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.includes(price.id));
+    if (!ended.length) return;
+    setEndedOffers(ids => [...ids, ...ended.map((price: any) => price.id)]);
+    load(true);
+  }, [now, data?.plans, endedOffers, load]);
 
   // Kept in state rather than only in the URL. Stripping the reference on the way out meant a
   // learner whose verification timed out, or whose payment was still settling after four checks,
@@ -606,7 +610,7 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
 
     {timeline.length > 0 && <PaymentHistory timeline={timeline} C={C} t={t}/>}
 
-    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} initialPriceId={checkout.priceId} now={now}
+    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} initialPriceId={checkout.priceId} endedOffers={endedOffers} now={now}
       activeUntil={hasActiveAccess ? subscription.current_period_end : null}
       paystackEnabled={data?.paystackEnabled === true} manualAvailable={options.length > 0 || data?.paystackEnabled !== true} busy={Boolean(planBusyId)}
       onPay={purchasePlan} onClose={() => setCheckout(null)} C={C} t={t}/>}
@@ -701,7 +705,7 @@ function OfferBar({ plan, price, end, now, C, t }: { plan: any; price: any; end:
   ];
   return <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-4" style={{ background: C.card }}>
     <p className="flex items-center gap-2 text-[15px] font-bold" style={{ color: t.offer }}>
-      <Tag className="h-[18px] w-[18px]" aria-hidden="true"/>{promotionHeading(price.discountLabel, 'Limited offer')}: {savingText(price)} {plan.name} {lengthName(price.durationMonths).toLowerCase()}
+      <Tag className="h-[18px] w-[18px]" aria-hidden="true"/>{promotionHeading(price.discountLabel, 'Limited offer')}: {savingText(price)} {plan.name}
     </p>
     {end !== null && <div role="timer" aria-label={`Offer ends in ${parts[0].value} days ${parts[1].value} hours`} className="flex items-center gap-1.5">
       <span className="mr-1 text-[13px] font-bold" style={{ color: C.muted }}>Ends in</span>
@@ -729,8 +733,8 @@ function UpgradeCard({ plan, now, contactHref, C, t }: { plan: any; now: number 
 }
 
 /** Checkout: the summary or the lengths, then the payment method. */
-function CheckoutDialog({ plan, mode, initialPriceId, now, activeUntil, paystackEnabled, manualAvailable, busy, onPay, onClose, C, t }: {
-  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; initialPriceId?: string; now: number | null; activeUntil: string | null; manualAvailable: boolean;
+function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, now, activeUntil, paystackEnabled, manualAvailable, busy, onPay, onClose, C, t }: {
+  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; initialPriceId?: string; endedOffers: string[]; now: number | null; activeUntil: string | null; manualAvailable: boolean;
   paystackEnabled: boolean; busy: boolean; onPay: (price: any, manual: boolean) => void; onClose: () => void; C: Colors; t: PlanTokens;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -788,6 +792,9 @@ function CheckoutDialog({ plan, mode, initialPriceId, now, activeUntil, paystack
         })}
       </div>
 
+      {price && endedOffers.includes(price.id) && <p role="status" className="mt-5 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm" style={{ background: t.waitBg, color: t.waitText }}>
+        <Info className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true"/>The offer has ended. The amount below is the current price.
+      </p>}
       <div className="mt-5">
         <PrimaryButton size="lg" wide busy={busy} disabled={!price} onClick={() => price && onPay(price, manual)}>
           {manual ? 'Continue' : price ? `Pay ${money(price.currency, price.amount)}` : 'Pay'}{!busy && <ArrowRight className="h-[18px] w-[18px]" aria-hidden="true"/>}
