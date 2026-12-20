@@ -182,6 +182,15 @@ describe('My plan checkout', () => {
     expect(dialog.textContent).not.toContain('Payment details will be shown');
   });
 
+  it('clears the error screen when Try again succeeds', async () => {
+    await mount(['fail', page]);
+    expect(document.body.textContent).toContain('Unable to load your plan');
+    await act(async () => { byText('Try again')!.click(); });
+    await settle();
+    expect(document.body.textContent).not.toContain('Unable to load your plan');
+    expect(document.body.textContent).toContain('Choose your plan');
+  });
+
   it('reloads once when an offer on screen has ended', async () => {
     const ended = structuredClone(page);
     ended.plans[0].prices[0].discountEndsAt = new Date(Date.now() - 1000).toISOString();

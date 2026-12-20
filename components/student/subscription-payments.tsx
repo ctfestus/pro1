@@ -317,7 +317,7 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   // every learner with no model set -- which is every new account -- to a payments page for a
   // bootcamp they never joined, and hid the request failure that caused it.
   if (error && failureEnrollmentModel === 'bootcamp') return <PaymentsSection userId={userId} C={C} readOnly={readOnly}/>;
-  if (error) return <EmptyCard C={C} t={t} icon={WarningCircle} title="Unable to load your plan" body="Check your connection and try again." action={{ label: 'Try again', onClick: load, icon: ArrowClockwise }}/>;
+  if (error) return <EmptyCard C={C} t={t} icon={WarningCircle} title="Unable to load your plan" body="Check your connection and try again." action={{ label: 'Try again', onClick: () => load(), icon: ArrowClockwise }}/>;
   if (data?.subscriptionEligible === false) return <PaymentsSection userId={userId} C={C} readOnly={readOnly}/>;
   if (data?.purchaseTarget && !data?.plans?.length && !subscription && requests.length === 0) {
     return <EmptyCard C={C} t={t} icon={LockSimple} title="No plan includes this content" body="This content is not part of any plan on sale. Contact your learning team about access."/>;
