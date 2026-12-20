@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
+import { adminAlertCc } from '@/lib/admin-alerts';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
@@ -50,6 +51,7 @@ export async function notifyPaystackIncident(db: SupabaseClient, incidentId: str
     const { error: sendError } = await resend.emails.send({
       from,
       to: tenant.supportEmail,
+      cc: adminAlertCc(),
       subject: `Paystack review required: ${String(incident.reference || incident.provider_transaction_id || incident.kind).replace(/[\r\n]/g, '')}`,
       html: [
         '<p>A Paystack payment incident requires manual review.</p>',

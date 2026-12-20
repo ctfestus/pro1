@@ -6,6 +6,7 @@ import { Resend } from 'resend';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { paymentConfirmationAcknowledgedEmail, adminPaymentConfirmationEmail } from '@/lib/email-templates';
 import { applyEmailTemplate } from '@/lib/email-template-service';
+import { adminAlertCc } from '@/lib/admin-alerts';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -253,6 +254,7 @@ export async function POST(req: NextRequest) {
             {
               from:    FROM,
               to:      t.supportEmail || process.env.RESEND_FROM_EMAIL || FROM,
+              cc:      adminAlertCc(),
               subject: `New payment confirmation from ${studentName}`,
               html:    adminPaymentConfirmationEmail({ studentName, studentEmail: student.email, amount: Number(amount), currency, adminUrl, branding }),
             },

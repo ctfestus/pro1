@@ -1670,6 +1670,40 @@ export function adminPaymentConfirmationEmail(data: {
   });
 }
 
+// -- Admin: New Subscription ---
+export function adminNewSubscriptionEmail(data: {
+  studentName: string;
+  studentEmail: string;
+  planName: string;
+  durationMonths: number;
+  amount: number;
+  currency: string;
+  isRenewal: boolean;
+  periodEnd: string;
+  adminUrl: string;
+  branding?: EmailBranding;
+}) {
+  const { studentName, studentEmail, planName, durationMonths, amount, currency, isRenewal, periodEnd, adminUrl, branding } = data;
+  const content = `
+    ${card(`${figureHead('Amount paid', `${esc(currency)} ${Number(amount).toLocaleString()}`, stamp('Paid'))}
+      <div style="height:8px;line-height:8px;font-size:0;">&nbsp;</div>
+      ${detailRows([
+        { icon: 'user-circle', label: 'Student', value: esc(studentName) },
+        { icon: 'envelope', label: 'Email', value: esc(studentEmail) },
+        { icon: 'package', label: 'Plan', value: `${esc(planName)}, ${esc(subscriptionMonths(durationMonths))}` },
+        { icon: 'calendar-blank', label: 'Access until', value: esc(subscriptionDay(periodEnd)) },
+      ])}`)}
+    ${cta('View subscriptions', adminUrl)}
+    ${signoff()}
+  `;
+  return shell(content, {
+    ...branding, kind: 'Subscription',
+    hero: hero('rocket-launch', isRenewal ? 'Subscription renewed' : 'New subscription',
+      isRenewal ? 'A learner has renewed their plan' : 'A learner has subscribed',
+      `${esc(studentName)} paid online with Paystack. Access is active.`),
+  });
+}
+
 // -- Cohort Invitation ---
 export function cohortInviteEmail(data: {
   cohortName: string;
