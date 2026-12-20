@@ -5,6 +5,7 @@ import { requireUser, isAuthError } from '@/lib/api-auth';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { adminPaymentConfirmationEmail, paymentConfirmationAcknowledgedEmail } from '@/lib/email-templates';
 import { applyEmailTemplate } from '@/lib/email-template-service';
+import { adminAlertCc } from '@/lib/admin-alerts';
 import {
   createPaystackDirectCheckout,
   createPaystackSubscriptionCheckout,
@@ -591,7 +592,7 @@ export async function POST(req: NextRequest) {
           const learnerEmail = await applyEmailTemplate({ key: 'payment_confirmation_received', fallbackSubject, fallbackHtml, variables: { student_name: name, amount: Number(amount).toFixed(2), currency }, branding });
           const { error: sendErr } = await resend.batch.send([
             { from, to: session.email, subject: learnerEmail.subject, html: learnerEmail.html },
-            { from, to: settings.supportEmail || process.env.RESEND_FROM_EMAIL || from, subject: `New subscription payment confirmation from ${name}`, html: adminPaymentConfirmationEmail({ studentName: name, studentEmail: session.email, amount, currency, adminUrl: `${settings.appUrl}/dashboard#subscriptions`, branding }) },
+            { from, to: settings.supportEmail || process.env.RESEND_FROM_EMAIL || from, cc: adminAlertCc(), subject: `New subscription payment confirmation from ${name}`, html: adminPaymentConfirmationEmail({ studentName: name, studentEmail: session.email, amount, currency, adminUrl: `${settings.appUrl}/dashboard#subscriptions`, branding }) },
           ]);
           if (sendErr) console.error('[student-subscriptions/submit-confirmation] notification email failed', sendErr);
         } catch (notifyErr) {

@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { processPaystackSubscriptionReference, type PaystackProcessResult } from '@/lib/paystack-subscriptions';
 import { notifySubscriptionActivated } from '@/lib/notify-subscription-activated';
 import { notifyPaystackIncident } from '@/lib/notify-paystack-incident';
+import { notifyAdminNewSubscription } from '@/lib/notify-admin-new-subscription';
 import { isBookReference, settleBookPurchase } from '@/lib/books/purchases';
 import { sendBookPurchaseReceipt } from '@/lib/books/receipt-email';
 
@@ -159,6 +160,9 @@ export async function processStoredPaystackWebhookEvent(
     if (updateError) throw updateError;
     if (result.paymentId) {
       try { await notifySubscriptionActivated(db, { paymentId: result.paymentId }); } catch {}
+      try { await notifyAdminNewSubscription(db, result.paymentId); } catch (notifyError) {
+        console.error('[paystack-webhook] admin subscription alert failed', notifyError);
+      }
     }
     await notifyIncident(db, incidentId ?? result.incidentId);
     return result;
