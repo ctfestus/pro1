@@ -17,7 +17,7 @@ describe('the purchase moment', () => {
     // someone "you are in" when their payment is under review would be a lie.
     expect(component).toContain('const [justPurchased, setJustPurchased]');
     const successBlock = component.slice(
-      component.indexOf("setMessage('Payment confirmed."),
+      component.indexOf("if (result.status === 'success')"),
       component.indexOf("if (result.status === 'needs_review')"),
     );
     expect(successBlock).toContain('setJustPurchased(true)');
@@ -29,7 +29,7 @@ describe('the purchase moment', () => {
   });
 
   it('replaces the grey banner rather than stacking on top of it', () => {
-    expect(component).toContain('{message && !justPurchased &&');
+    expect(component).toContain('{say && !justPurchased &&');
   });
 
   it('lists only content the learner can actually open', () => {
@@ -63,12 +63,14 @@ describe('the purchase moment', () => {
 describe('price comparison', () => {
   it('uses the shared, tested calculation rather than inlining its own', () => {
     expect(component).toContain("import { comparePlanPrice } from '@/lib/plan-price-comparison'");
-    expect(component).toContain('comparePlanPrice(selectedPrice, prices)');
+    expect(component).toContain('comparePlanPrice(price, prices)');
     expect(component).not.toContain('Math.round((1 - perMonth');
   });
 
-  it('shows one exact renewal total instead of repeating a monthly rate', () => {
-    expect(component).toContain('money(selectedPrice.currency, selectedPrice.amount)');
-    expect(component).not.toContain('money(selectedPrice.currency, comparison.perMonth)');
+  it('shows the exact total beside the monthly rate, never the rate alone', () => {
+    // The monthly figure is there to compare lengths; the amount actually charged is always on
+    // the same row and on the checkout summary.
+    expect(component).toContain('{money(price.currency, price.amount)}, one-time payment');
+    expect(component).toContain('Pay ${money(price.currency, price.amount)}');
   });
 });

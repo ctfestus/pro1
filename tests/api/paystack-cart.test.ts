@@ -286,8 +286,8 @@ describe('abandoned checkout cart', () => {
 
   it('lets a learner choose bank transfer while Paystack is configured', () => {
     const component = read('components/student/subscription-payments.tsx');
-    expect(component).toContain('paystack: data?.paystackEnabled === true && !payManually');
-    expect(component).toContain("title: 'Bank transfer or mobile money'");
+    expect(component).toContain('paystack: data?.paystackEnabled === true && !manual');
+    expect(component).toContain("title: 'Manual transfer'");
   });
 
   // Offered back, not chased. Nothing here says owed, due, or overdue.
@@ -312,7 +312,7 @@ describe('abandoned checkout cart', () => {
     const fallback = component.indexOf('if (!inFlight.has(result.status))');
     expect(ongoing).toBeGreaterThan(-1);
     expect(ongoing).toBeLessThan(fallback);
-    expect(component).toContain('Your checkout is still open at Paystack. Use Continue below to return to it, or Remove if you no longer want it.');
+    expect(component).toContain('Your Paystack checkout is still open. Continue below to complete it, or remove it.');
     expect(component).toContain('window.sessionStorage.removeItem(PAYSTACK_RETURN_REFERENCE_KEY);');
     expect(component).toContain('setReturnResolved(true);');
   });
