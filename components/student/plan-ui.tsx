@@ -50,6 +50,19 @@ export function Badge({ tone, t, children }: { tone: Tone; t: PlanTokens; childr
 
 export const CARD = 'rounded-[20px]';
 
+/** Arrow keys move the choice within a radio group, as the radio pattern expects; Tab leaves it. */
+export function radioKeys(e: React.KeyboardEvent<HTMLElement>) {
+  const radios = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]'));
+  const at = radios.indexOf(document.activeElement as HTMLElement);
+  const target = e.key === 'Home' ? 0 : e.key === 'End' ? radios.length - 1
+    : e.key === 'ArrowDown' || e.key === 'ArrowRight' ? at + 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? at - 1 : null;
+  if (target === null || at < 0) return;
+  e.preventDefault();
+  const next = radios[(target + radios.length) % radios.length];
+  next.focus();
+  next.click();
+}
+
 export function PrimaryButton({ children, onClick, disabled, busy, wide, size = 'md', href, external }: {
   children: React.ReactNode; onClick?: () => void; disabled?: boolean; busy?: boolean; wide?: boolean;
   size?: 'md' | 'lg'; href?: string; external?: boolean;
@@ -177,11 +190,11 @@ export function PaymentOptionPicker({ options, selectedId, onSelect, C, t, note 
     ['Platform', option.platform],
   ].filter(([, value]) => value) as [string, string, boolean?][];
   return <>
-    <div role="radiogroup" aria-label="Payment account" className="mt-3.5 grid gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
+    <div role="radiogroup" aria-label="Payment account" onKeyDown={radioKeys} className="mt-3.5 grid gap-2.5 sm:grid-cols-[repeat(auto-fit,minmax(220px,1fr))]">
       {options.map(row => {
         const on = row.id === option.id;
         const RowIcon = OPTION_ICON[row.type] ?? CreditCard;
-        return <button key={row.id} type="button" role="radio" aria-checked={on} onClick={() => onSelect(row.id)}
+        return <button key={row.id} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onSelect(row.id)}
           className="flex items-center gap-3 rounded-[14px] px-4 py-3.5 text-left transition-shadow"
           style={{ background: on ? t.selBg : C.card, boxShadow: on ? `inset 0 0 0 2px ${BLUE}` : t.idle }}>
           <span className="grid h-10 w-10 flex-shrink-0 place-items-center overflow-hidden rounded-[10px]" style={{ background: t.tint, color: C.text }}>

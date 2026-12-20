@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+//
+// Renders the real My plan page and drives it like a learner. The source-text checks elsewhere
+// could not see that the checkout pop-up opened on its own default length, so a learner who
+// picked Monthly was shown and charged the yearly amount.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: { getSession: async () => ({ data: { session: { access_token: 'token' } } }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { enrollment_model: 'subscription' }, error: null }) }) }) }),
+  },
+}));
+vi.mock('@/components/TenantProvider', () => ({ useTenant: () => ({ supportEmail: 'team@example.com' }) }));
+
+import { StudentPaymentsSection } from '@/components/student/subscription-payments';
+import { LIGHT_C } from '@/lib/theme';
+
+const later = new Date(Date.now() + 3 * 86_400_000).toISOString();
+const plan = {
+  id: 'pro', name: 'Pro', recommended: true, contents: [], contentCount: 0,
+  prices: [
+    { id: 'p12', durationMonths: 12, amount: 1620, listAmount: 2040, currency: 'GHS', discountType: 'percentage', discountValue: 20, discountAmount: 420, discountEndsAt: later },
+    { id: 'p1', durationMonths: 1, amount: 170, currency: 'GHS' },
+  ],
+};
+const page = { plans: [plan], paymentOptions: [], paystackEnabled: true, subscriptionEligible: true, payments: [], requests: [], subscription: null, cart: null, content: [] };
+
+let root: Root;
+let host: HTMLDivElement;
+let posts: any[];
+let loads: number;
+
+async function mount(data: any, verify?: { status: number; body: any }) {
+  posts = [];
+  loads = 0;
+  (HTMLDialogElement.prototype as any).showModal = function () { this.open = true; };
+  (HTMLDialogElement.prototype as any).close = function () { this.open = false; };
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const body = JSON.parse(String(init.body));
+      posts.push(body);
+      if (body.action === 'verify-paystack-return' && verify) return new Response(JSON.stringify(verify.body), { status: verify.status });
+      return new Response(JSON.stringify({ error: 'stop here' }), { status: 400 });
+    }
+    loads += 1;
+    return new Response(JSON.stringify(data), { status: 200 });
+  }));
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+  await act(async () => { root.render(createElement(StudentPaymentsSection, { userId: 'u1', C: LIGHT_C })); });
+  await settle();
+}
+
+const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  window.history.replaceState({}, '', '/student');
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  vi.unstubAllGlobals();
+});
+
+const buttons = () => Array.from(document.querySelectorAll('button'));
+const byText = (text: string) => buttons().find(button => button.textContent?.includes(text));
+
+describe('My plan checkout', () => {
+  it('charges the length the learner picked on the plan card', async () => {
+    await mount(page);
+    // The yearly offer is the default; the learner switches to Monthly.
+    const monthly = buttons().find(button => button.getAttribute('role') === 'radio' && button.textContent?.includes('Monthly'));
+    expect(monthly).toBeTruthy();
+    await act(async () => { monthly!.click(); });
+    await act(async () => { byText('Continue with Pro')!.click(); });
+
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('Pro, 1 month');
+    expect(dialog.textContent).toContain('GHS 170');
+    expect(dialog.textContent).not.toContain('GHS 1,620');
+
+    await act(async () => { byText('Pay GHS 170')!.click(); });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toMatchObject({ action: 'purchase-plan', priceId: 'p1', quotedAmount: 170 });
+  });
+
+  it('offers manual transfer only when there is an account to pay into', async () => {
+    await mount(page);
+    await act(async () => { byText('Continue with Pro')!.click(); });
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('Pay online');
+    expect(dialog.textContent).not.toContain('Manual transfer');
+  });
+
+  it.each([
+    [404, { error: 'Payment could not be found.' }, 'Payment not found'],
+    [409, { error: 'Paystack has not returned a recognizable payment status yet. Try again shortly.' }, 'recognizable payment status'],
+  ])('keeps the plans available when a payment check fails with %i', async (status, body, shown) => {
+    window.history.replaceState({}, '', '/student?reference=stale-ref');
+    await mount(page, { status, body });
+    await settle();
+    expect(posts[0]).toMatchObject({ action: 'verify-paystack-return', reference: 'stale-ref' });
+    expect(document.body.textContent).toContain(shown);
+    expect(document.body.textContent).toContain('Choose your plan');
+  });
+
+  it('reloads once when an offer on screen has ended', async () => {
+    const ended = structuredClone(page);
+    ended.plans[0].prices[0].discountEndsAt = new Date(Date.now() - 1000).toISOString();
+    await mount(ended);
+    await settle();
+    expect(loads).toBe(2);
+  });
+});

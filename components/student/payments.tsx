@@ -43,6 +43,7 @@ export function PaymentsSection({ userId, C, readOnly = false }: { userId: strin
   const [amount, setAmount]     = useState('');
   const [paidAt, setPaidAt]     = useState(new Date().toISOString().slice(0, 10));
   const [reference, setRef]     = useState('');
+  const [methodText, setMethodText] = useState('');
   const [notes, setNotes]       = useState('');
   const [receiptUrl, setReceipt] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -94,7 +95,7 @@ export function PaymentsSection({ userId, C, readOnly = false }: { userId: strin
           enrollmentId: enrollment.id,
           amount: Number(amount),
           paidAt,
-          method: option?.label || undefined,
+          method: option?.label || methodText.trim() || undefined,
           reference: reference || undefined,
           notes: notes || undefined,
           receiptUrl: receiptUrl || undefined,
@@ -142,7 +143,9 @@ export function PaymentsSection({ userId, C, readOnly = false }: { userId: strin
   const nothingToPay = st === 'waived' || st === 'completed' || balance <= 0;
   const deposit = Math.max(0, Number(enrollment.deposit_required ?? 0) - paid);
   const paidCount = installments.filter((i: any) => i.status === 'paid').length;
-  const wasDue = Boolean(nextDue && new Date(nextDue.due_date).getTime() < Date.now());
+  // Due dates are calendar days: one is late only after its day has passed, in the learner's time zone.
+  const today = new Date().toLocaleDateString('en-CA');
+  const wasDue = Boolean(nextDue && String(nextDue.due_date).slice(0, 10) < today);
   const nextName = nextIndex >= 0 ? `Installment ${nextIndex + 1}` : 'A payment';
 
   // Where the learner stands, in words for each state of the enrollment.
@@ -251,6 +254,9 @@ export function PaymentsSection({ userId, C, readOnly = false }: { userId: strin
             sub: 'Your balance will update once your payment is confirmed.',
             children: <>
               <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+                {!options.length && <label className={`${LABEL} sm:col-span-2`} style={{ color: C.muted }}>Payment method
+                  <input value={methodText} onChange={e => setMethodText(e.target.value)} placeholder="For example, MTN Mobile Money" className={FIELD} style={fieldStyle(C, t)}/>
+                </label>}
                 <label className={LABEL} style={{ color: C.muted }}>Amount
                   <input type="number" min="0" step="0.01" value={amount} onChange={e => setAmount(e.target.value)} placeholder={nextDue ? String(nextAmount) : '0'} className={FIELD} style={fieldStyle(C, t)}/>
                 </label>
@@ -279,7 +285,7 @@ export function PaymentsSection({ userId, C, readOnly = false }: { userId: strin
           <p className="mt-0.5 text-[13px]" style={{ color: C.muted }}>{st === 'waived' ? 'No payment schedule. Your fee has been waived.' : installments.length ? 'Due dates and status for each installment.' : 'Your fee is paid in one amount.'}</p>
           {installments.length > 0 && <ol className="mt-5">
             {installments.map((i: any, idx: number) => {
-              const late = i.status === 'unpaid' && new Date(i.due_date).getTime() < Date.now();
+              const late = i.status === 'unpaid' && String(i.due_date).slice(0, 10) < today;
               const s = INSTALLMENT[late ? 'overdue' : i.status] ?? { label: String(i.status).replaceAll('_', ' '), tone: 'grey' as Tone };
               const { fg } = toneColors(t, s.tone);
               const last = idx === installments.length - 1;

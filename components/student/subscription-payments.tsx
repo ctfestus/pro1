@@ -26,7 +26,7 @@ import { DateField } from '@/components/DatePicker';
 import { useTenant } from '@/components/TenantProvider';
 import {
   BLUE, CARD, EmptyCard, FIELD, LABEL, Notice, PaymentOptionPicker, PrimaryButton, QuietButton,
-  StatusHeader, TwoSteps, Badge, fieldStyle, historyTone, planTokens, type PlanTokens, type Tone,
+  StatusHeader, TwoSteps, Badge, fieldStyle, historyTone, planTokens, radioKeys, type PlanTokens, type Tone,
 } from '@/components/student/plan-ui';
 
 type Colors = typeof LIGHT_C;
@@ -103,7 +103,7 @@ function defaultPrice(plan: any, chosen: string) {
 }
 
 type Say = { tone: Tone; icon: Icon; title: string; body?: string; retry?: boolean } | null;
-type Checkout = { planId: string; mode: 'buy' | 'extend' | 'renew' | 'reactivate' } | null;
+type Checkout = { planId: string; priceId?: string; mode: 'buy' | 'extend' | 'renew' | 'reactivate' } | null;
 
 export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId: string; C: Colors; readOnly?: boolean }) {
   const t = planTokens(C);
@@ -114,7 +114,7 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   const [failureEnrollmentModel, setFailureEnrollmentModel] = useState<string | null>(null);
   const [data, setData] = useState<any>(null);
   const [selectedOption, setSelectedOption] = useState('');
-  const [form, setForm] = useState({ paidAt: new Date().toISOString().slice(0, 10), reference: '', notes: '', receiptUrl: '' });
+  const [form, setForm] = useState({ paidAt: new Date().toISOString().slice(0, 10), method: '', reference: '', notes: '', receiptUrl: '' });
   const [busy, setBusy] = useState(false);
   const [paystackBusy, setPaystackBusy] = useState(false);
   const [planBusyId, setPlanBusyId] = useState('');
@@ -147,6 +147,17 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
 
   useEffect(() => { load(); }, [load]);
 
+  // An offer that ends while the page is open: reload, so every price on screen is the one charged.
+  const endedOffers = useRef(new Set<string>());
+  useEffect(() => {
+    if (now === null) return;
+    const ended = (data?.plans ?? []).flatMap((plan: any) => plan.prices ?? []).find((price: any) =>
+      hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.current.has(price.id));
+    if (!ended) return;
+    endedOffers.current.add(ended.id);
+    load();
+  }, [now, data?.plans, load]);
+
   // Kept in state rather than only in the URL. Stripping the reference on the way out meant a
   // learner whose verification timed out, or whose payment was still settling after four checks,
   // had no way to ask again -- their only route was contacting support about money they had
@@ -174,6 +185,12 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
           body: JSON.stringify({ action: 'verify-paystack-return', reference }),
         });
         const result = await response.json();
+        if (response.status === 400 || response.status === 404) {
+          window.sessionStorage.removeItem(PAYSTACK_RETURN_REFERENCE_KEY);
+          setSay({ tone: 'bad', icon: WarningCircle, title: 'Payment not found', body: 'This payment reference does not match a payment on your account. Choose a plan to start a new payment.' });
+          setReturnResolved(true);
+          return;
+        }
         if (!response.ok) throw new Error(result.error || 'Payment verification is temporarily unavailable');
         if (result.status === 'success') {
           window.sessionStorage.removeItem(PAYSTACK_RETURN_REFERENCE_KEY);
@@ -209,8 +226,11 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
       }
       // Still settling. Bank transfer and mobile money can take a while, so this is not a failure.
       setSay({ tone: 'wait', icon: HourglassMedium, title: 'Payment still processing', body: 'Bank and mobile money payments can take a few minutes. Check the status again shortly. You do not need to pay again.', retry: true });
-    } catch {
-      setSay({ tone: 'bad', icon: WarningCircle, title: 'Unable to reach Paystack', body: 'Check your connection, then check the payment status again.', retry: true });
+    } catch (err: any) {
+      setSay({ tone: 'bad', icon: WarningCircle, title: 'Unable to confirm your payment', retry: true,
+        body: err instanceof TypeError ? 'Check your connection, then check the payment status again.' : err.message });
+      // A failed check keeps its retry button but must not hide the plans and every other way to pay.
+      setReturnResolved(true);
     } finally {
       setReturnBusy(false);
     }
@@ -318,10 +338,10 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
     try {
       const { res, body } = await post({
         action: 'submit-confirmation', requestId: openRequest.id, amount: Number(openRequest.amount), ...form,
-        method: option?.label ?? '',
+        method: option?.label ?? form.method.trim(),
       });
       if (!res.ok) throw new Error(body.error || 'Unable to submit your payment details');
-      setForm({ paidAt: new Date().toISOString().slice(0, 10), reference: '', notes: '', receiptUrl: '' });
+      setForm({ paidAt: new Date().toISOString().slice(0, 10), method: '', reference: '', notes: '', receiptUrl: '' });
       await load();
     } catch (err: any) {
       // A TypeError from fetch is a dropped connection. The confirmation may have been saved, so
@@ -544,6 +564,9 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
           sub: hasActiveAccess ? 'Your renewal will be applied once the learning team confirms your payment.' : 'Your plan will be activated once the learning team confirms your payment.',
           children: <>
             <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              {!options.length && <label className={`${LABEL} sm:col-span-2`} style={{ color: C.muted }}>Payment method
+                  <input value={form.method} onChange={e => setForm(v => ({ ...v, method: e.target.value }))} placeholder="For example, MTN Mobile Money" className={FIELD} style={fieldStyle(C, t)}/>
+                </label>}
               <div className={LABEL} style={{ color: C.muted }}>Date paid
                 <DateField className="mt-1.5" label="Date paid" value={form.paidAt} max={new Date().toISOString().slice(0, 10)} onChange={paidAt => setForm(v => ({ ...v, paidAt }))} clearable={false} C={C}/>
               </div>
@@ -578,20 +601,20 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
 
     {/* Rule 2: only a learner still choosing sees the plans themselves. */}
     {!subscription && !unfinished && purchasablePlans.length > 0 && <PlanChooser plans={purchasablePlans} now={now} readOnly={readOnly} C={C} t={t}
-      onChoose={planId => setCheckout({ planId, mode: 'buy' })}/>}
+      onChoose={(planId, priceId) => setCheckout({ planId, priceId, mode: 'buy' })}/>}
 
     {timeline.length > 0 && <PaymentHistory timeline={timeline} C={C} t={t}/>}
 
-    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} now={now}
+    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} initialPriceId={checkout.priceId} now={now}
       activeUntil={hasActiveAccess ? subscription.current_period_end : null}
-      paystackEnabled={data?.paystackEnabled === true} busy={Boolean(planBusyId)}
+      paystackEnabled={data?.paystackEnabled === true} manualAvailable={options.length > 0 || data?.paystackEnabled !== true} busy={Boolean(planBusyId)}
       onPay={purchasePlan} onClose={() => setCheckout(null)} C={C} t={t}/>}
   </div>;
 }
 
 /** The plans, for a learner still choosing: an offer bar, then a card per plan. */
 function PlanChooser({ plans, now, readOnly, onChoose, C, t }: {
-  plans: any[]; now: number | null; readOnly: boolean; onChoose: (planId: string) => void; C: Colors; t: PlanTokens;
+  plans: any[]; now: number | null; readOnly: boolean; onChoose: (planId: string, priceId: string) => void; C: Colors; t: PlanTokens;
 }) {
   const chosen = chosenPriceId();
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -619,7 +642,7 @@ function PlanChooser({ plans, now, readOnly, onChoose, C, t }: {
           <div className="mt-[18px]">
             {readOnly
               ? <button type="button" disabled className="inline-flex min-h-[52px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-[14px] text-base font-bold" style={{ background: t.tint, color: C.muted }}><Eye className="h-[18px] w-[18px]" aria-hidden="true"/>Preview only</button>
-              : <PrimaryButton size="lg" wide disabled={!price} onClick={() => onChoose(plan.id)}>Continue with {plan.name}<ArrowRight className="h-[18px] w-[18px]" aria-hidden="true"/></PrimaryButton>}
+              : <PrimaryButton size="lg" wide disabled={!price} onClick={() => price && onChoose(plan.id, price.id)}>Continue with {plan.name}<ArrowRight className="h-[18px] w-[18px]" aria-hidden="true"/></PrimaryButton>}
           </div>
           <p className="mt-2.5 text-center text-[13px]" style={{ color: C.muted }}>{readOnly ? 'Payment actions are disabled in this view.' : 'Choose your payment method at checkout.'}</p>
           {items.length > 0 && <div className="mt-[22px] border-t pt-5" style={{ borderColor: C.divider }}>
@@ -642,17 +665,18 @@ function LengthPicker({ plan, selectedId, onSelect, C, t }: { plan: any; selecte
   const prices: any[] = [...(plan.prices ?? [])].sort((a, b) => b.durationMonths - a.durationMonths);
   return <>
     <p className="mb-2.5 mt-[22px] text-[13px] font-bold" style={{ color: C.muted }}>Select duration</p>
-    <div role="radiogroup" aria-label={`${plan.name} duration`} className="flex flex-col gap-2">
+    <div role="radiogroup" aria-label={`${plan.name} duration`} onKeyDown={radioKeys} className="flex flex-col gap-2">
       {prices.map(price => {
         const on = price.id === selectedId;
-        const saving = comparePlanPrice(price, prices).savingPercent;
-        return <button key={price.id} type="button" role="radio" aria-checked={on} onClick={() => onSelect(price.id)}
+        // A running offer is the saving that matters on its row; otherwise the length saving.
+        const saving = hasOffer(price) ? savingText(price).toUpperCase() : comparePlanPrice(price, prices).savingPercent > 0 ? `SAVE ${comparePlanPrice(price, prices).savingPercent}%` : '';
+        return <button key={price.id} type="button" role="radio" aria-checked={on} tabIndex={on || !prices.some(row => row.id === selectedId) ? 0 : -1} onClick={() => onSelect(price.id)}
           className="flex items-center gap-3.5 rounded-[14px] px-4 py-3.5 text-left transition-shadow"
           style={{ background: on ? t.selBg : C.card, boxShadow: on ? `inset 0 0 0 2px ${BLUE}` : t.idle }}>
           <span aria-hidden="true" className="grid h-5 w-5 flex-shrink-0 place-items-center rounded-full border-2" style={{ borderColor: on ? BLUE : t.dot }}><span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? BLUE : 'transparent' }}/></span>
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex flex-wrap items-center gap-2 text-[15px] font-bold" style={{ color: C.text }}>{lengthName(price.durationMonths)}
-              {saving > 0 && <span className="rounded-full px-2 py-0.5 text-[11px] font-black tracking-[0.04em]" style={{ background: t.okBg, color: t.okText }}>SAVE {saving}%</span>}
+              {saving && <span className="rounded-full px-2 py-0.5 text-[11px] font-black tracking-[0.04em]" style={{ background: t.okBg, color: t.okText }}>{saving}</span>}
             </span>
             <span className="text-[13px]" style={{ color: C.muted }}>{money(price.currency, price.amount)}, one-time payment</span>
           </span>
@@ -704,12 +728,12 @@ function UpgradeCard({ plan, now, contactHref, C, t }: { plan: any; now: number 
 }
 
 /** Checkout: the summary or the lengths, then the payment method. */
-function CheckoutDialog({ plan, mode, now, activeUntil, paystackEnabled, busy, onPay, onClose, C, t }: {
-  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; now: number | null; activeUntil: string | null;
+function CheckoutDialog({ plan, mode, initialPriceId, now, activeUntil, paystackEnabled, manualAvailable, busy, onPay, onClose, C, t }: {
+  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; initialPriceId?: string; now: number | null; activeUntil: string | null; manualAvailable: boolean;
   paystackEnabled: boolean; busy: boolean; onPay: (price: any, manual: boolean) => void; onClose: () => void; C: Colors; t: PlanTokens;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [priceId, setPriceId] = useState(() => defaultPrice(plan, chosenPriceId())?.id ?? '');
+  const [priceId, setPriceId] = useState(() => initialPriceId ?? defaultPrice(plan, chosenPriceId())?.id ?? '');
   const [manual, setManual] = useState(!paystackEnabled);
   useEffect(() => {
     const dialog = ref.current;
@@ -727,7 +751,7 @@ function CheckoutDialog({ plan, mode, now, activeUntil, paystackEnabled, busy, o
     : 'Starts today. One-time payment, no automatic renewal. Your progress has been saved.';
   const methods: { manual: boolean; title: string; text: string; icon: Icon }[] = [
     ...(paystackEnabled ? [{ manual: false, title: 'Pay online', text: 'Card, mobile money or bank via Paystack. Access is activated immediately.', icon: CreditCard }] : []),
-    { manual: true, title: 'Manual transfer', text: 'Bank transfer or mobile money. Access is activated once your payment is confirmed.', icon: Bank },
+    ...(manualAvailable ? [{ manual: true, title: 'Manual transfer', text: 'Bank transfer or mobile money. Access is activated once your payment is confirmed.', icon: Bank }] : []),
   ];
 
   return <dialog ref={ref} tabIndex={-1} aria-labelledby="plan-checkout-title" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
@@ -751,10 +775,10 @@ function CheckoutDialog({ plan, mode, now, activeUntil, paystackEnabled, busy, o
       </div>}
 
       <p className="mb-2.5 mt-[22px] text-[13px] font-bold" style={{ color: C.muted }}>Payment method</p>
-      <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-2.5">
+      <div role="radiogroup" aria-label="Payment method" onKeyDown={radioKeys} className="flex flex-col gap-2.5">
         {methods.map(method => {
           const on = method.manual === manual;
-          return <button key={method.title} type="button" role="radio" aria-checked={on} onClick={() => setManual(method.manual)}
+          return <button key={method.title} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => setManual(method.manual)}
             className="flex items-start gap-3.5 rounded-[14px] p-4 text-left transition-shadow" style={{ background: on ? t.selBg : C.card, boxShadow: on ? `inset 0 0 0 2px ${BLUE}` : t.idle }}>
             <span aria-hidden="true" className="mt-0.5 grid h-5 w-5 flex-shrink-0 place-items-center rounded-full border-2" style={{ borderColor: on ? BLUE : t.dot }}><span className="h-2.5 w-2.5 rounded-full" style={{ background: on ? BLUE : 'transparent' }}/></span>
             <span className="min-w-0 flex-1"><span className="block text-[15px] font-bold" style={{ color: C.text }}>{method.title}</span><span className="mt-1 block text-[13px] leading-snug" style={{ color: C.muted }}>{method.text}</span></span>
