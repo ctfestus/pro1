@@ -125,7 +125,8 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   const returnVerificationStarted = useRef(false);
 
   // `quiet` refreshes the data in place: no skeleton, so an open checkout keeps its choices.
-  const load = useCallback(async (quiet = false) => {
+  // Resolves true once fresh data is on screen.
+  const load = useCallback(async (quiet = false): Promise<boolean> => {
     if (!quiet) { setLoading(true); setError(''); setFailureEnrollmentModel(null); }
     let enrollmentModel: string | null = null;
     try {
@@ -142,9 +143,10 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
       const body = await res.json();
       if (!res.ok) throw new Error(body.error || 'Unable to load your plan');
       setData(body);
+      return true;
     } catch (err: any) {
-      if (quiet) return;
-      setFailureEnrollmentModel(enrollmentModel); setError(err.message);
+      if (!quiet) { setFailureEnrollmentModel(enrollmentModel); setError(err.message); }
+      return false;
     } finally { if (!quiet) setLoading(false); }
   }, [userId]);
 
@@ -153,14 +155,20 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   // An offer that ends while the page is open: refresh in place, so every price on screen is the
   // one charged. The ids stay listed so an open checkout can say its price has changed.
   const [endedOffers, setEndedOffers] = useState<string[]>([]);
+  // Until the refresh lands, the prices on screen may be the expired ones: checkout waits for it.
+  const [priceCheck, setPriceCheck] = useState<'idle' | 'checking' | 'failed'>('idle');
+  const refreshPrices = useCallback(async () => {
+    setPriceCheck('checking');
+    setPriceCheck(await load(true) ? 'idle' : 'failed');
+  }, [load]);
   useEffect(() => {
     if (now === null) return;
     const ended = (data?.plans ?? []).flatMap((plan: any) => plan.prices ?? []).filter((price: any) =>
       hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.includes(price.id));
     if (!ended.length) return;
     setEndedOffers(ids => [...ids, ...ended.map((price: any) => price.id)]);
-    load(true);
-  }, [now, data?.plans, endedOffers, load]);
+    refreshPrices();
+  }, [now, data?.plans, endedOffers, refreshPrices]);
 
   // Kept in state rather than only in the URL. Stripping the reference on the way out meant a
   // learner whose verification timed out, or whose payment was still settling after four checks,
@@ -610,9 +618,9 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
 
     {timeline.length > 0 && <PaymentHistory timeline={timeline} C={C} t={t}/>}
 
-    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} initialPriceId={checkout.priceId} endedOffers={endedOffers} now={now}
+    {checkout && checkoutPlan && <CheckoutDialog plan={checkoutPlan} mode={checkout.mode} initialPriceId={checkout.priceId} endedOffers={endedOffers} priceCheck={priceCheck} onRetryPrice={refreshPrices} now={now}
       activeUntil={hasActiveAccess ? subscription.current_period_end : null}
-      paystackEnabled={data?.paystackEnabled === true} manualAvailable={options.length > 0 || data?.paystackEnabled !== true} busy={Boolean(planBusyId)}
+      paystackEnabled={data?.paystackEnabled === true} manualAvailable={options.length > 0 || data?.paystackEnabled !== true} hasAccounts={options.length > 0} busy={Boolean(planBusyId)}
       onPay={purchasePlan} onClose={() => setCheckout(null)} C={C} t={t}/>}
   </div>;
 }
@@ -733,8 +741,9 @@ function UpgradeCard({ plan, now, contactHref, C, t }: { plan: any; now: number 
 }
 
 /** Checkout: the summary or the lengths, then the payment method. */
-function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, now, activeUntil, paystackEnabled, manualAvailable, busy, onPay, onClose, C, t }: {
-  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; initialPriceId?: string; endedOffers: string[]; now: number | null; activeUntil: string | null; manualAvailable: boolean;
+function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, priceCheck, onRetryPrice, now, activeUntil, paystackEnabled, manualAvailable, hasAccounts, busy, onPay, onClose, C, t }: {
+  plan: any; mode: 'buy' | 'extend' | 'renew' | 'reactivate'; initialPriceId?: string; endedOffers: string[]; priceCheck: 'idle' | 'checking' | 'failed'; onRetryPrice: () => void;
+  now: number | null; activeUntil: string | null; manualAvailable: boolean; hasAccounts: boolean;
   paystackEnabled: boolean; busy: boolean; onPay: (price: any, manual: boolean) => void; onClose: () => void; C: Colors; t: PlanTokens;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -748,6 +757,8 @@ function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, now, activeUn
     return () => dialog.close();
   }, []);
   const price = (plan.prices ?? []).find((row: any) => row.id === priceId);
+  const offerEnded = Boolean(price && endedOffers.includes(price.id));
+  const priceUnsure = offerEnded && priceCheck !== 'idle';
   const picking = mode !== 'buy';
   const offer = planOffer(plan, now);
   const title = mode === 'buy' ? 'Checkout' : mode === 'extend' ? `Extend ${plan.name}` : mode === 'renew' ? `Renew ${plan.name}` : `Reactivate ${plan.name}`;
@@ -756,7 +767,10 @@ function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, now, activeUn
     : 'Starts today. One-time payment, no automatic renewal. Your progress has been saved.';
   const methods: { manual: boolean; title: string; text: string; icon: Icon }[] = [
     ...(paystackEnabled ? [{ manual: false, title: 'Pay online', text: 'Card, mobile money or bank via Paystack. Access is activated immediately.', icon: CreditCard }] : []),
-    ...(manualAvailable ? [{ manual: true, title: 'Manual transfer', text: 'Bank transfer or mobile money. Access is activated once your payment is confirmed.', icon: Bank }] : []),
+    // With no account to pay into, the learning team sends payment instructions for the invoice.
+    ...(manualAvailable ? [hasAccounts
+      ? { manual: true, title: 'Manual transfer', text: 'Bank transfer or mobile money. Access is activated once your payment is confirmed.', icon: Bank }
+      : { manual: true, title: 'Request a manual invoice', text: 'Contact your learning team for payment instructions. Your plan will be activated once payment is confirmed.', icon: Bank }] : []),
   ];
 
   return <dialog ref={ref} tabIndex={-1} aria-labelledby="plan-checkout-title" onCancel={e => { e.preventDefault(); if (!busy) onClose(); }}
@@ -792,16 +806,20 @@ function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, now, activeUn
         })}
       </div>
 
-      {price && endedOffers.includes(price.id) && <p role="status" className="mt-5 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm" style={{ background: t.waitBg, color: t.waitText }}>
-        <Info className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true"/>The offer has ended. The amount below is the current price.
-      </p>}
+      {offerEnded && <div role="status" className="mt-5 flex items-start gap-2 rounded-xl px-3.5 py-2.5 text-sm" style={{ background: priceCheck === 'failed' ? t.badBg : t.waitBg, color: priceCheck === 'failed' ? t.badText : t.waitText }}>
+        <Info className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true"/>
+        <span className="min-w-0 flex-1">{priceCheck === 'checking' ? 'The offer has ended. Updating the price.'
+          : priceCheck === 'failed' ? 'The offer has ended and the current price could not be loaded. Check your connection and try again.'
+          : 'The offer has ended. The amount below is the current price.'}</span>
+        {priceCheck === 'failed' && <button type="button" onClick={onRetryPrice} className="flex-shrink-0 font-bold underline underline-offset-2">Try again</button>}
+      </div>}
       <div className="mt-5">
-        <PrimaryButton size="lg" wide busy={busy} disabled={!price} onClick={() => price && onPay(price, manual)}>
-          {manual ? 'Continue' : price ? `Pay ${money(price.currency, price.amount)}` : 'Pay'}{!busy && <ArrowRight className="h-[18px] w-[18px]" aria-hidden="true"/>}
+        <PrimaryButton size="lg" wide busy={busy} disabled={!price || priceUnsure} onClick={() => price && !priceUnsure && onPay(price, manual)}>
+          {manual ? (hasAccounts ? 'Continue' : 'Generate invoice') : price ? `Pay ${money(price.currency, price.amount)}` : 'Pay'}{!busy && <ArrowRight className="h-[18px] w-[18px]" aria-hidden="true"/>}
         </PrimaryButton>
       </div>
       <p className="mt-3 text-center text-[13px] leading-relaxed" style={{ color: C.muted }}>
-        <ShieldCheck className="mr-1.5 inline-block h-4 w-4 align-[-3px]" aria-hidden="true"/>{manual ? 'Payment details will be shown on the next step.' : 'Payments are securely processed by Paystack.'}
+        <ShieldCheck className="mr-1.5 inline-block h-4 w-4 align-[-3px]" aria-hidden="true"/>{manual ? (hasAccounts ? 'Payment details will be shown on the next step.' : 'Your invoice will be shown on this page.') : 'Payments are securely processed by Paystack.'}
       </p>
     </div>
   </dialog>;

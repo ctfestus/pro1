@@ -48,6 +48,7 @@ async function mount(data: any, verify?: { status: number; body: any }) {
     loads += 1;
     // A list of responses answers each load in turn, the last one repeating.
     const next = Array.isArray(data) ? data[Math.min(loads, data.length) - 1] : data;
+    if (next === 'fail') return new Response(JSON.stringify({ error: 'Server error' }), { status: 500 });
     return new Response(JSON.stringify(next), { status: 200 });
   }));
   host = document.createElement('div');
@@ -112,7 +113,7 @@ describe('My plan checkout', () => {
     expect(document.body.textContent).toContain('Choose your plan');
   });
 
-  it('keeps the learner\'s choices when an offer ends with the pop-up open', async () => {
+  function offerEnding() {
     const soon = new Date(Date.now() + 1200).toISOString();
     const holder = {
       ...page,
@@ -127,6 +128,11 @@ describe('My plan checkout', () => {
       { id: 'p12', durationMonths: 12, amount: 1800, currency: 'GHS' },
       { id: 'p1', durationMonths: 1, amount: 170, currency: 'GHS' },
     ] }] };
+    return { holder, ended };
+  }
+
+  it('keeps the learner\'s choices when an offer ends with the pop-up open', async () => {
+    const { holder, ended } = offerEnding();
     await mount([holder, ended]);
     await act(async () => { byText('Extend your plan')!.click(); });
     const radio = (text: string) => Array.from(document.querySelectorAll('dialog [role="radio"]')).find(el => el.textContent?.includes(text)) as HTMLElement;
@@ -145,6 +151,35 @@ describe('My plan checkout', () => {
 
     await act(async () => { byText('Continue')!.click(); });
     expect(posts.at(-1)).toMatchObject({ action: 'purchase-plan', priceId: 'p1', quotedAmount: 170, paystack: false });
+  });
+
+  it('blocks payment until the price refresh succeeds', async () => {
+    const { holder, ended } = offerEnding();
+    await mount([holder, 'fail', ended]);
+    await act(async () => { byText('Extend your plan')!.click(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 2300)); });
+
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('the current price could not be loaded');
+    const pay = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.startsWith('Pay GHS'))!;
+    expect(pay.disabled).toBe(true);
+
+    await act(async () => { byText('Try again')!.click(); });
+    await settle();
+    expect(dialog.textContent).toContain('The amount below is the current price');
+    const payNow = Array.from(dialog.querySelectorAll('button')).find(button => button.textContent?.startsWith('Pay GHS'))!;
+    expect(payNow.disabled).toBe(false);
+    expect(payNow.textContent).toContain('GHS 1,800');
+  });
+
+  it('words manual payment as an invoice when there is no account to pay into', async () => {
+    await mount({ ...page, paystackEnabled: false });
+    await act(async () => { byText('Continue with Pro')!.click(); });
+    const dialog = document.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('Request a manual invoice');
+    expect(dialog.textContent).toContain('Contact your learning team for payment instructions.');
+    expect(byText('Generate invoice')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('Payment details will be shown');
   });
 
   it('reloads once when an offer on screen has ended', async () => {
