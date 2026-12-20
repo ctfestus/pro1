@@ -1746,13 +1746,13 @@ export function bootcampAlumniWelcomeEmail(data: {
       { icon: 'certificate', label: 'You keep', value: 'Certificates, portfolio and submissions' },
       { icon: 'rocket-launch', label: 'Next step', value: 'Choose a subscription plan' },
     ]))}
-    <p style="margin:0 0 14px;">Subscription plans are now open to you. Choose one to continue learning.</p>
+    <p style="margin:0 0 14px;">Subscription plans are now available to you. Choose one to continue learning.</p>
     ${cta('View plans', plansUrl)}
     ${signoff()}
   `;
   return shell(content, {
     ...branding, kind: 'Bootcamp',
-    hero: hero('rocket-launch', 'Bootcamp alumni', 'Your plans are now open',
+    hero: hero('rocket-launch', 'Bootcamp alumni', 'Subscription plans are now available',
       'Continue learning with a subscription plan.'),
   });
 }

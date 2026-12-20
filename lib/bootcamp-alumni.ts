@@ -222,7 +222,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
       const cohortName = g.cohorts?.name ?? 'bootcamp';
       try {
         await mail({
-          key: 'bootcamp_alumni_welcome', to: email, subject: 'Your plans are now open',
+          key: 'bootcamp_alumni_welcome', to: email, subject: 'Subscription plans are now available',
           html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, branding }),
           variables: { student_name: name, cohort_name: cohortName },
           idempotencyKey: `bootcamp-alumni-welcome/${g.student_id}/${g.cohort_id}`,

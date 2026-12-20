@@ -143,7 +143,7 @@ describe('sweepBootcampAlumni', () => {
     expect(rpcCalls).toEqual([['graduate_bootcamp_student', { p_student_id: 'stu-1', p_cohort_id: 'boot-1' }]]);
     expect(writes).toEqual([expect.objectContaining({ table: 'bootcamp_graduations', values: { welcome_sent_at: expect.any(String) } })]);
     const [message, options] = send.mock.calls[0];
-    expect(message.subject).toBe('Your plans are now open');
+    expect(message.subject).toBe('Subscription plans are now available');
     expect(message.html).toContain('https://app.example.com/student#payments');
     expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-welcome/stu-1/boot-1' });
   });
