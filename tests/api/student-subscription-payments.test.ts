@@ -76,7 +76,7 @@ describe('student subscription payment confirmation', () => {
   it('does not tell a learner with no subscription that their access expired', () => {
     const component = readFileSync(join(process.cwd(), 'components/student/subscription-payments.tsx'), 'utf8');
     expect(component).toContain('const choosingPlan = !subscription && !openRequest;');
-    expect(component).toContain('{choosingPlan ?');
+    expect(component).toContain('if (choosingPlan) {');
     expect(component).not.toContain("!subscription ? 'Expired'");
   });
 
@@ -90,7 +90,7 @@ describe('student subscription payment confirmation', () => {
     // for a learner whose enrollment model is simply not set yet.
     expect(component).toContain("if (error && failureEnrollmentModel === 'bootcamp')");
     expect(component).not.toContain("if (error && failureEnrollmentModel !== 'individual')");
-    expect(component).toContain('No plans are on sale yet');
+    expect(component).toContain('No plans available');
     const route = readFileSync(join(process.cwd(), 'app/api/student-subscriptions/route.ts'), 'utf8');
     expect(route).toContain('hasBootcampPayments');
   });

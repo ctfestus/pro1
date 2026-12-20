@@ -38,29 +38,32 @@ describe('how access is described to a learner', () => {
   it('says plainly that access does not renew', () => {
     // The whole disclosure used to be one line of grey micro-copy, against a design that
     // implied something ongoing.
-    expect(component).toContain('It does not renew automatically');
+    expect(component).toContain('Does not renew automatically');
+    expect(component).toContain('will not renew automatically');
   });
 
   it('offers access rather than a subscription', () => {
     expect(component).not.toContain('Choose a subscription plan');
-    expect(component).toContain("'Choose your access'");
+    expect(component).toContain('Choose your plan');
   });
 
   it('offers renewal to anyone who has a plan, not only while it is still running', () => {
     // Gating the heading on active access meant a lapsed learner -- the one person most likely
     // to renew -- was told to "choose a subscription plan" as though they had never bought one.
-    expect(component).toContain("if (status === 'active') return { heading: 'Extend your access', action: 'Add more time' }");
-    expect(component).toContain("return { heading: 'Renew your plan', action: 'Renew plan' }");
+    expect(component).toContain("hasActiveAccess ? { label: 'Extend your plan', mode: 'extend' as const }");
+    expect(component).toContain(": { label: 'Renew your plan', mode: 'renew' as const })");
   });
 
   it('names the end date instead of only a status word', () => {
-    expect(component).toContain('Your access ended on ${fmtDate(subscription.current_period_end)}');
-    expect(component).toContain('Your access runs until ${fmtDate(subscription.current_period_end)}');
+    expect(component).toContain('const until = fmtDate(subscription.current_period_end);');
+    // Named once, in the header's box rather than repeated in its sentence.
+    expect(component).toContain("label: 'Access ended', value: until");
+    expect(component).toContain("label: 'Access until', value: until");
   });
 
   it('points a lapsed learner at the way back', () => {
-    expect(quoted).toContain('Renew below to continue');
-    expect(component).toContain("heading: 'Renew your plan'");
+    expect(quoted).toContain('Renew to continue');
+    expect(component).toContain("label: 'Renew your plan'");
   });
 
   it('keeps the word subscription out of what a learner reads', () => {
@@ -73,7 +76,7 @@ describe('how access is described to a learner', () => {
     // The redesigned hero also carries unquoted JSX prose, so pin real learner-facing copy
     // directly rather than relying only on the quoted-string extraction above.
     expect(component).toContain('Free starter access');
-    expect(component).toContain('Upgrade to ${recommendedPlan.name}');
+    expect(component).toContain('Upgrade to {plan.name}');
     expect(component).toContain("title: 'Pay online'");
   });
 });

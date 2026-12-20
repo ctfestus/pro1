@@ -1,9 +1,11 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
-// Node environment: this suite tests server-side route handlers and auth helpers,
-// not React components, so no DOM is needed. resolve.tsconfigPaths resolves the `@/*` alias.
+// Node environment: this suite tests server-side route handlers and auth helpers. A file that
+// renders a component opts into a DOM with `// @vitest-environment happy-dom`. tsconfig keeps JSX
+// for Next to compile, so tests compile it here. resolve.tsconfigPaths resolves the `@/*` alias.
 export default defineConfig({
   resolve: { tsconfigPaths: true },
+  oxc: { jsx: { runtime: 'automatic' } },
   test: {
     environment: 'node',
     include: ['tests/**/*.test.ts'],
