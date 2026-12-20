@@ -63,13 +63,14 @@ export function radioKeys(e: React.KeyboardEvent<HTMLElement>) {
   next.click();
 }
 
+// White text set inline: the light theme rewrites the text-white class to near-black.
 export function PrimaryButton({ children, onClick, disabled, busy, wide, size = 'md', href, external }: {
   children: React.ReactNode; onClick?: () => void; disabled?: boolean; busy?: boolean; wide?: boolean;
   size?: 'md' | 'lg'; href?: string; external?: boolean;
 }) {
-  const cls = `inline-flex ${size === 'lg' ? 'min-h-[52px] text-base' : 'min-h-11 text-sm'} items-center justify-center gap-2 rounded-[14px] px-5 font-bold text-white transition-[filter,transform] duration-150 hover:-translate-y-px hover:brightness-95 disabled:opacity-50 disabled:hover:translate-y-0 motion-reduce:transition-none ${wide ? 'w-full' : ''}`;
-  if (href) return <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} className={cls} style={{ background: BLUE }}>{children}</a>;
-  return <button type="button" onClick={onClick} disabled={disabled || busy} className={cls} style={{ background: BLUE }}>
+  const cls = `inline-flex ${size === 'lg' ? 'min-h-[52px] text-base' : 'min-h-11 text-sm'} items-center justify-center gap-2 rounded-[14px] px-5 font-bold transition-[filter,transform] duration-150 hover:-translate-y-px hover:brightness-95 disabled:opacity-50 disabled:hover:translate-y-0 motion-reduce:transition-none ${wide ? 'w-full' : ''}`;
+  if (href) return <a href={href} target={external ? '_blank' : undefined} rel={external ? 'noreferrer' : undefined} className={cls} style={{ background: BLUE, color: '#fff' }}>{children}</a>;
+  return <button type="button" onClick={onClick} disabled={disabled || busy} className={cls} style={{ background: BLUE, color: '#fff' }}>
     {busy && <CircleNotch className="h-4 w-4 animate-spin" aria-hidden="true"/>}{children}
   </button>;
 }
