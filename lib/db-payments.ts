@@ -228,17 +228,27 @@ export async function getEnrollmentRows(db: SupabaseClient): Promise<{ rows: Enr
     ).catch(() => {});
   }
 
-  // Collect cohort actions using in-memory data (no extra DB queries)
-  const cohortActions: CohortAction[] = rows
-    .filter(r => !r.is_presignup)
-    .map(r => getOutstandingCohortAction({
-      studentId:               r.student_id,
-      accessStatus:            r.access_status,
-      studentCohortId:         r.cohort_id,
-      studentOriginalCohortId: r.original_cohort_id,
-      paymentExempt:           r.payment_exempt,
-      outstandingCohortId,
-    }))
+  // Collect cohort actions using in-memory data (no extra DB queries). One decision per student,
+  // on their least settled enrollment, as the daily sweep takes it: a returning alumnus keeps
+  // their paid-off first enrollment beside the new one, and judged alone it would restore them
+  // from the outstanding cohort while the new deposit is still unpaid.
+  const byStudent = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (r.is_presignup || !r.student_id) continue;
+    byStudent.set(r.student_id, [...(byStudent.get(r.student_id) ?? []), r]);
+  }
+  const cohortActions: CohortAction[] = [...byStudent.values()]
+    .map(held => {
+      const r = held.find(x => x.access_status === 'overdue') ?? held.find(x => x.access_status === 'pending_deposit') ?? held[0];
+      return getOutstandingCohortAction({
+        studentId:               r.student_id,
+        accessStatus:            r.access_status,
+        studentCohortId:         r.cohort_id,
+        studentOriginalCohortId: r.original_cohort_id,
+        paymentExempt:           r.payment_exempt,
+        outstandingCohortId,
+      });
+    })
     .filter((a): a is CohortAction => a !== null);
 
   // Apply cohort moves; only patch rows where the DB write actually succeeded
@@ -248,18 +258,18 @@ export async function getEnrollmentRows(db: SupabaseClient): Promise<{ rows: Enr
     for (let i = 0; i < cohortActions.length; i++) {
       if (results[i].status !== 'fulfilled') continue;
       const action = cohortActions[i];
-      const row = rows.find(r => r.student_id === action.studentId);
-      if (!row) continue;
-      if (action.type === 'move') {
-        row.original_cohort_id   = action.fromCohortId;
-        row.original_cohort_name = cohortMap[action.fromCohortId] ?? 'Unknown';
-        row.cohort_id            = action.toCohortId;
-        row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
-      } else {
-        row.cohort_id            = action.toCohortId;
-        row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
-        row.original_cohort_id   = null;
-        row.original_cohort_name = null;
+      for (const row of rows.filter(r => r.student_id === action.studentId)) {
+        if (action.type === 'move') {
+          row.original_cohort_id   = action.fromCohortId;
+          row.original_cohort_name = cohortMap[action.fromCohortId] ?? 'Unknown';
+          row.cohort_id            = action.toCohortId;
+          row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
+        } else {
+          row.cohort_id            = action.toCohortId;
+          row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
+          row.original_cohort_id   = null;
+          row.original_cohort_name = null;
+        }
       }
     }
   }
