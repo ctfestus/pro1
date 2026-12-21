@@ -860,7 +860,7 @@ function ModernTemplate({ user, profile, scrolled, siteConfig, logoUrl, logoDark
             <SectionHeading title="Learning paths" seeAll="/learning-paths" sub="Launch your career in tech with curated courses, virtual experiences and guided projects."
               color="white" subColor="rgba(255,255,255,0.85)" hFont={hFont} bFont={bFont} />
             {/* Site settings takes the colour as free text, so anything but #rrggbb falls back. */}
-            <PathCards paths={paths} user={user} hFont={hFont} bFont={bFont} hoverColor={AMBER}
+            <PathCards paths={paths.slice(0, 8)} user={user} hFont={hFont} bFont={bFont} hoverColor={AMBER}
               color={/^#[0-9a-fA-F]{6}$/.test(pathCardColor) ? pathCardColor : SITE_DEFAULTS.pathCardColor} />
           </div>
         </section>

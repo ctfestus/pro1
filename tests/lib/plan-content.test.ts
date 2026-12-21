@@ -45,7 +45,7 @@ describe('plan contents', () => {
     expect(planBelow(pro, [essentials, pro], content)?.id).toBe('Essentials');
     expect(planBelow(essentials, [essentials, pro], content)).toBeNull();
     expect(planFeatures(essentials, [essentials, pro], content, names)).toEqual([
-      'Excel path', 'The courses in those paths', 'Verifiable certificates',
+      'Excel path', 'The courses in that path', 'Verifiable certificates',
     ]);
     expect(planFeatures(pro, [essentials, pro], content, names)[0]).toBe('Everything in Essentials');
   });

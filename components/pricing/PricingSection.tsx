@@ -26,6 +26,7 @@ export interface PricingSectionProps extends PlanActions {
   /** Whether a card checkout can be opened from here at all. */
   paystackEnabled: boolean;
   /** The plan open on a phone. */
+  hasFreeCourses: boolean;
   openPlanId: string;
   onOpenPlan: (id: string) => void;
   /** Arrived from a locked item: only its plans are listed, so say which item, and offer the rest. */
@@ -34,7 +35,7 @@ export interface PricingSectionProps extends PlanActions {
 }
 
 export function PricingSection(props: PricingSectionProps) {
-  const { plans, features, freeFeatures, covers, signedIn, paystackEnabled, openPlanId, onOpenPlan, forItem, hFont } = props;
+  const { plans, features, freeFeatures, covers, signedIn, paystackEnabled, hasFreeCourses, openPlanId, onOpenPlan, forItem, hFont } = props;
   // Picked out rather than spread from props, whose features would replace each card's own.
   const actions: PlanActions = { selectedDuration: props.selectedDuration, busyPriceId: props.busyPriceId, onBuy: props.onBuy };
   // The free tier does not open a locked item, so it is not offered as one of its plans.
@@ -70,7 +71,7 @@ export function PricingSection(props: PricingSectionProps) {
           <article className="flex items-center justify-between gap-3 rounded-[10px] bg-white p-4" style={{ boxShadow: SHADOW_SMALL }}>
             <div>
               <h2 className="text-lg leading-6 font-bold" style={{ color: INK, fontFamily: hFont }}>Starter</h2>
-              <p className="text-sm leading-5" style={{ color: TEXT }}>Free courses, no card needed</p>
+              <p className="text-sm leading-5" style={{ color: TEXT }}>{hasFreeCourses ? 'Free courses, no card needed' : 'No card needed'}</p>
             </div>
             {!signedIn && (
               <Link href={SIGNUP} className={`inline-flex min-h-11 items-center rounded-lg px-4 font-bold whitespace-nowrap ${PRESS} ${FOCUS}`} style={{ background: '#EEF1F5', color: INK }}>Start free</Link>
@@ -214,12 +215,20 @@ function PlanRow({ plan, features, selectedDuration, busyPriceId, onBuy, hFont, 
   return (
     <article className="rounded-[10px] bg-white" style={{ boxShadow: open ? `inset 0 0 0 2px ${BLUE}, 0 20px 40px -12px rgba(16,24,40,0.22)` : SHADOW_SMALL }}>
       <h2 style={{ fontFamily: hFont }}>
-        <button type="button" onClick={onOpen} aria-expanded={open} className={`flex min-h-[76px] w-full items-center justify-between gap-3 rounded-[10px] p-4 text-left ${FOCUS}`} style={{ color: INK }}>
+        <button type="button" onClick={onOpen} aria-expanded={open} aria-disabled={open} className={`flex min-h-[76px] w-full items-center justify-between gap-3 rounded-[10px] p-4 text-left ${FOCUS}`} style={{ color: INK }}>
           <span>
             <span className="flex items-center gap-2 text-lg leading-6 font-bold">{plan.name}{plan.recommended && <BestValue />}</span>
             {!open && <span className="block text-sm leading-5 font-normal" style={{ color: TEXT }}>{describe(plan)}</span>}
           </span>
-          {!open && price && <span className="text-lg font-bold whitespace-nowrap">{formatMoney(price.currency, price.amount)}</span>}
+          {!open && price && (
+            <span className="text-right text-lg font-bold whitespace-nowrap">
+              {formatMoney(price.currency, price.amount)}
+              {/* Not sold at the chosen length, so the price needs its own. */}
+              {selectedDuration !== null && price.durationMonths !== selectedDuration && (
+                <span className="block text-sm leading-5 font-normal" style={{ color: TEXT }}>for {durationLabel(price.durationMonths)} only</span>
+              )}
+            </span>
+          )}
         </button>
       </h2>
       {open && (

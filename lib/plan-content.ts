@@ -41,7 +41,7 @@ export const KIND_LABEL: Record<PurchasableContentTable, string> = {
 };
 
 const EVERY_IN_TABLE: Record<PurchasableContentTable, string> = {
-  courses: 'Every course, including new ones',
+  courses: 'Every course',
   learning_paths: 'Every guided path',
   virtual_experiences: 'Every workplace project',
   certifications: 'Every certification',
@@ -115,7 +115,7 @@ export function planFeatures(
     if (kind === 'learning_paths') {
       const tools = toolsOf(ids, content, names);
       lines.push(...(tools ? [`${tools} ${ids.length > 1 ? 'paths' : 'path'}`] : titlesOf(ids, names) ?? [selected(kind)]));
-      if (!below && allInPaths(added('courses'), paths, names)) lines.push('The courses in those paths');
+      if (!below && allInPaths(added('courses'), paths, names)) lines.push(paths.length > 1 ? 'The courses in those paths' : 'The courses in that path');
     } else if (kind !== 'courses' || !allInPaths(ids, paths, names)) {
       // Courses that only come inside the paths are named after the paths, not here.
       lines.push(selected(kind));

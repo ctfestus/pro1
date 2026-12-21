@@ -22,7 +22,6 @@ import { PricingFaq } from '@/components/pricing/PricingFaq';
 import { PricingHero } from '@/components/pricing/PricingHero';
 import { FOCUS, H2, INK, PRESS, SECTION } from '@/components/pricing/style';
 import { featuredOffer, runningOffer } from '@/lib/pricing-offer';
-import { comparePlanPrice } from '@/lib/plan-price-comparison';
 import { freeCell, KIND_LABEL, kindLevel, planCell, listed, planFeatures, type ContentNames, type PlanContent } from '@/lib/plan-content';
 import { startPlanCheckout } from '@/lib/start-plan-checkout';
 import { CONTENT_KINDS, type PricingPageData, type PricingPrice } from '@/lib/pricing-contract';
@@ -195,8 +194,13 @@ export function PricingPageClient(props: PricingPageClientProps) {
   };
   const actions = { selectedDuration, busyPriceId, onBuy: buy };
 
-  const longerPrice = defaultOffer?.plan.prices.find(price => price.durationMonths === billingDurationOptions[1]);
-  const longerSaves = !!longerPrice && !!defaultOffer && comparePlanPrice(longerPrice, defaultOffer.plan.prices).savingPercent > 0;
+  // What is charged now, not the list price: a fixed amount off can make the shorter length cheaper a month.
+  const [shorterMonthly, longerMonthly] = billingDurationOptions.map(months => {
+    const price = defaultOffer?.plan.prices.find(entry => entry.durationMonths === months);
+    return price ? price.amount / price.durationMonths : 0;
+  });
+  const longerSaves = longerMonthly > 0 && longerMonthly < shorterMonthly;
+  const hasFreeCourses = props.free.courses > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -271,6 +275,7 @@ export function PricingPageClient(props: PricingPageClientProps) {
         covers={page.covers}
         signedIn={signedIn}
         paystackEnabled={paystackEnabled}
+        hasFreeCourses={hasFreeCourses}
         openPlanId={openPlan?.id ?? ''}
         onOpenPlan={id => { setOpenPlanId(id); setViewId(id); }}
         forItem={forItem && { title: forItem.title, onShowAll: showAllPlans }}
@@ -291,6 +296,7 @@ export function PricingPageClient(props: PricingPageClientProps) {
         paidPlanName={plans.length === 1 ? plans[0].name : undefined}
         longerSaves={longerSaves}
         paystackEnabled={paystackEnabled}
+        hasFreeCourses={hasFreeCourses}
       />
 
       <section className={`${SECTION} pb-16 min-[900px]:pb-24`}>
@@ -298,7 +304,7 @@ export function PricingPageClient(props: PricingPageClientProps) {
           <div className="self-center px-6 py-9 min-[900px]:px-12 min-[900px]:py-14">
             <h2 className={H2} style={{ color: '#FFFFFF', fontFamily: hFont }}>Start today and learn at your own pace</h2>
             <p className="mt-3.5 mb-7 text-[17px] leading-[26px]" style={{ color: 'rgba(255,255,255,0.88)' }}>
-              One payment, no automatic renewal. The free courses need no card.
+              One payment, no automatic renewal.{hasFreeCourses && ' The free courses need no card.'}
             </p>
             <div className="flex flex-wrap gap-3">
               <a href="#pricing-plans" className={`inline-flex min-h-[52px] items-center rounded-lg bg-white px-6 font-bold ${PRESS} ${FOCUS}`} style={{ color: INK }}>Choose a plan</a>

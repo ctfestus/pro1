@@ -16,13 +16,14 @@ export interface PricingFaqProps {
   /** Whether a longer length costs less a month than a shorter one the switch offers. */
   longerSaves: boolean;
   paystackEnabled: boolean;
+  hasFreeCourses: boolean;
 }
 
-export function PricingFaq({ hFont, supportEmail, paidPlanName, longerSaves, paystackEnabled }: PricingFaqProps) {
+export function PricingFaq({ hFont, supportEmail, paidPlanName, longerSaves, paystackEnabled, hasFreeCourses }: PricingFaqProps) {
   const [open, setOpen] = useState(1);
   const byHand = 'For a bank transfer or mobile money, you send us the transaction details and we open your access once we have checked it.';
   const faqs: { q: string; a: string; icon: Icon }[] = [
-    { icon: MonitorPlay, q: 'Do I need to pay to start?', a: 'No. Creating an account is free and gives you the free courses straight away, with no card and no trial period counting down.' },
+    { icon: MonitorPlay, q: 'Do I need to pay to start?', a: `No. Creating an account is free${hasFreeCourses ? ' and gives you the free courses straight away' : ''}, with no card and no trial period counting down.` },
     { icon: ArrowsClockwise, q: 'Does my access renew automatically?', a: 'No. You buy a fixed length of access and it ends on the date shown. Nothing charges you again. We email you before it ends, and you renew when you choose to.' },
     { icon: Certificate, q: 'What happens when my access ends?', a: `Your account stays, along with any certificates you have earned. The content included in ${paidPlanName ?? 'your plan'} closes until you renew, and you then continue where you left off.` },
     ...(longerSaves ? [{ icon: Tag, q: 'Can I pay for a longer period and save?', a: 'Yes. The longer option costs less per month than the shorter one. Use the switch at the top of the page to compare the two.' }] : []),
