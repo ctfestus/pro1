@@ -3544,7 +3544,11 @@ CREATE TABLE IF NOT EXISTS public.payment_config (
   outstanding_cohort_id uuid REFERENCES public.cohorts(id),
   -- migration 262: where bootcamp students go once their bootcamp access has ended.
   alumni_cohort_id      uuid REFERENCES public.cohorts(id) ON DELETE SET NULL,
-  updated_at            timestamptz DEFAULT now()
+  -- migration 264: percent off an alumnus's first subscription payment, for 30 days after the move.
+  alumni_discount_percent numeric(5,2),
+  updated_at            timestamptz DEFAULT now(),
+  CONSTRAINT payment_config_alumni_discount_percent
+    CHECK (alumni_discount_percent IS NULL OR (alumni_discount_percent > 0 AND alumni_discount_percent < 100))
 );
 
 ALTER TABLE public.payment_config ENABLE ROW LEVEL SECURITY;

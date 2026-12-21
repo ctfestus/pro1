@@ -59,6 +59,24 @@ describe('save-payment-config: alumni cohort', () => {
   });
 });
 
+describe('save-payment-config: alumni discount', () => {
+  it('refuses a rate outside 0 to 100, or with more than two decimals', async () => {
+    for (const alumniDiscountPercent of [0, 100, -5, 12.345, 'abc']) {
+      createClient.mockReturnValue(db([]));
+      const res = await save({ outstandingCohortId: 'out-1', alumniCohortId: 'alumni-old', alumniDiscountPercent });
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/alumni discount/);
+    }
+  });
+
+  it('saves a rate, or clears it with an empty value', async () => {
+    for (const alumniDiscountPercent of [20, '12.5', 0.29, '14.29', null, '']) {
+      createClient.mockReturnValue(db([]));
+      expect((await save({ outstandingCohortId: 'out-1', alumniCohortId: 'alumni-old', alumniDiscountPercent })).status).toBe(200);
+    }
+  });
+});
+
 describe('admin subscription picker', () => {
   it('lists alumni alongside learners with no cohort', async () => {
     const or = vi.fn();

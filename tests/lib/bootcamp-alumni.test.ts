@@ -11,6 +11,10 @@ vi.mock('@/lib/email-template-service', () => ({
   applyEmailTemplate: async (input: any) => ({ subject: input.fallbackSubject, html: input.fallbackHtml }),
 }));
 
+// The offer's own rules (rate, 30 days, first payment) are tested in alumni-offer.test.ts.
+const { loadAlumniOffer } = vi.hoisted(() => ({ loadAlumniOffer: vi.fn(async (..._args: any[]) => null as any) }));
+vi.mock('@/lib/alumni-offer', () => ({ loadAlumniOffer }));
+
 import { alumniMoveDay, alumniNoticeDue, sweepBootcampAlumni } from '@/lib/bootcamp-alumni';
 
 describe('alumni dates', () => {
@@ -91,6 +95,7 @@ describe('sweepBootcampAlumni', () => {
     vi.setSystemTime(new Date('2026-12-21T06:00:00Z'));
     process.env.RESEND_API_KEY = 're_test';
     send.mockClear();
+    loadAlumniOffer.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -155,6 +160,29 @@ describe('sweepBootcampAlumni', () => {
     expect(message.subject).toBe('Subscription plans are now available');
     expect(message.html).toContain('https://app.example.com/student#payments');
     expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-welcome/stu-1/boot-1' });
+  });
+
+  it('states the alumni offer and its last day in the welcome, when it is open to the learner', async () => {
+    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
+    loadAlumniOffer.mockResolvedValueOnce({ percent: 20, endsAt: '2027-02-03T06:00:00.000Z' });
+    const { db } = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ moved: 1, welcomesSent: 1 });
+    expect(loadAlumniOffer).toHaveBeenCalledWith(db, 'stu-1');
+    const html = send.mock.calls[0][0].html;
+    expect(html).toContain('20% off your first payment, until 2 February 2027');
+    expect(html).toContain('you get 20% off your first subscription payment on any plan until 2 February 2027.');
+  });
+
+  it('sends the welcome without an offer when none is open to the learner, or the lookup fails', async () => {
+    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
+    const { db } = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, configured);
+    await sweepBootcampAlumni(db);
+    expect(send.mock.calls[0][0].html).not.toContain('Alumni offer');
+
+    loadAlumniOffer.mockRejectedValueOnce(new Error('connection reset'));
+    const failing = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, configured);
+    expect(await sweepBootcampAlumni(failing.db)).toMatchObject({ welcomesSent: 1 });
+    expect(send.mock.calls[1][0].html).not.toContain('Alumni offer');
   });
 
   it('waits until 14 days after the notice', async () => {

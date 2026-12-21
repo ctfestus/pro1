@@ -70,6 +70,9 @@ function contentTarget() {
 }
 
 const hasOffer = (price: any) => Boolean(price && price.listAmount && price.listAmount > price.amount);
+// One offer on one price. A price can carry offers in turn (a plan promotion, then the alumni
+// offer), and each ending needs its own refresh.
+const offerKey = (price: any) => `${price.id}:${price.discountEndsAt}`;
 
 function savingText(price: any) {
   return price.discountType === 'percentage' ? `${price.discountValue}% off` : `${money(price.currency, price.discountAmount)} off`;
@@ -153,7 +156,7 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   useEffect(() => { load(); }, [load]);
 
   // An offer that ends while the page is open: refresh in place, so every price on screen is the
-  // one charged. The ids stay listed so an open checkout can say its price has changed.
+  // one charged. The ended offers stay listed so an open checkout can say its price has changed.
   const [endedOffers, setEndedOffers] = useState<string[]>([]);
   // Until the refresh lands, the prices on screen may be the expired ones: checkout waits for it.
   const [priceCheck, setPriceCheck] = useState<'idle' | 'checking' | 'failed'>('idle');
@@ -164,9 +167,9 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   useEffect(() => {
     if (now === null) return;
     const ended = (data?.plans ?? []).flatMap((plan: any) => plan.prices ?? []).filter((price: any) =>
-      hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.includes(price.id));
+      hasOffer(price) && price.discountEndsAt && Date.parse(price.discountEndsAt) <= now && !endedOffers.includes(offerKey(price)));
     if (!ended.length) return;
-    setEndedOffers(ids => [...ids, ...ended.map((price: any) => price.id)]);
+    setEndedOffers(keys => [...keys, ...ended.map(offerKey)]);
     refreshPrices();
   }, [now, data?.plans, endedOffers, refreshPrices]);
 
@@ -384,7 +387,15 @@ export function StudentPaymentsSection({ userId, C, readOnly = false }: { userId
   async function resumeCart(reference: string) {
     setCartBusy(true); setSay(null);
     try {
-      const { res, body } = await post({ action: 'resume-cart', reference });
+      const cart = data?.cart;
+      const { res, body } = await post({ action: 'resume-cart', reference, quotedAmount: cart?.amount });
+      if (res.status === 409 && body.code === 'price_changed' && cart) {
+        const amount = Number(body.amount);
+        setData((d: any) => d?.cart ? { ...d, cart: { ...d.cart, amount } } : d);
+        setSay({ tone: 'info', icon: Info, title: amount > Number(cart.amount) ? 'This offer has ended' : 'The price has changed',
+          body: `The price of this checkout is now ${money(cart.currency, amount)}. Select Continue to payment to pay the new price.` });
+        return;
+      }
       if (!res.ok) throw new Error(body.error || 'Unable to reopen that checkout');
       if (body.checkout?.authorizationUrl) { window.location.assign(body.checkout.authorizationUrl); return; }
       if (body.settled) settled(body.settled);
@@ -757,7 +768,7 @@ function CheckoutDialog({ plan, mode, initialPriceId, endedOffers, priceCheck, o
     return () => dialog.close();
   }, []);
   const price = (plan.prices ?? []).find((row: any) => row.id === priceId);
-  const offerEnded = Boolean(price && endedOffers.includes(price.id));
+  const offerEnded = Boolean(price && endedOffers.some(key => key.startsWith(`${price.id}:`)));
   const priceUnsure = offerEnded && priceCheck !== 'idle';
   const picking = mode !== 'buy';
   const offer = planOffer(plan, now);

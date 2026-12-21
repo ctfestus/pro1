@@ -114,6 +114,7 @@ describe('refusing to close a payment that may have collected', () => {
       .mockResolvedValueOnce({ status: 'ongoing', amount: 300, currency: 'GHS' })
       .mockResolvedValueOnce({ status: 'ongoing', amount: 300, currency: 'GHS' })
       .mockResolvedValueOnce({ status: 'ongoing', amount: 300, currency: 'GHS' })
+      .mockResolvedValueOnce({ status: 'ongoing', amount: 300, currency: 'GHS' })
       .mockResolvedValueOnce({ status: 'abandoned', amount: 300, currency: 'GHS' });
 
     const writes: any[] = [];
@@ -131,6 +132,7 @@ describe('refusing to close a payment that may have collected', () => {
           return (promise as any)[prop].bind(promise);
         }
         if (prop === 'update') return (next: any) => chain(next, []);
+        if (prop === 'maybeSingle') return () => Promise.resolve({ data: transaction, error: null });
         if (prop === 'eq') return (column: string, value: any) => chain(patch, [...filters, ['eq', column, value]]);
         if (prop === 'in') return (column: string, value: any[]) => chain(patch, [...filters, ['in', column, value]]);
         return () => chain(patch, filters);
@@ -180,13 +182,22 @@ describe('refusing to close a payment that may have collected', () => {
     expect(transaction.status).toBe('initialized');
     expect(writes).toEqual([]);
 
+    // Its link is fixed at 300. Asked for at another price (an offer that has started or ended),
+    // the link is not handed back: the learner would face an amount they never accepted.
+    await expect(createPaystackDirectCheckout(db, {
+      studentId: 'student-1', email: 'student@example.com', planId: 'plan-1',
+      planName: 'Professional', durationMonths: 3, amount: 240, currency: 'GHS',
+    })).rejects.toMatchObject({ status: 409, message: expect.stringContaining('still open at Paystack') });
+    expect(initializePaystackTransaction).not.toHaveBeenCalled();
+    expect(transaction.status).toBe('initialized');
+
     // Once Paystack supplies a terminal no-payment verdict, the guard permits the ordinary
     // dismiss operation and the learner is free to choose again.
     await expect(assertNothingCollected(db, { reference: 'sub-a' }, 'Your')).resolves.toBeUndefined();
     expect(transaction.status).toBe('initialized');
     await expect(db.rpc('dismiss_paystack_cart', {})).resolves.toMatchObject({ data: { ok: true } });
     expect(transaction.status).toBe('abandoned');
-    expect(verifyPaystackTransaction).toHaveBeenCalledTimes(4);
+    expect(verifyPaystackTransaction).toHaveBeenCalledTimes(5);
   });
 
   // Silence is not evidence that nothing was collected.

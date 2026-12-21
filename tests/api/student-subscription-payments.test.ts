@@ -10,6 +10,7 @@ const rpc = vi.hoisted(() => vi.fn());
 const createPaystackSubscriptionCheckout = vi.hoisted(() => vi.fn());
 const createPaystackDirectCheckout = vi.hoisted(() => vi.fn());
 const settleUnfinishedCheckout = vi.hoisted(() => vi.fn());
+const assertNothingCollected = vi.hoisted(() => vi.fn());
 const createSubscriptionPaymentRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api-auth', () => ({ requireUser, isAuthError: (value: any) => Boolean(value?.error) }));
@@ -19,6 +20,7 @@ vi.mock('@/lib/paystack-subscriptions', () => ({
   createPaystackSubscriptionCheckout,
   createPaystackDirectCheckout,
   settleUnfinishedCheckout,
+  assertNothingCollected,
 }));
 vi.mock('@/lib/db-subscriptions', () => ({ createSubscriptionPaymentRequest }));
 
@@ -111,14 +113,16 @@ describe('student subscription payment confirmation', () => {
   });
 
   it('reopens a cart at what the plan costs now, not what the row remembers', async () => {
+    const release = vi.fn((fn: string) => ({ data: fn === 'dismiss_paystack_cart' ? { ok: true } : true, error: null }));
     const db = makeSupabaseStub({
       paystack_subscription_transactions: {
         data: {
           student_id: 'student-1', plan_id: 'plan-1', duration_months: 3,
-          status: 'initialized', request_id: null,
+          amount: 500, currency: 'GHS', status: 'initialized', request_id: null,
         },
         error: null,
       },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           amount: 450, currency: 'GHS', is_active: true,
@@ -132,7 +136,7 @@ describe('student subscription payment confirmation', () => {
       students: { data: { enrollment_model: null }, error: null },
       individual_subscriptions: { data: null, error: null },
       public_pricing_plans: { data: { plan_id: 'plan-1' }, error: null },
-    }, () => ({ data: true, error: null }));
+    }, release);
     createClient.mockReturnValue(db);
 
     const response = await POST(request({ action: 'resume-cart', reference: 'sub-a' }));
@@ -141,6 +145,19 @@ describe('student subscription payment confirmation', () => {
     expect(createPaystackDirectCheckout).toHaveBeenCalledWith(db, expect.objectContaining({
       planId: 'plan-1', durationMonths: 3, amount: 450, planName: 'Pro',
     }));
+    // Its Paystack link was opened at 500, so that checkout is closed the way Remove closes it.
+    expect(assertNothingCollected).toHaveBeenCalledWith(db, { reference: 'sub-a' }, 'Your');
+    expect(release).toHaveBeenCalledWith('dismiss_paystack_cart', { p_student_id: 'student-1', p_reference: 'sub-a' });
+
+    // Still open at Paystack: nothing new is opened, and the learner is not sent back to Continue.
+    createPaystackDirectCheckout.mockClear();
+    const { PaymentError } = await import('@/lib/payment-errors');
+    assertNothingCollected.mockRejectedValueOnce(new PaymentError('conflict',
+      'That checkout is still open at Paystack. Use Continue to return to it, or try Remove again after it closes.', 409));
+    const open = await POST(request({ action: 'resume-cart', reference: 'sub-a' }));
+    expect(open.status).toBe(409);
+    expect((await open.json()).error).toBe('Your earlier checkout is still open at Paystack. Try again after it closes.');
+    expect(createPaystackDirectCheckout).not.toHaveBeenCalled();
   });
 
   it('refuses to reopen a cart for a learner now on a bootcamp', async () => {
@@ -152,6 +169,7 @@ describe('student subscription payment confirmation', () => {
         },
         error: null,
       },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           amount: 450, currency: 'GHS', is_active: true,
@@ -180,6 +198,7 @@ describe('student subscription payment confirmation', () => {
         },
         error: null,
       },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: { data: null, error: null },
     }, () => ({ data: true, error: null }));
     createClient.mockReturnValue(db);
@@ -188,6 +207,38 @@ describe('student subscription payment confirmation', () => {
 
     expect(response.status).toBe(409);
     expect(createPaystackDirectCheckout).not.toHaveBeenCalled();
+  });
+
+  it('tells the learner when a cart price has changed, and reopens it once they accept the new price', async () => {
+    for (const [quotedAmount, status] of [[396, 409], [450, 200]] as const) {
+      createPaystackDirectCheckout.mockClear();
+      const db = makeSupabaseStub({
+        paystack_subscription_transactions: {
+          data: { student_id: 'student-1', plan_id: 'plan-1', duration_months: 3, amount: 450, currency: 'GHS', status: 'initialized', request_id: null },
+          error: null,
+        },
+        payment_config: { data: null, error: null },
+        subscription_plan_prices: {
+          data: { amount: 450, currency: 'GHS', is_active: true, subscription_plans: { name: 'Pro', status: 'active', cohort_id: 'cohort-1' } },
+          error: null,
+        },
+        cohorts: { data: { cohort_kind: 'subscription_plan' }, error: null },
+        students: { data: { enrollment_model: null }, error: null },
+        individual_subscriptions: { data: null, error: null },
+        public_pricing_plans: { data: { plan_id: 'plan-1' }, error: null },
+      }, () => ({ data: true, error: null }));
+      createClient.mockReturnValue(db);
+
+      const response = await POST(request({ action: 'resume-cart', reference: 'sub-a', quotedAmount }));
+
+      expect(response.status).toBe(status);
+      if (status === 409) {
+        expect(await response.json()).toMatchObject({ code: 'price_changed', amount: 450 });
+        expect(createPaystackDirectCheckout).not.toHaveBeenCalled();
+      } else {
+        expect(createPaystackDirectCheckout).toHaveBeenCalledWith(db, expect.objectContaining({ amount: 450 }));
+      }
+    }
   });
 
   it('derives student identity from the authenticated session', async () => {
@@ -235,10 +286,11 @@ describe('student subscription payment confirmation', () => {
       paystack_subscription_transactions: {
         data: {
           student_id: 'student-1', plan_id: 'plan-1', duration_months: 3,
-          status: 'initialized', request_id: null,
+          amount: 450, currency: 'GHS', status: 'initialized', request_id: null,
         },
         error: null,
       },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           amount: 450, currency: 'GHS', is_active: true,
@@ -292,12 +344,62 @@ describe('student subscription payment confirmation', () => {
     expect(createPaystackSubscriptionCheckout).not.toHaveBeenCalled();
   });
 
+  describe('the alumni offer', () => {
+    // An alumnus moved yesterday, a 20% rate set, and no subscription payment since the move.
+    function alumnusDb() {
+      return makeSupabaseStub({
+        students: { data: { enrollment_model: null }, error: null },
+        paystack_subscription_transactions: { data: null, error: null },
+        payment_config: { data: { alumni_discount_percent: 20 }, error: null },
+        bootcamp_graduations: { data: { moved_at: new Date(Date.now() - 86_400_000).toISOString() }, error: null },
+        subscription_payments: { data: null, count: 0, error: null },
+        subscription_plan_prices: {
+          data: {
+            id: 'price-1', plan_id: 'plan-1', duration_months: 12, amount: 990, currency: 'GHS', is_active: true,
+            subscription_plans: { id: 'plan-1', name: 'Pro', status: 'active', cohort_id: 'cohort-1' },
+          },
+          error: null,
+        },
+        cohorts: { data: { cohort_kind: 'subscription_plan' }, error: null },
+        individual_subscriptions: { data: null, error: null },
+        public_pricing_plans: { data: { plan_id: 'plan-1' }, error: null },
+      }, () => ({ data: true, error: null }));
+    }
+
+    it('charges the alumni price, including from a page that quoted the plan price', async () => {
+      for (const quotedAmount of [792, 990]) {
+        createPaystackDirectCheckout.mockClear();
+        const db = alumnusDb();
+        createClient.mockReturnValue(db);
+        const response = await POST(request({ action: 'purchase-plan', priceId: 'price-1', paystack: true, quotedAmount, quotedCurrency: 'GHS' }));
+        expect(response.status).toBe(200);
+        expect(createPaystackDirectCheckout).toHaveBeenCalledWith(db, expect.objectContaining({ amount: 792 }));
+      }
+    });
+
+    it('raises a transfer request at the alumni price', async () => {
+      const db = alumnusDb();
+      createClient.mockReturnValue(db);
+      const response = await POST(request({ action: 'purchase-plan', priceId: 'price-1', paystack: false }));
+      expect(response.status).toBe(200);
+      expect(createSubscriptionPaymentRequest).toHaveBeenCalledWith(db, expect.objectContaining({ amount: 792 }));
+    });
+
+    it('still refuses a quote that matches neither price', async () => {
+      createClient.mockReturnValue(alumnusDb());
+      const response = await POST(request({ action: 'purchase-plan', priceId: 'price-1', paystack: true, quotedAmount: 800, quotedCurrency: 'GHS' }));
+      expect(response.status).toBe(409);
+      expect(createPaystackDirectCheckout).not.toHaveBeenCalled();
+    });
+  });
+
   it('creates a subscription request from the server-side price', async () => {
     const db = makeSupabaseStub({
       students: { data: { enrollment_model: null }, error: null },
       // No online checkout open: the manual path refuses while one is, so a learner cannot
       // hold a payable Paystack link and a bank transfer for the same plan at once.
       paystack_subscription_transactions: { data: null, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1',
@@ -344,6 +446,7 @@ describe('student subscription payment confirmation', () => {
       // No online checkout open: the manual path refuses while one is, so a learner cannot
       // hold a payable Paystack link and a bank transfer for the same plan at once.
       paystack_subscription_transactions: { data: null, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1',
@@ -392,6 +495,7 @@ describe('student subscription payment confirmation', () => {
   it('refuses checkout when a plan no longer has published content', async () => {
     const db = makeSupabaseStub({
       students: { data: { enrollment_model: null }, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1', plan_id: 'plan-1', duration_months: 3, amount: 300,
@@ -419,6 +523,7 @@ describe('student subscription payment confirmation', () => {
       // No online checkout open: the manual path refuses while one is, so a learner cannot
       // hold a payable Paystack link and a bank transfer for the same plan at once.
       paystack_subscription_transactions: { data: null, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1', plan_id: 'plan-1', duration_months: 1, amount: 100,
@@ -447,6 +552,7 @@ describe('student subscription payment confirmation', () => {
   it('rejects bootcamp learners before creating an individual payment request', async () => {
     const db = makeSupabaseStub({
       students: { data: { enrollment_model: 'bootcamp' }, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1', plan_id: 'plan-1', duration_months: 1, amount: 100,
@@ -469,6 +575,7 @@ describe('student subscription payment confirmation', () => {
   it('refuses a different plan before any checkout can open', async () => {
     const db = makeSupabaseStub({
       students: { data: { enrollment_model: 'individual' }, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-2', plan_id: 'plan-2', duration_months: 3, amount: 300,
@@ -499,6 +606,7 @@ describe('student subscription payment confirmation', () => {
   it('still allows renewing the plan the learner already holds', async () => {
     const db = makeSupabaseStub({
       students: { data: { enrollment_model: 'individual' }, error: null },
+      payment_config: { data: null, error: null },
       subscription_plan_prices: {
         data: {
           id: 'price-1', plan_id: 'plan-1', duration_months: 12, amount: 1000,

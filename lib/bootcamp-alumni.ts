@@ -19,6 +19,7 @@ import { bootcampAccessEndingEmail, bootcampAlumniWelcomeEmail } from './email-t
 import { applyEmailTemplate } from './email-template-service';
 import { getTenantSettings } from './get-tenant-settings';
 import { fetchAllRows, fetchAllRowsByIds } from './fetch-all-rows';
+import { loadAlumniOffer } from './alumni-offer';
 
 export const ALUMNI_NOTICE_DAYS = 14;
 const DEFAULT_ACCESS_MONTHS = 3;   // the default the rest of the payments code uses
@@ -287,7 +288,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   if (canMail) {
     const since = new Date(Date.now() - WELCOME_RETRY_DAYS * 86400_000).toISOString();
     const pending = await fetchAllRows<any>((from, to) => db.from('bootcamp_graduations')
-      .select('student_id, cohort_id, students ( full_name, email ), cohorts ( name )', { count: 'exact' })
+      .select('student_id, cohort_id, moved_at, students ( full_name, email ), cohorts ( name )', { count: 'exact' })
       .not('moved_at', 'is', null).gte('moved_at', since).is('welcome_sent_at', null)
       .order('student_id').range(from, to));
     await inBatches(pending, async g => {
@@ -295,11 +296,19 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
       if (!email) return;
       const name = g.students?.full_name || 'there';
       const cohortName = g.cohorts?.name ?? 'bootcamp';
+      // The alumni offer, only while this learner can still use it: a welcome retried days late
+      // must not advertise an offer they have already redeemed. A failed lookup sends the
+      // welcome without it rather than holding the email back.
+      const open = await loadAlumniOffer(db, g.student_id).catch(() => null);
+      const offer = open
+        // The offer is open while the end instant is ahead, so the last full day is the day before.
+        ? { percent: open.percent, endsOn: longDay(new Date(Date.parse(open.endsAt) - 86400_000).toISOString().slice(0, 10)) }
+        : null;
       try {
         await mail({
           key: 'bootcamp_alumni_welcome', to: email, subject: 'Subscription plans are now available',
-          html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, branding }),
-          variables: { student_name: name, cohort_name: cohortName },
+          html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, offer, branding }),
+          variables: { student_name: name, cohort_name: cohortName, alumni_discount: offer ? `${offer.percent}%` : '', offer_end_date: offer?.endsOn ?? '' },
           idempotencyKey: `bootcamp-alumni-welcome/${g.student_id}/${g.cohort_id}`,
         });
       } catch (err: any) {

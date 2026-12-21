@@ -152,6 +152,15 @@ export async function createPaystackDirectCheckout(
         return { kind: 'settled', reference: reservation.reference, status: settled.result.status };
       }
       if (settled.result?.status === 'ongoing' && reservation.authorizationUrl) {
+        // Its link is fixed at the terms it was opened with. Handed back for a different plan,
+        // length or price, the learner would land on Paystack facing an amount they never accepted.
+        const { data: open, error: openError } = await db.from('paystack_subscription_transactions')
+          .select('plan_id, duration_months, amount, currency').eq('reference', reservation.reference).maybeSingle();
+        if (openError) throw openError;
+        if (!open || open.plan_id !== input.planId || Number(open.duration_months) !== input.durationMonths
+          || cents(Number(open.amount)) !== cents(input.amount) || String(open.currency || '').toUpperCase() !== currency) {
+          throw new PaymentError('conflict', 'Your earlier checkout is still open at Paystack. Try again after it closes.', 409);
+        }
         return {
           kind: 'checkout',
           reference: reservation.reference,
