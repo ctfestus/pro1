@@ -89,7 +89,7 @@ export default function InstallAppButton() {
         position: 'fixed',
         left: '50%',
         transform: 'translateX(-50%)',
-        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px)',
+        bottom: 'calc(env(safe-area-inset-bottom, 0px) + 12px + var(--bottom-bar, 0px))',
         zIndex: 60,
         width: 'min(400px, calc(100vw - 20px))',
         display: 'flex',

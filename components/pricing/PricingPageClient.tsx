@@ -9,20 +9,22 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { LandingNav, LandingFooter } from '@/components/landing/LandingChrome';
 import { PromoCard } from '@/components/PromoCard';
 import type { SiteConfig } from '@/lib/site-templates';
-import { PricingSection } from '@/components/pricing/PricingSection';
+import { PriceBar, PricingSection } from '@/components/pricing/PricingSection';
+import { PlanPaths, type PlanPath } from '@/components/pricing/PlanPaths';
+import { PlanExperiences } from '@/components/pricing/PlanExperiences';
+import { PlanComparison, type ComparisonRow } from '@/components/pricing/PlanComparison';
 import { PricingFaq } from '@/components/pricing/PricingFaq';
 import { PricingHero } from '@/components/pricing/PricingHero';
-import { PricingTools } from '@/components/pricing/PricingTools';
-import { MidAdBanner } from '@/components/landing/MidAdBanner';
-import { featuredOffer, featuredOfferForDuration } from '@/lib/pricing-offer';
-import type { PricingPageData } from '@/lib/pricing-contract';
-import type { AdCard } from '@/lib/mid-ads';
+import { FOCUS, H2, INK, PRESS, SECTION } from '@/components/pricing/style';
+import { featuredOffer, runningOffer } from '@/lib/pricing-offer';
+import { freeCell, KIND_LABEL, kindLevel, planCell, listed, planFeatures, type ContentNames, type PlanContent } from '@/lib/plan-content';
+import { startPlanCheckout } from '@/lib/start-plan-checkout';
+import { CONTENT_KINDS, type PricingPageData, type PricingPrice } from '@/lib/pricing-contract';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { buildNavGroups, type NavBook } from '@/lib/landing-nav';
 import { FONTS } from '@/lib/fonts';
@@ -43,10 +45,11 @@ export interface PricingPageClientProps extends PricingPageData {
   headingFont?: string;
   bodyFont?: string;
   supportEmail?: string;
-  midAds?: AdCard[];
   /** Whether a card checkout can be opened straight from this page. */
   paystackEnabled: boolean;
-  /** Only for the shared nav's Learn menu, so it matches the landing page's. */
+  /** What each plan opens, or null when it could not be read. */
+  content: PlanContent | null;
+  /** The public catalogue: the shared nav's Learn menu, and the paths and experiences plans open. */
   programmes: ProgrammeItem[];
   /** The store's books, for the Learn menu's Books entry. */
   navBooks?: NavBook[];
@@ -59,7 +62,7 @@ const CONTENT_TABLE: Record<string, string> = {
 };
 
 export function PricingPageClient(props: PricingPageClientProps) {
-  const { siteConfig, primaryColor, accentColor, headingFont, bodyFont, supportEmail, midAds,
+  const { siteConfig, primaryColor, accentColor, headingFont, bodyFont, supportEmail, content,
     paystackEnabled, programmes, navBooks, navEvents } = props;
   // The same source the landing page reads, so the chrome cannot say one thing here and another
   // there.
@@ -125,10 +128,79 @@ export function PricingPageClient(props: PricingPageClientProps) {
       : featuredDuration;
     return longDuration === shortDuration ? [shortDuration] : [shortDuration, longDuration];
   }, [defaultOffer, durations]);
-  const selectedOffer = useMemo(
-    () => featuredOfferForDuration(plans, selectedDuration),
-    [plans, selectedDuration],
-  );
+
+  // The plan the page is talking about: the one open on a phone, and the one the tabs show.
+  const [openPlanId, setOpenPlanId] = useState('');
+  const [viewId, setViewId] = useState('');
+  const recommended = plans.find(plan => plan.recommended) ?? plans[0];
+  const openPlan = plans.find(plan => plan.id === openPlanId) ?? recommended;
+  const view = plans.find(plan => plan.id === viewId) ?? recommended;
+
+  const page = useMemo(() => {
+    const names: ContentNames = {
+      titles: new Map(programmes.map(item => [item.id, item.title])),
+      paths: new Map(programmes.filter(item => item.type === 'path')
+        .map(item => [item.id, { tool: item.tools?.[0], items: (item.pathCourses ?? []).map(course => course.id) }])),
+    };
+    const freeIds = new Set(content?.free);
+    const opens = (planId: string, id: string) => !!content?.opens[planId]?.includes(id);
+    const paths: PlanPath[] = programmes
+      .filter(item => item.type === 'path' && (item.pathCourses?.length ?? 0) > 0)
+      .map(item => ({ item, plans: plans.filter(plan => opens(plan.id, item.id)) }))
+      .filter(path => path.plans.length > 0);
+    const experiences = programmes.filter(item => item.type === 've' && plans.some(plan => opens(plan.id, item.id)));
+    const withExperiences = plans.filter(plan => kindLevel(plan, 'virtual_experiences', content) !== 'none');
+    const planNames = withExperiences.map(plan => plan.name);
+    const experiencesTitle = plans.length === 1 && kindLevel(plans[0], 'virtual_experiences', content) === 'all'
+      ? `${plans[0].name} includes every virtual experience`
+      : withExperiences.length === plans.length && plans.length > 1
+      ? 'Virtual experiences in every plan'
+      : planNames.length > 0
+      ? `Virtual experiences in ${listed(planNames)}`
+      : 'Virtual experiences';
+    const freeIn = (kind: typeof CONTENT_KINDS[number]) => (content
+      ? freeCell(kind, content, names)
+      : props.free[kind] > 0 ? 'Included' : null);
+    const certificates = 'Verifiable, and yours to keep';
+    const row = (kind: typeof CONTENT_KINDS[number]): ComparisonRow => ({
+      name: KIND_LABEL[kind], free: freeIn(kind), cells: plans.map(plan => planCell(plan, kind, content, names)),
+    });
+    const rows = [
+      row('courses'), row('learning_paths'), row('virtual_experiences'),
+      { name: 'Certificates', free: certificates, cells: plans.map(() => certificates) },
+      row('certifications'),
+    ].filter(entry => entry.free || entry.cells.some(Boolean));
+    return {
+      freeIds, paths, experiences, experiencesTitle, rows,
+      features: new Map(plans.map(plan => [plan.id, planFeatures(plan, plans, content, names)])),
+      freeFeatures: [
+        ...CONTENT_KINDS.filter(kind => props.free[kind] > 0).map(kind => `Selected free ${KIND_LABEL[kind].toLowerCase()}`),
+        'Verifiable certificates',
+      ],
+      covers: paths.map(path => path.item.imageUrl).filter(Boolean).slice(0, 3),
+    };
+  }, [programmes, content, plans, props.free]);
+
+  const [busyPriceId, setBusyPriceId] = useState('');
+  const buy = async (price: PricingPrice) => {
+    setBusyPriceId(price.id);
+    const outcome = await startPlanCheckout(price.id, {
+      paystackEnabled,
+      quotedAmount: price.amount,
+      quotedCurrency: price.currency,
+      forItem: forItem && { contentTable: forItem.contentTable, contentId: forItem.contentId },
+    });
+    if (outcome.kind !== 'redirecting') window.location.href = outcome.href;
+  };
+  const actions = { selectedDuration, busyPriceId, onBuy: buy };
+
+  // What is charged now, not the list price: a fixed amount off can make the shorter length cheaper a month.
+  const [shorterMonthly, longerMonthly] = billingDurationOptions.map(months => {
+    const price = defaultOffer?.plan.prices.find(entry => entry.durationMonths === months);
+    return price ? price.amount / price.durationMonths : 0;
+  });
+  const longerSaves = longerMonthly > 0 && longerMonthly < shorterMonthly;
+  const hasFreeCourses = props.free.courses > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -138,13 +210,26 @@ export function PricingPageClient(props: PricingPageClientProps) {
     return () => { cancelled = true; };
   }, []);
 
-  // The nav shows a shadow once the page moves, exactly as it does on the landing page.
+  // The nav shows a shadow once the page moves, exactly as it does on the landing page. The price
+  // bar follows once the plans are above the screen.
+  const [barShown, setBarShown] = useState(false);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 8);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 8);
+      const cards = document.getElementById('pricing-plans');
+      setBarShown(!!cards && cards.getBoundingClientRect().bottom < 0);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
+
+  // The promo card and the install prompt are pinned to the bottom too; this lifts them above the bar.
+  useEffect(() => {
+    if (!barShown) return;
+    document.documentElement.style.setProperty('--bottom-bar', '68px');
+    return () => { document.documentElement.style.removeProperty('--bottom-bar'); };
+  }, [barShown]);
 
   const hFont = headingFont ? `'${headingFont}', sans-serif` : undefined;
   const bFont = bodyFont ? `'${bodyFont}', sans-serif` : undefined;
@@ -152,10 +237,9 @@ export function PricingPageClient(props: PricingPageClientProps) {
     fontStylesheetUrl(headingFont),
     fontStylesheetUrl(bodyFont),
   ].filter((url): url is string => !!url))];
-  const finalCtaHref = signedIn ? '/student#payments' : '/auth?mode=signup';
 
   return (
-    <main className="min-h-screen pt-16" style={{ background: '#F3F6F5', fontFamily: bFont }}>
+    <main className="min-h-screen pt-16" style={{ background: '#FFFFFF', color: INK, fontFamily: bFont }}>
       {fontStylesheets.map(url => <link key={url} rel="stylesheet" href={url} />)}
       <LandingNav
         appName={appName}
@@ -173,76 +257,65 @@ export function PricingPageClient(props: PricingPageClientProps) {
       />
 
       <PricingHero
-        offer={selectedOffer}
+        plans={plans}
+        offer={runningOffer(plans, selectedDuration)}
         bestOffer={defaultOffer}
         durationOptions={billingDurationOptions}
         selectedDuration={selectedDuration}
         onSelectDuration={setSelectedDuration}
         primaryColor={primaryColor}
         accentColor={accentColor}
-        bodyFont={bodyFont}
+        hFont={hFont}
+      />
+      <PricingSection
+        {...actions}
+        plans={plans}
+        features={page.features}
+        freeFeatures={page.freeFeatures}
+        covers={page.covers}
+        signedIn={signedIn}
+        paystackEnabled={paystackEnabled}
+        hasFreeCourses={hasFreeCourses}
+        openPlanId={openPlan?.id ?? ''}
+        onOpenPlan={id => { setOpenPlanId(id); setViewId(id); }}
+        forItem={forItem && { title: forItem.title, onShowAll: showAllPlans }}
+        hFont={hFont}
+      />
+      {page.paths.length > 0 && (
+        // Keyed so arriving from a locked item, which narrows the plans, starts the list afresh.
+        <PlanPaths key={plans.length === 1 ? 'one' : 'several'} {...actions} paths={page.paths} plans={plans} freeIds={page.freeIds}
+          everyPath={kindLevel(view, 'learning_paths', content) === 'all'} view={view} onView={setViewId} hFont={hFont} />
+      )}
+      {page.experiences.length > 0 && (
+        <PlanExperiences items={page.experiences} title={page.experiencesTitle} user={user} hFont={hFont} />
+      )}
+      {plans.length > 0 && <PlanComparison plans={plans} rows={page.rows} view={view} onView={setViewId} hFont={hFont} />}
+      <PricingFaq
+        hFont={hFont}
+        supportEmail={supportEmail}
+        paidPlanName={plans.length === 1 ? plans[0].name : undefined}
+        longerSaves={longerSaves}
+        paystackEnabled={paystackEnabled}
+        hasFreeCourses={hasFreeCourses}
       />
 
-      <div className="mx-auto w-full max-w-6xl px-5 sm:px-8 pb-24">
-        <PricingSection
-          plans={plans}
-          free={props.free}
-          primaryColor={primaryColor}
-          accentColor={accentColor}
-          headingFont={headingFont}
-          bodyFont={bodyFont}
-          signedIn={signedIn}
-          paystackEnabled={paystackEnabled}
-          selectedDuration={selectedDuration}
-          forItem={forItem && { title: forItem.title, contentTable: forItem.contentTable, contentId: forItem.contentId, onShowAll: showAllPlans }}
-        >
-          <PricingTools imageUrl={siteConfig.heroImageUrl || undefined} hFont={hFont} />
-        </PricingSection>
-
-        <PricingFaq
-          headingFont={headingFont}
-          bodyFont={bodyFont}
-          supportEmail={supportEmail}
-          paidPlanName={plans.length === 1 ? plans[0].name : undefined}
-        />
-
-        {/* After the decision rather than in the middle of it. */}
-        {midAds && midAds.some(ad => ad.title) && (
-          <section className="mt-20">
-            <div className="mb-7 text-center">
-              <p className="text-[11px] font-black uppercase tracking-[0.18em]" style={{ color: '#475467', fontFamily: hFont }}>What access can unlock</p>
-              <h3 className="mt-2 text-2xl leading-8 font-black tracking-tight sm:text-[28px] sm:leading-9" style={{ color: '#101828', fontFamily: hFont }}>
-                Turn learning into visible progress
-              </h3>
-            </div>
-            <div className="-mx-5 sm:-mx-8">
-              <MidAdBanner ads={midAds} hFont={hFont} bFont={bFont} background="transparent" />
-            </div>
-          </section>
-        )}
-
-        <section className="relative mt-16 overflow-hidden rounded-[30px] px-6 py-10 text-center sm:px-10 sm:py-12" style={{ background: primaryColor }}>
-          <div aria-hidden="true" className="absolute -left-20 -top-24 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
-          <div aria-hidden="true" className="absolute -bottom-28 -right-10 h-72 w-72 rounded-full blur-3xl" style={{ background: `color-mix(in srgb, ${accentColor} 32%, transparent)` }} />
-          <div className="relative">
-            <p className="text-[11px] font-black uppercase tracking-[0.18em]" style={{ color: 'rgba(255,255,255,0.66)' }}>Ready when you are</p>
-            <h2 className="mx-auto mt-3 max-w-2xl text-[28px] leading-9 font-black tracking-[-0.035em] sm:text-4xl sm:leading-[44px]" style={{ color: '#FFFFFF', fontFamily: hFont, textWrap: 'balance' }}>
-              Start free, then unlock more when your ambition asks for it.
-            </h2>
-            <p className="mx-auto mt-4 max-w-xl text-sm leading-6" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              No card to begin. No automatic renewal. Just clear access to the experience you choose.
+      <section className={`${SECTION} pb-16 min-[900px]:pb-24`}>
+        <div className={`grid overflow-hidden rounded-xl ${siteConfig.heroImageUrl ? 'min-[900px]:grid-cols-2' : ''}`} style={{ background: primaryColor, color: '#FFFFFF' }}>
+          <div className="self-center px-6 py-9 min-[900px]:px-12 min-[900px]:py-14">
+            <h2 className={H2} style={{ color: '#FFFFFF', fontFamily: hFont }}>Start today and learn at your own pace</h2>
+            <p className="mt-3.5 mb-7 text-[17px] leading-[26px]" style={{ color: 'rgba(255,255,255,0.88)' }}>
+              One payment, no automatic renewal.{hasFreeCourses && ' The free courses need no card.'}
             </p>
-            <div className="mt-7 flex flex-wrap justify-center gap-3">
-              <Link href={finalCtaHref} className="inline-flex items-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-black" style={{ color: '#101828', fontFamily: hFont }}>
-                {signedIn ? 'View payment options' : 'Create your free account'} <ArrowRight className="h-4 w-4" />
+            <div className="flex flex-wrap gap-3">
+              <a href="#pricing-plans" className={`inline-flex min-h-[52px] items-center rounded-lg bg-white px-6 font-bold ${PRESS} ${FOCUS}`} style={{ color: INK }}>Choose a plan</a>
+              <Link href={signedIn ? '/student#payments' : '/auth?mode=signup'} className={`inline-flex min-h-[52px] items-center rounded-lg px-6 font-bold ${PRESS} ${FOCUS}`} style={{ background: 'rgba(255,255,255,0.16)', color: '#FFFFFF' }}>
+                {signedIn ? 'View payment options' : 'Create a free account'}
               </Link>
-              <a href="#pricing-plans" className="inline-flex items-center gap-2 rounded-xl px-5 py-3 text-sm font-black" style={{ color: '#FFFFFF', boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.6)', fontFamily: hFont }}>
-                See plans
-              </a>
             </div>
           </div>
-        </section>
-      </div>
+          {siteConfig.heroImageUrl && <img src={siteConfig.heroImageUrl} alt="" loading="lazy" className="block h-full min-h-[260px] w-full object-cover" />}
+        </div>
+      </section>
 
       <LandingFooter
         appName={appName}
@@ -257,6 +330,14 @@ export function PricingPageClient(props: PricingPageClientProps) {
         footerLink3Label={siteConfig.footerLink3Label} footerLink3Url={siteConfig.footerLink3Url}
         footerLink4Label={siteConfig.footerLink4Label} footerLink4Url={siteConfig.footerLink4Url}
       />
+      {/* Room for the last lines of the footer above the price bar. */}
+      {barShown && recommended && openPlan && (
+        <>
+          <div aria-hidden="true" className="h-[68px]" />
+          <PriceBar {...actions} plan={recommended} className="hidden min-[900px]:block" />
+          <PriceBar {...actions} plan={openPlan} className="min-[900px]:hidden" />
+        </>
+      )}
       <PromoCard placement="landing" light />
     </main>
   );

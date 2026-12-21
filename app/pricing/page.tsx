@@ -4,7 +4,7 @@ import { getLandingProgrammesOrEmpty, getLandingSiteSettingsOrDefault } from '@/
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { resolveConfig } from '@/lib/site-templates';
 import { PricingPageClient } from '@/components/pricing/PricingPageClient';
-import { hasMidAds, midAdCardsFrom } from '@/lib/mid-ads';
+import { getPlanContentOrNull } from '@/lib/get-plan-content';
 import { paystackIsConfigured } from '@/lib/paystack';
 import { listNavBooks } from '@/lib/books/store';
 import { listNavEvents } from '@/lib/events/store';
@@ -25,12 +25,12 @@ export async function generateMetadata(): Promise<Metadata> {
  * that page, and every number on it comes from what an admin configured.
  */
 export default async function PricingPage() {
-  const [data, site, tenant, programmes, navBooks, navEvents] = await Promise.all([
+  const [data, content, site, tenant, programmes, navBooks, navEvents] = await Promise.all([
     getPricingPageData(),
+    getPlanContentOrNull(),
     getLandingSiteSettingsOrDefault(),
     getTenantSettings(),
-    // Only for the shared nav's Learn menu. Without it this page fell back to a flat list of
-    // section links, so the two public pages disagreed about their own navigation.
+    // For the shared nav's Learn menu, and for the paths and experiences the plans open.
     getLandingProgrammesOrEmpty(),
     listNavBooks(),
     listNavEvents(),
@@ -47,7 +47,7 @@ export default async function PricingPage() {
       headingFont={config.headingFont}
       bodyFont={config.bodyFont}
       supportEmail={tenant.supportEmail}
-      midAds={hasMidAds(config) ? midAdCardsFrom(config) : undefined}
+      content={content}
       paystackEnabled={paystackIsConfigured()}
       programmes={programmes}
       navBooks={navBooks}

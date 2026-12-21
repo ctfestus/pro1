@@ -298,11 +298,12 @@ export function PromoCard({ placement, light = false }: {
           transition={{ type: 'spring', stiffness: 320, damping: 30 }}
           className="fixed left-4 right-4 sm:left-auto sm:right-5 sm:w-[520px]"
           style={{
-            bottom: 16, zIndex: 45,
+            // Above a page's own bottom bar, when it has one (the pricing page's price bar).
+            bottom: 'calc(16px + var(--bottom-bar, 0px))', zIndex: 45,
             // Six event cards can outgrow a short phone screen; they then scroll inside. The cap
             // leaves room for a page's top bar (about 64px), so the close button never slides
             // under it.
-            maxHeight: 'calc(100dvh - 96px)',
+            maxHeight: 'calc(100dvh - 96px - var(--bottom-bar, 0px))',
             overflowY: scrollable ? 'auto' : 'visible',
             // While scrolling, side room for the shadows, cancelled by the negative margin so the
             // cards keep their width and position (only the sides: padding above or below would
