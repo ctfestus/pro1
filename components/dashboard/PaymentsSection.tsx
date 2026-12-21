@@ -43,6 +43,9 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
   const [historyRow, setHistoryRow] = useState<any>(null);
   const [editRow, setEditRow] = useState<any>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The settings window copies the saved settings when it opens. Opened before they have loaded,
+  // it showed empty fields, and saving it would have cleared them.
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -59,6 +62,7 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
       setAlumniDiscount(config.config?.alumni_discount_percent == null ? '' : String(Number(config.config.alumni_discount_percent)));
       setGracePeriods(Object.fromEntries((grace.gracePeriods ?? []).map((g: any) => [g.cohort_id, g.grace_period_days ?? null])));
       setConfs(proofs.confirmations ?? []);
+      setSettingsLoaded(true);
     } catch (err: any) {
       setMessage({ ok: false, text: err.message });
     } finally {
@@ -146,7 +150,7 @@ export function PaymentsSection({ C: theme }: { C: ThemeColors }) {
           <p className="text-sm mt-1" style={{ color: C.muted }}>Cohort fees, balances and the proofs learners send.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setSettingsOpen(true)} className={btnClass} style={btnStyle('sec', C)}>
+          <button type="button" onClick={() => setSettingsOpen(true)} disabled={!settingsLoaded} className={btnClass} style={btnStyle('sec', C)}>
             <Settings className="w-4 h-4" />
             Payment settings
           </button>
