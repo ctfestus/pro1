@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getEnrollmentRows } from '@/lib/db-payments';
+import { getEnrollmentRows, refreshEnrollmentAccess } from '@/lib/db-payments';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
 
 // Opening the Payments page enforces the outstanding cohort. A returning alumnus keeps their
@@ -40,5 +40,38 @@ describe('getEnrollmentRows outstanding-cohort enforcement', () => {
   it('restores a student whose only enrollment is settled', async () => {
     const { rows } = await getEnrollmentRows(db([finished]));
     expect(rows[0]).toMatchObject({ cohort_id: 'new', original_cohort_id: null });
+  });
+});
+
+describe('refreshEnrollmentAccess outstanding-cohort enforcement', () => {
+  // Editing one enrollment recomputes it. The paid-off first enrollment of a returning alumnus
+  // must not restore them while the stored status of the new one says they still owe.
+  function recomputeDb(others: { access_status: string }[]) {
+    const stub = makeSupabaseStub({
+      bootcamp_enrollments: [
+        { data: { cohort_id: 'old' }, error: null },
+        { data: { total_fee: 1000, deposit_required: 500, paid_total: 1000, payment_plan: 'flexible', bootcamp_ends_at: null, student_id: 's1', cohort_id: 'old', released_at: null }, error: null },
+        { data: null, error: null },
+        { data: others, error: null },
+      ],
+      cohort_payment_settings: { data: null, error: null },
+      payment_installments: { data: [{ due_date: '2026-03-01', status: 'paid' }], error: null },
+      payment_config: { data: { outstanding_cohort_id: 'out1' }, error: null },
+      students: [{ data: student, error: null }, { data: null, error: null }],
+    });
+    const tables: string[] = [];
+    return { db: { ...stub, from: (t: string) => { tables.push(t); return stub.from(t); } } as any, studentQueries: () => tables.filter(t => t === 'students').length };
+  }
+
+  it('leaves the student held while another enrollment still owes', async () => {
+    const { db, studentQueries } = recomputeDb([{ access_status: 'pending_deposit' }]);
+    await refreshEnrollmentAccess(db, 'e-old');
+    expect(studentQueries()).toBe(1);
+  });
+
+  it('restores the student when nothing else is owed', async () => {
+    const { db, studentQueries } = recomputeDb([]);
+    await refreshEnrollmentAccess(db, 'e-old');
+    expect(studentQueries()).toBe(2);
   });
 });

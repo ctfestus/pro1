@@ -258,7 +258,7 @@ export async function getEnrollmentRows(db: SupabaseClient): Promise<{ rows: Enr
     for (let i = 0; i < cohortActions.length; i++) {
       if (results[i].status !== 'fulfilled') continue;
       const action = cohortActions[i];
-      for (const row of rows.filter(r => r.student_id === action.studentId)) {
+      for (const row of byStudent.get(action.studentId) ?? []) {
         if (action.type === 'move') {
           row.original_cohort_id   = action.fromCohortId;
           row.original_cohort_name = cohortMap[action.fromCohortId] ?? 'Unknown';
@@ -876,14 +876,20 @@ async function recomputeEnrollmentAccess(
   // empty fromCohortId, and re-attaching a removed student to the outstanding cohort is
   // wrong regardless.
   if (enroll.student_id && !enroll.released_at) {
-    const [psResult, studentResult] = await Promise.all([
+    const [psResult, studentResult, othersResult] = await Promise.all([
       db.from('payment_config').select('outstanding_cohort_id').eq('id', 'default').maybeSingle(),
       db.from('students').select('cohort_id, original_cohort_id, payment_exempt, email, full_name').eq('id', enroll.student_id).maybeSingle(),
+      db.from('bootcamp_enrollments').select('access_status').eq('student_id', enroll.student_id)
+        .is('released_at', null).neq('id', enrollmentId),
     ]);
 
+    // One decision per student, on their least settled enrollment, as the daily sweep and the
+    // Payments page take it: editing a returning alumnus's paid-off first enrollment must not
+    // restore them while they owe on the new one.
+    const statuses = [access.access_status, ...(othersResult.data ?? []).map((e: { access_status: string }) => e.access_status)];
     const action = getOutstandingCohortAction({
       studentId:               enroll.student_id,
-      accessStatus:            access.access_status,
+      accessStatus:            statuses.find(st => st === 'overdue') ?? statuses.find(st => st === 'pending_deposit') ?? statuses[0],
       studentCohortId:         studentResult.data?.cohort_id ?? '',
       studentOriginalCohortId: studentResult.data?.original_cohort_id ?? null,
       paymentExempt:           studentResult.data?.payment_exempt ?? false,
