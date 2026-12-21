@@ -46,13 +46,13 @@ describe('getEnrollmentRows outstanding-cohort enforcement', () => {
 describe('refreshEnrollmentAccess outstanding-cohort enforcement', () => {
   // Editing one enrollment recomputes it. The paid-off first enrollment of a returning alumnus
   // must not restore them while the stored status of the new one says they still owe.
-  function recomputeDb(others: { access_status: string }[]) {
+  function recomputeDb(others: { access_status: string }[], othersError: { message: string } | null = null) {
     const stub = makeSupabaseStub({
       bootcamp_enrollments: [
         { data: { cohort_id: 'old' }, error: null },
         { data: { total_fee: 1000, deposit_required: 500, paid_total: 1000, payment_plan: 'flexible', bootcamp_ends_at: null, student_id: 's1', cohort_id: 'old', released_at: null }, error: null },
         { data: null, error: null },
-        { data: others, error: null },
+        { data: othersError ? null : others, error: othersError },
       ],
       cohort_payment_settings: { data: null, error: null },
       payment_installments: { data: [{ due_date: '2026-03-01', status: 'paid' }], error: null },
@@ -65,6 +65,12 @@ describe('refreshEnrollmentAccess outstanding-cohort enforcement', () => {
 
   it('leaves the student held while another enrollment still owes', async () => {
     const { db, studentQueries } = recomputeDb([{ access_status: 'pending_deposit' }]);
+    await refreshEnrollmentAccess(db, 'e-old');
+    expect(studentQueries()).toBe(1);
+  });
+
+  it('makes no cohort decision when the other enrollments cannot be read', async () => {
+    const { db, studentQueries } = recomputeDb([], { message: 'connection reset' });
     await refreshEnrollmentAccess(db, 'e-old');
     expect(studentQueries()).toBe(1);
   });

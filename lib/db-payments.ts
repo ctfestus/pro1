@@ -896,7 +896,11 @@ async function recomputeEnrollmentAccess(
       outstandingCohortId:     psResult.data?.outstanding_cohort_id ?? null,
     });
 
-    if (action) await applyCohortAction(db, action).catch(() => {});
+    // Without the other enrollments the decision cannot be made safely: assuming there are none
+    // could restore a student who still owes. The daily sweep decides instead.
+    if (othersResult.error) {
+      console.error('[db-payments] other enrollments lookup failed; cohort decision left to the daily sweep', enrollmentId, othersResult.error.message);
+    } else if (action) await applyCohortAction(db, action).catch(() => {});
 
     // Fire-and-forget overdue notification. Claimed per overdue episode by the same helper the
     // daily sweep uses, so the two paths cannot both mail one debt: whichever reaches it first
