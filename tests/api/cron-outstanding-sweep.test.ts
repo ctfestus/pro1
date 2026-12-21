@@ -24,10 +24,16 @@ vi.mock('@/lib/get-tenant-settings', () => ({
 
 const { adminClientMock } = vi.hoisted(() => ({ adminClientMock: vi.fn() }));
 vi.mock('@/lib/admin-client', () => ({ adminClient: adminClientMock }));
+// The real alumni sweep, watched, so a test can stage one of its results.
+vi.mock('@/lib/bootcamp-alumni', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/bootcamp-alumni')>();
+  return { ...actual, sweepBootcampAlumni: vi.fn(actual.sweepBootcampAlumni) };
+});
 
 import { POST } from '@/app/api/cron/outstanding-sweep/route';
 import { sendOverdueNotice } from '@/lib/overdue-notice';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
+import { sweepBootcampAlumni } from '@/lib/bootcamp-alumni';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 const CLAIM_TTL_MS = 300_000;
@@ -127,7 +133,6 @@ function db(opts: {
   enrollments?: any[];
   graceDays?: number | null;
   outstandingCohort?: string | null;
-  alumniCohort?: string | null;
   configError?: { message: string };
   statusWriteError?: { message: string };
   cohortWriteError?: { message: string };
@@ -143,7 +148,7 @@ function db(opts: {
     cohort_payment_settings:{ data: [{ cohort_id: 'co1', post_bootcamp_access_months: 3, grace_period_days: opts.graceDays ?? null }], error: null },
     payment_config:         opts.configError
       ? { data: null, error: opts.configError }
-      : { data: { outstanding_cohort_id: opts.outstandingCohort === undefined ? 'out1' : opts.outstandingCohort, alumni_cohort_id: opts.alumniCohort ?? null }, error: null },
+      : { data: { outstanding_cohort_id: opts.outstandingCohort === undefined ? 'out1' : opts.outstandingCohort }, error: null },
     students:               { data: null, error: opts.cohortWriteError ?? null },
   }, (opts.episodes ?? makeEpisodes()).rpc);
 }
@@ -216,15 +221,14 @@ describe('POST /api/cron/outstanding-sweep enforcement', () => {
     expect(json.moved).toBe(0);
   });
 
-  it('leaves an alumnus with an old balance in the alumni cohort, and sends no overdue notice', async () => {
-    adminClientMock.mockReturnValue(db({
-      alumniCohort: 'alum1',
-      enrollments: [enrollment({ students: { ...STUDENT, cohort_id: 'alum1' } })],
-    }));
+  it('sends no overdue notice to a learner the alumni step moves out of the outstanding cohort', async () => {
+    const empty = { configured: true, notices: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 1, moveFailed: 0, welcomesSent: 1, welcomesFailed: 0 };
+    vi.mocked(sweepBootcampAlumni).mockResolvedValueOnce({ ...empty, moves: [{ name: 'Ama', email: 'ama@example.com', cohort: 'Cohort 2', fromOutstanding: true }] });
+    adminClientMock.mockReturnValue(db({ enrollments: [enrollment({ students: { ...STUDENT, cohort_id: 'out1', original_cohort_id: 'co1' } })] }));
     const json = await (await post()).json();
-    expect(json.moved).toBe(0);
+    expect(json.alumni).toMatchObject({ moved: 1 });
+    expect(json.alumni).not.toHaveProperty('moves');
     expect(json.emailed).toBe(0);
-    expect(json.statusWritten).toBe(1);
     expect(emailSend).not.toHaveBeenCalled();
   });
 

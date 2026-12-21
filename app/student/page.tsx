@@ -529,8 +529,7 @@ export default function StudentDashboard() {
             liveAccessUntil = result.access_until;
           }
           const restricted = !s?.payment_exempt && ['pending_deposit', 'overdue', 'expired'].includes(liveStatus ?? '');
-          // An alumnus's bootcamp is over: an old balance stays on record but is not chased here.
-          const outstanding = !alumni && (!!s?.original_cohort_id || restricted);
+          const outstanding = !!s?.original_cohort_id || restricted;
           setIsOutstanding(outstanding);
           setEnrollmentStatus(liveStatus);
           setIsInGracePeriod(liveGraceActive);

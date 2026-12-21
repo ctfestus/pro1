@@ -263,6 +263,14 @@ describe('sweepBootcampAlumni', () => {
     expect(rpcCalls).toHaveLength(0);
   });
 
+  it('counts, on a dry run, a learner the outstanding sweep is about to move there', async () => {
+    const { db } = fakeDb({ ...base, students: [student({ id: 'owes' })] }, configured);
+    const result = await sweepBootcampAlumni(db, { dryRun: true, holding: new Map([['owes', 'boot-1']]) });
+    expect(result.moves).toEqual([expect.objectContaining({ cohort: 'Cohort 2', fromOutstanding: true })]);
+    expect(result.notices).toEqual([]);
+    expect(result.skipped).toEqual([]);
+  });
+
   it('claims nothing without a mail provider, so nobody is scheduled to move', async () => {
     delete process.env.RESEND_API_KEY;
     const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
@@ -322,11 +330,12 @@ describe('migration 263', () => {
   const sql = readFileSync('migrations/263_alumni_from_outstanding.sql', 'utf8');
   const schema = readFileSync('festman-fresh-schema.sql', 'utf8');
 
-  it('moves only a learner held for that cohort, once its access period is over', () => {
+  it('moves only a learner held for that cohort, once its access period is over, and writes off what they owe', () => {
     expect(sql).toContain('OR v_student.original_cohort_id IS DISTINCT FROM p_cohort_id');
     expect(sql).toContain("WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';");
     expect(sql).toContain('IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;');
     expect(sql).toContain('UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;');
+    expect(sql).toContain('UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()\n   WHERE student_id=p_student_id AND released_at IS NULL;');
     expect(sql).toContain("REVOKE EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) FROM PUBLIC, anon, authenticated;");
   });
 

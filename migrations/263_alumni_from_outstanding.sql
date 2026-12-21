@@ -1,7 +1,11 @@
 -- Learners held in the outstanding cohort move to the alumni cohort once their bootcamp's access
 -- period is over. Their courses were already closed while they owed, so they are not given the
--- 14-day notice: they move on the first daily run after the access end, and are welcomed. What
--- they owe stays on their enrollment; subscribing releases it, as for any alumnus.
+-- 14-day notice: they move on the first daily run after the access end, and are welcomed.
+--
+-- What they still owe is written off in the same transaction: the enrollment is released, as
+-- subscribing does (migration 171). Its payments, installments and receipts stay on record, and
+-- released_at dates the write-off; every collection path (payments list, access recalculation,
+-- daily sweep, reminders, the learner's banner) already ignores a released enrollment.
 
 CREATE OR REPLACE FUNCTION public.graduate_outstanding_student(p_student_id uuid, p_cohort_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -22,6 +26,8 @@ BEGIN
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;
+  UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()
+   WHERE student_id=p_student_id AND released_at IS NULL;
   INSERT INTO public.bootcamp_graduations (student_id, cohort_id, moved_at)
   VALUES (p_student_id, p_cohort_id, now())
   ON CONFLICT (student_id, cohort_id) DO UPDATE SET moved_at = now()

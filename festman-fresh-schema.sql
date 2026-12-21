@@ -9057,7 +9057,8 @@ $$;
 REVOKE EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) TO service_role;
 
--- Migration 263: learners in the outstanding cohort move to alumni once their access period ends.
+-- Migration 263: learners in the outstanding cohort move to alumni once their access period ends,
+-- and what they owe is written off (the enrollment is released).
 CREATE OR REPLACE FUNCTION public.graduate_outstanding_student(p_student_id uuid, p_cohort_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_alumni uuid; v_outstanding uuid; v_student public.students%ROWTYPE; v_access_end date;
@@ -9077,6 +9078,8 @@ BEGIN
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;
+  UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()
+   WHERE student_id=p_student_id AND released_at IS NULL;
   INSERT INTO public.bootcamp_graduations (student_id, cohort_id, moved_at)
   VALUES (p_student_id, p_cohort_id, now())
   ON CONFLICT (student_id, cohort_id) DO UPDATE SET moved_at = now()

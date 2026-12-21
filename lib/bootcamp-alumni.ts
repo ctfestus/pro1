@@ -10,8 +10,8 @@
 // Candidates are the learners in each ended bootcamp cohort, so a learner added by hand with no
 // enrollment record is covered. A learner with any unpaid enrollment is left alone (the unpaid
 // rules already restrict them), unless they are payment exempt. A learner parked in the outstanding
-// cohort waits there until the access period is over, then moves to alumni with no notice
-// (migration 263): their courses were already closed, and subscribing releases what they owe.
+// cohort waits there until the access period is over, then moves to alumni with no notice, and
+// what they owe is written off (migration 263): their courses were already closed.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
@@ -93,7 +93,7 @@ async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
 
 const WELCOME_RETRY_DAYS = 7; // a welcome that keeps failing (a dead address) stops being retried
 
-export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude, restoring }: {
+export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude, restoring, holding }: {
   dryRun?: boolean;
   /**
    * Each student's payment statuses on their unreleased enrollments, as the outstanding sweep
@@ -109,6 +109,11 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
    * run counts them there too.
    */
   restoring?: Map<string, string>;
+  /**
+   * Dry run only: students the outstanding sweep would move into the outstanding cohort this run,
+   * and the cohort each leaves. The live run sees them held there, so the dry run does too.
+   */
+  holding?: Map<string, string>;
 } = {}): Promise<AlumniSweepResult> {
   const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
@@ -154,7 +159,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   ]);
   const returnTo = new Map(returning);
   const students = [
-    ...inCohorts,
+    ...inCohorts.filter(s => !holding?.has(s.id)),
     ...restored.map(s => ({ ...s, cohort_id: returnTo.get(s.id), original_cohort_id: null })),
   ];
   const studentIds = students.map(s => s.id as string);
@@ -199,12 +204,20 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
 
   // Learners held in the outstanding cohort once their bootcamp's access period is over. Their
   // access was already closed while they owed, so there is nothing left to warn them about: they
-  // move straight to alumni with no notice, still owing what they owed (the record closes if they
-  // subscribe). Anyone the outstanding sweep restores this run is counted in their cohort above.
+  // move straight to alumni with no notice, and the database releases their enrollment (their debts
+  // are written off). Anyone the outstanding sweep restores this run is counted in their cohort
+  // above; anyone it moves there this run is counted here.
   const outstandingCohortId: string | null = config?.outstanding_cohort_id ?? null;
-  const held = outstandingCohortId ? await fetchAllRows<any>((from, to) => db.from('students')
-    .select(columns, { count: 'exact' }).eq('cohort_id', outstandingCohortId)
-    .in('original_cohort_id', [...ended.keys()]).eq('role', 'student').order('id').range(from, to)) : [];
+  const goingIn = [...(holding ?? [])].filter(([, cohortId]) => ended.has(cohortId));
+  const [inOutstanding, movingIn] = outstandingCohortId ? await Promise.all([
+    fetchAllRows<any>((from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).eq('cohort_id', outstandingCohortId)
+      .in('original_cohort_id', [...ended.keys()]).eq('role', 'student').order('id').range(from, to)),
+    fetchAllRowsByIds<any>(goingIn.map(([id]) => id), (ids, from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).in('id', ids).eq('role', 'student').order('id').range(from, to)),
+  ]) : [[], []];
+  const holdFrom = new Map(goingIn);
+  const held = [...inOutstanding, ...movingIn.map(s => ({ ...s, cohort_id: outstandingCohortId, original_cohort_id: holdFrom.get(s.id) }))];
   const fromOutstanding: Learner[] = [];
   for (const s of held) {
     const cohort = ended.get(s.original_cohort_id);
