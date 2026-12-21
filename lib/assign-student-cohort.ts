@@ -11,6 +11,8 @@ import { activateEnrollment, createAdmissionRecord, moveEnrollmentToCohort, refr
  *   from the new cohort's dates), and a released row is
  *   reattached rather than replaced, so a re-added student is never put on a second
  *   full-fee schedule.
+ * - An enrollment for a bootcamp the student has graduated from (moved to the alumni cohort,
+ *   paid off or written off) is history: joining another bootcamp does not reuse it.
  * - Otherwise a pre-signup row for the cohort is activated, or a fresh one is created from
  *   the cohort's payment settings and activated.
  *
@@ -23,11 +25,22 @@ export async function assignStudentToCohort(
   const { studentId, cohortId } = input;
   const email = input.email.toLowerCase();
 
+  // A returning alumnus starts the new bootcamp on its own fee. Reusing the finished bootcamp's
+  // row would carry its terms over: a paid-off one would make the new bootcamp free, and a
+  // written-off one would bring the forgiven balance back. Re-adding them to the very cohort
+  // they finished still reuses its row (one enrollment per student and cohort).
+  const { data: graduations, error: graduationLookupError } = await db
+    .from('bootcamp_graduations').select('cohort_id').eq('student_id', studentId).not('moved_at', 'is', null);
+  if (graduationLookupError) throw graduationLookupError;
+  const finished = (graduations ?? []).map(g => g.cohort_id as string).filter(id => id !== cohortId);
+
   // Check if the student already has an active (post-signup) enrollment anywhere
-  const { data: anyEnrollment, error: enrollmentLookupError } = await db
+  let enrollmentLookup = db
     .from('bootcamp_enrollments')
     .select('id, cohort_id, released_at')
-    .eq('student_id', studentId)
+    .eq('student_id', studentId);
+  if (finished.length) enrollmentLookup = enrollmentLookup.not('cohort_id', 'in', `(${finished.join(',')})`);
+  const { data: anyEnrollment, error: enrollmentLookupError } = await enrollmentLookup
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -102,17 +115,27 @@ export async function assignStudentToCohort(
   }
 
   // Enrollment confirmed -- now safe to update the real cohort pointer. A move already set it
-  // in its own transaction.
+  // in its own transaction. Any outstanding-cohort marker is cleared with it: activation
+  // recomputes access while the student is still in their old cohort, so an unpaid new
+  // enrollment parks them in the outstanding cohort with that old cohort (the alumni cohort, for
+  // a returning alumnus) as the one to restore -- and paying would then never bring them back.
   if (!moved) {
     const { error: assignErr } = await db
       .from('students')
-      .update({ cohort_id: cohortId })
+      .update({ cohort_id: cohortId, original_cohort_id: null })
       .eq('id', studentId);
     if (assignErr) throw assignErr;
   }
 
   // Last, once the student's cohort and any reattachment are final: the recompute can move an
-  // unpaid student to the outstanding cohort, so nothing may run after it. New enrollments were
-  // already computed by activateEnrollment.
-  if (anyEnrollment) await refreshEnrollmentAccess(db, anyEnrollment.id);
+  // unpaid student to the outstanding cohort, now with this cohort to restore, so nothing may
+  // run after it.
+  let enrollmentId: string | null = anyEnrollment?.id ?? null;
+  if (!enrollmentId) {
+    const { data: created, error: createdLookupError } = await db.from('bootcamp_enrollments')
+      .select('id').eq('student_id', studentId).eq('cohort_id', cohortId).maybeSingle();
+    if (createdLookupError) throw createdLookupError;
+    enrollmentId = created?.id ?? null;
+  }
+  if (enrollmentId) await refreshEnrollmentAccess(db, enrollmentId);
 }

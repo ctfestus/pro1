@@ -9,8 +9,9 @@
 // Run daily by the outstanding sweep, after it has written each enrollment's access status.
 // Candidates are the learners in each ended bootcamp cohort, so a learner added by hand with no
 // enrollment record is covered. A learner with any unpaid enrollment is left alone (the unpaid
-// rules already restrict them), unless they are payment exempt; a learner parked in the
-// outstanding cohort is not in their bootcamp cohort, so they wait until they are restored.
+// rules already restrict them), unless they are payment exempt. A learner parked in the outstanding
+// cohort waits there until the access period is over, then moves to alumni with no notice, and
+// what they owe is written off (migration 263): their courses were already closed.
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Resend } from 'resend';
@@ -75,7 +76,8 @@ export type AlumniSweepResult = {
   /** Why nothing was done, when the setup itself is unsafe. */
   blocked?: string;
   notices: (Listed & { moveDay: string })[];
-  moves: Listed[];
+  /** fromOutstanding: moved straight from the outstanding cohort, with no notice. */
+  moves: (Listed & { fromOutstanding?: true })[];
   skipped: (Listed & { reason: string })[];
   noticesSent: number;
   noticesFailed: number;
@@ -91,7 +93,7 @@ async function inBatches<T>(items: T[], run: (item: T) => Promise<void>) {
 
 const WELCOME_RETRY_DAYS = 7; // a welcome that keeps failing (a dead address) stops being retried
 
-export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude, restoring }: {
+export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, standing, exclude, restoring, holding }: {
   dryRun?: boolean;
   /**
    * Each student's payment statuses on their unreleased enrollments, as the outstanding sweep
@@ -107,6 +109,11 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
    * run counts them there too.
    */
   restoring?: Map<string, string>;
+  /**
+   * Dry run only: students the outstanding sweep would move into the outstanding cohort this run,
+   * and the cohort each leaves. The live run sees them held there, so the dry run does too.
+   */
+  holding?: Map<string, string>;
 } = {}): Promise<AlumniSweepResult> {
   const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
@@ -152,7 +159,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   ]);
   const returnTo = new Map(returning);
   const students = [
-    ...inCohorts,
+    ...inCohorts.filter(s => !holding?.has(s.id)),
     ...restored.map(s => ({ ...s, cohort_id: returnTo.get(s.id), original_cohort_id: null })),
   ];
   const studentIds = students.map(s => s.id as string);
@@ -194,6 +201,53 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
       result.moves.push(listed);
     }
   }
+
+  // Learners held in the outstanding cohort once their bootcamp's access period is over. Their
+  // access was already closed while they owed, so there is nothing left to warn them about: they
+  // move straight to alumni with no notice, and the database releases their enrollment (their debts
+  // are written off). Anyone the outstanding sweep restores this run is counted in their cohort
+  // above; anyone it moves there this run is counted here.
+  const outstandingCohortId: string | null = config?.outstanding_cohort_id ?? null;
+  const goingIn = [...(holding ?? [])].filter(([, cohortId]) => ended.has(cohortId));
+  const [inOutstanding, movingIn] = outstandingCohortId ? await Promise.all([
+    fetchAllRows<any>((from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).eq('cohort_id', outstandingCohortId)
+      .in('original_cohort_id', [...ended.keys()]).eq('role', 'student').order('id').range(from, to)),
+    fetchAllRowsByIds<any>(goingIn.map(([id]) => id), (ids, from, to) => db.from('students')
+      .select(columns, { count: 'exact' }).in('id', ids).eq('role', 'student').order('id').range(from, to)),
+  ]) : [[], []];
+  const holdFrom = new Map(goingIn);
+  const held = [...inOutstanding, ...movingIn.map(s => ({ ...s, cohort_id: outstandingCohortId, original_cohort_id: holdFrom.get(s.id) }))];
+  // Only that bootcamp's debt is written off. As the database function does, a learner is left
+  // for the team while they owe on another cohort's enrollment, or while a payment confirmation
+  // for this bootcamp awaits review (approving it may settle the balance and restore them).
+  const heldFor = new Map(held.map(s => [s.id as string, s.original_cohort_id as string]));
+  const [otherEnrollments, pendingConfirmations] = await Promise.all([
+    fetchAllRowsByIds<any>([...heldFor.keys()], (ids, from, to) => db.from('bootcamp_enrollments')
+      .select('id, student_id, cohort_id, access_status', { count: 'exact' }).in('student_id', ids).is('released_at', null).order('id').range(from, to)),
+    fetchAllRowsByIds<any>([...heldFor.keys()], (ids, from, to) => db.from('student_payment_confirmations')
+      .select('id, student_id, cohort_id', { count: 'exact' }).in('student_id', ids).eq('status', 'pending').order('id').range(from, to)),
+  ]);
+  const owesElsewhere = new Set(otherEnrollments
+    .filter(e => e.cohort_id !== heldFor.get(e.student_id) && !['completed', 'waived'].includes(e.access_status))
+    .map(e => e.student_id as string));
+  const awaitingReview = new Set(pendingConfirmations
+    .filter(c => c.cohort_id === heldFor.get(c.student_id)).map(c => c.student_id as string));
+  const fromOutstanding: Learner[] = [];
+  for (const s of held) {
+    const cohort = ended.get(s.original_cohort_id);
+    if (!cohort || returnTo.has(s.id) || today <= cohort.accessEnd) continue;
+    const learner: Learner = {
+      studentId: s.id, name: s.full_name || 'there', email: String(s.email ?? '').trim().toLowerCase(),
+      cohortId: s.original_cohort_id, cohortName: cohort.name, accessEnd: cohort.accessEnd,
+    };
+    const listed: Listed = { name: learner.name, email: learner.email, cohort: cohort.name };
+    if (exclude?.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment update failed this run' }); continue; }
+    if (owesElsewhere.has(s.id)) { result.skipped.push({ ...listed, reason: 'owes on another cohort' }); continue; }
+    if (awaitingReview.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment confirmation awaiting review' }); continue; }
+    fromOutstanding.push(learner);
+    result.moves.push({ ...listed, fromOutstanding: true });
+  }
   if (dryRun) return result;
 
   // Without a mail provider nothing is claimed, so nobody is told and nobody is scheduled to move.
@@ -219,6 +273,11 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   await inBatches(moves, async m => {
     const { data: movedNow, error } = await db.rpc('graduate_bootcamp_student', { p_student_id: m.studentId, p_cohort_id: m.cohortId });
     if (error) { result.moveFailed++; console.error('[bootcamp-alumni] move failed', m.studentId, error.message); return; }
+    if (movedNow) result.moved++;
+  });
+  await inBatches(fromOutstanding, async m => {
+    const { data: movedNow, error } = await db.rpc('graduate_outstanding_student', { p_student_id: m.studentId, p_cohort_id: m.cohortId });
+    if (error) { result.moveFailed++; console.error('[bootcamp-alumni] move from outstanding failed', m.studentId, error.message); return; }
     if (movedNow) result.moved++;
   });
 

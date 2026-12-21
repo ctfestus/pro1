@@ -199,16 +199,19 @@ export async function POST(req: NextRequest) {
   }
 
   if (dryRun) {
-    console.log(`[cron/outstanding-sweep] DRY RUN scanned=${enrollments.length} statusUpdates=${statusUpdates.length} moves=${moves} restores=${restores} overdueEmails=${overdueCandidates.length}`);
+    const alumni = await sweepBootcampAlumni(db, {
+      dryRun: true, standing,
+      restoring: new Map(cohortActions.filter(a => a.type === 'restore').map(a => [a.studentId, a.toCohortId])),
+      holding: new Map(cohortActions.flatMap(a => a.type === 'move' ? [[a.studentId, a.fromCohortId] as const] : [])),
+    });
+    const writtenOff = new Set(alumni.moves.filter(m => m.fromOutstanding).map(m => m.email));
+    const overdueEmails = overdueCandidates.filter(c => !writtenOff.has(c.email)).length;
+    console.log(`[cron/outstanding-sweep] DRY RUN scanned=${enrollments.length} statusUpdates=${statusUpdates.length} moves=${moves} restores=${restores} overdueEmails=${overdueEmails}`);
     return NextResponse.json({
       ok: true, dryRun: true, scanned: enrollments.length,
-      statusUpdates: statusUpdates.length, moves, restores,
-      overdueEmails: overdueCandidates.length,
+      statusUpdates: statusUpdates.length, moves, restores, overdueEmails,
       outstandingCohortConfigured: !!outstandingCohortId,
-      alumni: await sweepBootcampAlumni(db, {
-        dryRun: true, standing,
-        restoring: new Map(cohortActions.filter(a => a.type === 'restore').map(a => [a.studentId, a.toCohortId])),
-      }),
+      alumni,
     });
   }
 
@@ -246,6 +249,25 @@ export async function POST(req: NextRequest) {
     });
   }
 
+  // -- Alumni ---
+  // After this run's access statuses and cohort moves are written, judged on the same computed
+  // standing as the dry run, and before the overdue notices: a learner moved from the outstanding
+  // cohort has had their enrollment released, and no notice is claimed for a released one
+  // (migration 263). Counts only, in the log and the
+  // response: the lists name learners, and only a dry run returns them.
+  let alumni: Record<string, unknown>;
+  let alumniFailed = false;
+  try {
+    const { notices: _n, moves: _m, skipped: _s, ...counts } = await sweepBootcampAlumni(db, { standing, exclude: enforcementFailed });
+    alumni = counts;
+    alumniFailed = counts.moveFailed > 0;
+  } catch (err: any) {
+    console.error('[cron/outstanding-sweep] alumni sweep failed:', err);
+    alumni = { error: err?.message ?? 'Alumni sweep failed' };
+    alumniFailed = true;
+  }
+  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumni)}`);
+
   // -- Overdue notices ---
   // Each is claimed before it is sent, so a second worker, a QStash retry of this same run, or a
   // recorded payment happening at the same moment cannot produce a second email for one episode.
@@ -282,23 +304,6 @@ export async function POST(req: NextRequest) {
   if (emailFinalizeFailed) {
     console.error(`[cron/outstanding-sweep] ${emailFinalizeFailed} ambiguous episode(s) could not be closed`);
   }
-
-  // -- Alumni ---
-  // After this run's access statuses are written, judged on the same computed standing as the dry
-  // run. Counts only, in the log and the response: the lists name learners, and only a dry run
-  // returns them.
-  let alumni: Record<string, unknown>;
-  let alumniFailed = false;
-  try {
-    const { notices: _n, moves: _m, skipped: _s, ...counts } = await sweepBootcampAlumni(db, { standing, exclude: enforcementFailed });
-    alumni = counts;
-    alumniFailed = counts.moveFailed > 0;
-  } catch (err: any) {
-    console.error('[cron/outstanding-sweep] alumni sweep failed:', err);
-    alumni = { error: err?.message ?? 'Alumni sweep failed' };
-    alumniFailed = true;
-  }
-  console.log(`[cron/outstanding-sweep] alumni ${JSON.stringify(alumni)}`);
 
   const summary = {
     scanned: enrollments.length, statusWritten, statusFailed, moved, restored, cohortFailed,

@@ -24,10 +24,16 @@ vi.mock('@/lib/get-tenant-settings', () => ({
 
 const { adminClientMock } = vi.hoisted(() => ({ adminClientMock: vi.fn() }));
 vi.mock('@/lib/admin-client', () => ({ adminClient: adminClientMock }));
+// The real alumni sweep, watched, so a test can stage one of its results.
+vi.mock('@/lib/bootcamp-alumni', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/bootcamp-alumni')>();
+  return { ...actual, sweepBootcampAlumni: vi.fn(actual.sweepBootcampAlumni) };
+});
 
 import { POST } from '@/app/api/cron/outstanding-sweep/route';
 import { sendOverdueNotice } from '@/lib/overdue-notice';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
+import { sweepBootcampAlumni } from '@/lib/bootcamp-alumni';
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
 const CLAIM_TTL_MS = 300_000;
@@ -213,6 +219,18 @@ describe('POST /api/cron/outstanding-sweep enforcement', () => {
     const json = await (await post()).json();
     expect(json.restored).toBe(0);
     expect(json.moved).toBe(0);
+  });
+
+  it('runs the alumni step before overdue notices, so a learner it releases is not chased', async () => {
+    const order: string[] = [];
+    vi.mocked(sweepBootcampAlumni).mockImplementationOnce(async () => {
+      order.push('alumni');
+      return { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
+    });
+    emailSend.mockImplementationOnce(async () => { order.push('notice'); return { data: { id: 'email-1' }, error: null }; });
+    adminClientMock.mockReturnValue(db());
+    await post();
+    expect(order).toEqual(['alumni', 'notice']);
   });
 
   it('recomputes access but moves no one when no outstanding cohort is configured', async () => {

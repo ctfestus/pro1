@@ -228,17 +228,27 @@ export async function getEnrollmentRows(db: SupabaseClient): Promise<{ rows: Enr
     ).catch(() => {});
   }
 
-  // Collect cohort actions using in-memory data (no extra DB queries)
-  const cohortActions: CohortAction[] = rows
-    .filter(r => !r.is_presignup)
-    .map(r => getOutstandingCohortAction({
-      studentId:               r.student_id,
-      accessStatus:            r.access_status,
-      studentCohortId:         r.cohort_id,
-      studentOriginalCohortId: r.original_cohort_id,
-      paymentExempt:           r.payment_exempt,
-      outstandingCohortId,
-    }))
+  // Collect cohort actions using in-memory data (no extra DB queries). One decision per student,
+  // on their least settled enrollment, as the daily sweep takes it: a returning alumnus keeps
+  // their paid-off first enrollment beside the new one, and judged alone it would restore them
+  // from the outstanding cohort while the new deposit is still unpaid.
+  const byStudent = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (r.is_presignup || !r.student_id) continue;
+    byStudent.set(r.student_id, [...(byStudent.get(r.student_id) ?? []), r]);
+  }
+  const cohortActions: CohortAction[] = [...byStudent.values()]
+    .map(held => {
+      const r = held.find(x => x.access_status === 'overdue') ?? held.find(x => x.access_status === 'pending_deposit') ?? held[0];
+      return getOutstandingCohortAction({
+        studentId:               r.student_id,
+        accessStatus:            r.access_status,
+        studentCohortId:         r.cohort_id,
+        studentOriginalCohortId: r.original_cohort_id,
+        paymentExempt:           r.payment_exempt,
+        outstandingCohortId,
+      });
+    })
     .filter((a): a is CohortAction => a !== null);
 
   // Apply cohort moves; only patch rows where the DB write actually succeeded
@@ -248,18 +258,18 @@ export async function getEnrollmentRows(db: SupabaseClient): Promise<{ rows: Enr
     for (let i = 0; i < cohortActions.length; i++) {
       if (results[i].status !== 'fulfilled') continue;
       const action = cohortActions[i];
-      const row = rows.find(r => r.student_id === action.studentId);
-      if (!row) continue;
-      if (action.type === 'move') {
-        row.original_cohort_id   = action.fromCohortId;
-        row.original_cohort_name = cohortMap[action.fromCohortId] ?? 'Unknown';
-        row.cohort_id            = action.toCohortId;
-        row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
-      } else {
-        row.cohort_id            = action.toCohortId;
-        row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
-        row.original_cohort_id   = null;
-        row.original_cohort_name = null;
+      for (const row of byStudent.get(action.studentId) ?? []) {
+        if (action.type === 'move') {
+          row.original_cohort_id   = action.fromCohortId;
+          row.original_cohort_name = cohortMap[action.fromCohortId] ?? 'Unknown';
+          row.cohort_id            = action.toCohortId;
+          row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
+        } else {
+          row.cohort_id            = action.toCohortId;
+          row.cohort_name          = cohortMap[action.toCohortId] ?? 'Unknown';
+          row.original_cohort_id   = null;
+          row.original_cohort_name = null;
+        }
       }
     }
   }
@@ -866,21 +876,31 @@ async function recomputeEnrollmentAccess(
   // empty fromCohortId, and re-attaching a removed student to the outstanding cohort is
   // wrong regardless.
   if (enroll.student_id && !enroll.released_at) {
-    const [psResult, studentResult] = await Promise.all([
+    const [psResult, studentResult, othersResult] = await Promise.all([
       db.from('payment_config').select('outstanding_cohort_id').eq('id', 'default').maybeSingle(),
       db.from('students').select('cohort_id, original_cohort_id, payment_exempt, email, full_name').eq('id', enroll.student_id).maybeSingle(),
+      db.from('bootcamp_enrollments').select('access_status').eq('student_id', enroll.student_id)
+        .is('released_at', null).neq('id', enrollmentId),
     ]);
 
+    // One decision per student, on their least settled enrollment, as the daily sweep and the
+    // Payments page take it: editing a returning alumnus's paid-off first enrollment must not
+    // restore them while they owe on the new one.
+    const statuses = [access.access_status, ...(othersResult.data ?? []).map((e: { access_status: string }) => e.access_status)];
     const action = getOutstandingCohortAction({
       studentId:               enroll.student_id,
-      accessStatus:            access.access_status,
+      accessStatus:            statuses.find(st => st === 'overdue') ?? statuses.find(st => st === 'pending_deposit') ?? statuses[0],
       studentCohortId:         studentResult.data?.cohort_id ?? '',
       studentOriginalCohortId: studentResult.data?.original_cohort_id ?? null,
       paymentExempt:           studentResult.data?.payment_exempt ?? false,
       outstandingCohortId:     psResult.data?.outstanding_cohort_id ?? null,
     });
 
-    if (action) await applyCohortAction(db, action).catch(() => {});
+    // Without the other enrollments the decision cannot be made safely: assuming there are none
+    // could restore a student who still owes. The daily sweep decides instead.
+    if (othersResult.error) {
+      console.error('[db-payments] other enrollments lookup failed; cohort decision left to the daily sweep', enrollmentId, othersResult.error.message);
+    } else if (action) await applyCohortAction(db, action).catch(() => {});
 
     // Fire-and-forget overdue notification. Claimed per overdue episode by the same helper the
     // daily sweep uses, so the two paths cannot both mail one debt: whichever reaches it first
