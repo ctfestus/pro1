@@ -12,7 +12,7 @@ export const ALUMNI_OFFER_LABEL = 'Alumni offer on your first payment';
 export type AlumniOffer = { percent: number; endsAt: string };
 
 /** When the offer closes for a learner who moved at `movedAt`. */
-export function alumniOfferEndsAt(movedAt: string): string {
+function alumniOfferEndsAt(movedAt: string): string {
   return new Date(Date.parse(movedAt) + ALUMNI_OFFER_DAYS * 86_400_000).toISOString();
 }
 

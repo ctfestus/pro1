@@ -296,6 +296,16 @@ export async function POST(req: NextRequest) {
       await assertLearnerMayBuy(db, session.id, cart.plan_id);
 
       const effectivePrice = withAlumniOffer(effectiveSubscriptionPrice(current.amount, currentPlan), await loadAlumniOffer(db, session.id));
+      // The cart shows the price it was opened at. When an offer has ended since, the learner is
+      // told the new price and continues again to accept it, rather than meeting it on Paystack.
+      const quoteAmount = body.quotedAmount == null ? null : Number(body.quotedAmount);
+      if (quoteAmount !== null && Math.round(quoteAmount * 100) !== Math.round(effectivePrice.amount * 100)) {
+        return NextResponse.json({
+          error: 'The price of this checkout has changed.',
+          code: 'price_changed',
+          amount: effectivePrice.amount,
+        }, { status: 409 });
+      }
       const outcome = await createPaystackDirectCheckout(db, {
         studentId: session.id,
         email: session.email,

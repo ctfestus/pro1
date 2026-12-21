@@ -2,7 +2,7 @@
 // 30 days after their move to the alumni cohort, never stacked with a plan's own promotion.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ALUMNI_OFFER_LABEL, alumniOfferEndsAt, loadAlumniOffer, withAlumniOffer } from '@/lib/alumni-offer';
+import { ALUMNI_OFFER_LABEL, loadAlumniOffer, withAlumniOffer } from '@/lib/alumni-offer';
 import { effectiveSubscriptionPrice } from '@/lib/subscription-discount';
 import { makeSupabaseStub } from '../helpers/supabaseStub';
 
@@ -19,7 +19,6 @@ function db({ percent = 20 as number | null, movedAt = MOVED as string | null, p
 
 describe('loadAlumniOffer', () => {
   it('is open for 30 days from the move', async () => {
-    expect(alumniOfferEndsAt(MOVED)).toBe('2027-02-03T06:00:00.000Z');
     expect(await loadAlumniOffer(db(), 's1', NOW)).toEqual({ percent: 20, endsAt: '2027-02-03T06:00:00.000Z' });
   });
 

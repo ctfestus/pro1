@@ -19,7 +19,7 @@ import { bootcampAccessEndingEmail, bootcampAlumniWelcomeEmail } from './email-t
 import { applyEmailTemplate } from './email-template-service';
 import { getTenantSettings } from './get-tenant-settings';
 import { fetchAllRows, fetchAllRowsByIds } from './fetch-all-rows';
-import { alumniOfferEndsAt } from './alumni-offer';
+import { loadAlumniOffer } from './alumni-offer';
 
 export const ALUMNI_NOTICE_DAYS = 14;
 const DEFAULT_ACCESS_MONTHS = 3;   // the default the rest of the payments code uses
@@ -119,7 +119,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
   const { data: config, error: configError } = await db.from('payment_config')
-    .select('alumni_cohort_id, outstanding_cohort_id, alumni_discount_percent').eq('id', 'default').maybeSingle();
+    .select('alumni_cohort_id, outstanding_cohort_id').eq('id', 'default').maybeSingle();
   if (configError) throw configError;
   const alumniCohortId: string | null = config?.alumni_cohort_id ?? null;
   if (!alumniCohortId) return result;
@@ -296,12 +296,13 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
       if (!email) return;
       const name = g.students?.full_name || 'there';
       const cohortName = g.cohorts?.name ?? 'bootcamp';
-      // The alumni offer, when a rate is set: 30 days from this learner's move (lib/alumni-offer).
-      const percent = Number(config?.alumni_discount_percent);
-      const offerEndsAt = alumniOfferEndsAt(g.moved_at);
-      const offer = percent > 0 && percent < 100 && Date.parse(offerEndsAt) > Date.now()
+      // The alumni offer, only while this learner can still use it: a welcome retried days late
+      // must not advertise an offer they have already redeemed. A failed lookup sends the
+      // welcome without it rather than holding the email back.
+      const open = await loadAlumniOffer(db, g.student_id).catch(() => null);
+      const offer = open
         // The offer is open while the end instant is ahead, so the last full day is the day before.
-        ? { percent, endsOn: longDay(new Date(Date.parse(offerEndsAt) - 86400_000).toISOString().slice(0, 10)) }
+        ? { percent: open.percent, endsOn: longDay(new Date(Date.parse(open.endsAt) - 86400_000).toISOString().slice(0, 10)) }
         : null;
       try {
         await mail({
