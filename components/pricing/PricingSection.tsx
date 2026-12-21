@@ -277,7 +277,8 @@ function PlanCard({ plan, months, afterFree, now, hFont, primaryColor, busy, onB
                 </span>{' '}
                 a day
               </span>
-              {(comparison?.savingPercent ?? 0) > 0 && (
+              {/* The yearly saving gives way to a running offer, so the offer is the one saving shown. */}
+              {!promotion && (comparison?.savingPercent ?? 0) > 0 && (
                 <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black" style={{ color: '#16A34A', boxShadow: '0 0 0 1px rgba(22,163,74,0.25)' }}>
                   Save {comparison?.savingPercent}%
                 </span>
