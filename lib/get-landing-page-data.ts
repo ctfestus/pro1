@@ -32,6 +32,9 @@ export type ProgrammeItem = {
   partnerLogoUrl?: string;
   /** An experience's role and company, under the title in the hover preview. */
   byline?: string;
+  /** The byline's two parts, for the pricing page, which leads with the role. */
+  role?: string;
+  company?: string;
   /** A course's tags (topics such as AI), every one of them. */
   tags?: string[];
   pathCourses?: PathCourse[];
@@ -109,7 +112,7 @@ const getProgrammes = unstable_cache(
         ? publicClient.from('published_virtual_experiences').select('id,title,cover_image,cover_video,slug,tagline,difficulty,industry').in('id', experienceIds).order('title').limit(12)
         : empty,
       offeredPathIds.length
-        ? publicClient.from('published_learning_paths').select('id,title,description,cover_image,cover_video').in('id', offeredPathIds).order('title').limit(8)
+        ? publicClient.from('published_learning_paths').select('id,title,description,cover_image,cover_video').in('id', offeredPathIds).order('title').limit(100)
         : empty,
       // Certifications come from their own gated view rather than a published_* one: the base
       // table denies anon SELECT because it holds the exam bank, and publicly_offered_certifications
@@ -184,6 +187,8 @@ const getProgrammes = unstable_cache(
         ? row.industry.charAt(0).toUpperCase() + row.industry.slice(1)
         : '',
       byline: [extras.get(row.id)?.role, extras.get(row.id)?.company].filter(Boolean).join(', ') || undefined,
+      role: extras.get(row.id)?.role || undefined,
+      company: extras.get(row.id)?.company || undefined,
       ...previewFacts({ ...extras.get(row.id), difficulty: row.difficulty }),
       tags: cleanList(extras.get(row.id)?.tags),
     }));
@@ -244,7 +249,7 @@ const getProgrammes = unstable_cache(
 
     return [...courses, ...experiences, ...certifications, ...paths];
   },
-  ['landing-programmes-v5'],
+  ['landing-programmes-v6'],
   { revalidate: 60, tags: ['landing-programmes'] },
 );
 

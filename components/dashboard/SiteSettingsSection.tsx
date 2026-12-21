@@ -415,7 +415,7 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
         {Sec('pricing', 'Pricing page',
           <></>,
           <>
-            {imgUpload('heroImageUrl', 'Picture', 'Shown beside the tools list on the pricing page. Leave blank to let the list fill the width.')}
+            {imgUpload('heroImageUrl', 'Picture', 'Shown beside the closing message at the bottom of the pricing page. Leave blank to let the message fill the width.')}
           </>
         )}
 

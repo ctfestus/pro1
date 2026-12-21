@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { subscriptionsPageSource } from '../helpers/subscriptionsPageSource';
 import { describe, expect, it } from 'vitest';
-import { featuredOffer, featuredOfferForDuration } from '@/lib/pricing-offer';
+import { featuredOffer } from '@/lib/pricing-offer';
 import type { PricingPlan } from '@/lib/pricing-contract';
 
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), 'utf8');
@@ -53,16 +53,6 @@ describe('the hero follows the recommendation', () => {
     // expected null, which is the hero going blank. A mark is a preference, not a veto.
     const offer = featuredOffer([plan('Empty', [], true), plan('Pro', [[1, 100], [12, 900]])]);
     expect(offer?.plan.name).toBe('Pro');
-  });
-
-  it('falls back at a chosen duration too, not only on first load', () => {
-    // The duration toggle takes the same path, and it was the one more likely to find a marked
-    // plan with nothing at the selected term.
-    const marked = plan('Pro', [[1, 100]], true);
-    const other = plan('Basic', [[1, 80], [12, 600]]);
-    expect(featuredOfferForDuration([marked, other], 12)?.plan.name).toBe('Basic');
-    // And still prefers the marked plan where it does sell that term.
-    expect(featuredOfferForDuration([marked, other], 1)?.plan.name).toBe('Pro');
   });
 });
 

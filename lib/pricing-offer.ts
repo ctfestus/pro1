@@ -25,7 +25,9 @@ export interface FeaturedOffer {
 }
 
 export function formatMoney(currency: string, amount: number): string {
-  return `${currency || 'GHS'} ${Number(amount || 0).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
+  const value = Number(amount || 0);
+  // Whole amounts stay short; anything else shows both decimals (89.40, not 89.4).
+  return `${currency || 'GHS'} ${value.toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 /** When a running offer ends, if that is still ahead of `now`; null with no offer, no end date or no clock yet. */
@@ -38,17 +40,55 @@ export function offerEndsAt(
   return Number.isFinite(end) && end > now ? end : null;
 }
 
+/** The plan's price at the chosen length, or at the length it is sold at closest to it. */
+export function priceForLength(prices: PricingPrice[], months: number | null): PricingPrice | null {
+  if (!prices.length) return null;
+  if (months === null) return prices[0];
+  return prices.find(row => row.durationMonths === months)
+    ?? [...prices].sort((a, b) => Math.abs(a.durationMonths - months) - Math.abs(b.durationMonths - months) || a.durationMonths - b.durationMonths)[0];
+}
+
+/** Whether a promotion is running on this price: a list price above the charged one. */
+export function onOffer(price: PricingPrice | null | undefined): price is PricingPrice & { listAmount: number } {
+  return Boolean(price?.listAmount && price.listAmount > price.amount);
+}
+
+/** The price a day, a month counted as 30 days. */
+export const dailyAmount = (price: PricingPrice) => price.amount / (price.durationMonths * 30);
+
+/** Always to the cent, as on the course pages. */
+export const perDayLabel = (price: PricingPrice) => `${price.currency || 'GHS'} ${dailyAmount(price).toFixed(2)}`;
+
+export interface RunningOffer {
+  price: PricingPrice;
+  /** "40% off Pro", or "40% off every plan" when they all share it. */
+  text: string;
+}
+
+/** The offer to announce at a length: the first plan (recommended first) that has one. */
+export function runningOffer(plans: PricingPlan[], months: number | null): RunningOffer | null {
+  const priced = plans.map(plan => ({ plan, price: priceForLength(plan.prices, months) }));
+  const saving = (price: PricingPrice) => (price.discountType === 'percentage'
+    ? `${price.discountValue}% off`
+    : `${formatMoney(price.currency, price.discountAmount ?? 0)} off`);
+  const lead = priced.find(row => onOffer(row.price));
+  if (!lead?.price) return null;
+  const text = saving(lead.price);
+  const shared = priced.length > 1 && priced.every(row => onOffer(row.price)
+    && saving(row.price) === text && row.price.discountEndsAt === lead.price!.discountEndsAt);
+  return { price: lead.price, text: `${text} ${shared ? 'every plan' : lead.plan.name}` };
+}
+
 export function durationLabel(months: number): string {
   if (months === 12) return '1 year';
   return `${months} month${months > 1 ? 's' : ''}`;
 }
 
-function findFeaturedOffer(plans: PricingPlan[], durationMonths?: number): FeaturedOffer | null {
+function findFeaturedOffer(plans: PricingPlan[]): FeaturedOffer | null {
   let best: FeaturedOffer | null = null;
 
   for (const plan of plans) {
     for (const price of plan.prices) {
-      if (durationMonths !== undefined && price.durationMonths !== durationMonths) continue;
       const { perMonth, savingPercent, monthsPaidFor } = comparePlanPrice(price, plan.prices);
       // Biggest saving wins; where two save the same, the longer run of access does.
       const better = !best
@@ -101,12 +141,6 @@ function preferred(
 
 export function featuredOffer(plans: PricingPlan[]): FeaturedOffer | null {
   return preferred(plans, candidates => findFeaturedOffer(candidates));
-}
-
-/** The strongest available plan at a duration the learner has actively selected. */
-export function featuredOfferForDuration(plans: PricingPlan[], durationMonths: number | null): FeaturedOffer | null {
-  if (durationMonths === null) return featuredOffer(plans);
-  return preferred(plans, candidates => findFeaturedOffer(candidates, durationMonths));
 }
 
 /**

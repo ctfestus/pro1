@@ -3,7 +3,7 @@
 // A hero has room for a single figure, so choosing the wrong one misprices the whole page in a
 // visitor's head -- and a struck-through rate with nothing behind it is a fake discount.
 import { describe, expect, it } from 'vitest';
-import { featuredOffer, featuredOfferForDuration, formatMoney, durationLabel, planPromotions, promotionForItem, offerKey } from '@/lib/pricing-offer';
+import { featuredOffer, perDayLabel, priceForLength, runningOffer, formatMoney, durationLabel, planPromotions, promotionForItem, offerKey } from '@/lib/pricing-offer';
 import { emptyContentCounts, type PricingPlan } from '@/lib/pricing-contract';
 
 const plan = (name: string, prices: [number, number][], recommended = false): PricingPlan => ({
@@ -73,22 +73,46 @@ describe('featuredOffer', () => {
     expect(featuredOffer([])).toBeNull();
     expect(featuredOffer([plan('Pro', [])])).toBeNull();
   });
+});
 
-  it('keeps the hero aligned with the duration selected on the page', () => {
-    const offer = featuredOfferForDuration([
-      plan('Basic', [[1, 100], [3, 240]]),
-      plan('Practice', [[1, 120], [6, 480]]),
-    ], 3);
+describe('the offer the page announces', () => {
+  const offered = (name: string, off: number, recommended = false) => {
+    const made = plan(name, [[1, 100], [12, 900]], recommended);
+    if (off) made.prices = made.prices.map(price => ({
+      ...price, listAmount: price.amount, amount: price.amount * (1 - off / 100), discountType: 'percentage', discountValue: off,
+    }));
+    return made;
+  };
 
-    expect(offer?.plan.name).toBe('Basic');
-    expect(offer?.price.durationMonths).toBe(3);
-    expect(offer?.savingPercent).toBe(20);
+  it('says every plan only when they all share the same offer', () => {
+    expect(runningOffer([offered('Pro', 40), offered('Basic', 40)], 12)?.text).toBe('40% off every plan');
+    expect(runningOffer([offered('Pro', 40), offered('Basic', 20)], 12)?.text).toBe('40% off Pro');
+    expect(runningOffer([offered('Pro', 40), offered('Basic', 0)], 12)?.text).toBe('40% off Pro');
+    expect(runningOffer([offered('Pro', 40)], 12)?.text).toBe('40% off Pro');
+  });
+
+  it('announces nothing when no offer is running', () => {
+    expect(runningOffer([offered('Pro', 0)], 12)).toBeNull();
+    expect(runningOffer([], 12)).toBeNull();
+  });
+
+  it('prices a plan at the length sold closest to the chosen one', () => {
+    const { prices } = plan('Pro', [[1, 100], [6, 480]]);
+    expect(priceForLength(prices, 6)?.durationMonths).toBe(6);
+    expect(priceForLength(prices, 12)?.durationMonths).toBe(6);
+    expect(priceForLength([], 12)).toBeNull();
+  });
+
+  it('counts a month as 30 days for the daily price', () => {
+    expect(perDayLabel(plan('Pro', [[12, 894]]).prices[0])).toBe('GHS 2.48');
   });
 });
 
 describe('formatting', () => {
   it('keeps a fractional rate rather than rounding it away', () => {
     expect(formatMoney('GHS', 33.333)).toBe('GHS 33.33');
+    expect(formatMoney('GHS', 89.4)).toBe('GHS 89.40');
+    expect(formatMoney('GHS', 894)).toBe('GHS 894');
   });
 
   it('says a year rather than twelve months', () => {

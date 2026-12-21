@@ -1,17 +1,11 @@
 'use client';
 
-import { useToolIcons } from '@/lib/use-tool-icons';
-import { durationLabel, formatMoney, type FeaturedOffer } from '@/lib/pricing-offer';
-
-// Space Grotesk, the display face the course pages use for their headings.
-const DISPLAY_FONT = 'var(--font-display), sans-serif';
-
-const HERO_TOOLS: { name: string; glyph: number }[] = [
-  { name: 'Claude', glyph: 36 },
-  { name: 'ChatGPT', glyph: 32 },
-  { name: 'Excel', glyph: 32 },
-  { name: 'Power BI', glyph: 32 },
-];
+import { dailyAmount, perDayLabel, priceForLength, onOffer, type FeaturedOffer, type RunningOffer } from '@/lib/pricing-offer';
+import { promotionHeading } from '@/lib/subscription-discount';
+import { offerEndsAt } from '@/lib/pricing-offer';
+import type { PricingPlan } from '@/lib/pricing-contract';
+import { useNow } from '@/lib/use-now';
+import { COLUMN, FOCUS, GOLD, INK, PRESS } from '@/components/pricing/style';
 
 function billingLabel(months: number): string {
   if (months === 1) return 'Monthly';
@@ -21,104 +15,96 @@ function billingLabel(months: number): string {
 }
 
 export interface PricingHeroProps {
-  offer: FeaturedOffer | null;
-  /** The page's best offer, whose saving the length switch names. */
+  plans: PricingPlan[];
+  offer: RunningOffer | null;
+  /** The page's best value, whose saving the length switch names. */
   bestOffer: FeaturedOffer | null;
   durationOptions: number[];
   selectedDuration: number | null;
   onSelectDuration: (months: number) => void;
   primaryColor: string;
-  /** The site's secondary accent, for the chosen length in the headline. */
+  /** The site's secondary accent, for the price in the headline. */
   accentColor: string;
-  bodyFont?: string;
+  hFont?: string;
 }
 
 export function PricingHero({
-  offer, bestOffer, durationOptions, selectedDuration, onSelectDuration, primaryColor, accentColor, bodyFont,
+  plans, offer, bestOffer, durationOptions, selectedDuration, onSelectDuration, primaryColor, accentColor, hFont,
 }: PricingHeroProps) {
-  const bFont = bodyFont ? `'${bodyFont}', sans-serif` : undefined;
-  const toolIcon = useToolIcons();
-
-  // One switch for every plan, where the choice starts. The saving rides on the length it belongs to.
-  const lengthSwitch = durationOptions.length === 2 && durationOptions[0] !== durationOptions[1] && (
-    <div role="radiogroup" aria-label="Access length" className="inline-flex gap-1 rounded-full p-1" style={{ background: 'rgba(255,255,255,0.16)' }}>
-      {durationOptions.map(option => {
-        const selected = option === selectedDuration;
-        // Hidden while an offer runs: beside "40% off", a yearly "Save 17%" read as a second discount.
-        const onOffer = Boolean(bestOffer?.price.listAmount && bestOffer.price.listAmount > bestOffer.price.amount);
-        const saving = bestOffer && !onOffer && bestOffer.price.durationMonths === option && bestOffer.savingPercent > 0 ? bestOffer.savingPercent : 0;
-        return (
-          <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onSelectDuration(option)}
-            className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors"
-            style={{ background: selected ? '#FFFFFF' : 'transparent', color: selected ? primaryColor : '#FFFFFF' }}>
-            {billingLabel(option)}
-            {saving > 0 && <span className="rounded-full px-2 py-0.5 text-[11px] font-black" style={{ background: '#F5D77A', color: '#3d2e00' }}>Save {saving}%</span>}
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  const tools = (
-    <div className="flex gap-3 lg:flex-col lg:justify-self-end">
-      {HERO_TOOLS.map(tool => {
-        const icon = toolIcon(tool.name);
-        if (!icon) return null;
-        return (
-          <span key={tool.name} title={tool.name} className="grid h-[52px] w-[52px] place-items-center rounded-full bg-white" style={{ boxShadow: '0 2px 8px rgba(16,24,40,0.20)' }}>
-            <img src={icon} alt={tool.name} className="object-contain" style={{ width: tool.glyph, height: tool.glyph }} loading="lazy" />
-          </span>
-        );
-      })}
-    </div>
-  );
-
-  if (!offer) {
-    return (
-      <section className="relative overflow-hidden" style={{ background: primaryColor, fontFamily: bFont }}>
-        <div className="relative z-10 mx-auto grid w-full max-w-6xl items-center gap-8 px-5 pb-24 pt-12 sm:px-8 sm:pb-28 sm:pt-14 lg:grid-cols-[1.3fr_1fr]">
-          <div>
-            <h1 className="text-4xl leading-[44px] font-black tracking-[-0.04em] sm:text-[45px] sm:leading-[52px]" style={{ color: '#FFFFFF', fontFamily: DISPLAY_FONT, textWrap: 'balance' }}>
-              Learn the skills you need to move your career forward
-            </h1>
-            <p className="mt-5 max-w-2xl text-base" style={{ color: 'rgba(255,255,255,0.82)' }}>
-              Start free and keep going at your own pace.
-            </p>
-            {lengthSwitch && <div className="mt-7">{lengthSwitch}</div>}
-          </div>
-          {tools}
-        </div>
-      </section>
-    );
-  }
-
-  const { price, savingPercent } = offer;
-  const saving = savingPercent > 0;
-  const promotion = Boolean(price.listAmount && price.listAmount > price.amount);
-  // The chosen length stands out in the secondary accent, so the switch visibly changes the headline.
-  const length = <span style={{ color: accentColor }}>{durationLabel(price.durationMonths)}</span>;
+  const lowest = plans
+    .map(plan => priceForLength(plan.prices, selectedDuration))
+    .filter(price => price !== null)
+    .sort((a, b) => dailyAmount(a) - dailyAmount(b))[0];
 
   return (
-    <section className="relative overflow-hidden" style={{ background: primaryColor, fontFamily: bFont }}>
-      {/* While an offer runs, the offer strip sits on the hero's bottom edge, so the hero needs less room below. */}
-      <div className={`relative z-10 mx-auto grid w-full max-w-6xl items-center gap-8 px-5 pt-12 sm:px-8 sm:pt-14 lg:grid-cols-[1.3fr_1fr] ${promotion ? 'pb-14' : 'pb-24 sm:pb-28'}`}>
-        <div>
-          <h1 className="text-4xl leading-[44px] font-black tracking-[-0.04em] sm:text-[45px] sm:leading-[52px]" style={{ color: '#FFFFFF', fontFamily: DISPLAY_FONT, textWrap: 'balance' }}>
-            {promotion
-              ? <>Get {length} of full access at a better price</>
-              : saving
-              ? <>Learn at your own pace and save {savingPercent}% over {length}</>
-              : <>Learn at your own pace with {length} of full access</>}
+    <section style={{ background: primaryColor, color: '#FFFFFF' }}>
+      <div className={`${COLUMN} pt-10 pb-[124px] min-[900px]:pt-16 min-[900px]:pb-[176px]`}>
+        <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
+          <h1 className="max-w-[700px] flex-[1_1_320px] text-[34px] leading-[1.12] font-bold tracking-[-0.035em] min-[900px]:text-[46px]" style={{ color: '#FFFFFF', fontFamily: hFont }}>
+            {lowest ? (
+              <>
+                Build job-ready data and AI skills from{' '}
+                <span className="relative inline-block whitespace-nowrap" style={{ color: accentColor }}>
+                  {perDayLabel(lowest)}
+                  <svg aria-hidden="true" viewBox="0 0 100 10" preserveAspectRatio="none" className="absolute -bottom-1.5 left-0 h-[9px] w-full overflow-visible">
+                    <path d="M2 7 C 25 1, 70 1, 98 5" fill="none" stroke={accentColor} strokeWidth="4" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  </svg>
+                </span>
+                &nbsp;a&nbsp;day
+              </>
+            ) : 'Build job-ready data and AI skills at your own pace'}
           </h1>
-          <p className="mt-5 text-base" style={{ color: 'rgba(255,255,255,0.92)' }}>
-            <span className="font-bold">{formatMoney(price.currency, price.amount)}</span>
-            <span> for {durationLabel(price.durationMonths)}</span>
-            <span style={{ color: 'rgba(255,255,255,0.70)' }}>, one payment, no automatic renewal.</span>
-          </p>
-          {lengthSwitch && <div className="mt-7">{lengthSwitch}</div>}
+
+          {durationOptions.length === 2 && (
+            <div role="radiogroup" aria-label="Length of access" className="inline-flex gap-1 rounded-lg p-1" style={{ background: 'rgba(255,255,255,0.16)' }}>
+              {durationOptions.map(option => {
+                const selected = option === selectedDuration;
+                // Hidden while an offer runs: beside "40% off", a yearly "Save 17%" read as a second discount.
+                const saving = bestOffer && !onOffer(bestOffer.price) && bestOffer.price.durationMonths === option ? bestOffer.savingPercent : 0;
+                return (
+                  <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onSelectDuration(option)}
+                    className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-5 font-bold ${PRESS} ${FOCUS}`}
+                    style={{ background: selected ? '#FFFFFF' : 'transparent', color: selected ? INK : '#FFFFFF' }}>
+                    {billingLabel(option)}
+                    {saving > 0 && <span className="rounded-[5px] px-2 text-[13px] leading-5" style={{ background: GOLD, color: '#3D2E00' }}>Save {saving}%</span>}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-        {tools}
+        {offer && <OfferBanner offer={offer} />}
       </div>
     </section>
+  );
+}
+
+function OfferBanner({ offer }: { offer: RunningOffer }) {
+  const now = useNow();
+  const end = offerEndsAt(offer.price, now);
+  const left = end !== null && now !== null ? end - now : 0;
+  const tiles = [
+    { value: Math.floor(left / 86_400_000), unit: 'days' },
+    { value: Math.floor(left / 3_600_000) % 24, unit: 'hrs' },
+    { value: Math.floor(left / 60_000) % 60, unit: 'min' },
+    { value: Math.floor(left / 1000) % 60, unit: 'sec' },
+  ];
+  return (
+    <div className="mt-9 flex items-center justify-between gap-3 rounded-[10px] px-5 py-3 min-[900px]:mt-11" style={{ background: GOLD, color: '#3D2E00' }}>
+      <p>
+        <span className="block text-sm leading-[18px] font-medium">{promotionHeading(offer.price.discountLabel, 'Offer')}</span>
+        <span className="block text-xl leading-6 font-bold">{offer.text}</span>
+      </p>
+      {end !== null && (
+        <span role="timer" aria-label={`Offer ends in ${tiles[0].value} days ${tiles[1].value} hours`} className="flex shrink-0 gap-1">
+          {tiles.map(tile => (
+            <span key={tile.unit} className="min-w-10 rounded-lg py-1 text-center tabular-nums" style={{ background: INK, color: '#FFFFFF' }}>
+              <span className="block text-[17px] leading-5 font-bold">{String(tile.value).padStart(2, '0')}</span>
+              <span className="block text-xs leading-[14px]" style={{ color: '#D0D5DD' }}>{tile.unit}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </div>
   );
 }
