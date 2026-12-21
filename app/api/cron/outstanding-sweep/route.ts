@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
       .from('cohort_payment_settings')
       .select('cohort_id, post_bootcamp_access_months, grace_period_days', { count: 'exact' })
       .order('cohort_id').range(from, to)),
-    db.from('payment_config').select('outstanding_cohort_id').eq('id', 'default').maybeSingle(),
+    db.from('payment_config').select('outstanding_cohort_id, alumni_cohort_id').eq('id', 'default').maybeSingle(),
   ]);
 
   // A failed read here is not the same as an unset cohort. Treating it as unset would sweep the
@@ -95,6 +95,7 @@ export async function POST(req: NextRequest) {
   }
 
   const outstandingCohortId: string | null = configRes.data?.outstanding_cohort_id ?? null;
+  const alumniCohortId: string | null = configRes.data?.alumni_cohort_id ?? null;
 
   const accessMonthsByCohort = new Map<string, number>();
   const graceDaysByCohort    = new Map<string, number | null>();
@@ -161,7 +162,8 @@ export async function POST(req: NextRequest) {
     // sendOverdueNotice. access_until carries the due date of the installment that caused the
     // overdue status, which is what identifies the episode.
     const email = ((student.email as string) ?? '').trim().toLowerCase();
-    if (access.access_status === 'overdue' && !student.payment_exempt && email && nextUntil) {
+    const alumnus = !!alumniCohortId && student.cohort_id === alumniCohortId;
+    if (access.access_status === 'overdue' && !student.payment_exempt && !alumnus && email && nextUntil) {
       overdueCandidates.push({
         enrollmentId: e.id,
         email,
@@ -175,6 +177,10 @@ export async function POST(req: NextRequest) {
   // when nothing they hold is unpaid, because the two restrictive statuses are preferred here.
   const cohortActions: CohortAction[] = [];
   for (const [studentId, held] of byStudent) {
+    // An alumnus's bootcamp is over and its courses are closed. An old balance stays on record
+    // (subscribing releases it), but it does not pull them back into the outstanding cohort or
+    // bring overdue notices (above).
+    if (alumniCohortId && held.cohortId === alumniCohortId) continue;
     const action = getOutstandingCohortAction({
       studentId,
       accessStatus:            held.statuses.find(s => s === 'overdue')

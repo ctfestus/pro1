@@ -30,14 +30,22 @@ describe('alumni dates', () => {
 type Write = { table: string; op: 'update' | 'upsert'; values: any; filters: [string, string, any][] };
 
 // A stand-in for the Supabase client. Reads return the table's rows, narrowed by in, is-null and
-// not-null filters; writes are recorded and succeed. The graduation function, when it moves a
-// learner, stamps moved_at on their graduation row as the real one does.
+// not-null filters, and by eq on a column the rows carry; writes are recorded and succeed. The
+// graduation functions, when they move a learner, stamp moved_at on their graduation row as the
+// real ones do, and the outstanding one adds the row when there is none.
 function fakeDb(tables: Record<string, any[]>, config: any, { content = {} as Record<string, any[]>, claimTaken = false, graduates = true } = {}) {
   const writes: Write[] = [];
   const rpcCalls: [string, any][] = [];
   const rpc = async (fn: string, args: any) => {
     rpcCalls.push([fn, args]);
-    if (graduates) for (const g of tables.bootcamp_graduations ?? []) if (g.student_id === args.p_student_id) g.moved_at = '2027-01-04T06:00:00Z';
+    const grads = (tables.bootcamp_graduations ??= []);
+    if (graduates && fn === 'graduate_outstanding_student' && !grads.some(g => g.student_id === args.p_student_id)) {
+      const s = (tables.students ?? []).find(x => x.id === args.p_student_id);
+      const c = (tables.cohorts ?? []).find(x => x.id === args.p_cohort_id);
+      grads.push({ student_id: args.p_student_id, cohort_id: args.p_cohort_id, notice_sent_at: null,
+        students: { full_name: s?.full_name, email: s?.email }, cohorts: { name: c?.name } });
+    }
+    if (graduates) for (const g of grads) if (g.student_id === args.p_student_id) g.moved_at = '2027-01-04T06:00:00Z';
     return { data: graduates, error: null };
   };
   const from = (table: string) => {
@@ -53,7 +61,7 @@ function fakeDb(tables: Record<string, any[]>, config: any, { content = {} as Re
       range: async () => {
         const rows = (tables[table] ?? []).filter((row: any) => state.filters.every(([kind, col, v]: [string, string, any]) =>
           kind === 'is' && v === null ? row[col] == null : kind === 'notnull' ? row[col] != null
-            : kind === 'in' ? v.includes(row[col]) : true));
+            : kind === 'in' ? v.includes(row[col]) : kind === 'eq' && col in row ? row[col] === v : true));
         return { data: rows, count: rows.length, error: null };
       },
       maybeSingle: async () => ({ data: config, error: null }),
@@ -222,6 +230,39 @@ describe('sweepBootcampAlumni', () => {
     expect(send).not.toHaveBeenCalled();
   });
 
+  const held = (over: any = {}) => student({ id: 'held', cohort_id: 'outstanding-1', original_cohort_id: 'boot-1', ...over });
+
+  it('moves a learner held in the outstanding cohort once access has ended, with no notice, and welcomes them', async () => {
+    const { db, writes, rpcCalls } = fakeDb({ ...base, students: [held()] }, configured);
+    const result = await sweepBootcampAlumni(db);
+    expect(result).toMatchObject({ notices: [], moved: 1, noticesSent: 0, welcomesSent: 1 });
+    expect(result.moves).toEqual([expect.objectContaining({ cohort: 'Cohort 2', fromOutstanding: true })]);
+    expect(rpcCalls).toEqual([['graduate_outstanding_student', { p_student_id: 'held', p_cohort_id: 'boot-1' }]]);
+    expect(writes).toEqual([expect.objectContaining({ table: 'bootcamp_graduations', values: { welcome_sent_at: expect.any(String) } })]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0].subject).toBe('Subscription plans are now available');
+  });
+
+  it('keeps a learner in the outstanding cohort while their access period runs', async () => {
+    const tables = {
+      cohorts: [{ id: 'boot-1', name: 'Cohort 4', end_date: '2026-09-25' }],
+      cohort_payment_settings: [{ cohort_id: 'boot-1', post_bootcamp_access_months: 3 }],
+      students: [held()],
+    };
+    const { db, rpcCalls } = fakeDb(tables, configured);
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ moves: [], moved: 0 });
+    expect(rpcCalls).toHaveLength(0);
+  });
+
+  it('leaves a held learner whose payment update failed this run, or who is being restored', async () => {
+    const { db, rpcCalls } = fakeDb({ ...base, students: [held(), held({ id: 'back' })] }, configured);
+    const result = await sweepBootcampAlumni(db, { dryRun: true, exclude: new Set(['held']), restoring: new Map([['back', 'boot-1']]) });
+    expect(result.moves).toEqual([]);
+    expect(result.skipped.map(s => s.reason)).toEqual(['payment update failed this run']);
+    expect(result.notices).toHaveLength(1);
+    expect(rpcCalls).toHaveLength(0);
+  });
+
   it('claims nothing without a mail provider, so nobody is scheduled to move', async () => {
     delete process.env.RESEND_API_KEY;
     const { db, writes } = fakeDb({ ...base, students: [student()] }, configured);
@@ -274,5 +315,22 @@ describe('migration 262', () => {
   it('makes past work readable to group participants and read-only', () => {
     expect(sql).toContain('OR (SELECT auth.uid()) = ANY (participants)');
     expect(sql).toContain('AND (public.is_bootcamp_cohort_member(a.cohort_ids) OR a.group_ids && public.my_group_ids()))');
+  });
+});
+
+describe('migration 263', () => {
+  const sql = readFileSync('migrations/263_alumni_from_outstanding.sql', 'utf8');
+  const schema = readFileSync('festman-fresh-schema.sql', 'utf8');
+
+  it('moves only a learner held for that cohort, once its access period is over', () => {
+    expect(sql).toContain('OR v_student.original_cohort_id IS DISTINCT FROM p_cohort_id');
+    expect(sql).toContain("WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';");
+    expect(sql).toContain('IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;');
+    expect(sql).toContain('UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;');
+    expect(sql).toContain("REVOKE EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) FROM PUBLIC, anon, authenticated;");
+  });
+
+  it('is mirrored in the fresh schema', () => {
+    expect(schema).toContain(sql.slice(sql.indexOf('CREATE OR REPLACE')));
   });
 });

@@ -127,6 +127,7 @@ function db(opts: {
   enrollments?: any[];
   graceDays?: number | null;
   outstandingCohort?: string | null;
+  alumniCohort?: string | null;
   configError?: { message: string };
   statusWriteError?: { message: string };
   cohortWriteError?: { message: string };
@@ -142,7 +143,7 @@ function db(opts: {
     cohort_payment_settings:{ data: [{ cohort_id: 'co1', post_bootcamp_access_months: 3, grace_period_days: opts.graceDays ?? null }], error: null },
     payment_config:         opts.configError
       ? { data: null, error: opts.configError }
-      : { data: { outstanding_cohort_id: opts.outstandingCohort === undefined ? 'out1' : opts.outstandingCohort }, error: null },
+      : { data: { outstanding_cohort_id: opts.outstandingCohort === undefined ? 'out1' : opts.outstandingCohort, alumni_cohort_id: opts.alumniCohort ?? null }, error: null },
     students:               { data: null, error: opts.cohortWriteError ?? null },
   }, (opts.episodes ?? makeEpisodes()).rpc);
 }
@@ -213,6 +214,18 @@ describe('POST /api/cron/outstanding-sweep enforcement', () => {
     const json = await (await post()).json();
     expect(json.restored).toBe(0);
     expect(json.moved).toBe(0);
+  });
+
+  it('leaves an alumnus with an old balance in the alumni cohort, and sends no overdue notice', async () => {
+    adminClientMock.mockReturnValue(db({
+      alumniCohort: 'alum1',
+      enrollments: [enrollment({ students: { ...STUDENT, cohort_id: 'alum1' } })],
+    }));
+    const json = await (await post()).json();
+    expect(json.moved).toBe(0);
+    expect(json.emailed).toBe(0);
+    expect(json.statusWritten).toBe(1);
+    expect(emailSend).not.toHaveBeenCalled();
   });
 
   it('recomputes access but moves no one when no outstanding cohort is configured', async () => {
