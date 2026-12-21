@@ -10,6 +10,7 @@ const rpc = vi.hoisted(() => vi.fn());
 const createPaystackSubscriptionCheckout = vi.hoisted(() => vi.fn());
 const createPaystackDirectCheckout = vi.hoisted(() => vi.fn());
 const settleUnfinishedCheckout = vi.hoisted(() => vi.fn());
+const assertNothingCollected = vi.hoisted(() => vi.fn());
 const createSubscriptionPaymentRequest = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api-auth', () => ({ requireUser, isAuthError: (value: any) => Boolean(value?.error) }));
@@ -19,6 +20,7 @@ vi.mock('@/lib/paystack-subscriptions', () => ({
   createPaystackSubscriptionCheckout,
   createPaystackDirectCheckout,
   settleUnfinishedCheckout,
+  assertNothingCollected,
 }));
 vi.mock('@/lib/db-subscriptions', () => ({ createSubscriptionPaymentRequest }));
 
@@ -111,11 +113,12 @@ describe('student subscription payment confirmation', () => {
   });
 
   it('reopens a cart at what the plan costs now, not what the row remembers', async () => {
+    const release = vi.fn((fn: string) => ({ data: fn === 'dismiss_paystack_cart' ? { ok: true } : true, error: null }));
     const db = makeSupabaseStub({
       paystack_subscription_transactions: {
         data: {
           student_id: 'student-1', plan_id: 'plan-1', duration_months: 3,
-          status: 'initialized', request_id: null,
+          amount: 500, currency: 'GHS', status: 'initialized', request_id: null,
         },
         error: null,
       },
@@ -133,7 +136,7 @@ describe('student subscription payment confirmation', () => {
       students: { data: { enrollment_model: null }, error: null },
       individual_subscriptions: { data: null, error: null },
       public_pricing_plans: { data: { plan_id: 'plan-1' }, error: null },
-    }, () => ({ data: true, error: null }));
+    }, release);
     createClient.mockReturnValue(db);
 
     const response = await POST(request({ action: 'resume-cart', reference: 'sub-a' }));
@@ -142,6 +145,19 @@ describe('student subscription payment confirmation', () => {
     expect(createPaystackDirectCheckout).toHaveBeenCalledWith(db, expect.objectContaining({
       planId: 'plan-1', durationMonths: 3, amount: 450, planName: 'Pro',
     }));
+    // Its Paystack link was opened at 500, so that checkout is closed the way Remove closes it.
+    expect(assertNothingCollected).toHaveBeenCalledWith(db, { reference: 'sub-a' }, 'Your');
+    expect(release).toHaveBeenCalledWith('dismiss_paystack_cart', { p_student_id: 'student-1', p_reference: 'sub-a' });
+
+    // Still open at Paystack: nothing new is opened, and the learner is not sent back to Continue.
+    createPaystackDirectCheckout.mockClear();
+    const { PaymentError } = await import('@/lib/payment-errors');
+    assertNothingCollected.mockRejectedValueOnce(new PaymentError('conflict',
+      'That checkout is still open at Paystack. Use Continue to return to it, or try Remove again after it closes.', 409));
+    const open = await POST(request({ action: 'resume-cart', reference: 'sub-a' }));
+    expect(open.status).toBe(409);
+    expect((await open.json()).error).toBe('Your earlier checkout is still open at Paystack. Try again after it closes.');
+    expect(createPaystackDirectCheckout).not.toHaveBeenCalled();
   });
 
   it('refuses to reopen a cart for a learner now on a bootcamp', async () => {
@@ -198,7 +214,7 @@ describe('student subscription payment confirmation', () => {
       createPaystackDirectCheckout.mockClear();
       const db = makeSupabaseStub({
         paystack_subscription_transactions: {
-          data: { student_id: 'student-1', plan_id: 'plan-1', duration_months: 3, status: 'initialized', request_id: null },
+          data: { student_id: 'student-1', plan_id: 'plan-1', duration_months: 3, amount: 450, currency: 'GHS', status: 'initialized', request_id: null },
           error: null,
         },
         payment_config: { data: null, error: null },
@@ -270,7 +286,7 @@ describe('student subscription payment confirmation', () => {
       paystack_subscription_transactions: {
         data: {
           student_id: 'student-1', plan_id: 'plan-1', duration_months: 3,
-          status: 'initialized', request_id: null,
+          amount: 450, currency: 'GHS', status: 'initialized', request_id: null,
         },
         error: null,
       },

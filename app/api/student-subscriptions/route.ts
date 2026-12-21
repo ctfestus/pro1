@@ -222,6 +222,23 @@ async function enforcePaystackRateLimit(
   if (data === false) throw new PaymentError('rate_limited', 'Too many payment attempts. Please wait a few minutes and try again.', 429);
 }
 
+// Closes a learner's unfinished checkout. Our own status is not evidence that nothing was paid,
+// so Paystack is asked first, and a checkout it has not finished with is refused, not cleared.
+async function releaseCart(db: ReturnType<typeof adminClient>, studentId: string, reference: string) {
+  await assertNothingCollected(db, { reference }, 'Your');
+  const { data, error } = await db.rpc('dismiss_paystack_cart', { p_student_id: studentId, p_reference: reference });
+  if (error) throw error;
+  if (data?.ok !== true) {
+    throw new PaymentError(
+      'conflict',
+      data?.status === 'not_found'
+        ? 'That checkout could not be found.'
+        : 'This payment is already being processed and cannot be cleared. Check its status instead.',
+      data?.status === 'not_found' ? 404 : 409,
+    );
+  }
+}
+
 // Return verification is the one student-triggered action that calls Paystack on every hit,
 // and the page polls it up to four times per return. The ceiling is well above normal use and
 // only exists so a loop cannot spend the whole account's Paystack API budget.
@@ -262,7 +279,7 @@ export async function POST(req: NextRequest) {
       // status and dismissal conditions, an old abandoned or already-paid reference would be
       // accepted and reopened.
       const { data: cart, error } = await db.from('paystack_subscription_transactions')
-        .select('student_id, plan_id, duration_months, status, request_id')
+        .select('student_id, plan_id, duration_months, amount, currency, status, request_id')
         .eq('reference', reference)
         .eq('status', 'initialized')
         .is('request_id', null)
@@ -306,6 +323,20 @@ export async function POST(req: NextRequest) {
           amount: effectivePrice.amount,
         }, { status: 409 });
       }
+      // The Paystack link of a cart is fixed at the price it was opened at. At a new price that
+      // checkout is closed first, the same way Remove closes it (Paystack is asked, and one in
+      // progress there is left alone), so the learner never holds two payable links.
+      const currency = String(current.currency || 'GHS').toUpperCase();
+      if (Math.round(Number(cart.amount) * 100) !== Math.round(effectivePrice.amount * 100)
+        || String(cart.currency || '').toUpperCase() !== currency) {
+        await releaseCart(db, session.id, reference).catch(err => {
+          // Remove's wording points the learner to Continue, which is where they already are.
+          if (err instanceof PaymentError && err.message.startsWith('That checkout is still open at Paystack')) {
+            throw new PaymentError('conflict', 'Your earlier checkout is still open at Paystack. Try again after it closes.', 409);
+          }
+          throw err;
+        });
+      }
       const outcome = await createPaystackDirectCheckout(db, {
         studentId: session.id,
         email: session.email,
@@ -343,22 +374,7 @@ export async function POST(req: NextRequest) {
       if (!owned || owned.student_id !== session.id) {
         throw new PaymentError('not_found', 'That checkout could not be found.', 404);
       }
-      await assertNothingCollected(db, { reference }, 'Your');
-
-      const { data, error } = await db.rpc('dismiss_paystack_cart', {
-        p_student_id: session.id,
-        p_reference: reference,
-      });
-      if (error) throw error;
-      if (data?.ok !== true) {
-        throw new PaymentError(
-          'conflict',
-          data?.status === 'not_found'
-            ? 'That checkout could not be found.'
-            : 'This payment is already being processed and cannot be cleared. Check its status instead.',
-          data?.status === 'not_found' ? 404 : 409,
-        );
-      }
+      await releaseCart(db, session.id, reference);
       return NextResponse.json({ ok: true });
     } catch (err) {
       const failure = paymentErrorResponse(err, 'Could not clear that checkout');
