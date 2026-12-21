@@ -27,7 +27,7 @@ export function ContentPicker({ options, selected, onChange, aside, note, empty,
   const term = search.trim().toLowerCase();
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4 min-w-0">
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">
         <label className="field-shell flex items-center gap-2 h-10 px-3 rounded-xl flex-1" style={{ background: C.card, boxShadow: `inset 0 0 0 1px ${C.divider}`, color: C.faint }}>
           <Search className="w-4 h-4 flex-shrink-0" />
@@ -48,7 +48,7 @@ export function ContentPicker({ options, selected, onChange, aside, note, empty,
         const groupKeys = items.map((item) => `${item.content_table}:${item.id}`);
         const allSelected = groupKeys.every((key) => selected.includes(key));
         return (
-          <div key={type.value}>
+          <div key={type.value} className="min-w-0">
             <div className="flex items-center justify-between mb-2">
               <p className="text-xs font-semibold" style={{ color: C.muted }}>
                 {type.plural}, {groupKeys.filter((key) => selected.includes(key)).length} of {items.length} selected
@@ -78,7 +78,7 @@ export function ContentPicker({ options, selected, onChange, aside, note, empty,
                     <span className="w-5 h-5 rounded-full flex-shrink-0 grid place-items-center" style={{ background: on ? P.sel : C.card, border: `1px solid ${on ? P.sel : C.divider}` }}>
                       {on && <Check className="w-3 h-3" style={{ color: P.onSel }} />}
                     </span>
-                    <span className="text-sm font-semibold truncate" style={{ color: C.text }}>{item.title}</span>
+                    <span className="min-w-0 text-sm font-semibold break-words" style={{ color: C.text }}>{item.title}</span>
                   </button>
                 );
               })}

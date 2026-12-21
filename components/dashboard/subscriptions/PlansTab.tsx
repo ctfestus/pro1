@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import type { ThemeColors } from '@/lib/theme';
 import {
-  Card, DISPLAY_FONT, IconChip, Lines, Pill, btnClass, btnSmClass, btnStyle, palette, plural,
+  Card, DISPLAY_FONT, IconChip, Lines, Pill, btnClass, btnSmClass, btnStyle, palette,
 } from './ui';
 import type { PlanSummary } from './types';
 import { ContentPicker } from './ContentPicker';
@@ -97,41 +97,32 @@ export function PlansTab({
   ] : [];
 
   return (
-    <div className="grid lg:grid-cols-[280px_minmax(0,1fr)] gap-4 items-start">
+    <div className="grid gap-4">
       <div className="grid gap-2">
-        {listed.map((item) => {
-          const selected = item.plan.id === selectedPlan?.id;
-          return (
-            <button
-              key={item.plan.id}
-              type="button"
-              onClick={() => { setPickerOpen(false); onSelect(item.plan); }}
-              aria-current={selected}
-              className="grid gap-2 p-4 rounded-2xl text-left"
-              style={{ background: C.card, boxShadow: selected ? `inset 0 0 0 2px ${P.sel}` : 'none' }}
-            >
-              <span className="flex items-center gap-2 flex-wrap text-sm font-semibold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+          {listed.map((item) => {
+            const selected = item.plan.id === selectedPlan?.id;
+            return (
+              <button
+                key={item.plan.id}
+                type="button"
+                onClick={() => { setPickerOpen(false); onSelect(item.plan); }}
+                aria-current={selected}
+                className="min-w-0 p-4 rounded-2xl text-left text-sm font-semibold break-words"
+                style={{ background: C.card, color: C.text, fontFamily: DISPLAY_FONT, boxShadow: selected ? `inset 0 0 0 2px ${P.sel}` : 'none' }}
+              >
                 {item.plan.name}
-                {item.plan.recommended && <Pill tone="gold" C={C}>Best Value</Pill>}
-              </span>
-              <span className="text-xs" style={{ color: C.muted }}>
-                {item.priceCount ? `${item.priceText}, ${plural(item.priceCount, 'price')}` : item.priceText}
-              </span>
-              <span className="flex flex-wrap gap-2">
-                {planStatus(item.plan, C)}
-                {item.offer && <Pill tone="warn" C={C}>{item.offer}</Pill>}
-                <Pill tone="mute" C={C}>{item.live} active</Pill>
-              </span>
-            </button>
-          );
-        })}
+              </button>
+            );
+          })}
+          <button type="button" onClick={onCreate} className={`${btnClass} min-h-[52px]`} style={{ ...btnStyle('sec', C), borderRadius: 16 }}>
+            <Plus className="w-4 h-4" />
+            Create plan
+          </button>
+        </div>
         {summaries.length === 0 && (
           <Card C={C}><p className="p-4 text-sm" style={{ color: C.muted }}>No plans yet. Create one to start selling access.</p></Card>
         )}
-        <button type="button" onClick={onCreate} className={btnClass} style={btnStyle('sec', C)}>
-          <Plus className="w-4 h-4" />
-          Create plan
-        </button>
         {archivedCount > 0 && (
           <label className="flex items-center gap-2 px-1 py-1 text-xs" style={{ color: C.muted }}>
             <input type="checkbox" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
@@ -268,7 +259,7 @@ export function PlansTab({
                           className="flex items-center justify-between gap-3 px-4 py-3"
                           style={index ? { borderTop: `1px solid ${C.divider}` } : undefined}
                         >
-                          <span className="text-sm font-semibold truncate" style={{ color: C.text }}>
+                          <span className="min-w-0 text-sm font-semibold break-words" style={{ color: C.text }}>
                             {titles.get(`${item.content_table}:${item.content_id}`) ?? 'Unpublished item'}
                           </span>
                           <span className="text-xs flex-shrink-0" style={{ color: C.muted }}>{type?.label ?? 'Content'}</span>
