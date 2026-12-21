@@ -47,6 +47,8 @@ describe('re-adding a released bootcamp student', () => {
         { data: { email: 'student@example.com' }, error: null },
         { data: null, error: null },
       ],
+      // Not graduated from any bootcamp: admissions may reuse the enrollment.
+      bootcamp_graduations: [{ data: [], error: null }],
       bootcamp_enrollments: [
         { data: { id: 'enrollment-1', cohort_id: enrollmentCohort, released_at: releasedAt }, error: null },
         { data: null, error: null },

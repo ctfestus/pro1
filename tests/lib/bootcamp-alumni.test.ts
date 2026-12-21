@@ -263,12 +263,18 @@ describe('sweepBootcampAlumni', () => {
     expect(rpcCalls).toHaveLength(0);
   });
 
-  it('leaves a held learner who is enrolled in another cohort for review', async () => {
-    const { db, rpcCalls } = fakeDb({ ...base, students: [held()],
-      bootcamp_enrollments: [{ id: 'e1', student_id: 'held', cohort_id: 'boot-1' }, { id: 'e2', student_id: 'held', cohort_id: 'boot-9' }] }, configured);
-    const result = await sweepBootcampAlumni(db);
-    expect(result.moves).toEqual([]);
-    expect(result.skipped.map(s => s.reason)).toEqual(['enrolled in another cohort']);
+  it('leaves a held learner who owes on another cohort, or awaits a payment review, for the team', async () => {
+    const { db, rpcCalls } = fakeDb({ ...base, students: [held(), held({ id: 'paid-in' }), held({ id: 'paid-before' })],
+      bootcamp_enrollments: [
+        { id: 'e1', student_id: 'held', cohort_id: 'boot-1', access_status: 'overdue' },
+        { id: 'e2', student_id: 'held', cohort_id: 'boot-9', access_status: 'active' },
+        { id: 'e3', student_id: 'paid-before', cohort_id: 'boot-0', access_status: 'completed' },
+      ],
+      student_payment_confirmations: [{ id: 'c1', student_id: 'paid-in', cohort_id: 'boot-1', status: 'pending' }],
+    }, configured);
+    const result = await sweepBootcampAlumni(db, { dryRun: true });
+    expect(result.skipped.map(s => s.reason)).toEqual(['owes on another cohort', 'payment confirmation awaiting review']);
+    expect(result.moves).toEqual([expect.objectContaining({ fromOutstanding: true })]);
     expect(rpcCalls).toHaveLength(0);
   });
 
@@ -345,7 +351,8 @@ describe('migration 263', () => {
     expect(sql).toContain('IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;');
     expect(sql).toContain('UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;');
     expect(sql).toContain('UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()\n   WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND released_at IS NULL;');
-    expect(sql).toContain('WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN');
+    expect(sql).toContain("AND access_status NOT IN ('completed','waived'))");
+    expect(sql).toContain("WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND status='pending') THEN");
     expect(sql).toContain("REVOKE EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) FROM PUBLIC, anon, authenticated;");
   });
 

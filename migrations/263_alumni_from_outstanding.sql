@@ -3,8 +3,9 @@
 -- 14-day notice: they move on the first daily run after the access end, and are welcomed.
 --
 -- What they still owe for that bootcamp is written off in the same transaction: its enrollment is
--- released, as subscribing does (migration 171). A learner with a live enrollment in any other
--- cohort is left where they are, for the team to review. Its payments, installments and receipts stay on record, and
+-- released, as subscribing does (migration 171). A learner is left where they are, for the team,
+-- while they still owe on an enrollment in another cohort, or while a payment confirmation they
+-- sent for this bootcamp awaits review (it may settle the balance and restore them instead). Its payments, installments and receipts stay on record, and
 -- released_at dates the write-off; every collection path (payments list, access recalculation,
 -- daily sweep, reminders, the learner's banner) already ignores a released enrollment.
 
@@ -27,7 +28,10 @@ BEGIN
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
   IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments
-             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN
+             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id
+               AND access_status NOT IN ('completed','waived'))
+     OR EXISTS (SELECT 1 FROM public.student_payment_confirmations
+                WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND status='pending') THEN
     RETURN false;
   END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;

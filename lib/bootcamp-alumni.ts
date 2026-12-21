@@ -218,11 +218,21 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   ]) : [[], []];
   const holdFrom = new Map(goingIn);
   const held = [...inOutstanding, ...movingIn.map(s => ({ ...s, cohort_id: outstandingCohortId, original_cohort_id: holdFrom.get(s.id) }))];
-  // Only that bootcamp's debt is written off. A learner with a live enrollment in another cohort
-  // is left for the team to review, as the database function also does.
-  const elsewhere = new Set((await fetchAllRowsByIds<any>(held.map(s => s.id as string), (ids, from, to) => db.from('bootcamp_enrollments')
-    .select('id, student_id, cohort_id', { count: 'exact' }).in('student_id', ids).is('released_at', null).order('id').range(from, to)))
-    .filter(e => e.cohort_id !== held.find(s => s.id === e.student_id)?.original_cohort_id).map(e => e.student_id as string));
+  // Only that bootcamp's debt is written off. As the database function does, a learner is left
+  // for the team while they owe on another cohort's enrollment, or while a payment confirmation
+  // for this bootcamp awaits review (approving it may settle the balance and restore them).
+  const heldFor = new Map(held.map(s => [s.id as string, s.original_cohort_id as string]));
+  const [otherEnrollments, pendingConfirmations] = await Promise.all([
+    fetchAllRowsByIds<any>([...heldFor.keys()], (ids, from, to) => db.from('bootcamp_enrollments')
+      .select('id, student_id, cohort_id, access_status', { count: 'exact' }).in('student_id', ids).is('released_at', null).order('id').range(from, to)),
+    fetchAllRowsByIds<any>([...heldFor.keys()], (ids, from, to) => db.from('student_payment_confirmations')
+      .select('id, student_id, cohort_id', { count: 'exact' }).in('student_id', ids).eq('status', 'pending').order('id').range(from, to)),
+  ]);
+  const owesElsewhere = new Set(otherEnrollments
+    .filter(e => e.cohort_id !== heldFor.get(e.student_id) && !['completed', 'waived'].includes(e.access_status))
+    .map(e => e.student_id as string));
+  const awaitingReview = new Set(pendingConfirmations
+    .filter(c => c.cohort_id === heldFor.get(c.student_id)).map(c => c.student_id as string));
   const fromOutstanding: Learner[] = [];
   for (const s of held) {
     const cohort = ended.get(s.original_cohort_id);
@@ -233,7 +243,8 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
     };
     const listed: Listed = { name: learner.name, email: learner.email, cohort: cohort.name };
     if (exclude?.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment update failed this run' }); continue; }
-    if (elsewhere.has(s.id)) { result.skipped.push({ ...listed, reason: 'enrolled in another cohort' }); continue; }
+    if (owesElsewhere.has(s.id)) { result.skipped.push({ ...listed, reason: 'owes on another cohort' }); continue; }
+    if (awaitingReview.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment confirmation awaiting review' }); continue; }
     fromOutstanding.push(learner);
     result.moves.push({ ...listed, fromOutstanding: true });
   }

@@ -9079,7 +9079,10 @@ BEGIN
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
   IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments
-             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN
+             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id
+               AND access_status NOT IN ('completed','waived'))
+     OR EXISTS (SELECT 1 FROM public.student_payment_confirmations
+                WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND status='pending') THEN
     RETURN false;
   END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;

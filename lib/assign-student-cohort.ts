@@ -11,6 +11,8 @@ import { activateEnrollment, createAdmissionRecord, moveEnrollmentToCohort, refr
  *   from the new cohort's dates), and a released row is
  *   reattached rather than replaced, so a re-added student is never put on a second
  *   full-fee schedule.
+ * - An enrollment for a bootcamp the student has graduated from (moved to the alumni cohort,
+ *   paid off or written off) is history: joining another bootcamp does not reuse it.
  * - Otherwise a pre-signup row for the cohort is activated, or a fresh one is created from
  *   the cohort's payment settings and activated.
  *
@@ -23,11 +25,22 @@ export async function assignStudentToCohort(
   const { studentId, cohortId } = input;
   const email = input.email.toLowerCase();
 
+  // A returning alumnus starts the new bootcamp on its own fee. Reusing the finished bootcamp's
+  // row would carry its terms over: a paid-off one would make the new bootcamp free, and a
+  // written-off one would bring the forgiven balance back. Re-adding them to the very cohort
+  // they finished still reuses its row (one enrollment per student and cohort).
+  const { data: graduations, error: graduationLookupError } = await db
+    .from('bootcamp_graduations').select('cohort_id').eq('student_id', studentId).not('moved_at', 'is', null);
+  if (graduationLookupError) throw graduationLookupError;
+  const finished = (graduations ?? []).map(g => g.cohort_id as string).filter(id => id !== cohortId);
+
   // Check if the student already has an active (post-signup) enrollment anywhere
-  const { data: anyEnrollment, error: enrollmentLookupError } = await db
+  let enrollmentLookup = db
     .from('bootcamp_enrollments')
     .select('id, cohort_id, released_at')
-    .eq('student_id', studentId)
+    .eq('student_id', studentId);
+  if (finished.length) enrollmentLookup = enrollmentLookup.not('cohort_id', 'in', `(${finished.join(',')})`);
+  const { data: anyEnrollment, error: enrollmentLookupError } = await enrollmentLookup
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
