@@ -263,6 +263,15 @@ describe('sweepBootcampAlumni', () => {
     expect(rpcCalls).toHaveLength(0);
   });
 
+  it('leaves a held learner who is enrolled in another cohort for review', async () => {
+    const { db, rpcCalls } = fakeDb({ ...base, students: [held()],
+      bootcamp_enrollments: [{ id: 'e1', student_id: 'held', cohort_id: 'boot-1' }, { id: 'e2', student_id: 'held', cohort_id: 'boot-9' }] }, configured);
+    const result = await sweepBootcampAlumni(db);
+    expect(result.moves).toEqual([]);
+    expect(result.skipped.map(s => s.reason)).toEqual(['enrolled in another cohort']);
+    expect(rpcCalls).toHaveLength(0);
+  });
+
   it('counts, on a dry run, a learner the outstanding sweep is about to move there', async () => {
     const { db } = fakeDb({ ...base, students: [student({ id: 'owes' })] }, configured);
     const result = await sweepBootcampAlumni(db, { dryRun: true, holding: new Map([['owes', 'boot-1']]) });
@@ -335,11 +344,18 @@ describe('migration 263', () => {
     expect(sql).toContain("WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';");
     expect(sql).toContain('IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;');
     expect(sql).toContain('UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;');
-    expect(sql).toContain('UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()\n   WHERE student_id=p_student_id AND released_at IS NULL;');
+    expect(sql).toContain('UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()\n   WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND released_at IS NULL;');
+    expect(sql).toContain('WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN');
     expect(sql).toContain("REVOKE EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) FROM PUBLIC, anon, authenticated;");
   });
 
+  it('claims no overdue notice for a released enrollment', () => {
+    expect(sql).toContain('  WHERE e.id = p_enrollment_id\n    AND e.released_at IS NULL\n');
+  });
+
   it('is mirrored in the fresh schema', () => {
-    expect(schema).toContain(sql.slice(sql.indexOf('CREATE OR REPLACE')));
+    const graduate = sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.graduate_outstanding_student'), sql.indexOf('-- A released enrollment is never chased'));
+    expect(schema).toContain(graduate.trim());
+    expect(schema).toContain('  WHERE e.id = p_enrollment_id\n    AND e.released_at IS NULL  -- migration 263');
   });
 });

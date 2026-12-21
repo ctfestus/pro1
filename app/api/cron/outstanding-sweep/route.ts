@@ -252,15 +252,13 @@ export async function POST(req: NextRequest) {
   // -- Alumni ---
   // After this run's access statuses and cohort moves are written, judged on the same computed
   // standing as the dry run, and before the overdue notices: a learner moved from the outstanding
-  // cohort has had their debt written off, so is not sent one (if the move failed, tomorrow's run
-  // retries both). Counts only, in the log and the
+  // cohort has had their enrollment released, and no notice is claimed for a released one
+  // (migration 263). Counts only, in the log and the
   // response: the lists name learners, and only a dry run returns them.
   let alumni: Record<string, unknown>;
-  const writtenOff = new Set<string>();
   let alumniFailed = false;
   try {
-    const { notices: _n, moves: alumniMoves, skipped: _s, ...counts } = await sweepBootcampAlumni(db, { standing, exclude: enforcementFailed });
-    for (const m of alumniMoves) if (m.fromOutstanding) writtenOff.add(m.email);
+    const { notices: _n, moves: _m, skipped: _s, ...counts } = await sweepBootcampAlumni(db, { standing, exclude: enforcementFailed });
     alumni = counts;
     alumniFailed = counts.moveFailed > 0;
   } catch (err: any) {
@@ -276,16 +274,15 @@ export async function POST(req: NextRequest) {
   // Sent one at a time rather than batched: the claim and the idempotency key are per episode,
   // and a batch would collapse them into a single all-or-nothing call.
   let emailed = 0, emailSkipped = 0, emailFailed = 0, emailFinalizedUnsent = 0, emailFinalizeFailed = 0;
-  const toNotify = overdueCandidates.filter(c => !writtenOff.has(c.email));
-  if (toNotify.length) {
+  if (overdueCandidates.length) {
     if (!process.env.RESEND_API_KEY) {
       // The move still happened; only the notice was skipped. No claim was taken, so a run made
       // once the key is configured still tells them.
-      console.warn(`[cron/outstanding-sweep] RESEND_API_KEY missing -- ${toNotify.length} overdue notice(s) not sent`);
-      emailSkipped += toNotify.length;
+      console.warn(`[cron/outstanding-sweep] RESEND_API_KEY missing -- ${overdueCandidates.length} overdue notice(s) not sent`);
+      emailSkipped += overdueCandidates.length;
     } else {
       const settings = await loadOverdueNoticeSettings();
-      for (const group of chunk(toNotify, EMAIL_CONCURRENCY)) {
+      for (const group of chunk(overdueCandidates, EMAIL_CONCURRENCY)) {
         const outcomes = await Promise.all(group.map(c => sendOverdueNotice(db, c, settings)));
         for (const outcome of outcomes) {
           if (outcome === 'sent')                 emailed++;

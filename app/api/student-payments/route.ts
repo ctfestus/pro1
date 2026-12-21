@@ -188,6 +188,7 @@ export async function POST(req: NextRequest) {
       .select('id, cohort_id')
       .eq('id', enrollmentId)
       .eq('student_id', student.id)
+      .is('released_at', null) // a released enrollment takes no further payments
       .maybeSingle();
 
     if (!enrollment) {

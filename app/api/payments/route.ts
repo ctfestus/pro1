@@ -1751,7 +1751,8 @@ export async function POST(req: NextRequest) {
         db.from('bootcamp_enrollments')
           .select('email, student_id, total_fee, paid_total')
           .eq('id', enrollmentId)
-          .single(),
+          .is('released_at', null) // a released enrollment's balance is not collected
+          .maybeSingle(),
         getTenantSettings(),
       ]);
       if (!enroll) return NextResponse.json({ error: 'Enrollment not found' }, { status: 404 });

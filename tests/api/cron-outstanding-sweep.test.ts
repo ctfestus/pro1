@@ -221,15 +221,16 @@ describe('POST /api/cron/outstanding-sweep enforcement', () => {
     expect(json.moved).toBe(0);
   });
 
-  it('sends no overdue notice to a learner the alumni step moves out of the outstanding cohort', async () => {
-    const empty = { configured: true, notices: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 1, moveFailed: 0, welcomesSent: 1, welcomesFailed: 0 };
-    vi.mocked(sweepBootcampAlumni).mockResolvedValueOnce({ ...empty, moves: [{ name: 'Ama', email: 'ama@example.com', cohort: 'Cohort 2', fromOutstanding: true }] });
-    adminClientMock.mockReturnValue(db({ enrollments: [enrollment({ students: { ...STUDENT, cohort_id: 'out1', original_cohort_id: 'co1' } })] }));
-    const json = await (await post()).json();
-    expect(json.alumni).toMatchObject({ moved: 1 });
-    expect(json.alumni).not.toHaveProperty('moves');
-    expect(json.emailed).toBe(0);
-    expect(emailSend).not.toHaveBeenCalled();
+  it('runs the alumni step before overdue notices, so a learner it releases is not chased', async () => {
+    const order: string[] = [];
+    vi.mocked(sweepBootcampAlumni).mockImplementationOnce(async () => {
+      order.push('alumni');
+      return { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
+    });
+    emailSend.mockImplementationOnce(async () => { order.push('notice'); return { data: { id: 'email-1' }, error: null }; });
+    adminClientMock.mockReturnValue(db());
+    await post();
+    expect(order).toEqual(['alumni', 'notice']);
   });
 
   it('recomputes access but moves no one when no outstanding cohort is configured', async () => {

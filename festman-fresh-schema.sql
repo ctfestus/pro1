@@ -6033,6 +6033,7 @@ BEGIN
   SET overdue_notice_claimed_at = now(),
       overdue_notice_claim_token = v_token
   WHERE e.id = p_enrollment_id
+    AND e.released_at IS NULL  -- migration 263: a released enrollment is never chased
     AND e.overdue_notice_for_due_date IS DISTINCT FROM p_due_date
     AND (
       e.overdue_notice_claimed_at IS NULL
@@ -9058,7 +9059,7 @@ REVOKE EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) FROM PUBL
 GRANT EXECUTE ON FUNCTION public.graduate_bootcamp_student(uuid,uuid) TO service_role;
 
 -- Migration 263: learners in the outstanding cohort move to alumni once their access period ends,
--- and what they owe is written off (the enrollment is released).
+-- and what they owe for that bootcamp is written off (its enrollment is released).
 CREATE OR REPLACE FUNCTION public.graduate_outstanding_student(p_student_id uuid, p_cohort_id uuid)
 RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE v_alumni uuid; v_outstanding uuid; v_student public.students%ROWTYPE; v_access_end date;
@@ -9077,9 +9078,13 @@ BEGIN
     LEFT JOIN public.cohort_payment_settings s ON s.cohort_id = c.id
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments
+             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN
+    RETURN false;
+  END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;
   UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()
-   WHERE student_id=p_student_id AND released_at IS NULL;
+   WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND released_at IS NULL;
   INSERT INTO public.bootcamp_graduations (student_id, cohort_id, moved_at)
   VALUES (p_student_id, p_cohort_id, now())
   ON CONFLICT (student_id, cohort_id) DO UPDATE SET moved_at = now()

@@ -2,8 +2,9 @@
 -- period is over. Their courses were already closed while they owed, so they are not given the
 -- 14-day notice: they move on the first daily run after the access end, and are welcomed.
 --
--- What they still owe is written off in the same transaction: the enrollment is released, as
--- subscribing does (migration 171). Its payments, installments and receipts stay on record, and
+-- What they still owe for that bootcamp is written off in the same transaction: its enrollment is
+-- released, as subscribing does (migration 171). A learner with a live enrollment in any other
+-- cohort is left where they are, for the team to review. Its payments, installments and receipts stay on record, and
 -- released_at dates the write-off; every collection path (payments list, access recalculation,
 -- daily sweep, reminders, the learner's banner) already ignores a released enrollment.
 
@@ -25,9 +26,13 @@ BEGIN
     LEFT JOIN public.cohort_payment_settings s ON s.cohort_id = c.id
    WHERE c.id = p_cohort_id AND c.cohort_kind = 'bootcamp';
   IF v_access_end IS NULL OR v_access_end >= current_date THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM public.bootcamp_enrollments
+             WHERE student_id=p_student_id AND released_at IS NULL AND cohort_id IS DISTINCT FROM p_cohort_id) THEN
+    RETURN false;
+  END IF;
   UPDATE public.students SET cohort_id=v_alumni, original_cohort_id=NULL WHERE id=p_student_id;
   UPDATE public.bootcamp_enrollments SET released_at=now(), updated_at=now()
-   WHERE student_id=p_student_id AND released_at IS NULL;
+   WHERE student_id=p_student_id AND cohort_id=p_cohort_id AND released_at IS NULL;
   INSERT INTO public.bootcamp_graduations (student_id, cohort_id, moved_at)
   VALUES (p_student_id, p_cohort_id, now())
   ON CONFLICT (student_id, cohort_id) DO UPDATE SET moved_at = now()
@@ -37,3 +42,36 @@ END;
 $$;
 REVOKE EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.graduate_outstanding_student(uuid,uuid) TO service_role;
+
+-- A released enrollment is never chased: no overdue notice is claimed for it, whichever path asks
+-- (the daily sweep, or a payment recalculation). Otherwise as in migration 181.
+CREATE OR REPLACE FUNCTION public.claim_overdue_notice(
+  p_enrollment_id uuid,
+  p_due_date date,
+  p_ttl_seconds integer DEFAULT 300,
+  p_max_attempts integer DEFAULT 5
+) RETURNS TABLE (claim_token uuid, resume_ambiguous boolean)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+DECLARE
+  v_token uuid := gen_random_uuid();
+BEGIN
+  RETURN QUERY
+  UPDATE public.bootcamp_enrollments e
+  SET overdue_notice_claimed_at = now(),
+      overdue_notice_claim_token = v_token
+  WHERE e.id = p_enrollment_id
+    AND e.released_at IS NULL
+    AND e.overdue_notice_for_due_date IS DISTINCT FROM p_due_date
+    AND (
+      e.overdue_notice_claimed_at IS NULL
+      OR e.overdue_notice_claimed_at < now() - make_interval(secs => p_ttl_seconds)
+    )
+    AND (
+      e.overdue_notice_attempted_for_due_date IS DISTINCT FROM p_due_date
+      OR e.overdue_notice_attempts < p_max_attempts
+    )
+  RETURNING v_token,
+            e.overdue_notice_send_started_for_due_date IS NOT DISTINCT FROM p_due_date;
+END;
+$$;

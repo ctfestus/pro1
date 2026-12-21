@@ -218,6 +218,11 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   ]) : [[], []];
   const holdFrom = new Map(goingIn);
   const held = [...inOutstanding, ...movingIn.map(s => ({ ...s, cohort_id: outstandingCohortId, original_cohort_id: holdFrom.get(s.id) }))];
+  // Only that bootcamp's debt is written off. A learner with a live enrollment in another cohort
+  // is left for the team to review, as the database function also does.
+  const elsewhere = new Set((await fetchAllRowsByIds<any>(held.map(s => s.id as string), (ids, from, to) => db.from('bootcamp_enrollments')
+    .select('id, student_id, cohort_id', { count: 'exact' }).in('student_id', ids).is('released_at', null).order('id').range(from, to)))
+    .filter(e => e.cohort_id !== held.find(s => s.id === e.student_id)?.original_cohort_id).map(e => e.student_id as string));
   const fromOutstanding: Learner[] = [];
   for (const s of held) {
     const cohort = ended.get(s.original_cohort_id);
@@ -228,6 +233,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
     };
     const listed: Listed = { name: learner.name, email: learner.email, cohort: cohort.name };
     if (exclude?.has(s.id)) { result.skipped.push({ ...listed, reason: 'payment update failed this run' }); continue; }
+    if (elsewhere.has(s.id)) { result.skipped.push({ ...listed, reason: 'enrolled in another cohort' }); continue; }
     fromOutstanding.push(learner);
     result.moves.push({ ...listed, fromOutstanding: true });
   }
