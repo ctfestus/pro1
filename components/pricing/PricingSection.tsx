@@ -230,6 +230,9 @@ function PlanCard({ plan, months, afterFree, now, hFont, primaryColor, busy, onB
   const otherLength = price !== null && months !== null && price.durationMonths !== months;
   const comparison = price ? comparePlanPrice(price, plan.prices) : null;
   const promotion = Boolean(price?.listAmount && price.listAmount > price.amount);
+  const saving = promotion && price?.listAmount
+    ? Math.round((1 - price.amount / price.listAmount) * 100)
+    : comparison?.savingPercent ?? 0;
   const end = offerEnd(price, now);
   // The price a day, a month counted as 30 days, always to the cent, as on the course pages.
   const perDay = price ? `${price.currency || 'GHS'} ${(price.amount / (price.durationMonths * 30)).toFixed(2)}` : '';
@@ -277,9 +280,11 @@ function PlanCard({ plan, months, afterFree, now, hFont, primaryColor, busy, onB
                 </span>{' '}
                 a day
               </span>
-              {(comparison?.savingPercent ?? 0) > 0 && (
+              {/* While an offer runs the badge shows the offer's saving, not the saving against monthly:
+                  the two side by side read as competing discounts. */}
+              {saving > 0 && (
                 <span className="rounded-full bg-white px-2 py-0.5 text-xs font-black" style={{ color: '#16A34A', boxShadow: '0 0 0 1px rgba(22,163,74,0.25)' }}>
-                  Save {comparison?.savingPercent}%
+                  Save {saving}%
                 </span>
               )}
             </p>

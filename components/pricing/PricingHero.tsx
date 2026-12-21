@@ -44,7 +44,9 @@ export function PricingHero({
     <div role="radiogroup" aria-label="Access length" className="inline-flex gap-1 rounded-full p-1" style={{ background: 'rgba(255,255,255,0.16)' }}>
       {durationOptions.map(option => {
         const selected = option === selectedDuration;
-        const saving = bestOffer && bestOffer.price.durationMonths === option && bestOffer.savingPercent > 0 ? bestOffer.savingPercent : 0;
+        // Hidden while an offer runs: beside "40% off", a yearly "Save 17%" read as a second discount.
+        const onOffer = Boolean(bestOffer?.price.listAmount && bestOffer.price.listAmount > bestOffer.price.amount);
+        const saving = bestOffer && !onOffer && bestOffer.price.durationMonths === option && bestOffer.savingPercent > 0 ? bestOffer.savingPercent : 0;
         return (
           <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onSelectDuration(option)}
             className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors"
