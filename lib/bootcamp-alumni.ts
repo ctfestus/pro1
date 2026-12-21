@@ -19,6 +19,7 @@ import { bootcampAccessEndingEmail, bootcampAlumniWelcomeEmail } from './email-t
 import { applyEmailTemplate } from './email-template-service';
 import { getTenantSettings } from './get-tenant-settings';
 import { fetchAllRows, fetchAllRowsByIds } from './fetch-all-rows';
+import { alumniOfferEndsAt } from './alumni-offer';
 
 export const ALUMNI_NOTICE_DAYS = 14;
 const DEFAULT_ACCESS_MONTHS = 3;   // the default the rest of the payments code uses
@@ -118,7 +119,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   const result: AlumniSweepResult = { configured: false, notices: [], moves: [], skipped: [], noticesSent: 0, noticesFailed: 0, moved: 0, moveFailed: 0, welcomesSent: 0, welcomesFailed: 0 };
 
   const { data: config, error: configError } = await db.from('payment_config')
-    .select('alumni_cohort_id, outstanding_cohort_id').eq('id', 'default').maybeSingle();
+    .select('alumni_cohort_id, outstanding_cohort_id, alumni_discount_percent').eq('id', 'default').maybeSingle();
   if (configError) throw configError;
   const alumniCohortId: string | null = config?.alumni_cohort_id ?? null;
   if (!alumniCohortId) return result;
@@ -287,7 +288,7 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
   if (canMail) {
     const since = new Date(Date.now() - WELCOME_RETRY_DAYS * 86400_000).toISOString();
     const pending = await fetchAllRows<any>((from, to) => db.from('bootcamp_graduations')
-      .select('student_id, cohort_id, students ( full_name, email ), cohorts ( name )', { count: 'exact' })
+      .select('student_id, cohort_id, moved_at, students ( full_name, email ), cohorts ( name )', { count: 'exact' })
       .not('moved_at', 'is', null).gte('moved_at', since).is('welcome_sent_at', null)
       .order('student_id').range(from, to));
     await inBatches(pending, async g => {
@@ -295,11 +296,18 @@ export async function sweepBootcampAlumni(db: SupabaseClient, { dryRun = false, 
       if (!email) return;
       const name = g.students?.full_name || 'there';
       const cohortName = g.cohorts?.name ?? 'bootcamp';
+      // The alumni offer, when a rate is set: 30 days from this learner's move (lib/alumni-offer).
+      const percent = Number(config?.alumni_discount_percent);
+      const offerEndsAt = alumniOfferEndsAt(g.moved_at);
+      const offer = percent > 0 && percent < 100 && Date.parse(offerEndsAt) > Date.now()
+        // The offer is open while the end instant is ahead, so the last full day is the day before.
+        ? { percent, endsOn: longDay(new Date(Date.parse(offerEndsAt) - 86400_000).toISOString().slice(0, 10)) }
+        : null;
       try {
         await mail({
           key: 'bootcamp_alumni_welcome', to: email, subject: 'Subscription plans are now available',
-          html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, branding }),
-          variables: { student_name: name, cohort_name: cohortName },
+          html: bootcampAlumniWelcomeEmail({ name, cohortName, plansUrl: `${appUrl}/student#payments`, offer, branding }),
+          variables: { student_name: name, cohort_name: cohortName, alumni_discount: offer ? `${offer.percent}%` : '', offer_end_date: offer?.endsOn ?? '' },
           idempotencyKey: `bootcamp-alumni-welcome/${g.student_id}/${g.cohort_id}`,
         });
       } catch (err: any) {

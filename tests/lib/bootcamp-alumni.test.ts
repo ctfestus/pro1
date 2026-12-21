@@ -157,6 +157,22 @@ describe('sweepBootcampAlumni', () => {
     expect(options).toEqual({ idempotencyKey: 'bootcamp-alumni-welcome/stu-1/boot-1' });
   });
 
+  it('states the alumni offer and its last day in the welcome, when a rate is set', async () => {
+    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
+    const { db } = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, { ...configured, alumni_discount_percent: 20 });
+    expect(await sweepBootcampAlumni(db)).toMatchObject({ moved: 1, welcomesSent: 1 });
+    const html = send.mock.calls[0][0].html;
+    expect(html).toContain('20% off your first payment, until 2 February 2027');
+    expect(html).toContain('you get 20% off your first subscription payment on any plan until 2 February 2027.');
+  });
+
+  it('sends the welcome without an offer when no rate is set', async () => {
+    vi.setSystemTime(new Date('2027-01-04T06:00:00Z'));
+    const { db } = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, configured);
+    await sweepBootcampAlumni(db);
+    expect(send.mock.calls[0][0].html).not.toContain('Alumni offer');
+  });
+
   it('waits until 14 days after the notice', async () => {
     vi.setSystemTime(new Date('2027-01-03T06:00:00Z'));
     const { db, writes, rpcCalls } = fakeDb({ ...base, students: [student()], bootcamp_graduations: [told()] }, configured);

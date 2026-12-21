@@ -1736,17 +1736,21 @@ export function bootcampAlumniWelcomeEmail(data: {
   name: string;
   cohortName: string;
   plansUrl: string;
+  /** The alumni offer, when one is set: percent off the first payment, and its last day. */
+  offer?: { percent: number; endsOn: string } | null;
   branding?: EmailBranding;
 }) {
-  const { name, cohortName, plansUrl, branding } = data;
+  const { name, cohortName, plansUrl, offer, branding } = data;
   const content = `
     <p style="margin:0 0 14px;"><b>Hi ${esc(name)},</b></p>
     <p style="margin:0 0 14px;">Your access to the ${esc(cohortName)} courses has closed and your account is now in the alumni cohort.</p>
     ${card(detailRows([
       { icon: 'certificate', label: 'You keep', value: 'Certificates, portfolio and submissions' },
       { icon: 'rocket-launch', label: 'Next step', value: 'Choose a subscription plan' },
+      ...(offer ? [{ icon: 'star', label: 'Alumni offer', value: `${offer.percent}% off your first payment, until ${esc(offer.endsOn)}` }] : []),
     ]))}
     <p style="margin:0 0 14px;">Subscription plans are now available to you. Choose one to continue learning.</p>
+    ${offer ? `<p style="margin:0 0 14px;">As a bootcamp alumnus, you get ${offer.percent}% off your first subscription payment on any plan until ${esc(offer.endsOn)}.</p>` : ''}
     ${cta('View plans', plansUrl)}
     ${signoff()}
   `;

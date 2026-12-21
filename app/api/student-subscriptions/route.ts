@@ -23,6 +23,7 @@ import {
   loadPlansForContent,
 } from '@/lib/subscription-plan-access';
 import { effectiveSubscriptionPrice } from '@/lib/subscription-discount';
+import { loadAlumniOffer, withAlumniOffer } from '@/lib/alumni-offer';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,7 +81,7 @@ export async function GET(req: NextRequest) {
       .select('id, student_id, plan_id, status, duration_months, amount, currency, current_period_start, current_period_end, subscription_plans!individual_subscriptions_plan_id_fkey(id,name,description,status)')
       .eq('student_id', studentId).maybeSingle();
     if (subscriptionError) throw subscriptionError;
-    const [requestsRes, optionsRes, plans, cartRes] = await Promise.all([
+    const [requestsRes, optionsRes, listedPlans, cartRes, alumniOffer] = await Promise.all([
       db.from('subscription_payment_requests')
         .select(`id, student_id, subscription_id, plan_id, plan_name, kind, duration_months, amount, currency, due_date, status, created_at, paid_at, created_by,
           subscription_payment_confirmations(id, amount, paid_at, method, reference, notes, receipt_url, status, reviewed_at, created_at)`)
@@ -105,7 +106,12 @@ export async function GET(req: NextRequest) {
         .eq('student_id', studentId).eq('status', 'initialized').is('request_id', null)
         .is('cart_dismissed_at', null).not('authorization_url', 'is', null)
         .order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      // Display only: without the offer the learner sees the plan price, and checkout applies it.
+      alumni ? loadAlumniOffer(db, studentId).catch(() => null) : Promise.resolve(null),
     ]);
+    // An alumnus inside their offer window sees it on every price, as the offer ticket the plan
+    // promotions already use; checkout charges the same figure.
+    const plans = listedPlans.map(plan => ({ ...plan, prices: plan.prices.map(price => withAlumniOffer(price, alumniOffer)) }));
     if (requestsRes.error) throw requestsRes.error;
     if (optionsRes.error) throw optionsRes.error;
 
@@ -289,7 +295,7 @@ export async function POST(req: NextRequest) {
       // given a different plan. Same checks the purchase path runs, before Paystack opens.
       await assertLearnerMayBuy(db, session.id, cart.plan_id);
 
-      const effectivePrice = effectiveSubscriptionPrice(current.amount, currentPlan);
+      const effectivePrice = withAlumniOffer(effectiveSubscriptionPrice(current.amount, currentPlan), await loadAlumniOffer(db, session.id));
       const outcome = await createPaystackDirectCheckout(db, {
         studentId: session.id,
         email: session.email,
@@ -455,12 +461,17 @@ export async function POST(req: NextRequest) {
       if (!price || price.is_active !== true || plan?.status !== 'active') {
         return NextResponse.json({ error: 'Subscription price not found' }, { status: 404 });
       }
-      const effectivePrice = effectiveSubscriptionPrice(price.amount, plan);
+      const planPrice = effectiveSubscriptionPrice(price.amount, plan);
+      const effectivePrice = withAlumniOffer(planPrice, await loadAlumniOffer(db, session.id));
       const quoteAmount = body.quotedAmount == null ? null : Number(body.quotedAmount);
       const quoteCurrency = body.quotedCurrency == null ? null : String(body.quotedCurrency).trim().toUpperCase();
+      // The public pricing page and the offer pop-up quote the plan's price without the alumni
+      // offer. An alumnus buying from there is charged the lower alumni price, never more than
+      // they were shown.
+      const quoted = (amount: number) => quoteAmount !== null && Math.round(quoteAmount * 100) === Math.round(amount * 100);
       if (
         (quoteAmount !== null && (!Number.isFinite(quoteAmount)
-          || Math.round(quoteAmount * 100) !== Math.round(effectivePrice.amount * 100)))
+          || !(quoted(effectivePrice.amount) || quoted(planPrice.amount))))
         || (quoteCurrency !== null && quoteCurrency !== String(price.currency || 'GHS').toUpperCase())
       ) {
         return NextResponse.json({

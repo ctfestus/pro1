@@ -28,6 +28,7 @@ import { pathOverviewFields } from '@/lib/path-overview';
 import { isLicenseExpired } from '@/lib/books/schema';
 import { shownPrice, type PriceRow, type ShownPrice } from '@/lib/books/pricing';
 import { CERTIFICATION_PREVIEW_COLUMNS, certificationPreviewConfig } from '@/lib/certification-preview';
+import { loadAlumniOffer, withAlumniOffer } from '@/lib/alumni-offer';
 import {
   loadPlansForContent,
   type PlanWithPrices,
@@ -296,8 +297,9 @@ export async function GET(req: NextRequest) {
       // one the learner's own plan does not open, so their plan is never the answer.
       const contentTable = CONTENT_TABLE_BY_TYPE[item.type];
       if (item.locked && contentTable) {
-        item.unlock = {
-          plans: await loadPlansForContent(
+        // The prices this learner would be charged: an alumnus inside their offer window sees it.
+        const [plans, alumniOffer] = await Promise.all([
+          loadPlansForContent(
             db,
             {
               contentTable,
@@ -305,6 +307,11 @@ export async function GET(req: NextRequest) {
             },
             { sellableOnly: true },
           ),
+          // Display only: without the offer the learner sees the plan price, and checkout applies it.
+          loadAlumniOffer(db, auth.user.id).catch(() => null),
+        ]);
+        item.unlock = {
+          plans: plans.map(plan => ({ ...plan, prices: plan.prices.map(price => withAlumniOffer(price, alumniOffer)) })),
         };
       }
 

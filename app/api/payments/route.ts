@@ -210,7 +210,7 @@ export async function GET(req: NextRequest) {
       const db = adminClient();
       const { data, error } = await db
         .from('payment_config')
-        .select('outstanding_cohort_id, alumni_cohort_id')
+        .select('outstanding_cohort_id, alumni_cohort_id, alumni_discount_percent')
         .eq('id', 'default')
         .maybeSingle();
       if (error) throw error;
@@ -1631,7 +1631,13 @@ export async function POST(req: NextRequest) {
 
   // save-payment-config -- upsert global payment behaviour settings
   if (body.action === 'save-payment-config') {
-    const { outstandingCohortId, alumniCohortId } = body;
+    const { outstandingCohortId, alumniCohortId, alumniDiscountPercent } = body;
+    // Percent off an alumnus's first subscription payment; empty turns the offer off.
+    const discount = alumniDiscountPercent === undefined || alumniDiscountPercent === null || alumniDiscountPercent === ''
+      ? null : Number(alumniDiscountPercent);
+    if (discount !== null && !(Number.isFinite(discount) && discount > 0 && discount < 100 && Math.abs(discount * 100 - Math.round(discount * 100)) < 1e-6)) {
+      return NextResponse.json({ error: 'The alumni discount must be a percentage above 0 and below 100, with at most two decimal places.' }, { status: 400 });
+    }
     try {
       if (outstandingCohortId) {
         const { data: targetCohort } = await db.from('cohorts').select('cohort_kind').eq('id', outstandingCohortId).maybeSingle();
@@ -1674,6 +1680,7 @@ export async function POST(req: NextRequest) {
         outstanding_cohort_id: outstandingCohortId || null,
         // Left as it is when a caller does not send it.
         ...(alumniCohortId === undefined ? {} : { alumni_cohort_id: alumniCohortId || null }),
+        ...(alumniDiscountPercent === undefined ? {} : { alumni_discount_percent: discount }),
         updated_at:            new Date().toISOString(),
       }, { onConflict: 'id' });
       if (error) throw error;

@@ -65,6 +65,8 @@ export function buildEmailTemplateSample(key: EmailTemplateKey, branding: EmailB
     student_name: name,
     app_name: appName,
     cohort_name: 'October Cohort',
+    alumni_discount: '20%',
+    offer_end_date: '20 January 2027',
     group_name: 'Team Horizon',
     plan_name: 'Professional Plan',
     period_start: '4 October 2026',
@@ -195,7 +197,7 @@ export function buildEmailTemplateSample(key: EmailTemplateKey, branding: EmailB
     case 'bootcamp_access_ending':
       return { subject: 'Your bootcamp access is ending', html: bootcampAccessEndingEmail({ name, cohortName: 'October Cohort', accessEndDate: '11 October 2026', dashboardUrl: appUrl, branding }), variables };
     case 'bootcamp_alumni_welcome':
-      return { subject: 'Subscription plans are now available', html: bootcampAlumniWelcomeEmail({ name, cohortName: 'October Cohort', plansUrl: paymentsUrl, branding }), variables };
+      return { subject: 'Subscription plans are now available', html: bootcampAlumniWelcomeEmail({ name, cohortName: 'October Cohort', plansUrl: paymentsUrl, offer: { percent: 20, endsOn: '20 January 2027' }, branding }), variables };
     case 'grace_period':
       return { subject: 'Your payment is overdue', html: gracePeriodWarningEmail({ name, graceEndDate: '11 October 2026', daysLeft: 3, dashboardUrl: paymentsUrl, branding }), variables };
     case 'overdue_payment':
