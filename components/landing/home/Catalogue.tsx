@@ -4,6 +4,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { ArrowRight, MonitorPlay } from '@phosphor-icons/react';
+import { FitTags } from '@/components/CardMeta';
 import { LevelBars } from '@/components/CataloguePreview';
 import { VideoBadge, WatchVideoButton } from '@/components/CoverVideoPlayer';
 import { useLandingPreview } from '@/components/landing/ProgrammeCard';
@@ -55,12 +56,7 @@ export function ToolsRow({ programmes }: { programmes: ProgrammeItem[] }) {
 }
 
 function CardTags({ tags = [] }: { tags?: string[] }) {
-  return tags.length > 0 && (
-    <span className="flex flex-wrap gap-1.5">
-      {tags.slice(0, SHOWN).map(tag => <span key={tag} className="hp-chip h-[26px] px-2.5 text-[13px]">{tag}</span>)}
-      {tags.length > SHOWN && <span className="hp-chip h-[26px] px-2.5 text-[13px]">+{tags.length - SHOWN}</span>}
-    </span>
-  );
+  return tags.length > 0 && <FitTags tags={tags} chip="hp-chip h-[26px] px-2.5 text-[13px]" />;
 }
 
 function CardLevel({ level }: { level: string }) {
@@ -169,7 +165,7 @@ export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[];
             <Cover item={item} shape="aspect-video" />
             <div className="flex flex-1 flex-col px-6 pt-[22px] pb-6">
               <h3 className="text-[21px] leading-[27px] font-bold" style={{ fontFamily: font }}>{item.role || item.title}</h3>
-              {item.company && <p className="mt-0.5 text-[15px] leading-[22px]" style={{ color: 'var(--faint)' }}>{item.company}</p>}
+              {item.level && <p className="mt-2 text-sm leading-5" style={{ color: 'var(--text)' }}><CardLevel level={item.level} /></p>}
               <div className="mt-auto grid gap-4 pt-4 pb-3.5 text-sm leading-5" style={{ color: 'var(--text)' }}>
                 <CardTags tags={item.tags} />
                 {!!item.tools?.length && (
@@ -180,7 +176,6 @@ export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[];
                     })}
                   </span>
                 )}
-                {item.level && <span className="pt-3.5" style={{ borderTop: '1px solid var(--line)' }}><CardLevel level={item.level} /></span>}
               </div>
               <Link href={landingHref(item, user)} className="hp-btn mt-1 w-full after:absolute after:inset-0" style={{ background: BLUE, color: '#FFFFFF', minHeight: 48, fontSize: 16 }}>
                 View experience<ArrowRight size={16} weight="bold" aria-hidden="true" />
