@@ -79,6 +79,8 @@ function handleRovingKeys(
 
 export interface LandingNavProps {
   appName: string;
+  /** The page's column width class; the public pages' own by default. */
+  column?: string;
   logoUrl?: string | null;
   logoDarkUrl?: string | null;
   isPageDark?: boolean;
@@ -100,6 +102,8 @@ export interface LandingNavProps {
 
 export interface LandingFooterProps {
   appName: string;
+  /** The page's column width class; the public pages' own by default. */
+  column?: string;
   isPageDark?: boolean;
   primaryColor?: string;
   fontFamily?: string;
@@ -472,7 +476,7 @@ function NavMobileMenu({ groups, hrefFor, isPageDark, fontFamily, user, publicSi
 
 export function LandingNav({
   appName, logoUrl, logoDarkUrl, isPageDark, scrolled, user, profile,
-  publicSignupEnabled, primaryColor, fontFamily, navLinks, navLinkHref, navMenuLabel,
+  publicSignupEnabled, primaryColor, fontFamily, navLinks, navLinkHref, navMenuLabel, column = 'max-w-[1240px]',
 }: LandingNavProps) {
   // When the sheet exists it carries Pricing and, signed out, the auth buttons -- so the bar drops
   // them below md rather than crowding the logo off the screen.
@@ -490,7 +494,7 @@ export function LandingNav({
           boxShadow: scrolled ? `0 2px 20px rgba(0,0,0,${isPageDark ? '0.4' : '0.09'})` : 'none',
           fontFamily,
         }}>
-        <div className={`max-w-[1240px] mx-auto ${GUTTER} h-16 flex items-center`}>
+        <div className={`${column} mx-auto ${GUTTER} h-16 flex items-center`}>
           <div className="flex items-center gap-2.5 mr-8 flex-shrink-0">
             {logoUrl || logoDarkUrl
               ? <img src={(isPageDark ? (logoDarkUrl || logoUrl) : (logoUrl || logoDarkUrl)) ?? undefined} alt={appName} className="h-10 w-auto" />
@@ -568,7 +572,7 @@ export function LandingNav({
 export function LandingFooter({
   appName, isPageDark, primaryColor, fontFamily, user, footerTagline, footerLinksHeading,
   footerLink1Label, footerLink1Url, footerLink2Label, footerLink2Url,
-  footerLink3Label, footerLink3Url, footerLink4Label, footerLink4Url, programmes,
+  footerLink3Label, footerLink3Url, footerLink4Label, footerLink4Url, programmes, column = 'max-w-[1240px]',
 }: LandingFooterProps) {
   const { publicSignupEnabled } = useTenant();
   // A link to a catalogue page (/courses) or a home page section (/#section-courses, as older saved
@@ -605,7 +609,7 @@ export function LandingFooter({
   );
   return (
       <footer style={{ background: isPageDark ? '#0D1117' : (primaryColor || '#0056D2'), fontFamily }}>
-        <div className={`max-w-[1240px] mx-auto ${GUTTER} pt-12 pb-8`}>
+        <div className={`${column} mx-auto ${GUTTER} pt-12 pb-8`}>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-8 mb-10">
             <div className="col-span-2 md:col-span-1">
               <div className="mb-2" style={{ ...M3.titleMedium, fontWeight: 800, color: 'white' }}>{appName}</div>

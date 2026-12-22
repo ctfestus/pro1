@@ -9,19 +9,21 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const page = readFileSync(join(process.cwd(), 'components/LandingPageClient.tsx'), 'utf8');
+const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
 
 describe('landing CTA button labels', () => {
-  it('never renders a config button label without a fallback', () => {
-    // The bare form is the bug: `: ctaButton}` puts an empty string next to the arrow.
-    expect(page).toContain("(ctaButton || '");
-    expect(page).not.toContain(': ctaButton}');
+  it('never renders the closing button without a label', () => {
+    expect(read('components/LandingPageClient.tsx')).toContain('siteConfig.ctaButton || SITE_DEFAULTS.ctaButton');
   });
 
-  it('skips the CTA subtext and accent line instead of rendering empty blocks', () => {
-    // These are prose, not controls, so a cleared field should collapse rather than leave a gap
-    // or a stray line break in the heading.
-    expect(page).toContain('{ctaSubtext && (');
-    expect(page).toContain('{ctaHeadingAccent && <><br />');
+  it('leaves out a banner, career or hero button that has no text', () => {
+    // These are optional, so a cleared label hides the button rather than leaving its arrow.
+    expect(read('components/landing/home/AdBanners.tsx')).toContain('{ad.ctaText && <SiteLink');
+    expect(read('components/landing/home/CareerCards.tsx')).toContain('{card.ctaText && ');
+    expect(read('components/landing/home/HomeHero.tsx')).toContain('{cta.text && (');
+  });
+
+  it('skips the closing subtext instead of rendering an empty block', () => {
+    expect(read('components/landing/home/ClosingBand.tsx')).toContain('{ctaSubtext && ');
   });
 });

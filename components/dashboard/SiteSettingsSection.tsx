@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, Loader2, Upload, X, XCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowSquareOut, CaretDown, CaretRight, CheckCircle, SpinnerGap, UploadSimple, X, XCircle } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
+import { CareerCover } from '@/components/landing/home/CareerCovers';
+import { hexOr, topSectionOf, type TopSection } from '@/lib/home-sections';
 import { resolveConfig, type SiteConfig } from '@/lib/site-templates';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { MenuSelect } from '@/components/MenuSelect';
@@ -31,8 +33,44 @@ const FONT_OPTIONS = [
   'Syne', 'DM Sans', 'Poppins', 'Montserrat', 'Raleway', 'Nunito',
 ];
 
+/** The three ways to open the home page, each with a small drawing of it. */
+const TOP_CHOICES: { value: TopSection; label: string; drawing: ReactNode }[] = [
+  { value: 'hero', label: 'Hero', drawing: <BannerDrawing bg="#1B14DF" ink="#FFFFFF" soft="#8D89EF" figure="#F5A64B" /> },
+  { value: 'ads', label: 'Ad banner cards', drawing: (
+    <span className="flex h-[46px] flex-none gap-[5px] pl-2 pt-1.5">
+      <span className="flex-1 rounded" style={{ background: '#CFE3FF' }} />
+      <span className="flex-1 rounded" style={{ background: '#F5D77A' }} />
+      <span className="w-4 rounded-l" style={{ background: '#FFDCCB' }} />
+    </span>
+  ) },
+  { value: 'ads-wide', label: 'Full-width ad banner', drawing: <BannerDrawing bg="#CFE3FF" ink="#101828" soft="#7C93B3" figure="#F29B38" /> },
+];
+
+function BannerDrawing({ bg, ink, soft, figure }: { bg: string; ink: string; soft: string; figure: string }) {
+  return (
+    <span className="flex h-[46px] flex-none items-center justify-between px-3" style={{ background: bg }}>
+      <span className="grid gap-1">
+        {([[44, 5, ink], [30, 4, soft], [20, 7, ink]] as const).map(([w, h, color]) => <span key={w} className="block rounded-sm" style={{ width: w, height: h, background: color }} />)}
+      </span>
+      <span className="h-[36px] w-[30px] self-end rounded-t-[15px]" style={{ background: figure }} />
+    </span>
+  );
+}
+
+/** Where each section of the settings sits on the page, so the preview can bring it into view. */
+const PAGE_SECTION: Record<string, string> = {
+  hero: 'section-top', ads: 'section-top', careers: 'section-careers', 'mid-ads': 'section-offers', closing: 'section-closing',
+};
+
+const LINK_HINT = 'A page on this site, such as /learning-paths, or a full address on another website, starting with https://. Other websites open in a new tab. Leave blank to hide the button.';
+
 // --- Live preview ---
-function SitePreview({ config, action, C }: { config: Record<string, string>; action: ReactNode; C: ThemeColors }) {
+function SitePreview({ config, show, action, C }: {
+  config: Record<string, string>;
+  /** The section to bring into view: a new object each time one is opened or switched on. */
+  show: { id: string } | null;
+  action: ReactNode; C: ThemeColors;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const iframeRef    = useRef<HTMLIFrameElement>(null);
   const [scale, setScale]           = useState(1);
@@ -59,6 +97,13 @@ function SitePreview({ config, action, C }: { config: Record<string, string>; ac
       window.location.origin,
     );
   }, [config, ready]);
+
+  // After the settings above have reached the page, so a section just switched on is there to find.
+  useEffect(() => {
+    if (!show) return;
+    const timer = setTimeout(() => iframeRef.current?.contentWindow?.postMessage({ type: 'preview-section', id: show.id }, window.location.origin), 80);
+    return () => clearTimeout(timer);
+  }, [show]);
 
   const iframeH = scale > 0 ? Math.ceil(containerH / scale) : containerH;
 
@@ -107,10 +152,17 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
   const [msg, setMsg]           = useState<{ ok: boolean; text: string } | null>(null);
   const [panelOpen, setPanelOpen] = useState(true);
   const [uploading, setUploading] = useState<string | null>(null);
-  const [openSections, setOpenSections] = useState<Set<string>>(new Set(['brand', 'type', 'hero']));
-  const toggleSec = (id: string) => setOpenSections(prev => {
-    const s = new Set(prev); s.has(id) ? s.delete(id) : s.add(id); return s;
-  });
+  // One section, and one card inside it, is open at a time.
+  const [openSection, setOpenSection] = useState('');
+  const [openCard, setOpenCard] = useState('');
+  const [show, setShow] = useState<{ id: string } | null>(null);
+  const reveal = (section: string) => { if (PAGE_SECTION[section]) setShow({ id: PAGE_SECTION[section] }); };
+  const toggleSec = (id: string) => {
+    const opening = openSection !== id;
+    setOpenSection(opening ? id : '');
+    setOpenCard('');
+    if (opening) reveal(id);
+  };
 
   useEffect(() => {
     fetch('/api/site-settings')
@@ -133,10 +185,22 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
     setConfig(prev => ({ ...prev, [key]: value }));
   };
 
+  // The hero and the ad banner take the same place, so choosing one switches the other off.
+  const chooseTop = (choice: TopSection) => {
+    setConfig(prev => ({
+      ...prev,
+      showHero: choice === 'hero' ? '1' : '',
+      hideAdBanner: choice === 'ads' || choice === 'ads-wide' ? '' : '1',
+      ...(choice === 'ads' || choice === 'ads-wide' ? { adBannerFullWidth: choice === 'ads-wide' ? '1' : '' } : {}),
+    }));
+    reveal('hero');
+  };
+
   // What the landing page actually shows: saved values over the template's defaults. Fields read
   // from this so a default the admin never touched is visible and editable, not a placeholder that
   // looks empty while the live page renders it. Edits still go to `config`, which is what is saved.
   const view = resolveConfig(config as Partial<SiteConfig>) as Record<string, string>;
+  const top = topSectionOf(view as SiteConfig);
 
   const handleSave = async () => {
     setSaving(true);
@@ -174,7 +238,7 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
     <div>
       <Label C={C}>{label}</Label>
       <input type="text" value={view[key] ?? ''} onChange={e => set(key, e.target.value)}
-        placeholder={placeholder} className={FIELD} style={inputStyle(C)} />
+        aria-label={label} placeholder={placeholder} className={FIELD} style={inputStyle(C)} />
       {hint && <Hint C={C}>{hint}</Hint>}
     </div>
   );
@@ -205,41 +269,42 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
     <div>
       <Label C={C}>{label}</Label>
       <textarea value={view[key] ?? ''} onChange={e => set(key, e.target.value)}
-        placeholder={placeholder} rows={rows} className={`${FIELD} resize-none`} style={inputStyle(C)} />
+        aria-label={label} placeholder={placeholder} rows={rows} className={`${FIELD} resize-none`} style={inputStyle(C)} />
       {hint && <Hint C={C}>{hint}</Hint>}
     </div>
   );
 
-  const imgUpload = (key: string, label: string, hint?: string) => {
+  /** An image field: the picture as it will sit (whole on its colour, or cropped), and its upload button. */
+  const imgUpload = (key: string, label: string, hint?: string, { bg, empty }: { bg?: string; empty?: ReactNode } = {}) => {
     const url = view[key] ?? '';
     const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
       setUploading(key);
       try {
-        const uploaded = await uploadToCloudinary(file, 'site-assets');
-        set(key, uploaded);
-      } catch {}
+        set(key, await uploadToCloudinary(file, 'site-assets'));
+      } catch {
+        setMsg({ ok: false, text: 'The image could not be uploaded. Please try again.' });
+      }
       setUploading(null);
       e.target.value = '';
     };
     return (
-      <div className="grid gap-2">
+      <div>
         <Label C={C}>{label}</Label>
-        {url && (
-          <div className="relative rounded-[10px] overflow-hidden" style={{ height: 90 }}>
-            <img src={url} alt="" className="w-full h-full object-cover" />
-            <button type="button" onClick={() => set(key, '')} aria-label={`Remove ${label.toLowerCase()}`}
-              className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center"
-              style={{ background: 'rgba(0,0,0,0.55)' }}>
-              <X className="w-3 h-3 text-white" />
-            </button>
+        {(url || empty) && (
+          <div className="relative mb-2.5 aspect-[16/10] overflow-hidden rounded-[10px]" style={{ background: bg }}>
+            {url ? <>
+              <img src={url} alt="" className={`absolute inset-0 h-full w-full ${bg ? 'object-contain object-bottom pt-3' : 'object-cover'}`} />
+              <button type="button" onClick={() => set(key, '')} aria-label={`Remove ${label.toLowerCase()}`}
+                className="absolute right-2.5 top-2.5 grid h-8 w-8 place-items-center rounded-full" style={{ background: 'rgba(0,0,0,0.6)', color: '#FFFFFF' }}>
+                <X size={14} weight="bold" />
+              </button>
+            </> : empty}
           </div>
         )}
         <label className={`${btnSmClass} w-fit cursor-pointer`} style={btnStyle('sec', C)}>
-          {uploading === key
-            ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            : <Upload className="w-3.5 h-3.5" />}
+          {uploading === key ? <SpinnerGap size={16} className="animate-spin" /> : <UploadSimple size={16} weight="bold" />}
           {url ? 'Replace image' : 'Upload image'}
           <input type="file" accept="image/*" className="sr-only" onChange={handleFile} disabled={!!uploading} />
         </label>
@@ -267,54 +332,65 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
     <SwitchRow C={C} title="Show this section" sub="Hiding it keeps what you entered for later." on={view[key] !== '1'} onChange={on => set(key, on ? '' : '1')} />
   );
 
-  // Ad-card header with its own show switch -- hiding keeps the card's content for later
-  const cardHead = (n: string, key: string) => {
-    const hidden = view[key] === '1';
-    return (
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm font-semibold flex items-center gap-2" style={{ color: C.text }}>
-          Card {n}{hidden && <Pill tone="mute" C={C}>Hidden</Pill>}
-        </p>
-        <Switch on={!hidden} onChange={on => set(key, on ? '' : '1')} label={`Show card ${n}`} C={C} />
+  // Whether an ad card's image sits beside its text or fills the card.
+  const imgLayout = (key: string) => (
+    <div>
+      <Label C={C}>Image position</Label>
+      <div className="flex gap-2" role="group" aria-label="Image position">
+        {([['side', 'Beside the text'], ['', 'Fill the card']] as const).map(([val, lbl]) => {
+          const active = view[key] === val;
+          return (
+            <button key={lbl} type="button" aria-pressed={active} onClick={() => set(key, val)}
+              className="h-10 flex-1 rounded-[10px] px-3 text-xs font-semibold"
+              style={active ? { background: P.sel, color: P.onSel } : { background: C.card, color: C.muted, boxShadow: `inset 0 0 0 1px ${C.divider}` }}>
+              {lbl}
+            </button>
+          );
+        })}
       </div>
-    );
-  };
+    </div>
+  );
 
-  // Ad-card image layout toggle -- only shown once an image is uploaded
-  const imgLayout = (key: string) => {
+  const Caret = ({ open }: { open: boolean }) => (open ? <CaretDown size={16} weight="bold" /> : <CaretRight size={16} weight="bold" />);
+
+  // A section of the settings card that folds open and shut. One the page can do without has its
+  // switch in the header; hiding it keeps what was entered.
+  const Sec = (id: string, label: string, preview: ReactNode, children: ReactNode, shown?: { on: boolean; onChange: (on: boolean) => void }) => {
+    const open = openSection === id;
     return (
-      <div>
-        <Label C={C}>Image layout</Label>
-        <div className="flex gap-2" role="group" aria-label="Image layout">
-          {([['', 'Full background'], ['side', 'Beside text']] as const).map(([val, lbl]) => {
-            const active = (view[key] || '') === val;
-            return (
-              <button key={val || 'cover'} type="button" aria-pressed={active} onClick={() => set(key, val)}
-                className="flex-1 h-9 px-3 rounded-[10px] text-xs font-semibold"
-                style={active ? { background: P.sel, color: P.onSel } : { background: C.card, color: C.muted, boxShadow: `inset 0 0 0 1px ${C.divider}` }}>
-                {lbl}
-              </button>
-            );
-          })}
+      <div style={{ borderTop: `1px solid ${C.divider}` }}>
+        <div className="flex items-center gap-2.5 pl-5 pr-3">
+          <button type="button" onClick={() => toggleSec(id)} aria-expanded={open} className="flex min-h-14 flex-1 items-center gap-3 text-left text-base font-semibold" style={{ color: C.text }}>
+            <span className="flex-1">{label}</span>
+            {preview && <span className="flex items-center gap-1">{preview}</span>}
+          </button>
+          {shown && !shown.on && <Pill tone="mute" C={C}>Hidden</Pill>}
+          {shown && <Switch on={shown.on} onChange={on => { shown.onChange(on); reveal(id); }} label={`Show ${label.toLowerCase()}`} C={C} />}
+          <button type="button" onClick={() => toggleSec(id)} aria-label={`${open ? 'Close' : 'Open'} ${label.toLowerCase()}`} className="grid h-11 w-8 flex-shrink-0 place-items-center" style={{ color: C.muted }}>
+            <Caret open={open} />
+          </button>
         </div>
-        <Hint C={C}>Beside text: image sits on the right (desktop) or bottom (mobile) with the background colour showing.</Hint>
+        {open && <div className="px-5 pb-5 grid gap-4 min-w-0">{children}</div>}
       </div>
     );
   };
+  const hiddenBy = (key: string) => ({ on: view[key] !== '1', onChange: (on: boolean) => set(key, on ? '' : '1') });
 
-  // A section of the settings card that folds open and shut.
-  const Sec = (id: string, label: string, preview: ReactNode, children: ReactNode) => {
-    const open = openSections.has(id);
+  // One card inside a section: its number and headline, its own switch, and its fields when open.
+  const cardFields = (prefix: string, hideKey: string, n: number, fields: ReactNode) => {
+    const id = `${prefix}${n}`, open = openCard === id, on = view[hideKey] !== '1';
     return (
-      <div style={id === 'brand' ? undefined : { borderTop: `1px solid ${C.divider}` }}>
-        <button type="button" onClick={() => toggleSec(id)} aria-expanded={open} className="w-full flex items-center gap-3 px-5 py-4 text-left">
-          <span className="flex-1 text-base font-semibold" style={{ color: C.text }}>{label}</span>
-          {preview && <span className="flex items-center gap-1">{preview}</span>}
-          <span className="w-8 h-8 rounded-[10px] grid place-items-center flex-shrink-0" style={{ color: C.muted }}>
-            {open ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-          </span>
-        </button>
-        {open && <div className="px-5 pb-5 grid gap-4 min-w-0">{children}</div>}
+      <div key={id} className="pt-3" style={{ borderTop: `1px solid ${C.divider}` }}>
+        <div className="flex items-center gap-2.5">
+          <button type="button" aria-expanded={open} onClick={() => setOpenCard(open ? '' : id)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 text-left text-sm font-semibold" style={{ color: C.text }}>
+            <span className="flex-shrink-0" style={{ color: C.muted }}><Caret open={open} /></span>
+            <span className="flex-shrink-0">Card {n}</span>
+            <span className="truncate font-normal" style={{ color: C.muted }}>{view[`${id}Title`]}</span>
+          </button>
+          {!on && <Pill tone="mute" C={C}>Hidden</Pill>}
+          <Switch on={on} onChange={next => set(hideKey, next ? '' : '1')} label={`Show card ${n}`} C={C} />
+        </div>
+        {open && <div className="grid gap-4 pt-2 pb-1">{fields}</div>}
       </div>
     );
   };
@@ -326,20 +402,32 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
   const Sub = (t: string) => (
     <p className="text-sm font-semibold pt-4 -mb-1" style={{ color: C.text, borderTop: `1px solid ${C.divider}` }}>{t}</p>
   );
-  // One ad card's fields, under a hairline
-  const adCard = (prefix: 'ad' | 'midAd', hideKey: string, n: string, label: string) => (
-    <div key={n} className="grid gap-4 pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-      {cardHead(n, hideKey)}
-      {tf(`${prefix}${n}Label`,       'Badge label',       label)}
-      {tf(`${prefix}${n}Title`,       'Headline',          'Start your learning journey today')}
-      {taf(`${prefix}${n}Description`,'Description',       'Short description text', undefined, 2)}
-      {tf(`${prefix}${n}CtaText`,     'Button text',       'Get started free')}
-      {tf(`${prefix}${n}CtaUrl`,      'Button link',       '/auth?mode=signup')}
-      {cf(`${prefix}${n}BgColor`,     'Background colour', '#0056D2')}
-      {imgUpload(`${prefix}${n}BgImage`, 'Image', 'Optional. Choose how it displays below.')}
-      {view[`${prefix}${n}BgImage`] && imgLayout(`${prefix}${n}ImageLayout`)}
-    </div>
-  );
+  const buttonFields = (id: string, textLabel = 'Button text', linkLabel = 'Button link', linkHint = LINK_HINT) => <>
+    {tf(`${id}CtaText`, textLabel, 'Get started')}
+    {tf(`${id}CtaUrl`, linkLabel, '/courses', linkHint)}
+  </>;
+  const adCard = (prefix: 'ad' | 'midAd', hideKey: string, n: number) => {
+    const id = `${prefix}${n}`;
+    return cardFields(prefix, hideKey, n, <>
+      {tf(`${id}Label`, 'Badge label', 'New')}
+      {tf(`${id}Title`, 'Headline', 'Start your learning journey')}
+      {taf(`${id}Description`, 'Description', 'One or two short sentences', undefined, 2)}
+      {buttonFields(id)}
+      {cf(`${id}BgColor`, 'Background colour', '#CFE3FF', 'The text turns white by itself on a dark colour.')}
+      {imgUpload(`${id}BgImage`, 'Image', 'Optional. A photo with its background removed works best beside the text.', { bg: view[`${id}ImageLayout`] === 'side' ? hexOr(view[`${id}BgColor`], '#CFE3FF') : undefined })}
+      {view[`${id}BgImage`] && imgLayout(`${id}ImageLayout`)}
+    </>);
+  };
+  const careerCard = (n: number) => {
+    const id = `career${n}`;
+    return cardFields('career', `hideCareer${n}`, n, <>
+      {imgUpload(`${id}Image`, 'Cover image', 'Landscape, 1600 x 1000 pixels or larger. Without an image, the card shows the built-in picture.', { empty: <CareerCover n={n} /> })}
+      {tf(`${id}Title`, 'Career', 'Data analyst')}
+      {taf(`${id}Description`, 'Description', 'What the role involves, in one sentence', undefined, 2)}
+      {tf(`${id}Skills`, 'Skills', 'Excel, SQL, Power BI', 'Separate each skill with a comma.')}
+      {buttonFields(id)}
+    </>);
+  };
 
   const handleOpenPreview = () => {
     try { localStorage.setItem('_site_preview', JSON.stringify({ config })); } catch {}
@@ -348,7 +436,7 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
 
   if (loading) return (
     <div className="flex items-center justify-center py-20">
-      <Loader2 className="w-5 h-5 animate-spin" style={{ color: C.faint }} />
+      <SpinnerGap className="w-5 h-5 animate-spin" style={{ color: C.faint }} />
     </div>
   );
 
@@ -359,17 +447,17 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
       <PageHeader C={C} title="Site" sub="The public landing page: colours, fonts and each section. The preview updates as you type."
         actions={<>
           <button type="button" onClick={handleOpenPreview} className={btnClass} style={btnStyle('sec', C)}>
-            <ExternalLink className="w-4 h-4" /> Open in new tab
+            <ArrowSquareOut className="w-4 h-4" /> Open in new tab
           </button>
           <button type="button" onClick={handleSave} disabled={saving} className={btnClass} style={btnStyle('pri', C)}>
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />}Save changes
+            {saving && <SpinnerGap className="w-4 h-4 animate-spin" />}Save changes
           </button>
         </>} />
 
       {msg && (
         <div role={msg.ok ? 'status' : 'alert'} className="rounded-2xl px-4 py-3 text-sm flex items-center gap-3"
           style={msg.ok ? { background: C.successBg, color: C.successText, border: `1px solid ${C.successBorder}` } : { background: C.errorBg, color: C.errorText, border: `1px solid ${C.errorBorder}` }}>
-          {msg.ok ? <CheckCircle2 className="w-4 h-4 flex-shrink-0" /> : <XCircle className="w-4 h-4 flex-shrink-0" />}
+          {msg.ok ? <CheckCircle className="w-4 h-4 flex-shrink-0" /> : <XCircle className="w-4 h-4 flex-shrink-0" />}
           <span className="flex-1">{msg.text}</span>
         </div>
       )}
@@ -380,76 +468,71 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
       <div style={{ width: panelOpen ? 420 : 0, overflow: 'hidden', flexShrink: 0, transition: 'width 0.25s ease' }}>
         <Card C={C} className="pb-1" style={{ width: 420 }}>
 
-        {/* Brand and style */}
-        {Sec('brand', 'Brand and style',
-          <>{Dot('primaryColor','#0056D2')}{Dot('accentColor','#ff9933')}</>,
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              {cf('primaryColor', 'Primary colour', '#0056D2', 'Nav, hero, buttons.')}
-              {cf('accentColor',  'Accent colour',  '#ff9933', 'Highlights, icons, links.')}
-            </div>
-            {cf('pathCardColor', 'Learning path cards', '#3E93FF', 'Button colour on every learning path card; the card is a pale tint of it.')}
-            <SwitchRow C={C} title="Dark mode" sub="Switches the landing page to a dark background." on={view.siteDarkMode === '1'}
-              onChange={on => set('siteDarkMode', on ? '1' : '')} />
-          </>
-        )}
+        {/* What opens the page */}
+        <div className="px-5 pb-5 pt-[18px]">
+          <h2 className="text-base font-semibold" style={{ color: C.text }}>Top of the homepage</h2>
+          <p className="mt-0.5 text-xs" style={{ color: C.muted }}>Choose what visitors see first.</p>
+          <div className="mt-3.5 grid grid-cols-3 gap-2" role="group" aria-label="Top of the homepage">
+            {TOP_CHOICES.map(({ value, label, drawing }) => {
+              const on = top === value;
+              return (
+                <button key={label} type="button" aria-pressed={on} onClick={() => chooseTop(value)} className="flex flex-col rounded-xl p-2 text-left transition-shadow"
+                  style={{ boxShadow: on ? `0 0 0 2px ${P.sel}` : `0 0 0 1px ${C.divider}` }}>
+                  <span aria-hidden="true" className="flex h-[72px] w-full flex-col gap-1.5 overflow-hidden rounded-[7px] bg-white pb-1.5" style={{ boxShadow: '0 0 0 1px rgba(0,0,0,0.06)' }}>
+                    {drawing}
+                    <span className="flex flex-1 gap-[5px] px-2">{[0, 1, 2].map(i => <span key={i} className="flex-1 rounded-[3px]" style={{ background: '#E8ECF1' }} />)}</span>
+                  </span>
+                  <span className="px-0.5 pb-0.5 pt-2 text-[13px] font-semibold leading-[18px]" style={{ color: C.text }}>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
-        {Sec('type', 'Typography',
-          <></>,
-          <>
-            {fontPicker('headingFont', 'Heading font', 'Lato')}
-            {fontPicker('bodyFont', 'Body font', 'Inter')}
-          </>
-        )}
+        {Sec('hero', 'Hero', null, <>
+          <p className="-mt-1 text-xs" style={{ color: C.muted }}>One message and one picture. Turning this on turns the ad banner cards off.</p>
+          {tf('heroHeading', 'Headline', 'Learn data and AI skills by doing the work')}
+          {taf('heroSubtitle', 'Subtitle', 'One or two sentences about what learners get')}
+          {buttonFields('hero', 'Main button text', 'Main button link')}
+          {tf('heroCta2Text', 'Second button text', 'View courses')}
+          {tf('heroCta2Url', 'Second button link', '/courses', 'Leave blank to hide the second button.')}
+          {cf('heroBgColor', 'Background colour', '#1B14DF', 'The text turns white by itself on a dark colour.')}
+          {imgUpload('heroPicture', 'Picture', 'A photo with its background removed works best. Without a picture, the text takes the full width.', { bg: hexOr(view.heroBgColor, '#1B14DF') })}
+          {tf('heroPictureLabel', 'Label on the picture', 'Certificate earned', 'Leave blank to hide the label.')}
+          {tf('heroPictureLabel2', 'Second line of the label', 'Learning path completed')}
+        </>, { on: top === 'hero', onChange: on => chooseTop(on ? 'hero' : null) })}
 
-        {/* Headline: not shown on the page itself, which opens on the ad banner */}
-        {Sec('hero', 'Headline',
-          <></>,
-          <>
-            <p className="-mt-2 text-xs" style={{ color: C.muted }}>Used for the browser tab, search results and link previews, and read out by screen readers. Leave blank to use the platform name.</p>
-            {tf('heroTitle',       'Headline',        'Build skills that move your career forward')}
-            {tf('heroTitleAccent', 'Headline accent', 'Learn at your own pace.', 'Second line on link previews.')}
-          </>
-        )}
+        {Sec('ads', 'Ad banner cards', null, <>
+          <p className="-mt-1 text-xs" style={{ color: C.muted }}>Up to three offers that visitors can move through. Turning these on turns the hero off.</p>
+          <SwitchRow C={C} title="Full-width banner" sub="Shows one offer at a time, from edge to edge. Off shows separate cards."
+            on={view.adBannerFullWidth === '1'} onChange={on => set('adBannerFullWidth', on ? '1' : '')} />
+          {[1, 2, 3].map(n => adCard('ad', `hideAd${n}`, n))}
+        </>, { on: top === 'ads' || top === 'ads-wide', onChange: on => chooseTop(on ? (view.adBannerFullWidth === '1' ? 'ads-wide' : 'ads') : null) })}
 
-        {Sec('pricing', 'Pricing page',
-          <></>,
-          <>
-            {imgUpload('heroImageUrl', 'Picture', 'Shown beside the closing message at the bottom of the pricing page. Leave blank to let the message fill the width.')}
-          </>
-        )}
+        {Sec('careers', 'Career cards', null, <>
+          {tf('careersHeading', 'Section heading', 'What do you want to become?')}
+          {taf('careersSubtitle', 'Subtitle', 'One sentence under the heading', undefined, 2)}
+          {[1, 2, 3].map(careerCard)}
+        </>, hiddenBy('hideCareers'))}
 
-        {Sec('c-ads', 'Ad banner cards',
-          <></>,
-          <>
-            {Vis('hideAdBanner')}
-            <SwitchRow C={C} title="Full-width banner" sub="Edge-to-edge image banner with a white text panel on the left. Off shows contained cards."
-              on={view.adBannerFullWidth === '1'} onChange={on => set('adBannerFullWidth', on ? '1' : '')} />
-            {(['1','2','3'] as const).map(n => adCard('ad', `hideAd${n}`, n, n === '1' ? 'New' : n === '2' ? 'Featured' : 'Popular'))}
-          </>
-        )}
+        {Sec('mid-ads', 'Mid-page ad banner', null, <>
+          <p className="-mt-1 text-xs" style={{ color: C.muted }}>Two cards side by side, under the learning paths.</p>
+          {[1, 2].map(n => adCard('midAd', `hideMidAd${n}`, n))}
+        </>, hiddenBy('hideMidAdBanner'))}
 
-        {Sec('c-mid-ads', 'Mid-page ad banner',
-          <></>,
-          <>
-            {Vis('hideMidAdBanner')}
-            <p className="text-xs" style={{ color: C.muted }}>Two cards shown between Learning paths and Virtual experiences.</p>
-            {(['1','2'] as const).map(n => adCard('midAd', `hideMidAd${n}`, n, n === '1' ? 'Trending' : 'Free'))}
-          </>
-        )}
-
-        {Sec('c-closing-cta', 'Closing call to action',
+        {Sec('closing', 'Closing call to action',
           <></>,
           <>
             {Vis('hideCta')}
             {tf('ctaHeading',       'Heading',        'Start with one course.')}
-            {tf('ctaHeadingAccent', 'Heading accent', 'Build from there.', 'Shown in the accent colour on its own line.')}
-            {taf('ctaSubtext',      'Subtext',        'Create an account to save your progress, collect credentials and pick up where you left off.', undefined, 3)}
+            {tf('ctaHeadingAccent', 'Heading, second sentence', 'Build from there.')}
+            {taf('ctaSubtext',      'Subtext',        'Create an account to save your progress, earn certificates and continue where you left off.', undefined, 3)}
             {tf('ctaButton',        'Button text',    'Create free account')}
+            {imgUpload('ctaImage', 'Picture', 'Optional. A photo with its background removed works best.', { bg: '#F5D77A' })}
           </>
         )}
 
-        {Sec('c-footer', 'Footer',
+        {Sec('footer', 'Footer',
           <></>,
           <>
             {tf('footerTagline', 'Tagline', 'One line about your platform')}
@@ -468,12 +551,50 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
           </>
         )}
 
+        {/* Brand and style */}
+        {Sec('brand', 'Brand and style',
+          <>{Dot('primaryColor','#0056D2')}{Dot('accentColor','#ff9933')}</>,
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              {cf('primaryColor', 'Primary colour', '#0056D2', 'Footer and certificates.')}
+              {cf('accentColor',  'Accent colour',  '#ff9933', 'Highlights on certificates.')}
+            </div>
+            <SwitchRow C={C} title="Dark mode" sub="Switches the landing page to a dark background." on={view.siteDarkMode === '1'}
+              onChange={on => set('siteDarkMode', on ? '1' : '')} />
+          </>
+        )}
+
+        {Sec('type', 'Typography',
+          <></>,
+          <>
+            {fontPicker('headingFont', 'Heading font', 'Lato')}
+            {fontPicker('bodyFont', 'Body font', 'Inter')}
+          </>
+        )}
+
+        {/* Headline: not shown on the page itself */}
+        {Sec('headline', 'Headline',
+          <></>,
+          <>
+            <p className="-mt-2 text-xs" style={{ color: C.muted }}>Used for the browser tab, search results and link previews, and read out by screen readers. Leave blank to use the platform name.</p>
+            {tf('heroTitle',       'Headline',        'Build skills that move your career forward')}
+            {tf('heroTitleAccent', 'Headline accent', 'Learn at your own pace.', 'Second line on link previews.')}
+          </>
+        )}
+
+        {Sec('pricing', 'Pricing page',
+          <></>,
+          <>
+            {imgUpload('heroImageUrl', 'Picture', 'Shown beside the closing message at the bottom of the pricing page. Leave blank to let the message fill the width.')}
+          </>
+        )}
+
         </Card>
       </div>
 
       {/* ---- Preview pane ---- */}
       <div className="flex-1 min-w-0 sticky top-4">
-        <SitePreview config={config} C={C}
+        <SitePreview config={config} show={show} C={C}
           action={
             <button type="button" onClick={() => setPanelOpen(v => !v)} className={btnSmClass} style={btnStyle('sec', C)}>
               {panelOpen
@@ -491,14 +612,14 @@ export function SiteSettingsSection({ C: theme }: { C: ThemeColors }) {
         <div role={msg && !msg.ok ? 'alert' : 'status'}
           className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-xl -translate-x-1/2 items-center gap-3 rounded-2xl px-4 py-3"
           style={{ background: C.card, border: `1px solid ${C.cardBorder}`, boxShadow: '0 18px 40px -12px rgba(0,0,0,0.35)' }}>
-          {msg ? (msg.ok ? <CheckCircle2 className="h-4 w-4 flex-shrink-0" style={{ color: C.successText }} /> : <XCircle className="h-4 w-4 flex-shrink-0" style={{ color: C.errorText }} />)
+          {msg ? (msg.ok ? <CheckCircle className="h-4 w-4 flex-shrink-0" style={{ color: C.successText }} /> : <XCircle className="h-4 w-4 flex-shrink-0" style={{ color: C.errorText }} />)
             : <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: P.warn }} />}
           <span className="min-w-0 flex-1 text-sm" style={{ color: msg ? (msg.ok ? C.successText : C.errorText) : C.text }}>
             {msg ? msg.text : 'You have unsaved changes'}
           </span>
           {dirty && (
             <button type="button" onClick={handleSave} disabled={saving} className={btnSmClass} style={btnStyle('pri', C)}>
-              {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}Save changes
+              {saving && <SpinnerGap className="h-3.5 w-3.5 animate-spin" />}Save changes
             </button>
           )}
         </div>
