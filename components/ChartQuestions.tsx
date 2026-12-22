@@ -1,193 +1,173 @@
 'use client';
 
-// The two chart question types as learners see them (course player and certification exams).
+// The chart question types as learners see them (course player and certification exams).
 // Fix the chart: learners change a misleading chart's type and switches until it is fair; their
-// answer is the chart as they leave it. Find on the chart: learners click the bar or point that
-// answers the question. As with compare cards, outlines are the only right and wrong signal: once
-// checked, the chart and each ruled control turn green or red, and the player's result line names
-// the right answer. Both sit in two halves from md up:
-// the chart, and beside it the controls (fix) or the answer list (find). With two or more series
-// (`chartSeries`), pie and donut are off, fix gains a Stack the series switch, and find picks a
-// whole category. Rules: lib/chart-questions.ts.
+// answer is the chart as they leave it, and they can look back at the original at any time.
+// Find on the chart: learners click the bar or point that answers the question.
+// Compare: two to four charts, and one pick. A pick is outlined in blue; once checked, green and red
+// with a tick or cross say what was right. With two or more series (`chartSeries`), pie and donut are
+// off, fix gains a Stack the series switch, and find picks a whole category.
+// Rules: lib/chart-questions.ts.
 
 import { useMemo, useState } from 'react';
-import type { ChartSpec, CourseQuestion } from '@/lib/course-schema';
-import { CHART_TYPES, isRound, seriesCount } from '@/lib/chart';
+import type React from 'react';
+import { ArrowCounterClockwise } from '@phosphor-icons/react';
+import type { ChartSpec, ChartType, CourseQuestion } from '@/lib/course-schema';
+import { CHART_TYPES, chartRows, chartSummary, isRound, rowValues, seriesCount } from '@/lib/chart';
 import { CHART_SWITCH_LABEL, chartSettings, chartSwitches, fixChecks, fixPasses, fixedSettings, parseFixRules, parseSettings, settingsAnswer, splitLabels, type ChartSwitch } from '@/lib/chart-questions';
-import { Chart } from '@/components/Chart';
-import { CompareBar } from '@/components/CompareQuestion';
+import { compareCardName } from '@/lib/compare';
+import { capital, questionPlot, type PlotSpec } from '@/lib/plot-spec';
+import { Plot } from '@/components/charts/Plot';
+import { ChartScope, DataTable, Legend, Mark, Seg, TypeButtons } from '@/components/charts/parts';
+
+export const QUESTION_TYPES: ChartType[] = CHART_TYPES.map(t => t.value);
+
+/** Series names above a chart. Lines name theirs at their ends. */
+export const SeriesLegend = ({ plot }: { plot: PlotSpec }) => (plot.names && plot.type !== 'line' && plot.type !== 'area' ? <Legend names={plot.names} colours={plot.cat} /> : null);
+
+/** A question chart's title and unit; a unit the title already gives is not repeated. */
+function Heading({ q }: { q: CourseQuestion }) {
+  const unit = q.chartUnit?.trim();
+  return <>{q.chartTitle && <p className="cx-ch-t">{q.chartTitle}</p>}{unit && !q.chartTitle?.includes(`(${unit})`) && <p className="cx-ch-s">{capital(unit)}</p>}</>;
+}
 
 interface ChartQuestionProps {
   q: CourseQuestion;
   isDark: boolean;
-  accent: string;
-  rightInk: string;
-  wrongInk: string;
   /** The stored answer: the chart's settings as JSON (fix), or the picked labels (find). */
   value: string | null;
+  /** Empty when the learner has cleared their answer. */
   onChange: (answer: string) => void;
-  /** True once the answer is checked: outlines turn green and red, and changes stop. */
+  /** True once the answer is checked: right and wrong show, and changes stop. */
   checked: boolean;
 }
-
-const ink = (dark: boolean) => ({
-  card: dark ? '#1E1F26' : '#ffffff',
-  chip: dark ? '#2a2b34' : '#EEF1F5',
-  head: dark ? '#f8fafc' : '#111111',
-  muted: dark ? '#A8B5C2' : '#555555',
-  faint: dark ? '#94A3B8' : '#767676',
-  idle: `0 0 0 1px ${dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)'}`,
-});
 
 const SWITCH_HELP: Record<ChartSwitch, string> = {
   stacked: 'One bar per category, split by series', zero: 'Bar lengths match the values', sorted: 'Sorts the categories by value', labels: 'Shows each value on the chart',
 };
 
-export function ChartFixQuestion({ q, isDark, accent, rightInk, wrongInk, value, onChange, checked }: ChartQuestionProps) {
-  const t = ink(isDark);
-  const [hover, setHover] = useState<string | null>(null);
-  const start: ChartSpec = q.chart ?? { type: 'column' };
-  const settings = parseSettings(value) ?? chartSettings(start);
-  const [showFixed, setShowFixed] = useState(false);
-  const rules = useMemo(() => parseFixRules(q.correctAnswer), [q.correctAnswer]);
-  const mine = fixChecks(rules, settings);
-  const pass = fixPasses(rules, settings);
-  // After a wrong answer learners can flip between their chart and one that meets the rules; the
-  // controls follow whichever chart is showing.
-  const fixed = checked && !pass && showFixed && rules.types.length > 0;
-  const shown = fixed ? fixedSettings(rules, settings) : settings;
-  const checks = fixed ? fixChecks(rules, shown) : mine;
-  const chart: ChartSpec = { ...start, ...shown };
-  const ring = (ruled: boolean, ok: boolean) => (checked && ruled ? `0 0 0 3px ${ok ? rightInk : wrongInk}` : 'none');
-  const set = (patch: Partial<typeof settings>) => { if (!checked) onChange(settingsAnswer(chartSettings({ ...settings, ...patch }))); };
-  const round = isRound(chart.type);
-  const n = seriesCount(q.chartSeries);
+/** The fix question's chart with the settings (JSON) that are showing. */
+function FixPlot({ q, isDark, settings }: { q: CourseQuestion; isDark: boolean; settings: string }) {
+  const [lit, setLit] = useState<string | null>(null);
+  const chart = useMemo((): ChartSpec => ({ ...q.chart, ...JSON.parse(settings) }), [q.chart, settings]);
+  const plot = useMemo(() => questionPlot(chart, chart.data ?? [], q, isDark), [chart, q, isDark]);
+  return (
+    <>
+      <SeriesLegend plot={plot} />
+      <Plot spec={plot} dark={isDark} height={300} lit={lit} onLit={setLit} label={`${q.chartTitle ? `${q.chartTitle}. ` : ''}${chartSummary(chart, chart.data ?? [], q.chartUnit, false, q.chartSeries)}`} />
+    </>
+  );
+}
+
+export function ChartFixQuestion({ q, isDark, value, onChange, checked }: ChartQuestionProps) {
+  const [picked, setView] = useState<'original' | 'mine' | 'fixed'>('mine');
+  // Checking an answer shows the learner's own chart first.
+  const [wasChecked, setWasChecked] = useState(checked);
+  if (wasChecked !== checked) { setWasChecked(checked); setView('mine'); }
+  const chart: ChartSpec = useMemo(() => q.chart ?? { type: 'column' }, [q.chart]);
+  const n = seriesCount(q.chartSeries), start = chartSettings(chart), mine = parseSettings(value) ?? start;
+  const rules = useMemo(() => parseFixRules(q.correctAnswer), [q.correctAnswer]), pass = fixPasses(rules, mine), ruled = checked && rules.types.length > 0;
+  const view = picked === 'fixed' && !(ruled && !pass) ? 'mine' : picked;
+  const shown = view === 'original' ? start : view === 'fixed' ? fixedSettings(rules, mine) : mine, ok = fixChecks(rules, shown), marked = checked && view !== 'original';
+  const shownKey = settingsAnswer(shown), startKey = settingsAnswer(start), changed = settingsAnswer(mine) !== startKey;
+  // Back to how it started is no answer yet, so Check answer waits for a change.
+  const set = (patch: Partial<typeof mine>) => { setView('mine'); const next = settingsAnswer(chartSettings({ ...mine, ...patch })); onChange(next === startKey ? '' : next); };
   // A switch that does not apply to the chart showing: the axis on a pie, stacking on a line.
-  const offNote = (k: ChartSwitch) => (k === 'zero' && round ? 'Not used by pie charts' : k === 'stacked' && chart.type === 'line' ? 'Lines are never stacked' : null);
+  const offNote = (k: ChartSwitch) => (k === 'zero' && isRound(shown.type) ? 'Not used by pie charts' : k === 'stacked' && shown.type === 'line' ? 'Lines are never stacked' : '');
 
   return (
-    <div className="grid items-start gap-4 md:grid-cols-2">
-        <div className="min-w-0 overflow-hidden rounded-2xl transition-shadow"
-          style={{ background: t.card, boxShadow: checked ? `0 0 0 3px ${pass || fixed ? rightInk : wrongInk}` : t.idle }}>
-          <CompareBar kind="chart" dark={isDark} name={fixed ? 'The fixed chart' : q.chartTitle || 'Your chart'} />
-          <div className="px-4 pb-3 pt-6 sm:px-6">
-            <Chart chart={chart} rows={start.data ?? []} series={q.chartSeries} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover} />
+    <ChartScope dark={isDark}>
+      <div className="cx-fx">
+        <div className="cx-fx-c" data-r={checked && (view === 'fixed' || (view === 'mine' && pass))} data-w={checked && view === 'mine' && !pass}>
+          <div className="cx-ch-bar">
+            <Seg label="Which chart to show" at={view} set={setView} items={[['original', 'Original'], ['mine', 'Your version'], ...(ruled && !pass ? [['fixed', 'Fixed version'] as const] : [])]} />
+            {!checked && <button type="button" className="cx-ib cx-tx" disabled={!changed} onClick={() => { setView('mine'); onChange(''); }}><ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" /> Reset</button>}
           </div>
+          <Heading q={q} />
+          <FixPlot q={q} isDark={isDark} settings={shownKey} />
         </div>
-
-        <div className="flex min-w-0 flex-col gap-4 rounded-2xl p-4" style={{ background: t.card }}>
-          <div>
-            <span className="mb-2 block text-[13px] font-semibold" style={{ color: t.muted }}>Chart type</span>
-            <div role="group" aria-label="Chart type" className="flex flex-wrap gap-1.5 rounded-xl p-0.5" style={{ boxShadow: ring(rules.types.length > 0, checks.type) }}>
-              {CHART_TYPES.map(ct => {
-                const on = shown.type === ct.value;
-                const one = n > 1 && isRound(ct.value);  // a pie shows one series only
-                return (
-                  <button key={ct.value} type="button" disabled={checked || one} onClick={() => set({ type: ct.value })} aria-pressed={on}
-                    className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default" style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head, opacity: one ? 0.4 : 1 }}>
-                    {ct.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
+        <div className="cx-fx-p">
+          <p className="cx-lb">Chart type{marked && rules.types.length > 0 && <Mark ok={ok.type} />}</p>
+          <TypeButtons types={QUESTION_TYPES} at={shown.type} set={type => set({ type })} isOff={t => checked || (n > 1 && isRound(t))} offNote={checked ? undefined : 'A pie shows one series only'} />
+          <div className="cx-sw">
             {chartSwitches(n).map(k => {
-              const note = offNote(k);
-              const off = !!note;
-              const on = !off && shown[k];
+              const note = offNote(k), on = !note && shown[k];
               return (
-                <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || off} onClick={() => set({ [k]: !settings[k] })}
-                  className="flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left disabled:cursor-default"
-                  style={{ background: isDark ? '#17181E' : '#F2F5FA', boxShadow: ring(rules[k] !== 'any' && !off, checks[k]) }}>
-                  <span className="flex flex-col gap-0.5">
-                    <span className="text-[14px] font-medium" style={{ color: t.head }}>{CHART_SWITCH_LABEL[k]}</span>
-                    <span className="text-[12px]" style={{ color: t.faint }}>{note ?? SWITCH_HELP[k]}</span>
-                  </span>
-                  <span className="relative h-[22px] w-9 flex-shrink-0 rounded-full transition-colors" style={{ background: on ? accent : (isDark ? '#4a5060' : '#c4cad3'), opacity: off ? 0.4 : 1 }}>
-                    <span className="absolute top-[3px] h-4 w-4 rounded-full bg-white transition-[left]" style={{ left: on ? 17 : 3 }} />
-                  </span>
+                <button key={k} type="button" role="switch" aria-checked={on} disabled={checked || !!note} onClick={() => set({ [k]: !mine[k] })}>
+                  <span><b>{CHART_SWITCH_LABEL[k]}</b><small>{note || SWITCH_HELP[k]}</small></span>
+                  {marked && rules[k] !== 'any' && !note && <Mark ok={ok[k]} />}
+                  <i data-on={on} data-off={!!note} />
                 </button>
               );
             })}
           </div>
-          {checked && !pass && rules.types.length > 0 && (
-            <button type="button" onClick={() => setShowFixed(v => !v)} aria-pressed={showFixed}
-              className="self-start rounded-lg px-3 py-2 text-[13px] font-semibold" style={{ background: t.chip, color: t.head }}>
-              {showFixed ? 'Show my chart' : 'Show the fixed chart'}
-            </button>
-          )}
-          {!checked && value && (
-            <button type="button" onClick={() => onChange(settingsAnswer(chartSettings(start)))}
-              className="self-start rounded-lg px-3 py-2 text-[13px] font-semibold" style={{ background: t.chip, color: t.head }}>
-              Start again
-            </button>
-          )}
         </div>
-    </div>
+      </div>
+    </ChartScope>
   );
 }
 
-export function ChartFindQuestion({ q, isDark, accent, rightInk, wrongInk, value, onChange, checked }: ChartQuestionProps) {
-  const t = ink(isDark);
-  const [hover, setHover] = useState<string | null>(null);
-  const chart: ChartSpec = q.chart ?? { type: 'column' };
-  const rows = (chart.data ?? []).filter(r => r.label.trim());
-  const picked = splitLabels(value);
-  const right = useMemo(() => new Set(splitLabels(q.correctAnswer)), [q.correctAnswer]);
-  const many = !!q.multiSelect;
-
-  const pick = (label: string) => {
-    if (checked) return;
-    const next = many ? (picked.includes(label) ? picked.filter(l => l !== label) : [...picked, label]) : [label];
-    onChange(next.join('|||'));
-  };
-  const ringFor = (label: string) => {
-    const gap = `0 0 0 2px ${t.card}`;
-    if (checked && right.has(label)) return `${gap}, 0 0 0 5px ${rightInk}`;
-    if (checked && picked.includes(label)) return `${gap}, 0 0 0 5px ${wrongInk}`;
-    if (!checked && picked.includes(label)) return `${gap}, 0 0 0 4px ${accent}`;
-    return undefined;
-  };
-
-  const chipRing = (label: string) => {
-    if (checked && right.has(label)) return `0 0 0 3px ${rightInk}`;
-    if (checked && picked.includes(label)) return `0 0 0 3px ${wrongInk}`;
-    return 'none';
-  };
+export function ChartFindQuestion({ q, isDark, value, onChange, checked }: ChartQuestionProps) {
+  const [lit, setLit] = useState<string | null>(null);
+  const chart: ChartSpec = useMemo(() => q.chart ?? { type: 'column' }, [q.chart]), many = !!q.multiSelect;
+  const plot = useMemo(() => questionPlot(chart, chart.data ?? [], q, isDark), [chart, q, isDark]);
+  const picked = useMemo(() => splitLabels(value), [value]), right = useMemo(() => splitLabels(q.correctAnswer), [q.correctAnswer]);
+  const state = useMemo(() => (picked.length === 0 ? undefined : (l: string) => {
+    const mine = picked.includes(l);
+    if (!checked) return mine ? { tone: 'pick' as const } : undefined;
+    if (right.includes(l)) return { tone: 'right' as const, tag: mine ? 'Correct' : many ? 'Missed' : 'Right answer' };
+    return mine ? { tone: 'wrong' as const, tag: many ? 'Not this one' : 'Your answer' } : undefined;
+  }), [picked, right, checked, many]);
+  const pick = (l: string) => { if (!checked) onChange((many ? (picked.includes(l) ? picked.filter(x => x !== l) : [...picked, l]) : [l]).join('|||')); };
 
   return (
-    <div className="grid items-start gap-4 md:grid-cols-2">
-      <div className="min-w-0 overflow-hidden rounded-2xl" style={{ background: t.card, boxShadow: t.idle }}>
-        <CompareBar kind="chart" dark={isDark} name={q.chartTitle || 'Chart'} />
-        <div className="px-4 pb-3 pt-6 sm:px-6">
-          <Chart chart={chart} rows={rows} series={q.chartSeries} unit={q.chartUnit} dark={isDark} surface={t.card} hover={hover} onHover={setHover}
-            onPick={pick} ringFor={ringFor} tooltips={!q.chartHideValues} />
+    <ChartScope dark={isDark}>
+      <div className="cx-fx-c">
+        <div className="cx-fd">
+          <div><Heading q={q} /></div>
+          <p className="cx-an" data-on={picked.length > 0} aria-live="polite">
+            {picked.length
+              ? <>{many ? 'Your answers: ' : 'Your answer: '}{picked.map((l, i) => <span key={l}>{i > 0 && ', '}<b>{l}</b></span>)}</>
+              : many ? 'Click every one that fits' : 'Click the answer on the chart'}
+          </p>
         </div>
+        <SeriesLegend plot={plot} />
+        {/* A tagged mark says enough: its tooltip would sit on the tag. */}
+        <Plot spec={plot} dark={isDark} height={310} lit={lit} onLit={setLit} onPick={pick} state={state} tips={!q.chartHideValues && !(checked && !!lit && !!state?.(lit))}
+          label={`${q.chartTitle ? `${q.chartTitle}. ` : ''}${chartSummary(chart, chart.data ?? [], q.chartUnit, q.chartHideValues, q.chartSeries)}. Use the arrow keys to move and Enter to pick.`} />
       </div>
+    </ChartScope>
+  );
+}
 
-      <div className="flex min-w-0 flex-col gap-3 rounded-2xl p-4" style={{ background: t.card }}>
-        <div>
-          <span className="block text-[13px] font-semibold" style={{ color: t.muted }}>Your answer</span>
-          <span className="mt-0.5 block text-[12px]" style={{ color: t.faint }}>
-            {many ? 'Pick every one that answers, on the chart or here.' : 'Click it on the chart, or pick it here.'}
-          </span>
+/** The cards of a compare question about charts. All share one hover, so an item lights up in every
+ *  chart at once. When each card has its own data, the true numbers show above them. */
+export function ChartCompareCards({ q, isDark, selected, onSelect, checked }: { q: CourseQuestion; isDark: boolean; selected: string | null; onSelect: (id: string) => void; checked: boolean }) {
+  const [lit, setLit] = useState<string | null>(null);
+  const cards = useMemo(() => q.compareCards ?? [], [q.compareCards]), n = seriesCount(q.chartSeries);
+  const plots = useMemo(() => cards.map(c => questionPlot(c.chart ?? { type: 'column' }, chartRows(q, c.chart), q, isDark)), [cards, q, isDark]);
+  const pick = (id: string) => { if (!checked) onSelect(id); };
+  return (
+    <ChartScope dark={isDark}>
+      {q.compareChartOwnData && (
+        <div className="cx-tb">
+          <DataTable rows={(q.compareChartData ?? []).map(r => ({ l: r.label.trim(), v: rowValues(r, n) }))} names={n > 1 ? q.chartSeries! : ['Value']} label="Label" unit={q.compareChartUnit} lit={lit} onLit={setLit} />
         </div>
-        <div role="group" aria-label="Answer" className="flex flex-wrap gap-1.5">
-          {rows.map(r => {
-            const label = r.label.trim();
-            const on = picked.includes(label);
-            return (
-              <button key={r.label} type="button" disabled={checked} onClick={() => pick(label)} aria-pressed={on}
-                onMouseEnter={() => setHover(label)} onMouseLeave={() => setHover(null)}
-                className="h-9 rounded-lg px-3 text-[13px] font-semibold disabled:cursor-default"
-                style={{ background: on ? accent : t.chip, color: on ? '#ffffff' : t.head, boxShadow: chipRing(label) }}>
-                {r.label}
+      )}
+      <div className="cx-cmp">
+        {cards.map((card, i) => {
+          const on = selected === card.id, right = checked && card.id === q.correctAnswer, wrong = checked && on && !right, name = compareCardName('chart', i);
+          return (
+            <div key={card.id} className="cx-cc" data-on={on && !checked} data-r={right} data-w={wrong} data-done={checked} onClick={() => pick(card.id)}>
+              <button type="button" className="cx-cc-h" aria-pressed={on} disabled={checked} onClick={(e: React.MouseEvent) => { e.stopPropagation(); pick(card.id); }}>
+                <span className="cx-rd" data-on={on} />{name}{(right || wrong) && <Mark ok={right} />}
               </button>
-            );
-          })}
-        </div>
+              <SeriesLegend plot={plots[i]} />
+              <Plot spec={plots[i]} dark={isDark} height={270} lit={lit} onLit={setLit} label={`${name}: ${chartSummary(card.chart ?? { type: 'column' }, chartRows(q, card.chart), q.compareChartUnit, false, q.chartSeries)}`} />
+            </div>
+          );
+        })}
       </div>
-    </div>
+    </ChartScope>
   );
 }

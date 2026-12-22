@@ -1199,9 +1199,9 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   } else if (qType === 'chart_fix' || qType === 'chart_find') {
     // Like compare: the key is stripped from exams, so the chart only ever shows the learner's answer.
     const ChartQ = qType === 'chart_fix' ? ChartFixQuestion : ChartFindQuestion;
-    body = <ChartQ q={q} isDark={t.dark} accent={accentColor} rightInk={accentColor} wrongInk={accentColor} value={value || null} onChange={onChange} checked={false} />;
+    body = <ChartQ key={q.id} q={q} isDark={t.dark} value={value || null} onChange={onChange} checked={false} />;
   } else if (qType === 'chart_build') {
-    body = <ChartBuildQuestion q={q} isDark={t.dark} accent={accentColor} value={value || null} onChange={onChange} />;
+    body = <ChartBuildQuestion key={q.id} q={q} isDark={t.dark} value={value || null} onChange={onChange} />;
   } else if (qType === 'image') {
     const images: string[] = Array.isArray(q.optionImages) ? q.optionImages : [];
     body = (

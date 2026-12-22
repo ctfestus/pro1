@@ -11,9 +11,21 @@ import { MAX_CHART_ROWS, MAX_CHART_SERIES, parseChartTable, reshapeSeries, rowVa
 import { READ_WEIGHT, REVIEW_TOPICS, type ReviewTopic } from '@/lib/chart-story';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { btnSmClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
-import { ValueInput } from '@/components/create/ChartKit';
 import { PassMarkField } from '@/components/create/ve/parts';
 import type { Requirement } from '@/components/create/ve/model';
+
+/** A number field that lets the author type freely ("12,4") and stores the number. Charts here
+ *  draw from zero up, so values are never negative. */
+function ValueInput({ value, onChange, label, className, style }: { value: number; onChange: (v: number) => void; label: string; className: string; style: React.CSSProperties }) {
+  const [draft, setDraft] = useState(String(value));
+  const [focused, setFocused] = useState(false);
+  return (
+    <input type="text" inputMode="decimal" aria-label={label} value={focused ? draft : value.toLocaleString('en-US')}
+      onFocus={() => { setFocused(true); setDraft(String(value)); }} onBlur={() => setFocused(false)}
+      onChange={e => { setDraft(e.target.value); onChange(Number(e.target.value.replace(/[^0-9.]/g, '')) || 0); }}
+      className={className} style={style} />
+  );
+}
 
 const SOURCES: { value: NonNullable<Requirement['chartSource']>; label: string }[] = [
   { value: 'task', label: 'Students enter their own data' },

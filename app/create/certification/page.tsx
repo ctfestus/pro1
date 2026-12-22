@@ -36,8 +36,7 @@ import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { CompareEditor } from '@/components/create/CompareEditor';
 import { compareTables, newCompareQuestion } from '@/lib/compare';
 import { newChartFindQuestion, newChartFixQuestion } from '@/lib/chart-questions';
-import { ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
-import { ChartBuildEditor } from '@/components/create/ChartBuildEditor';
+import { ChartBuildEditor, ChartFindEditor, ChartFixEditor } from '@/components/create/ChartQuestionEditor';
 import { newChartBuildQuestion } from '@/lib/chart-build';
 import type { CourseQuestion, QuestionType, SkillArea, CertificationPrepItem, CertificationType, PlaygroundData, CertificationScenario } from '@/lib/course-schema';
 

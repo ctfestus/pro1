@@ -21,7 +21,7 @@ import { lessonExtensions } from '@/components/lesson/extensions';
 import { LessonContentStyles } from '@/components/lesson/LessonContentStyles';
 import { CodeMirrorEditor } from '@/components/lesson/CodeMirrorEditorLazy';
 import { ClaudeLogo, COMPARE_SHEET_CSS, CompareBar, CompareResultTable } from '@/components/CompareQuestion';
-import { ChartCardEditor, ChartDataEditor } from '@/components/create/CompareChartEditor';
+import { ChartCompareEditor } from '@/components/create/ChartQuestionEditor';
 
 const BLUE = '#3E93FF';
 const inputCls = 'w-full rounded-lg px-4 py-3 text-sm outline-none transition-colors placeholder:text-zinc-400';
@@ -93,7 +93,6 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
   const { theme } = useTheme();
   const dark = theme === 'dark';
   const [imageFor, setImageFor] = useState<string | null>(null);
-  const [hover, setHover] = useState<string | null>(null);
   const kind: CompareKind = q.compareKind ?? 'code';
   const cards = q.compareCards ?? [];
   const isSql = kind === 'code' && (q.codeLanguage || 'sql') === 'sql';
@@ -123,9 +122,9 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
     onUpdate({ compareCards: [...cards, card] });
   };
 
-  const removeCard = (card: CompareCard) => {
-    const rest = cards.filter(c => c.id !== card.id);
-    onUpdate({ compareCards: rest, ...(q.correctAnswer === card.id ? { correctAnswer: '' } : {}) });
+  const removeCard = (id: string) => {
+    const rest = cards.filter(c => c.id !== id);
+    onUpdate({ compareCards: rest, ...(q.correctAnswer === id ? { correctAnswer: '' } : {}) });
   };
 
   return (
@@ -165,8 +164,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
         </div>
       )}
 
-      {kind === 'chart' && <ChartDataEditor q={q} onUpdate={onUpdate} hover={hover} onHover={setHover} />}
-
+      {kind === 'chart' ? <ChartCompareEditor q={q} onUpdate={onUpdate} onRemove={removeCard} /> : (
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {cards.map((card, i) => {
           const right = q.correctAnswer === card.id;
@@ -183,7 +181,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
                   Correct answer
                 </button>
                 {cards.length > 2 && (
-                  <button type="button" onClick={() => removeCard(card)} aria-label={`Remove ${compareCardName(kind, i, q.codeLanguage)}`}
+                  <button type="button" onClick={() => removeCard(card.id)} aria-label={`Remove ${compareCardName(kind, i, q.codeLanguage)}`}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg hover:opacity-70" style={{ color: bar.ink }}>
                     <Trash className="h-4 w-4" />
                   </button>
@@ -226,10 +224,6 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
                   </>
                 )}
 
-                {kind === 'chart' && (
-                  <ChartCardEditor q={q} card={card} dark={dark} hover={hover} onHover={setHover} onChange={chart => setCard(card.id, { chart })} />
-                )}
-
                 {kind === 'image' && (
                   <>
                     {card.imageUrl ? (
@@ -267,6 +261,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
           );
         })}
       </div>
+      )}
 
       {cards.length < MAX_COMPARE_CARDS && (
         <button type="button" onClick={addCard}

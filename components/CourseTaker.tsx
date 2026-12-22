@@ -3518,7 +3518,7 @@ export function CourseTaker({
                   {(questionType === 'chart_fix' || questionType === 'chart_find') && (() => {
                     const ChartQ = questionType === 'chart_fix' ? ChartFixQuestion : ChartFindQuestion;
                     return (
-                      <ChartQ key={currentQuestion.id} q={currentQuestion} isDark={isDark} accent={accent} rightInk={rightInk} wrongInk={wrongInk}
+                      <ChartQ key={currentQuestion.id} q={currentQuestion} isDark={isDark}
                         value={selectedOption} checked={isChecking} onChange={a => { if (!isChecking) setSelectedOption(a || null); }} />
                     );
                   })()}
