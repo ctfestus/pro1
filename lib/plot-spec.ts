@@ -3,7 +3,7 @@
 
 import type { ChartRow, ChartSpec, CourseQuestion } from '@/lib/course-schema';
 import type { MakeoverSpec } from '@/lib/chart-makeover';
-import type { LessonChartData } from '@/lib/lesson-chart';
+import { axisLineOn, type LessonChartData } from '@/lib/lesson-chart';
 import type { StoryDrawing } from '@/lib/story-makeover';
 import { chartInk, isRound, rowValues, seriesCount } from '@/lib/chart';
 
@@ -27,7 +27,7 @@ export interface PlotSpec {
   min?: number | 'cut';
   labels?: boolean;
   grid?: boolean;
-  /** The axis line. Off with the gridlines, and bars are then round at both ends. */
+  /** The axis line. Off, bars are round at both ends. */
   base?: boolean;
   hideAxis?: boolean;
   stacked?: boolean;
@@ -75,7 +75,7 @@ const MANY_SERIES: MakeoverSpec['type'][] = ['column', 'bar', 'line', 'area'];
 /** Series and item colours of a lesson chart: its own colour first. */
 const lessonColours = (own: string) => [own, ...['#3E93FF', '#f59e0b', '#f43f5e', '#0891b2', '#84a318', '#ee7fac', '#8a94a3', '#94713a', '#5f7f9d'].filter(c => c.toLowerCase() !== own.toLowerCase())];
 
-interface MakeoverExtras extends Pick<PlotSpec, 'names' | 'unit' | 'catName' | 'vName' | 'xName' | 'colour' | 'cat' | 'stacked' | 'rest' | 'hideAxis' | 'cell'> {
+interface MakeoverExtras extends Pick<PlotSpec, 'names' | 'unit' | 'catName' | 'vName' | 'xName' | 'colour' | 'cat' | 'stacked' | 'rest' | 'hideAxis' | 'base' | 'cell'> {
   also?: string[];
   moreNotes?: { note: string; on: string }[];
   pieLabel?: MakeoverSpec['pieLabel'];
@@ -87,7 +87,7 @@ function fromMakeover(s: MakeoverSpec, rows: PlotRow[], o: MakeoverExtras): Plot
   const average = drawn.reduce((a, r) => a + r.v[0], 0) / (drawn.length || 1);
   return {
     type: s.type as PlotType, rows: drawn, names: many ? o.names : undefined, unit: o.unit, catName: o.catName, vName: o.vName, xName: o.xName,
-    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, base: s.grid, hideAxis: o.hideAxis,
+    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, base: o.base ?? (s.grid || s.type === 'scatter'), hideAxis: o.hideAxis,
     multi: s.colours === 'rainbow', focus: s.colours === 'focus' ? [s.focus, ...(o.also ?? [])].filter(Boolean) : [], fills: s.fills,
     rest: o.rest === 'light' ? `color-mix(in srgb, ${o.colour} 38%, var(--cx-card))` : o.rest || undefined,
     fmt: s.fmt, inside: s.labelPos === 'inside', axisTitles: s.axisTitles, size: s.fontSize, lineW: s.lineW, markers: s.markers,
@@ -103,7 +103,7 @@ export function lessonPlot(d: LessonChartData, i: number, accent: string): PlotS
   const p = d.charts[i], columns = d.table.columns, colour = p.spec.tint || accent;
   return fromMakeover(p.spec, d.table.rows.map(r => ({ l: r.label, v: r.values, x: r.values[1] ?? 0 })), {
     names: columns.map(c => c.name), unit: columns[0]?.unit, catName: d.table.cat, vName: columns[0]?.name, xName: p.spec.type === 'scatter' ? columns[1]?.name : undefined,
-    colour, cat: lessonColours(colour), stacked: p.stacked, also: p.also, rest: p.rest, moreNotes: p.moreNotes, hideAxis: p.hideAxis, pieLabel: p.pieLabel,
+    colour, cat: lessonColours(colour), stacked: p.stacked, also: p.also, rest: p.rest, moreNotes: p.moreNotes, hideAxis: p.hideAxis, base: axisLineOn(p), pieLabel: p.pieLabel,
   });
 }
 
@@ -129,7 +129,7 @@ export function questionPlot(chart: ChartSpec, rows: ChartRow[], q: Pick<CourseQ
   return {
     type: chart.type, rows: rows.filter(r => r.label.trim()).map(r => ({ l: r.label.trim(), v: many ? rowValues(r, n) : [r.value] })), names: many ? q.chartSeries : undefined,
     unit: q.type === 'compare' ? q.compareChartUnit : q.chartUnit, sort: chart.sorted ? 'desc' : 'data', min: chart.zero === false ? 'cut' : 0, labels: chart.labels,
-    grid: chart.grid !== false && (chart.type !== 'bar' || many), base: chart.grid !== false, hideAxis: chart.type === 'bar' && chart.labels, stacked: chart.stacked, colour: ink.series, multi: round,
+    grid: chart.grid !== false && (chart.type !== 'bar' || many), base: chart.axisLine ?? chart.grid !== false, hideAxis: chart.type === 'bar' && chart.labels, stacked: chart.stacked, colour: ink.series, multi: round,
     cat: [...ink.cat, '#0891b2', '#84a318', '#94713a', '#5f7f9d', '#d96a5b', '#7fa7a0'],
   };
 }
