@@ -65,14 +65,13 @@
   position: absolute;
   z-index: 5;
   pointer-events: none;
-  transform: translate(-50%, calc(-100% - 10px));
+  width: max-content;
   background: #111827;
   color: #fff;
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 13px;
   line-height: 1.45;
-  white-space: nowrap;
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
   transition:
     left 0.14s ease-out,
@@ -540,9 +539,45 @@
   color: var(--cx-faint);
   cursor: default;
 }
-@container cx (max-width: 680px) {
+/* Charts beside each other line up, even when one has a legend or a longer title. */
+.cx.cx .cx-cc,
+.cx.cx .cx-ch-2 > div,
+.cx.cx .cx-ch-2 .cx-pn {
+  display: flex;
+  flex-direction: column;
+}
+.cx.cx .cx-ch-2 .cx-pn {
+  flex: 1;
+}
+.cx.cx .cx-cc .cx-pl,
+.cx.cx .cx-ch-2:not(:has(.cx-lg-b)) .cx-pl {
+  margin-top: auto;
+}
+/* Two charts to compare stack on phones only, never because the course outline is open. */
+@media (max-width: 767px) {
   .cx.cx .cx-cmp,
-  .cx.cx .cx-ch-2,
+  .cx.cx .cx-ch-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Inside a tab or card on a tablet there can be too little room for two readable charts. */
+@container cx (max-width: 280px) {
+  .cx.cx .cx-ch-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container cx (max-width: 520px) {
+  .cx.cx .cx-cmp {
+    gap: 12px;
+  }
+  .cx.cx .cx-ch-2 {
+    gap: 20px;
+  }
+  .cx.cx .cx-cc {
+    padding: 8px 12px 14px;
+  }
+}
+@container cx (max-width: 680px) {
   .cx.cx .cx-fx {
     grid-template-columns: minmax(0, 1fr);
   }

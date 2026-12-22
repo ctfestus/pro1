@@ -607,7 +607,7 @@ export function Plot({
             k: r.l + '|' + j,
             t: 'rect',
             n: { ...q, o: 1, rr: end ? 4 : 0 },
-            s: { f: fill(r.l, j, i), l: r.l, bar, op: faded },
+            s: { f: fill(r.l, j, i), l: r.l, bar, op: faded, foot: s.base === false && (!stack || !j) },
             from: bar ? { w: 1, x: X(a) } : { h: 1, y: Y(a) },
           });
           const f0 = fill(r.l, j, i),
@@ -841,13 +841,13 @@ export function Plot({
                   />
                 );
               if (t === 'rect') {
-                const r = Math.min(n.rr, n.w / 2, n.h / 2),
-                  { x, y, w, h } = n;
-                const d = q.all
-                  ? `M${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x + r}Q${x} ${y + h} ${x} ${y + h - r}V${y + r}Q${x} ${y} ${x + r} ${y}Z`
-                  : q.bar
-                    ? `M${x} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h - r}Q${x + w} ${y + h} ${x + w - r} ${y + h}H${x}Z`
-                    : `M${x} ${y + h}V${y + r}Q${x} ${y} ${x + r} ${y}H${x + w - r}Q${x + w} ${y} ${x + w} ${y + r}V${y + h}Z`;
+                const { x, y, w, h } = n,
+                  most = Math.min(w / 2, h / 2),
+                  r = Math.min(n.rr, most),
+                  // The end on the axis: square, or round when there is no axis line for it to sit on.
+                  f = q.all ? r : q.foot ? Math.min(4, most) : 0,
+                  [tl, tr, br, bl] = q.bar ? [f, r, r, f] : [r, r, f, f];
+                const d = `M${x + tl} ${y}H${x + w - tr}Q${x + w} ${y} ${x + w} ${y + tr}V${y + h - br}Q${x + w} ${y + h} ${x + w - br} ${y + h}H${x + bl}Q${x} ${y + h} ${x} ${y + h - bl}V${y + tl}Q${x} ${y} ${x + tl} ${y}Z`;
                 return (
                   <g key={id}>
                     <path d={d} fill={q.f} style={fade} />
@@ -934,7 +934,8 @@ export function Plot({
       {tips && at && row && (
         <div
           className="cx-pl-tip"
-          style={{ left: Math.max(96, Math.min(W - 96, at.x)), top: at.y, ...(at.y < 60 ? { transform: 'translate(-50%, 14px)' } : {}) }}
+          // Slides from its left edge to its right edge as the item moves across, so it never leaves the chart.
+          style={{ left: at.x, top: at.y, maxWidth: W, transform: `translate(${(-100 * Math.max(0, Math.min(W, at.x))) / W}%, ${at.y < 60 ? '14px' : 'calc(-100% - 10px)'})` }}
         >
           <b>{lit}</b>
           {(m > 1 ? s.names! : [s.type === 'scatter' ? (s.vName ?? '') : '']).map((nm, j) => (
