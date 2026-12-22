@@ -58,7 +58,8 @@ export interface ChartSpec {
   zero?: boolean;                // value axis starts at zero (default true; not used by pie/donut)
   labels?: boolean;              // value labels on the marks
   stacked?: boolean;             // two or more series: stacked instead of side by side (lines never stack)
-  grid?: boolean;                // gridlines and the axis line (default true; not used by pie/donut). Off, bars are rounded at both ends
+  grid?: boolean;                // gridlines (default true; not used by pie/donut)
+  axisLine?: boolean;            // the axis line (left out: as the gridlines). Off, bars are rounded at both ends
   data?: ChartRow[];
 }
 

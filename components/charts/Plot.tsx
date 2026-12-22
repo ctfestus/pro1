@@ -369,12 +369,12 @@ export function Plot({
         X = (v: number) => x0 + (v / hx) * (x1 - x0),
         Y = (v: number) => y0 - Math.max(0, (v - lo) / (hy - lo)) * (y0 - y1);
       ty.forEach((t, i) => {
-        if (s.grid !== false || !i)
+        if (i ? s.grid !== false : s.base !== false)
           els.push({ k: 'g' + i, t: 'rule', n: { x1: x0, x2: x1, y1: Y(t), y2: Y(t), o: 1 }, s: { c: i ? k.grid : k.axis } });
         text('t' + i, x0 - 8, Y(t), num(t), 'end', { c: k.faint });
       });
       tx.forEach((t, i) => {
-        if (s.grid !== false || !i) els.push({ k: 'gx' + i, t: 'rule', n: { x1: X(t), x2: X(t), y1, y2: y0, o: 1 }, s: { c: i ? k.grid : k.axis } });
+        if (i ? s.grid !== false : s.base !== false) els.push({ k: 'gx' + i, t: 'rule', n: { x1: X(t), x2: X(t), y1, y2: y0, o: 1 }, s: { c: i ? k.grid : k.axis } });
         text('tx' + i, X(t), y0 + 16, s.fmt ? fmtNum(t, s.fmt) : t.toLocaleString('en-US'), 'middle', { c: k.faint });
       });
       text('xt', (x0 + x1) / 2, H - 8, s.xName ?? '', 'middle', { c: k.head, w: 600 });
@@ -556,7 +556,7 @@ export function Plot({
     // Grid lines keep one key per position, so they slide between the two directions and fade when turned off.
     ticks.forEach((t, i) => {
       const base = i === 0;
-      if (s.grid !== false || (base && s.base !== false))
+      if (base ? s.base !== false : s.grid !== false)
         els.push(
           bar
             ? { k: 'g' + i, t: 'rule', n: { x1: X(t), x2: X(t), y1, y2: y0, o: 1 }, s: { c: base ? k.axis : k.grid } }

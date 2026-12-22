@@ -128,8 +128,8 @@ function useDataSheet({ rows, series, unit, label, onRows, onSeries, onLabel, ex
 }
 
 /** Chart type and switches of one chart. `keys` are the switches it offers. */
-function ChartControls({ chart, set, n, types = QUESTION_TYPES, keys = ['stacked', 'sorted', 'zero', 'labels', 'grid'], children }: {
-  chart: ChartSpec; set: (patch: Partial<ChartSpec>) => void; n: number; types?: ChartType[]; keys?: ('stacked' | 'sorted' | 'zero' | 'labels' | 'grid')[]; children?: React.ReactNode;
+function ChartControls({ chart, set, n, types = QUESTION_TYPES, keys = ['stacked', 'sorted', 'zero', 'labels', 'grid', 'axisLine'], children }: {
+  chart: ChartSpec; set: (patch: Partial<ChartSpec>) => void; n: number; types?: ChartType[]; keys?: ('stacked' | 'sorted' | 'zero' | 'labels' | 'grid' | 'axisLine')[]; children?: React.ReactNode;
 }) {
   const round = isRound(chart.type);
   return (
@@ -137,10 +137,10 @@ function ChartControls({ chart, set, n, types = QUESTION_TYPES, keys = ['stacked
       <TypeButtons small types={types} at={chart.type} set={type => set({ type })} isOff={t => n > 1 && isRound(t)} offNote="A pie shows one series only" />
       <Group title="Show">
         {keys.filter(k => k !== 'stacked' || n > 1).map(k => {
-          const axis = k === 'zero' || k === 'grid', off = (round && axis) || (chart.type === 'line' && k === 'stacked');
+          const axis = k === 'zero' || k === 'grid' || k === 'axisLine', bare = chart.type === 'bar' && n < 2 && k === 'grid', off = (round && axis) || bare || (chart.type === 'line' && k === 'stacked');
           return (
-            <Switch key={k} label={k === 'grid' ? 'Gridlines and axis line' : CHART_SWITCH_LABEL[k]} off={off} hint={off ? (axis ? 'Not used by pie charts' : 'Lines are never stacked') : undefined}
-              on={!off && (axis ? chart[k] !== false : !!chart[k])} set={on => set({ [k]: axis ? on : on || undefined })} />
+            <Switch key={k} label={k === 'grid' ? 'Gridlines' : k === 'axisLine' ? 'Axis line' : CHART_SWITCH_LABEL[k]} off={off} hint={off ? (bare ? 'Bars with one series have none' : axis ? 'Not used by pie charts' : 'Lines are never stacked') : undefined}
+              on={!off && (k === 'axisLine' ? chart.axisLine ?? chart.grid !== false : axis ? chart[k] !== false : !!chart[k])} set={on => set({ [k]: axis ? on : on || undefined })} />
           );
         })}
         {children}

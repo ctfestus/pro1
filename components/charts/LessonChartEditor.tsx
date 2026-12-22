@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { ArrowsOutSimple, Eye, Minus, Plus, Table, Trash } from '@phosphor-icons/react';
 import { CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, tableFromCells, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
-import { CHART_HEIGHT, HEIGHT_RANGE, MAX_NOTES, WIDTH_RANGE, clamp, withTable, type LessonChartData, type LessonChartNote, type LessonChartPanel } from '@/lib/lesson-chart';
+import { CHART_HEIGHT, HEIGHT_RANGE, MAX_NOTES, WIDTH_RANGE, axisLineOn, clamp, withTable, type LessonChartData, type LessonChartNote, type LessonChartPanel } from '@/lib/lesson-chart';
 import { tableFileCells } from '@/lib/chart-file';
 import { padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { Seg, Switch, TypeButtons } from '@/components/charts/parts';
@@ -171,6 +171,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
                     {hidden.length > 0 && <p className="cx-warn" role="status">{hidden.join(', ')} {hidden.length > 1 ? 'are' : 'is'} below {s.axisMin} and hidden.</p>}
                     {s.type !== 'scatter' && <Switch label="Value axis" on={!panel.hideAxis} set={on => setPanel({ hideAxis: !on })} />}
                     <Switch label="Gridlines" on={s.grid} set={grid => set({ grid })} />
+                    <Switch label="Axis line" on={axisLineOn(panel)} set={axisLine => setPanel({ axisLine })} />
                     <Switch label="Axis titles" on={s.axisTitles} set={axisTitles => set({ axisTitles })} />
                   </Group>
                 )}
