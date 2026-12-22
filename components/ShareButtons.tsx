@@ -18,8 +18,8 @@ export function ShareButtons({ url: givenUrl, title, blurb, className = 'flex fl
   title: string;
   blurb: string;
   className?: string;
-  /** One row in a narrow card: smaller buttons, copy link as an icon, and the device's share
-   *  sheet only on a touch screen, where it reaches apps the four buttons do not. */
+  /** The offer card's row (components/public-page): flat buttons in its own styles, copy link as an
+   *  icon, and the device's share sheet only on a touch screen, where it reaches other apps. */
   compact?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
@@ -46,11 +46,12 @@ export function ShareButtons({ url: givenUrl, title, blurb, className = 'flex fl
     try { await navigator.share({ title, text: `${title}\n${blurb}`, url: pageUrl }); } catch { /* closed by the person */ }
   }
 
-  const btn = `${compact ? 'w-9 h-9 flex-shrink-0' : 'w-10 h-10'} rounded-full inline-flex items-center justify-center transition-transform hover:-translate-y-0.5`;
-  const style = { background: 'var(--ev-surface,#ffffff)', color: 'var(--ev-text,#0f172a)', boxShadow: BUTTON_SHADOW };
+  const btn = compact ? 'dp-ico' : 'w-10 h-10 rounded-full inline-flex items-center justify-center transition-transform hover:-translate-y-0.5';
+  const style = compact ? undefined : { background: 'var(--ev-surface,#ffffff)', color: 'var(--ev-text,#0f172a)', boxShadow: BUTTON_SHADOW };
   return (
     <div className={className}>
-      <span className="text-sm mr-1" style={{ color: 'var(--ev-muted,#64748b)' }}>Share</span>
+      <span className="text-sm mr-1" style={compact ? { fontSize: 15, color: 'var(--muted)' } : { color: 'var(--ev-muted,#64748b)' }}>Share</span>
+      <span className={compact ? '-mr-3 flex' : 'contents'}>
       {canNativeShare && (
         <button type="button" onClick={nativeShare} aria-label="Share" title="Share" className={btn} style={style}>
           <Share2 className="w-4 h-4" />
@@ -64,9 +65,10 @@ export function ShareButtons({ url: givenUrl, title, blurb, className = 'flex fl
       ))}
       <button type="button" onClick={copy} aria-label={copied ? 'Link copied' : 'Copy link'} title={copied ? 'Copied' : 'Copy link'}
         className={compact ? btn : 'h-10 px-4 rounded-full inline-flex items-center gap-2 text-sm font-semibold transition-transform hover:-translate-y-0.5'}
-        style={{ ...style, color: copied ? '#16a34a' : 'var(--ev-text,#0f172a)' }}>
+        style={{ ...style, ...(copied ? { color: '#16a34a' } : {}) }}>
         {copied ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}{!compact && (copied ? ' Copied' : ' Copy link')}
       </button>
+      </span>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { dailyAmount, perDayLabel, priceForLength, onOffer, type FeaturedOffer, type RunningOffer } from '@/lib/pricing-offer';
+import { dailyAmount, perDayLabel, monthsFree, priceForLength, type FeaturedOffer, type RunningOffer } from '@/lib/pricing-offer';
 import { promotionHeading } from '@/lib/subscription-discount';
 import { offerEndsAt } from '@/lib/pricing-offer';
 import type { PricingPlan } from '@/lib/pricing-contract';
@@ -59,14 +59,14 @@ export function PricingHero({
             <div role="radiogroup" aria-label="Length of access" className="inline-flex gap-1 rounded-lg p-1" style={{ background: 'rgba(255,255,255,0.16)' }}>
               {durationOptions.map(option => {
                 const selected = option === selectedDuration;
-                // Hidden while an offer runs: beside "40% off", a yearly "Save 17%" read as a second discount.
-                const saving = bestOffer && !onOffer(bestOffer.price) && bestOffer.price.durationMonths === option ? bestOffer.savingPercent : 0;
+                // In months, not percent: beside a running "40% off", a yearly "Save 17%" read as a second discount.
+                const free = bestOffer?.price.durationMonths === option ? monthsFree(bestOffer.price, bestOffer.plan.prices) : 0;
                 return (
                   <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => onSelectDuration(option)}
                     className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-5 font-bold ${PRESS} ${FOCUS}`}
                     style={{ background: selected ? '#FFFFFF' : 'transparent', color: selected ? INK : '#FFFFFF' }}>
                     {billingLabel(option)}
-                    {saving > 0 && <span className="rounded-[5px] px-2 text-[13px] leading-5" style={{ background: GOLD, color: '#3D2E00' }}>Save {saving}%</span>}
+                    {free > 0 && <span className="rounded-[5px] px-2 text-[13px] leading-5" style={{ background: GOLD, color: '#3D2E00' }}>{free} month{free === 1 ? '' : 's'} free</span>}
                   </button>
                 );
               })}

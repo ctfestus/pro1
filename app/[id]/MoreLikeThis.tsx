@@ -36,12 +36,11 @@ export function MoreLikeThis({ kind, currentId, category = null, programmes, pal
   if (!cards.length) return null;
   // Certifications scroll sideways on phones rather than stacking three tall covers.
   const scroller = kind === 'certification';
+  const heading = kind === 'learning_path' ? 'More learning paths' : kind === 'certification' ? 'More certifications' : 'More like this';
 
-  return (
-    <section style={{ maxWidth: 1140, margin: '0 auto', padding: '0 16px 64px' }}>
-      <h2 className="mb-4 text-[22px] leading-7 font-bold" style={{ color: palette.text }}>
-        {kind === 'learning_path' ? 'More learning paths' : kind === 'certification' ? 'More certifications' : 'More like this'}
-      </h2>
+  const content = (
+    <section className={scroller ? undefined : 'dp-wrap'} style={scroller ? { maxWidth: 1140, margin: '0 auto', padding: '0 16px 64px' } : { paddingTop: 64, paddingBottom: 88 }}>
+      {scroller ? <h2 className="mb-4 text-[22px] leading-7 font-bold" style={{ color: palette.text }}>{heading}</h2> : <h2 style={{ marginBottom: 24 }}>{heading}</h2>}
       <div className={scroller ? '-mx-4 flex snap-x gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-3' : 'grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3'}>
         {cards.map(card => {
           const count = card.pathCourses?.length ?? 0;
@@ -57,4 +56,5 @@ export function MoreLikeThis({ kind, currentId, category = null, programmes, pal
       </div>
     </section>
   );
+  return scroller ? content : <div className="dp-more">{content}</div>;
 }

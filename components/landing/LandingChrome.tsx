@@ -84,6 +84,12 @@ export interface LandingNavProps {
   logoUrl?: string | null;
   logoDarkUrl?: string | null;
   isPageDark?: boolean;
+  /** Not see-through once scrolled, for a page whose header is a strong colour. */
+  solid?: boolean;
+  /** The bar's own colour on a dark page. */
+  darkBackground?: string;
+  /** Makes the logo a link, for pages other than the landing page. */
+  homeHref?: string;
   scrolled: boolean;
   user: any;
   profile: any;
@@ -476,39 +482,39 @@ function NavMobileMenu({ groups, hrefFor, isPageDark, fontFamily, user, publicSi
 
 export function LandingNav({
   appName, logoUrl, logoDarkUrl, isPageDark, scrolled, user, profile,
-  publicSignupEnabled, primaryColor, fontFamily, navLinks, navLinkHref, navMenuLabel, column = 'max-w-[1240px]',
+  publicSignupEnabled, primaryColor, fontFamily, navLinks, navLinkHref, navMenuLabel, solid = false, darkBackground = '#0d1117', homeHref, column = 'max-w-[1240px]',
 }: LandingNavProps) {
   // When the sheet exists it carries Pricing and, signed out, the auth buttons -- so the bar drops
   // them below md rather than crowding the logo off the screen.
   const hasMobileSheet = Boolean(navMenuLabel && navLinks.length > 0);
   const NAVY  = '#003262';
   const BLUE  = primaryColor || '#0056D2';
+  const logo = logoUrl || logoDarkUrl
+    ? <img src={(isPageDark ? (logoDarkUrl || logoUrl) : (logoUrl || logoDarkUrl)) ?? undefined} alt={appName} className="h-10 w-auto" />
+    : <>
+        <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-black flex-shrink-0"
+          style={{ background: BLUE }}>
+          {(appName || 'AI').slice(0, 2).toUpperCase()}
+        </div>
+        <span className="text-sm font-extrabold hidden sm:block" style={{ color: isPageDark ? 'white' : NAVY, letterSpacing: '-0.02em' }}>
+          {appName}
+        </span>
+      </>;
   return (
       <motion.nav
         initial={false} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.55, ease: EASE_OUT }}
         className="fixed top-0 left-0 right-0 z-50 transition-shadow duration-300"
         style={{
-          background: scrolled ? (isPageDark ? 'rgba(13,17,23,0.82)' : 'rgba(255,255,255,0.85)') : (isPageDark ? '#0d1117' : 'white'),
-          backdropFilter: scrolled ? 'blur(14px) saturate(1.5)' : undefined,
-          WebkitBackdropFilter: scrolled ? 'blur(14px) saturate(1.5)' : undefined,
+          background: scrolled && !solid ? (isPageDark ? `color-mix(in srgb, ${darkBackground} 82%, transparent)` : 'rgba(255,255,255,0.85)') : (isPageDark ? darkBackground : 'white'),
+          backdropFilter: scrolled && !solid ? 'blur(14px) saturate(1.5)' : undefined,
+          WebkitBackdropFilter: scrolled && !solid ? 'blur(14px) saturate(1.5)' : undefined,
           boxShadow: scrolled ? `0 2px 20px rgba(0,0,0,${isPageDark ? '0.4' : '0.09'})` : 'none',
           fontFamily,
         }}>
         <div className={`${column} mx-auto ${GUTTER} h-16 flex items-center`}>
-          <div className="flex items-center gap-2.5 mr-8 flex-shrink-0">
-            {logoUrl || logoDarkUrl
-              ? <img src={(isPageDark ? (logoDarkUrl || logoUrl) : (logoUrl || logoDarkUrl)) ?? undefined} alt={appName} className="h-10 w-auto" />
-              : <>
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-black flex-shrink-0"
-                    style={{ background: BLUE }}>
-                    {(appName || 'AI').slice(0, 2).toUpperCase()}
-                  </div>
-                  <span className="text-sm font-extrabold hidden sm:block" style={{ color: isPageDark ? 'white' : NAVY, letterSpacing: '-0.02em' }}>
-                    {appName}
-                  </span>
-                </>
-            }
-          </div>
+          {homeHref
+            ? <Link href={homeHref} className="flex items-center gap-2.5 mr-8 flex-shrink-0">{logo}</Link>
+            : <div className="flex items-center gap-2.5 mr-8 flex-shrink-0">{logo}</div>}
           <div className="hidden lg:flex items-center gap-1 flex-1">
             {navMenuLabel && navLinks.length > 0 ? (
               <NavLearnMenu label={navMenuLabel} groups={navLinks} hrefFor={navLinkHref}

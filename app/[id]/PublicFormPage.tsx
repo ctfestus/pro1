@@ -1,8 +1,6 @@
 'use client';
 
-import { CategoryIcon } from '@/components/CategoryIcon';
 import { LevelBars } from '@/components/CataloguePreview';
-import { CoverVideoHero } from '@/components/CoverVideoPlayer';
 import { contentPath } from '@/lib/content-link';
 
 import { accentColorFor } from '@/lib/theme-types';
@@ -11,10 +9,10 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useTenant } from '@/components/TenantProvider';
 import { motion, AnimatePresence } from 'motion/react';
-import { CircleNotch as Loader2, CheckCircle as CheckCircle2, ArrowRight, ArrowLeft, Buildings as Building2, ArrowSquareOut as ExternalLink, CalendarBlank as Calendar, DownloadSimple as Download, ListChecks, VideoCamera as Video, Lightning as Zap, Clock, LockSimple as Lock, SealCheck as BadgeCheck, MonitorPlay, Briefcase, IconContext } from '@phosphor-icons/react';
+import { CircleNotch as Loader2, CheckCircle as CheckCircle2, ArrowRight, Buildings as Building2, ArrowSquareOut as ExternalLink, CalendarBlank as Calendar, DownloadSimple as Download, ListChecks, VideoCamera as Video, Clock, LockSimple as Lock, SealCheck as BadgeCheck, MonitorPlay, Briefcase, Signpost, IconContext } from '@phosphor-icons/react';
 import { AnimatedField, ThemeColor, ThemeMode } from '@/components/AnimatedField';
-import { resolveCoverUrl, heroSrcSet } from '@/lib/cloudinary-url';
-import { courseContentCounts, courseXpOnOffer, crossesLessonMidpoint } from '@/lib/course-progress';
+import { resolveCoverUrl } from '@/lib/cloudinary-url';
+import { courseContentCounts, crossesLessonMidpoint } from '@/lib/course-progress';
 import dynamic from 'next/dynamic';
 // The players load in a second download, so they show the same spinner the course player shows
 // while it checks progress, rather than a blank page. (Options must stay inline object literals.)
@@ -45,25 +43,25 @@ import { Countdown } from '@/components/events/store/Countdown';
 import { CARD_SHADOW } from '@/components/books/store/card-style';
 import { normalizeCoverVideo, pointsSystemFromCourseRow } from '@/lib/course-schema';
 import { StudentModeBanner } from '@/components/student/StudentModeBanner';
-import { PathRow, PathSpecializations, pathCoreOnly } from '@/components/student/courses-paths';
-import { publicGuide, GuideByline, GuideCard } from '@/components/ve/guide';
-import { MissionOutline } from '@/components/ve/MissionOutline';
-import { OutcomeGrid } from './OutcomeGrid';
+import { pathCoreOnly } from '@/components/student/courses-paths';
+import { publicGuide } from '@/components/ve/guide';
 import { MoreLikeThis } from './MoreLikeThis';
 import { DetailSkeleton } from '@/components/DetailSkeleton';
-import { ToolsAndTags } from './ToolsAndTags';
+import { SOCIAL_LOGOS } from '@/components/social-logos';
+import { DetailPage, type PageChrome } from '@/components/public-page/DetailPage';
+import { DetailPageSkeleton } from '@/components/public-page/DetailPageSkeleton';
+import { itemOffer } from '@/components/public-page/offer';
+import { Audience, Instructor, Manager, Outcomes, Outline, PathSteps, Skills, toolLabel, ToolsAndTopics, type PathStep } from '@/components/public-page/sections';
+import { CertificationPriceCard } from './CertificationPriceCard';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { PriceCard, hasPriceCard } from './PriceCard';
-import { InstructorCard } from './InstructorCard';
 import type { StoreInstructor } from '@/lib/books/store';
 import { clearStudentMode, getStudentMode, installStudentModeFetchBridge, type StudentModeContext } from '@/lib/student-mode-client';
 import { useC } from '@/lib/theme';
-import { enrollLabel, pricingHrefFor } from '@/lib/unlock-pricing';
+import { enrollLabel, leadOffer, pricingHrefFor } from '@/lib/unlock-pricing';
 import { signInHref } from '@/lib/auth-redirect';
 import { toPlainText, looksLikeHtml } from '@/lib/plain-text';
 import { PromoCard } from '@/components/PromoCard';
 import { DiscountScrollPopup } from '@/components/DiscountScrollPopup';
-import { ShareButtons } from '@/components/ShareButtons';
 import { promotionForItem, type PromotionTeaser } from '@/lib/pricing-offer';
 import { contentPageTitle, keepDocumentTitle } from '@/lib/document-title';
 
@@ -78,59 +76,6 @@ const SOCIAL_PLATFORMS = [
   { id: 'github',    name: 'GitHub',      placeholder: 'github.com/username'      },
   { id: 'website',   name: 'Website',     placeholder: 'https://yourwebsite.com' },
 ];
-
-const SOCIAL_SVGS: Record<string, React.ReactNode> = {
-  linkedin: (
-    <svg viewBox="0 0 24 24" fill="#0A66C2" className="w-full h-full">
-      <path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433a2.062 2.062 0 01-2.063-2.065 2.064 2.064 0 112.063 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/>
-    </svg>
-  ),
-  twitter: (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
-      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-4.714-6.231-5.401 6.231H2.748l7.73-8.835L1.254 2.25H8.08l4.253 5.622zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
-    </svg>
-  ),
-  instagram: (
-    <svg viewBox="0 0 24 24" className="w-full h-full">
-      <defs>
-        <linearGradient id="ig-pub" x1="0%" y1="100%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor="#f09433"/>
-          <stop offset="25%" stopColor="#e6683c"/>
-          <stop offset="50%" stopColor="#dc2743"/>
-          <stop offset="75%" stopColor="#cc2366"/>
-          <stop offset="100%" stopColor="#bc1888"/>
-        </linearGradient>
-      </defs>
-      <path fill="url(#ig-pub)" d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838a6.162 6.162 0 100 12.324 6.162 6.162 0 000-12.324zm0 10.162a4 4 0 110-8 4 4 0 010 8zm6.406-11.845a1.44 1.44 0 100 2.881 1.44 1.44 0 000-2.881z"/>
-    </svg>
-  ),
-  facebook: (
-    <svg viewBox="0 0 24 24" fill="#1877F2" className="w-full h-full">
-      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
-    </svg>
-  ),
-  tiktok: (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
-      <path d="M19.59 6.69a4.83 4.83 0 01-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 01-2.88 2.5 2.89 2.89 0 01-2.89-2.89 2.89 2.89 0 012.89-2.89c.28 0 .54.04.79.1V9.01a6.27 6.27 0 00-.79-.05 6.34 6.34 0 00-6.34 6.34 6.34 6.34 0 006.34 6.34 6.34 6.34 0 006.33-6.34V8.69a8.27 8.27 0 004.84 1.55V6.79a4.85 4.85 0 01-1.07-.1z"/>
-    </svg>
-  ),
-  youtube: (
-    <svg viewBox="0 0 24 24" fill="#FF0000" className="w-full h-full">
-      <path d="M23.498 6.186a3.016 3.016 0 00-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 00.502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 002.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 002.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-    </svg>
-  ),
-  github: (
-    <svg viewBox="0 0 24 24" fill="currentColor" className="w-full h-full">
-      <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>
-    </svg>
-  ),
-  website: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-full h-full">
-      <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
-      <path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
-    </svg>
-  ),
-};
 
 const buttonThemes: Record<ThemeColor, string> = {
   forest:  'bg-[#00bf63] hover:bg-[#00a050] text-white',
@@ -385,32 +330,6 @@ function cataloguePathToPathRow(item: any) {
 }
 
 /**
- * The share buttons (components/ShareButtons) in their own card, last in the side column. The link
- * keeps ?catalogueType, because a slug alone can name a course and an experience at once.
- */
-function ShareCard({ title, blurb, colors }: {
-  title: string;
-  blurb: string;
-  colors: { card: string; text: string; muted: string; button: string; shadow: string };
-}) {
-  const here = new URL(window.location.href);
-  const type = here.searchParams.get('catalogueType');
-  const url = `${here.origin}${here.pathname}${type ? `?catalogueType=${encodeURIComponent(type)}` : ''}`;
-  return (
-    <div style={{
-      background: colors.card, borderRadius: 14, padding: '16px 24px', boxShadow: colors.shadow,
-      ['--ev-surface' as string]: colors.button, ['--ev-text' as string]: colors.text, ['--ev-muted' as string]: colors.muted,
-    } as React.CSSProperties}>
-      <ShareButtons url={url} title={title} blurb={blurb} compact className="flex flex-nowrap items-center gap-2" />
-    </div>
-  );
-}
-
-/** A card lift that reads on either ground. A light shadow is invisible on a dark page. */
-const cardShadow = (isDark: boolean) =>
-  isDark ? '0 2px 14px rgba(0,0,0,0.26)' : '0 2px 12px rgba(15,23,42,0.07)';
-
-/**
  * Authored copy, rendered the way it was written.
  *
  * Rich text goes through the sanitiser and renders as markup. Plain text -- which is what every
@@ -422,207 +341,99 @@ function AuthoredText({ value, className = '', style }: { value: string; classNa
   if (looksLikeHtml(value)) {
     return <div className={`rich-preview ${className}`} style={style} dangerouslySetInnerHTML={{ __html: sanitizeRichText(value) || '' }} />;
   }
-  return <p className={`whitespace-pre-line ${className}`} style={style}>{value}</p>;
+  return (
+    <div className={className} style={style}>
+      {value.trim().split(/\n\s*\n/).map((paragraph, i) => <p key={i} className="whitespace-pre-line">{paragraph}</p>)}
+    </div>
+  );
 }
 
-function PublicLearningPathOverview({ path, C, authHref, signedIn, paystackEnabled, instructor, programmes, sitePrimary }: { path: any; C: ReturnType<typeof useC>; authHref: string; signedIn: boolean; paystackEnabled: boolean; instructor: StoreInstructor | null; programmes: ProgrammeItem[]; sitePrimary: string }) {
-  const { logoUrl, logoDarkUrl } = useTenant();
-  const cover = resolveCoverUrl(path.cover_image) || '';
-  const coverVideo = normalizeCoverVideo(path.cover_video);
+/** The first letter as a capital: levels and industries are stored in lower case. */
+const capital = (value: unknown) => String(value ?? '').trim().replace(/^./, c => c.toUpperCase());
+
+/** A key fact in the coloured header. */
+const fact = (Icon: typeof Clock, label: string) => ({ icon: <Icon size={19} aria-hidden="true" />, label });
+const levelFact = (difficulty: unknown) => {
+  const level = capital(difficulty);
+  return level ? [{ icon: <LevelBars level={level} color="#ffffff" track="rgba(255,255,255,0.4)" />, label: level }] : [];
+};
+
+const cardPalette = (dark: boolean) => dark
+  ? { text: '#F3F5F8', muted: '#A8B5C2', tile: '#2A2B34', card: '#1E1F26', dark, accent: '#3E93FF' }
+  : { text: '#101828', muted: '#475467', tile: '#F1F3F5', card: '#FFFFFF', dark, accent: '#3E93FF' };
+
+function PublicLearningPathOverview({ path, dark, authHref, signedIn, paystackEnabled, instructor, programmes, sitePrimary, chrome, children }: { path: any; dark: boolean; authHref: string; signedIn: boolean; paystackEnabled: boolean; instructor: StoreInstructor | null; programmes: ProgrammeItem[]; sitePrimary: string; chrome: PageChrome; children: React.ReactNode }) {
+  const { publicSignupEnabled } = useTenant();
   // On a path with specializations no learner takes every item: count the core, and name the
   // specializations separately, rather than advertising all branches as one learner's total.
-  const specializationCount: number = (path.specializations ?? []).length;
-  const items = (specializationCount > 0 ? pathCoreOnly(path).items : path.items) ?? [];
-  const coreWord = specializationCount > 0 ? 'core ' : '';
-  const courseCount = items.filter((item: any) => item.content_type === 'course').length;
-  const virtualExperienceCount = items.filter((item: any) => item.content_type === 'virtual_experience').length;
-  // Locked content sends people to the pricing page to choose a length, rather than quoting a
-  // figure here. A price on a course panel reads as the price of that course, when what is
-  // actually being bought is access to everything.
-  // Signing in from here returns to this path, rather than landing on the dashboard with no
-  // trace of what was clicked.
-  // A learner who is already signed in and has access starts the path where it runs, in My
-  // Learning, rather than being sent to a sign-in screen they have already passed.
-  const href = path.locked ? pricingHrefFor(path.id, 'learning_path') : signedIn ? `/student?path=${encodeURIComponent(path.id)}#learning_paths` : authHref;
-  const cta = path.locked ? enrollLabel(path.unlock) : signedIn ? 'Start path' : 'Start for free';
-  const isDark = C.page !== '#F2F5FA';
+  const specializations = path.specializations ?? [];
+  const core: PathStep[] = pathCoreOnly(path).items ?? [];
+  const coreWord = specializations.length > 0 ? 'core ' : '';
+  const counted = (type: string, noun: string) => {
+    const count = core.filter(item => item.content_type === type).length;
+    return count > 0 ? `${count} ${coreWord}${noun}${count !== 1 ? 's' : ''}` : '';
+  };
+  const courses = counted('course', 'course');
+  const experiences = counted('virtual_experience', 'virtual experience');
+  const description: string = (path.description ?? '').trim();
   const overview: string = (path.overview ?? '').trim();
   const skills: string[] = path.skills ?? [];
-  const whoShouldTake: string[] = path.whoShouldTake ?? [];
+  const who: string[] = path.whoShouldTake ?? [];
   const tools: string[] = path.tools ?? [];
-  // A path with tracks is sold as core + one specialization the learner picks, so the outline
-  // shows the core, then the specializations to choose from, rather than every item as required.
-  const hasSpecializations = (path.specializations ?? []).length > 0;
-  // Authored as rich text, so it is rendered rather than stripped. The plain-text flattening
-  // that used to live here silently dropped every list and emphasis an author had added.
-  const description: string = (path.description ?? '').trim();
-  // Laid out like the virtual experience page: a banner with the facts, the reading on the left,
-  // and one card on the right with the tools, the button and what the path includes.
-  const facts = [
-    ...(courseCount > 0 ? [{ Icon: MonitorPlay, label: `${courseCount} ${coreWord}course${courseCount !== 1 ? 's' : ''}` }] : []),
-    ...(specializationCount > 0 ? [{ Icon: ListChecks, label: `+ ${specializationCount} specialization${specializationCount !== 1 ? 's' : ''}` }] : []),
-    ...(virtualExperienceCount > 0 ? [{ Icon: Building2, label: `${virtualExperienceCount} ${coreWord}virtual experience${virtualExperienceCount !== 1 ? 's' : ''}` }] : []),
-  ];
-  const card = { background: C.card, borderRadius: 14, padding: 24, boxShadow: cardShadow(isDark) };
-  const heading = { fontSize: 22, lineHeight: '28px', fontWeight: 600, color: C.text, fontFamily: 'var(--font-display), sans-serif' };
-  const tick = (
-    <span className="mt-0.5 grid h-[18px] w-[18px] flex-shrink-0 place-items-center rounded-[5px]" style={{ background: `color-mix(in srgb, ${C.cta} 14%, transparent)` }}>
-      <svg width="9" height="9" viewBox="0 0 10 10" fill="none"><path d="M1.5 5L3.8 7.5L8.5 2.5" stroke={C.cta} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg>
-    </span>
-  );
-
-  // The banner's heading, shared by the cover-photo banner and the cover-video one.
-  const heroText = (<>
-          <p style={{ fontSize: 14, fontWeight: 700, color: '#ffffff', marginBottom: 16 }}>Learning path</p>
-          <div style={{ maxWidth: 680 }}>
-            <h1 style={{ fontSize: 'clamp(28px,4vw,36px)', fontWeight: 700, color: '#ffffff', lineHeight: 1.2, marginBottom: 12, letterSpacing: '-0.01em', textWrap: 'balance', fontFamily: 'var(--font-display), sans-serif' }}>
-              {path.title}
-            </h1>
-            {description && (
-              <AuthoredText value={description} className="text-base leading-relaxed" style={{ color: 'rgba(255,255,255,0.78)' }} />
-            )}
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: 16 }}>
-            {[...facts, { Icon: BadgeCheck, label: 'Certificate on completion' }].map(({ Icon, label }) => (
-              <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>
-                <Icon style={{ width: 15, height: 15, color: '#ffffff', opacity: 0.85 }} /> {label}
-              </span>
-            ))}
-          </div>
-  </>);
 
   return (
-    <main style={{ minHeight: '100vh', background: C.page, color: C.text }}>
-      <nav style={{ position: 'sticky', top: 0, zIndex: 30, backdropFilter: 'blur(14px)', background: isDark ? 'rgba(13,13,13,0.88)' : 'rgba(255,255,255,0.98)', borderBottom: `1px solid ${isDark ? C.cardBorder : 'rgba(0,0,0,0.07)'}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', height: 56 }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-          <img src={(!isDark ? logoUrl : logoDarkUrl || logoUrl) || undefined} alt="" style={{ height: 28, width: 'auto' }} />
-        </Link>
-        <button
-          type="button"
-          onClick={() => {
-            if (window.history.length > 1) window.history.back();
-            else window.location.href = '/';
-          }}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 8, border: 0, borderRadius: 999, background: C.divider, color: C.muted, cursor: 'pointer', fontSize: 12, fontWeight: 700, padding: '8px 12px' }}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Back
-        </button>
-      </nav>
-
-      {/* Banner: the cover dimmed under a dark fade, white text at the bottom left. */}
-      {coverVideo ? <CoverVideoHero video={coverVideo} poster={cover} color={sitePrimary}>{heroText}</CoverVideoHero> : (
-      <section style={{ position: 'relative', width: '100%', minHeight: 340, background: '#0a0a0a', overflow: 'hidden', display: 'flex', alignItems: 'flex-end' }}>
-        {cover
-          ? <img src={cover} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', opacity: 0.55 }} />
-          : <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(135deg, color-mix(in srgb, ${C.cta} 40%, transparent) 0%, #0a0a0a 70%)` }} />}
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, transparent 100%)' }} />
-        <div style={{ position: 'relative', zIndex: 2, maxWidth: 1140, margin: '0 auto', width: '100%', padding: '32px 16px' }}>
-          {heroText}
-        </div>
-      </section>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px]" style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px 48px', gap: 24, alignItems: 'start' }}>
-        <div className="order-2 lg:order-1" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-          {overview && (
-            <div style={card}>
-              <h2 style={{ ...heading, marginBottom: 8 }}>Overview</h2>
-              <AuthoredText value={overview} className="text-sm leading-relaxed" style={{ color: C.muted }} />
-            </div>
-          )}
-
-          {skills.length > 0 && (
-            <div style={card}>
-              <h2 style={{ ...heading, marginBottom: 12 }}>Skills you will learn</h2>
-              <div className="flex flex-wrap gap-2">
-                {skills.map((skill: string) => (
-                  <span key={skill} className="rounded-lg px-3 py-1 text-sm font-semibold" style={{ background: C.pill, color: C.text }}>{skill}</span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* The steps in order, numbered on a dashed line, ending at the certificate. */}
-          <div style={card}>
-            <h2 style={heading}>{hasSpecializations ? 'Core courses' : 'Your path, step by step'}</h2>
-            <p className="mb-4 mt-1 text-sm" style={{ color: C.faint }}>
-              {hasSpecializations
-                ? 'Everyone takes these first, then picks a specialization.'
-                : `${items.length} step${items.length !== 1 ? 's' : ''}, then the path certificate`}
-            </p>
-            <PathRow path={pathCoreOnly(path)} C={C} publicPreview hideHeader hideCredential={hasSpecializations} />
-            <PathSpecializations path={path} C={C} textColor={C.text} mutedColor={C.muted}
-              tabIdle={isDark ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.05)'}/>
-          </div>
-        </div>
-
-        <div className="order-1 lg:order-2 lg:sticky" style={{ top: 72, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div style={{ ...card, padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <ToolsAndTags tools={tools} palette={{ label: C.faint, chip: C.pill, chipText: C.text }} />
-            <div>
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: C.faint }}>This path includes</p>
-              <ul className="flex flex-col gap-3">
-                {[...facts, { Icon: BadgeCheck, label: 'Path certificate' }].map(({ Icon, label }) => (
-                  <li key={label} className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                    <Icon className="h-4 w-4 flex-shrink-0" style={{ color: C.faint }} />{label}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            {/* A locked path with plans on sale has its button in the price card below. */}
-            {!hasPriceCard(path.locked, path.unlock) && (
-            <Link href={href} className="flex w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold"
-              style={{ background: C.cta, color: C.ctaText }}>
-              {path.locked && <Lock className="h-4 w-4" />}
-              {cta}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            )}
-          </div>
-          {hasPriceCard(path.locked, path.unlock) && (
-            <PriceCard kind="learning_path" itemId={path.id} unlock={path.unlock} paystackEnabled={paystackEnabled}
-              palette={{ card: C.card, text: C.text, muted: C.muted, line: isDark ? 'rgba(255,255,255,0.10)' : 'rgba(15,23,42,0.10)', accent: C.cta, shadow: cardShadow(isDark), dark: isDark }} />
-          )}
-          {instructor && (
-            <InstructorCard instructor={instructor} palette={{ card: C.card, text: C.text, muted: C.muted, accent: C.cta, shadow: cardShadow(isDark) }} />
-          )}
-          {whoShouldTake.length > 0 && (
-            <div style={{ ...card, padding: 24 }}>
-              <h2 style={{ ...heading, fontSize: 16, lineHeight: '24px', marginBottom: 12 }}>Who should take this path</h2>
-              <ul className="space-y-2.5">
-                {whoShouldTake.map((who: string) => (
-                  <li key={who} className="flex items-start gap-2 text-sm leading-relaxed" style={{ color: C.muted }}>{tick}{who}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <ShareCard title={path.title} blurb={toPlainText(description)}
-            colors={{ card: C.card, text: C.text, muted: C.faint, button: isDark ? C.pill : '#ffffff', shadow: cardShadow(isDark) }} />
-        </div>
-      </div>
-
-      <MoreLikeThis kind="learning_path" currentId={path.id} programmes={programmes} palette={{ text: C.text, muted: C.faint, tile: C.pill, card: C.card, dark: isDark }} />
-    </main>
+    <DetailPage dark={dark} sitePrimary={sitePrimary} chrome={chrome} programmes={programmes}
+      crumb={{ label: 'Learning paths', href: '/learning-paths', current: tools.length === 1 ? toolLabel(tools[0]) : undefined }}
+      title={path.title}
+      lead={description && <AuthoredText value={description} className="dp-lead" />}
+      facts={[
+        ...(courses ? [fact(MonitorPlay, courses)] : []),
+        ...(experiences ? [fact(Building2, experiences)] : []),
+        ...(specializations.length ? [fact(ListChecks, `+ ${specializations.length} specialization${specializations.length !== 1 ? 's' : ''}`)] : []),
+        fact(BadgeCheck, 'Path certificate'),
+      ]}
+      cover={resolveCoverUrl(path.cover_image) || undefined}
+      video={normalizeCoverVideo(path.cover_video)}
+      CoverIcon={Signpost}
+      // A learner who is already signed in and has access starts the path where it runs, in My
+      // Learning, rather than being sent to a sign-in screen they have already passed.
+      offer={itemOffer({
+        kind: 'learning_path', itemId: path.id, locked: !!path.locked, unlock: path.unlock, paystackEnabled,
+        signedOut: !signedIn, signInHref: authHref, signupOpen: publicSignupEnabled,
+        start: { href: `/student?path=${encodeURIComponent(path.id)}#learning_paths` }, startLabel: 'Start path',
+        includes: ['Every course in the path', 'Path certificate'],
+      })}
+      shareText={toPlainText(description)}
+      sections={[
+        !!overview && { id: 'overview', tab: 'Overview', content: <><h2>Overview</h2><AuthoredText value={overview} className="dp-text" /></> },
+        (skills.length > 0 || tools.length > 0) && {
+          id: 'skills', tab: skills.length ? 'Skills' : 'Tools',
+          content: <><h2>{skills.length ? 'Skills you will learn' : 'Tools you will use'}</h2>{skills.length > 0 && <Skills skills={skills} />}<ToolsAndTopics tools={tools} /></>,
+        },
+        {
+          id: 'courses', tab: 'Courses',
+          content: <PathSteps core={core} items={path.items ?? []} specializations={specializations} optional={path.specializationOptional === true}
+            publicIds={new Set(programmes.map(item => item.id))} />,
+        },
+        who.length > 0 && { id: 'who', tab: 'Who it is for', content: <><h2>Who should take this path</h2><Audience who={who} /></> },
+        instructor && { id: 'instructor', tab: 'Instructor', content: <Instructor instructor={instructor} /> },
+      ]}
+      more={<MoreLikeThis kind="learning_path" currentId={path.id} programmes={programmes} palette={cardPalette(dark)} />}>
+      {children}
+    </DetailPage>
   );
 }
 
 // promotions: each plan's running discount, read by the server wrapper. The scroll prompt offers
 // one on the detail views, free and locked alike -- never inside the course or experience player.
-/** A fact on a header (kind, category, level): its icon on a soft see-through fill, no border. */
-const HERO_CHIP: React.CSSProperties = {
-  display: 'inline-flex', alignItems: 'center', gap: 7, padding: '6px 12px', borderRadius: 999,
-  background: 'rgba(255,255,255,0.14)', backdropFilter: 'blur(6px)', color: '#ffffff', fontSize: 13, fontWeight: 600,
-};
-
 // Icons on these pages are Phosphor duotone, as on the redesigned pages; one setting here covers
-// this page and the parts drawn inside it (price card, More like this).
+// this page and the parts drawn inside it (the offer, More like this).
 export default function PublicFormPage(props: Parameters<typeof PublicFormPageView>[0]) {
   return <IconContext.Provider value={{ weight: 'duotone' }}><PublicFormPageView {...props} /></IconContext.Provider>;
 }
 
-function PublicFormPageView({ promotions = [], publicEventPath = null, paystackEnabled = false, instructor = null, programmes = [], sitePrimary }: { promotions?: PromotionTeaser[]; publicEventPath?: string | null; paystackEnabled?: boolean; instructor?: StoreInstructor | null; programmes?: ProgrammeItem[]; /** Site Settings primary colour: the header of a page with a cover video. */ sitePrimary: string }) {
-  const { logoUrl, logoDarkUrl } = useTenant();
+function PublicFormPageView({ promotions = [], publicEventPath = null, paystackEnabled = false, instructor = null, programmes = [], sitePrimary, chrome }: { promotions?: PromotionTeaser[]; publicEventPath?: string | null; paystackEnabled?: boolean; instructor?: StoreInstructor | null; programmes?: ProgrammeItem[]; /** Site Settings primary colour: the coloured header of the course, path and experience pages. */ sitePrimary: string; chrome: PageChrome }) {
+  const { logoUrl, logoDarkUrl, publicSignupEnabled } = useTenant();
   const C = useC();
   const { id } = useParams();
   // Send visitors back to this page after they sign in.
@@ -1145,8 +956,9 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
       }
   };
 
-  if (loading && (catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path' || catalogueType === 'certification')) {
-    return <DetailSkeleton />;
+  if (loading && catalogueType === 'certification') return <DetailSkeleton />;
+  if (loading && (catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path')) {
+    return <DetailPageSkeleton sitePrimary={sitePrimary} />;
   }
   if (loading) {
     return (
@@ -1190,8 +1002,9 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
     if (pathPreview) {
       return (
         <>
-          <PublicLearningPathOverview path={pathPreview} C={C} authHref={backHere} signedIn={!signedOut} paystackEnabled={paystackEnabled} instructor={instructor} programmes={programmes} sitePrimary={sitePrimary} />
-          <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!pathPreview.locked, pathPreview.unlock)} />
+          <PublicLearningPathOverview path={pathPreview} dark={C.page !== LIGHT_C.page} authHref={backHere} signedIn={!signedOut} paystackEnabled={paystackEnabled} instructor={instructor} programmes={programmes} sitePrimary={sitePrimary} chrome={chrome}>
+            <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!pathPreview.locked, pathPreview.unlock)} />
+          </PublicLearningPathOverview>
         </>
       );
     }
@@ -1275,12 +1088,9 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
         unlockLabel={certNoAccess ? enrollLabel(form.unlock) : 'Sign in to start'}
         unlockHref={certNoAccess ? pricingHrefFor(form.id, 'certification') : backHere}
         onExit={() => { window.location.href = certAuth ? '/student' : '/'; }}
-        priceCard={hasPriceCard(certNoAccess, form.unlock) ? (
-          <PriceCard kind="certification" itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled}
-            palette={dark
-              ? { card: '#1e1e1e', text: '#f0f0f0', muted: '#8f8f8f', line: 'rgba(255,255,255,0.06)', accent: accentColor, shadow: 'none', dark: true }
-              : { card: '#ffffff', text: '#111111', muted: '#666666', line: 'rgba(15,23,42,0.08)', accent: accentColor, shadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.06)', dark: false }} />
-        ) : undefined}
+        priceCard={certNoAccess && leadOffer(form.unlock)
+          ? <CertificationPriceCard itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled} dark={dark} />
+          : undefined}
         more={<MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes}
           palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true, accent: accentColor } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false, accent: accentColor }} />}
       />
@@ -1358,451 +1168,96 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
     }
 
     const veOutcomes = ((config.learnOutcomes ?? []) as string[]).filter(o => String(o ?? '').trim());
-
-    // Same palette and type as the player (components/VirtualExperienceTaker.tsx), so the page a
-    // learner reads before starting looks like the place they land in. Borderless cards.
-    const isLight = studentTheme === 'light';
-    const gp = {
-      bg:        isLight ? '#F2F5FA' : '#141414',
-      card:      isLight ? '#ffffff' : '#1e1e1e',
-      border:    isLight ? 'rgba(0,0,0,0.09)' : 'rgba(255,255,255,0.08)',
-      divider:   isLight ? 'rgba(0,0,0,0.06)' : 'rgba(255,255,255,0.06)',
-      title:     isLight ? '#111111' : '#f0f0f0',
-      body:      isLight ? '#333' : '#bbb',
-      muted:     isLight ? '#666' : '#888',
-      subtle:    isLight ? '#F6F8FB' : '#242424',
-    };
-    const displayFont = 'var(--font-display), sans-serif';
-    // A soft lift off the page. Shadows barely show on dark, so there a faint outline does the job.
-    const cardShadow = isLight ? '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.06)' : '0 0 0 1px rgba(255,255,255,0.06)';
+    const veDark = studentTheme === 'dark';
     const dataset = (config as any).dataset;
-    // The real professional behind the experience. Shown before enrolment on the hero,
-    // the brief and the sidebar; null when the VE has no consented guide, in which case
-    // the fictional manager is used instead.
+    // The real professional behind the experience; null when it has no consented guide.
     const guide = publicGuide(config);
-    // Borderless, like every other card on this page.
-    const guideTheme = { text: gp.title, muted: gp.muted, faint: gp.muted, surface: gp.card, border: 'transparent', accent: indColor };
-    // Facts a learner wants before starting, from fields the experience already has.
     const duration = String((config as any).duration ?? '').trim();
-    const facts: { Icon: typeof Clock; label: string }[] = [
-      ...(duration ? [{ Icon: Clock, label: duration }] : []),
-      ...(totalLessons ? [{ Icon: ListChecks, label: `${totalLessons} ${totalLessons === 1 ? 'mission' : 'missions'}` }] : []),
-      ...(config.difficulty ? [{ Icon: Zap, label: String(config.difficulty).replace(/^./, (c: string) => c.toUpperCase()) }] : []),
-      { Icon: BadgeCheck, label: 'Certificate on completion' },
-    ];
-    const vePriced = hasPriceCard(form.locked, form.unlock);
-    const ctaStyle = { width: '100%', padding: '12px', borderRadius: 12, background: indColor, color: '#fff', fontSize: 14, fontWeight: 700, textDecoration: 'none', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, letterSpacing: '-0.01em' } as const;
-    const secondaryStyle = { width: '100%', padding: '12px', borderRadius: 12, background: gp.subtle, color: gp.body, fontSize: 14, fontWeight: 600, border: 'none', textDecoration: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 } as const;
+    // Signed-out visitors are sent to sign in first: the dataset belongs to the experience, not to
+    // its public page. Their preview carries only hasDataset, never the dataset or its link.
+    const datasetButton = signedOut
+      ? form.hasDataset && !form.locked && (
+        <Link href={backHere} className="dp-second"><Lock size={16} /> Sign in to download dataset</Link>
+      )
+      : (dataset?.csvContent || dataset?.url) && (
+        <button type="button" className="dp-second" onClick={() => {
+          if (dataset.url) {
+            window.open(dataset.url, '_blank', 'noopener,noreferrer');
+          } else if (dataset.csvContent) {
+            const blob = new Blob([dataset.csvContent], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = dataset.filename || 'dataset.csv'; a.click(); URL.revokeObjectURL(url);
+          }
+        }}><Download size={16} /> Download dataset</button>
+      );
 
     return (
-      <div style={{ minHeight: '100vh', background: gp.bg, color: gp.title, fontFamily: fontFace }}>
+      <>
         <StudentModeBanner context={studentMode} fixed />
         <style>{googleFontImport}</style>
-
-        {/* -- Sticky nav -- */}
-        <nav style={{ position: 'sticky', top: 0, zIndex: 30, backdropFilter: 'blur(14px)', background: isLight ? 'rgba(255,255,255,0.98)' : 'rgba(20,20,20,0.9)', borderBottom: `1px solid ${gp.divider}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', height: 56 }}>
-          <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-            <img src={(isLight ? logoUrl : logoDarkUrl || logoUrl) || undefined} alt="" style={{ height: 28, width: 'auto' }} />
-          </Link>
-          <span style={{ fontSize: 11, padding: '4px 12px', borderRadius: 999, background: `${indColor}18`, color: indColor, fontWeight: 700, letterSpacing: '0.02em', textTransform: 'capitalize'}}>
-            {config.industry}
-          </span>
-        </nav>
-
-        {/* -- Hero banner -- */}
-        {(() => {
-          const heroText = (<>
-            {/* Company and role (VE only). The role sits on a see-through chip so it reads on any cover. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 14, fontWeight: 700, color: '#ffffff' }}>{config.company}</span>
-                {config.role && (
-                  <span style={HERO_CHIP}><Briefcase className="h-4 w-4" aria-hidden />{config.role}</span>
-                )}
-              </div>
-            {/* Title and tagline in one column at a reading width, as on the course hero, so a
-                long title wraps short of the far edge. The title balances its lines. */}
-            <div style={{ maxWidth: 680 }}>
-              <h1 style={{ fontSize: 'clamp(28px,4vw,36px)', fontWeight: 700, color: '#ffffff', lineHeight: 1.2, marginBottom: 12, letterSpacing: '-0.01em', textWrap: 'balance', fontFamily: displayFont }}>
-                {config.title || form.title}
-              </h1>
-              {config.tagline && (
-                <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.72)', lineHeight: 1.55, margin: 0, textWrap: 'pretty' }}>{config.tagline}</p>
-              )}
-            </div>
-            {/* What it takes, at a glance */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: 16 }}>
-              {facts.map(({ Icon, label }) => (
-                <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>
-                  <Icon style={{ width: 15, height: 15, color: '#ffffff', opacity: 0.85 }} /> {label}
-                </span>
-              ))}
-            </div>
-            {/* Manager credit -- the reason to enrol, above the fold. Fixed light-on-dark
-                palette because the hero sits on the cover image, not the page surface. */}
-            {guide && (
-              <div style={{ marginTop: 16 }}>
-                <GuideByline
-                  guide={guide}
-                  size={30}
-                  withRole
-                  ring="rgba(255,255,255,0.35)"
-                  theme={{ text: '#ffffff', muted: 'rgba(255,255,255,0.72)', faint: 'rgba(255,255,255,0.55)', surface: 'transparent', border: 'transparent', accent: '#ffffff' }}
-                />
-              </div>
-            )}
-          </>);
-          return config.coverVideo
-            ? <CoverVideoHero video={config.coverVideo} poster={resolveCoverUrl(config.coverImage)} color={sitePrimary}>{heroText}</CoverVideoHero>
-            : (
-        <div style={{ position: 'relative', width: '100%', minHeight: 340, background: '#0a0a0a', overflow: 'hidden', display: 'flex', alignItems: 'flex-end' }}>
-          {config.coverImage
-            ? <img src={resolveCoverUrl(config.coverImage)} srcSet={heroSrcSet(config.coverImage)} sizes="100vw" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', opacity: 0.55 }} />
-            : <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(135deg, ${indColor}55 0%, #0a0a0a 70%)` }} />
-          }
-          {/* Gradient overlay */}
-          <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 55%, transparent 100%)' }} />
-          {/* Content */}
-          <div style={{ position: 'relative', zIndex: 2, maxWidth: 1140, margin: '0 auto', width: '100%', padding: '32px 16px' }}>
-            {heroText}
-          </div>
-        </div>
-            );
-        })()}
-
-        {/* -- Main layout -- */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px]"
-          style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px 48px', gap: 24, alignItems: 'start' }}>
-
-          {/* Left column */}
-          <div className="order-2 lg:order-1" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-            {/* The scenario: the situation the learner steps into, in plain words. It is not framed as
-                a note from the manager: the manager speaks for themselves once the experience starts. */}
-            {config.background && (
-              <div style={{ background: gp.card, borderRadius: 14, padding: 24, boxShadow: cardShadow }}>
-                {config.company && <p style={{ fontSize: 12, fontWeight: 600, color: gp.muted, margin: '0 0 4px' }}>{config.company}</p>}
-                <h2 style={{ fontSize: 22, lineHeight: '28px', fontWeight: 600, color: gp.title, marginBottom: 12, fontFamily: displayFont }}>The scenario</h2>
-                <div className="rich-content" style={{ fontSize: 14, lineHeight: 1.6, color: gp.body }}
-                  dangerouslySetInnerHTML={{ __html: sanitizeRichText(config.background) || '' }} />
-              </div>
-            )}
-
-            {/* What you'll learn. Blank rows are filtered, not just counted: the editor saves an
-                unfilled outcome as an empty string, which rendered as a tick with no text. */}
-            {veOutcomes.length > 0 && (
-              <div style={{ background: gp.card, borderRadius: 14, padding: 24, boxShadow: cardShadow }}>
-                <h2 style={{ fontSize: 22, lineHeight: '28px', fontWeight: 600, color: gp.title, marginBottom: 16, fontFamily: displayFont }}>What you&apos;ll learn</h2>
-                <OutcomeGrid outcomes={veOutcomes} icons={(config as any).learnOutcomeIcons} accent={indColor} card={gp.card} body={gp.body} />
-              </div>
-            )}
-
-            {/* The missions, drawn the way the player's mission list draws them */}
-            {modules.length > 0 && (
-              <div style={{ background: gp.card, borderRadius: 14, padding: 24, boxShadow: cardShadow }}>
-                <h2 style={{ fontSize: 22, lineHeight: '28px', fontWeight: 600, color: gp.title, marginBottom: 16, fontFamily: displayFont }}>Missions</h2>
-                <MissionOutline modules={modules} isDark={!isLight} text={gp.title} muted={gp.muted} itemWord="mission" />
-              </div>
-            )}
-          </div>
-
-          {/* Right sidebar */}
-          <div className="order-1 lg:order-2 lg:sticky" style={{ top: 72, display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-            {/* Enrollment card. A locked experience with plans on sale has its button in the price
-                card below, so this card stays only for the tools and tags. */}
-            {(!vePriced || config.tools?.length > 0 || config.tags?.length > 0) && (
-            <div style={{ background: gp.card, borderRadius: 14, padding: 24, display: 'flex', flexDirection: 'column', gap: 16, boxShadow: cardShadow }}>
-              <ToolsAndTags tools={config.tools} tags={config.tags} palette={{ label: gp.muted, chip: gp.subtle, chipText: gp.body }} />
-
-              {/* CTA */}
-              {form.locked ? (vePriced ? null : (
-                <Link href={pricingHrefFor(form.id, 'virtual_experience')} style={ctaStyle}>
-                  {enrollLabel(form.unlock)} <ArrowRight style={{ width: 15, height: 15 }} />
-                </Link>
-              )) : signedOut ? (
-                <Link href={backHere} style={ctaStyle}>
-                  Start for free <ArrowRight style={{ width: 15, height: 15 }} />
-                </Link>
-              ) : (
-                <button onClick={handleStartProject} style={ctaStyle}
-                  onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '0.9'; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '1'; }}>
-                  Start Virtual Experience <ArrowRight style={{ width: 15, height: 15 }} />
-                </button>
-              )}
-
-              {/* Dataset download (VE only). Signed-out visitors are sent to sign in first:
-                  the dataset belongs to the experience, not to its public sales page. Their
-                  preview carries only hasDataset, never the dataset or its link. */}
-              {(signedOut ? (form.hasDataset && !form.locked) : (dataset?.csvContent || dataset?.url)) && (signedOut ? (
-                <Link href={backHere} style={secondaryStyle}>
-                  <Lock style={{ width: 14, height: 14 }} /> Sign in to download dataset
-                </Link>
-              ) : (
-                <button onClick={() => {
-                  if (dataset.url) {
-                    window.open(dataset.url, '_blank', 'noopener,noreferrer');
-                  } else if (dataset.csvContent) {
-                    const blob = new Blob([dataset.csvContent], { type: 'text/csv' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a'); a.href = url; a.download = dataset.filename || 'dataset.csv'; a.click(); URL.revokeObjectURL(url);
-                  }
-                }}
-                style={secondaryStyle}>
-                <Download style={{ width: 14, height: 14 }} /> Download Dataset
-                </button>
-              ))}
-            </div>
-            )}
-
-            {vePriced && (
-              <PriceCard kind="virtual_experience" itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled}
-                palette={{ card: gp.card, text: gp.title, muted: gp.muted, line: gp.border, accent: indColor, shadow: cardShadow, dark: !isLight }} />
-            )}
-
-            {/* Guide profile (VE only) -- the real professional playing the manager, with
-                their actual title, employer and LinkedIn. */}
-            {guide && <div style={{ borderRadius: 14, boxShadow: cardShadow }}><GuideCard guide={guide} theme={guideTheme} /></div>}
-            <ShareCard title={config.title || form.title} blurb={String(config.tagline ?? '')}
-              colors={{ card: gp.card, text: gp.title, muted: gp.muted, button: isLight ? '#ffffff' : gp.subtle, shadow: cardShadow }} />
-          </div>
-        </div>
-
-        <MoreLikeThis kind="virtual_experience" currentId={form.id} category={config.industry ? String(config.industry) : null} programmes={programmes} palette={{ text: gp.title, muted: gp.muted, tile: gp.subtle, card: gp.card, dark: !isLight }} />
-
-        <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!form.locked, form.unlock)} />
-      </div>
+        <DetailPage dark={veDark} sitePrimary={sitePrimary} font={fontFace} chrome={chrome} programmes={programmes}
+          crumb={{ label: 'Virtual experiences', href: '/virtual-experiences', current: capital(config.industry) || undefined }}
+          title={config.title || form.title}
+          lead={config.tagline && <p className="dp-lead">{config.tagline}</p>}
+          line={config.role && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Briefcase size={20} aria-hidden="true" style={{ flex: 'none' }} />
+              <span>
+                <span style={{ color: 'var(--sub)' }}>Your role:</span> <strong>{config.role}</strong>
+                {config.company && <> <span style={{ color: 'var(--sub)' }}>at</span> <strong>{config.company}</strong></>}
+              </span>
+            </span>
+          )}
+          facts={[
+            ...levelFact(config.difficulty),
+            ...(duration ? [fact(Clock, duration)] : []),
+            ...(totalLessons ? [fact(ListChecks, `${totalLessons} ${totalLessons === 1 ? 'mission' : 'missions'}`)] : []),
+            fact(BadgeCheck, 'Certificate'),
+          ]}
+          cover={resolveCoverUrl(config.coverImage) || undefined}
+          video={config.coverVideo}
+          CoverIcon={Briefcase}
+          offer={itemOffer({
+            kind: 'virtual_experience', itemId: form.id, locked: !!form.locked, unlock: form.unlock, paystackEnabled,
+            signedOut, signInHref: backHere, signupOpen: publicSignupEnabled, start: { onClick: handleStartProject }, startLabel: 'Start virtual experience',
+            includes: ['Every mission', 'Verifiable certificate'], extra: datasetButton,
+          })}
+          shareText={String(config.tagline ?? '')}
+          sections={[
+            // The scenario reaches only a learner with access: lib/ve-preview keeps the brief on the server.
+            config.background && {
+              id: 'scenario', tab: 'The scenario',
+              content: <><h2>The scenario</h2><div className="rich-content dp-text" dangerouslySetInnerHTML={{ __html: sanitizeRichText(config.background) || '' }} /></>,
+            },
+            veOutcomes.length > 0 && {
+              id: 'learn', tab: 'What you will learn',
+              content: <><h2>What you will learn</h2><Outcomes outcomes={veOutcomes} icons={(config as any).learnOutcomeIcons} /><ToolsAndTopics tools={config.tools} topics={config.tags} /></>,
+            },
+            modules.length > 0 && { id: 'outline', tab: 'Missions', content: <Outline heading="Missions" groups={modules} /> },
+            guide && { id: 'manager', tab: 'Your manager', content: <Manager guide={guide} /> },
+          ]}
+          more={<MoreLikeThis kind="virtual_experience" currentId={form.id} category={config.industry ? String(config.industry) : null} programmes={programmes} palette={cardPalette(veDark)} />}>
+          <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, !!form.locked, form.unlock)} />
+        </DetailPage>
+      </>
     );
   }
 
   if (config.isCourse) {
     const questions = config.questions || [];
-    // What the sidebar advertises. A locked preview carries a title-only outline with its
-    // exercises withheld, so none of these three can be counted from it -- the catalogue routes
-    // send the real numbers instead.
-    //
-    // lessonSlideCount is teaching slides; lessonCount below is how many rows the outline renders,
-    // which also includes a graded question that carries lesson content. Two different questions,
-    // so two different numbers.
-    const courseOutcomes = ((config.learnOutcomes ?? []) as string[]).filter(o => String(o ?? '').trim());
-    const authoredCounts = courseContentCounts(questions);
-    const lessonSlideCount = typeof form.lessonCount === 'number' ? form.lessonCount : authoredCounts.lessons;
-    const exerciseCount = typeof form.exerciseCount === 'number' ? form.exerciseCount : authoredCounts.exercises;
-    const xpOnOffer = typeof form.xpOnOffer === 'number'
-      ? form.xpOnOffer
-      : courseXpOnOffer(questions, config.pointsSystem);
-    const lessonCount = questions.filter((q: any) => q.lesson?.title || q.lesson?.body || q.lesson?.doc).length;
-
-    // The virtual experience page's palette and card lift, so the two overviews read as one design.
-    const cp = {
-      bg:      dark ? '#141414' : '#F2F5FA',
-      card:    dark ? '#1e1e1e' : '#ffffff',
-      border:  dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)',
-      divider: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)',
-      title:   dark ? '#f0f0f0' : '#111111',
-      body:    dark ? '#bbb'    : '#333',
-      muted:   dark ? '#888'    : '#666',
-      subtle:  dark ? '#242424' : '#F6F8FB',
-    };
-    const courseCardShadow = dark ? '0 0 0 1px rgba(255,255,255,0.06)' : '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px rgba(15,23,42,0.06)';
-    const courseDisplayFont = 'var(--font-display), sans-serif';
-    // What the course contains, in the banner and again in the side card. Each appears only when
-    // there is something to count, so a course without exercises or XP shows fewer, never a zero.
-    const courseFacts = [
-      ...(lessonSlideCount > 0 ? [{ Icon: Video, label: `${lessonSlideCount} ${lessonSlideCount === 1 ? 'lesson' : 'lessons'}` }] : []),
-      ...(exerciseCount > 0 ? [{ Icon: ListChecks, label: `${exerciseCount} ${exerciseCount === 1 ? 'exercise' : 'exercises'}` }] : []),
-      ...(xpOnOffer > 0 ? [{ Icon: Zap, label: `${xpOnOffer.toLocaleString()} XP` }] : []),
-    ];
-    const courseCategory = config.category ? String(config.category) : '';
-
-    return (
-      <div style={{ minHeight: '100vh', background: cp.bg, color: cp.title, fontFamily: fontFace }}>
-        <StudentModeBanner context={studentMode} fixed />
-        <style>{googleFontImport}</style>
-
-        {/* Sticky nav */}
-        <nav style={{ position: 'sticky', top: 0, zIndex: 30, backdropFilter: 'blur(14px)', background: dark ? 'rgba(13,13,13,0.88)' : 'rgba(255,255,255,0.98)', borderBottom: `1px solid ${dark ? cp.border : 'rgba(0,0,0,0.07)'}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 16px', height: 56 }}>
-          <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 8, textDecoration: 'none' }}>
-            <img src={(!dark ? logoUrl : logoDarkUrl || logoUrl) || undefined} alt="" style={{ height: 28, width: 'auto' }} />
-          </Link>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 11, padding: '4px 12px', borderRadius: 999, background: cp.divider, color: cp.muted, fontWeight: 700, letterSpacing: '0.02em' }}>Course</span>
-            {config.difficulty && (
-              <span style={{ fontSize: 11, padding: '4px 12px', borderRadius: 999, background: cp.divider, color: cp.muted, fontWeight: 600, textTransform: 'capitalize' as const }}>{config.difficulty}</span>
-            )}
-          </div>
-        </nav>
-
-        {/* Hero banner. The same treatment as the virtual experience page: full width, the cover
-            image dimmed under a dark fade, and white text at the bottom left. It keeps the course's
-            own tags, description and certificate ribbon, which the page shows nowhere else. */}
-        {!courseStarted && (() => {
-          const heroText = (<>
-              {/* Kind, then the category and level on frosted chips, as the experience page shows
-                  its company and role. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}>
-                <span style={HERO_CHIP}><MonitorPlay className="h-4 w-4" aria-hidden />Course</span>
-                {courseCategory && <span style={HERO_CHIP}><CategoryIcon name={courseCategory} />{courseCategory}</span>}
-                {config.difficulty && (() => {
-                  const level = String(config.difficulty).charAt(0).toUpperCase() + String(config.difficulty).slice(1);
-                  return <span style={HERO_CHIP}><LevelBars level={level} color="#ffffff" track="rgba(255,255,255,0.35)" />{level}</span>;
-                })()}
-              </div>
-              {/* One text column at a reading width, so a long title or description wraps well
-                  short of the far edge instead of running across the whole hero. The title
-                  balances its lines, so a two-line title does not leave one word on the second. */}
-              <div style={{ maxWidth: 680 }}>
-                <h1 style={{ fontSize: 'clamp(28px,4vw,36px)', fontWeight: 700, color: '#ffffff', lineHeight: 1.2, marginBottom: 12, letterSpacing: '-0.01em', textWrap: 'balance', fontFamily: courseDisplayFont }}>
-                  {config.title || form.title}
-                </h1>
-                {config.tagline && (
-                  <p style={{ fontSize: 16, color: 'rgba(255,255,255,0.65)', lineHeight: 1.55, margin: 0, overflowWrap: 'anywhere', textWrap: 'pretty' }}>{config.tagline}</p>
-                )}
-                {config.description && (
-                  <div className="rich-preview" style={{ marginTop: 12, fontSize: 16, lineHeight: 1.6, color: 'rgba(255,255,255,0.82)', overflowWrap: 'anywhere', textWrap: 'pretty' }}
-                    dangerouslySetInnerHTML={{ __html: sanitizeRichText(config.description) || '' }} />
-                )}
-              </div>
-              {/* What it takes, at a glance */}
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 16px', marginTop: 16 }}>
-                {[...courseFacts, { Icon: BadgeCheck, label: 'Certificate on completion' }].map(({ Icon, label }) => (
-                  <span key={label} style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 600, color: 'rgba(255,255,255,0.9)' }}>
-                    <Icon style={{ width: 15, height: 15, color: '#ffffff', opacity: 0.85 }} /> {label}
-                  </span>
-                ))}
-              </div>
-          </>);
-          return config.coverVideo
-            ? <CoverVideoHero video={config.coverVideo} poster={resolveCoverUrl(config.coverImage)} color={sitePrimary}>{heroText}</CoverVideoHero>
-            : (
-          <div style={{ position: 'relative', width: '100%', minHeight: 340, background: '#0a0a0a', overflow: 'hidden', display: 'flex', alignItems: 'flex-end' }}>
-            {config.coverImage
-              ? <img src={resolveCoverUrl(config.coverImage)} srcSet={heroSrcSet(config.coverImage)} sizes="100vw" alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'top', opacity: 0.55 }} />
-              : <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(135deg, color-mix(in srgb, ${C.cta} 33%, transparent) 0%, #0a0a0a 70%)` }} />
-            }
-            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to top, rgba(0,0,0,0.82) 0%, rgba(0,0,0,0.3) 55%, transparent 100%)' }} />
-            <div style={{ position: 'relative', zIndex: 2, maxWidth: 1140, margin: '0 auto', width: '100%', padding: '32px 16px' }}>
-              {heroText}
-            </div>
-          </div>
-            );
-        })()}
-
-        {/* Main layout */}
-        {!courseStarted && (
-          <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px]"
-            style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px 48px', gap: 24, alignItems: 'start' }}>
-
-            {/* Left column */}
-            <div className="order-2 lg:order-1" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-
-              {/* The course description lives in the banner above, not in a card here. */}
-
-              {/* What you'll learn. Blank rows are filtered, not just counted: the editor saves an
-                  unfilled outcome as an empty string, which rendered as a tick with no text. */}
-              {courseOutcomes.length > 0 && (
-                <div style={{ background: cp.card, borderRadius: 14, padding: 24, boxShadow: courseCardShadow }}>
-                  <h2 style={{ fontSize: 22, lineHeight: '28px', fontWeight: 600, color: cp.title, marginBottom: 16, fontFamily: courseDisplayFont }}>What you&apos;ll learn</h2>
-                  <OutcomeGrid outcomes={courseOutcomes} icons={(config as any).learnOutcomeIcons} accent={accentColor} card={cp.card} body={cp.body} />
-                </div>
-              )}
-
-              {/* Course outline */}
-              {lessonCount > 0 && (() => {
-                // Group questions into sections
-                const sectionGroups: { id: string; title: string; items: any[] }[] = [];
-                let cur: { id: string; title: string; items: any[] } | null = null;
-                questions.forEach((q: any) => {
-                  if (q.isSection) {
-                    if (cur) sectionGroups.push(cur);
-                    cur = { id: q.id, title: q.sectionTitle || 'Section', items: [] };
-                  } else if (q.lesson?.title || q.lesson?.body || q.lesson?.doc) {
-                    if (!cur) cur = { id: '__default__', title: '', items: [] };
-                    cur.items.push(q);
-                  }
-                });
-                if (cur && (cur as any).items.length > 0) sectionGroups.push(cur as any);
-                // Drawn like the experience's missions: numbers run on through every section.
-                const outlineGroups = sectionGroups.map(group => ({
-                  id: group.id,
-                  title: group.id === '__default__' ? '' : group.title,
-                  lessons: group.items.map((q: any) => ({ id: q.id, title: q.lesson?.title || q.question })),
-                }));
-
-                return (
-                  <div style={{ background: cp.card, borderRadius: 14, padding: 24, boxShadow: courseCardShadow }}>
-                    <h2 style={{ fontSize: 22, lineHeight: '28px', fontWeight: 600, color: cp.title, marginBottom: 16, fontFamily: courseDisplayFont }}>Course outline</h2>
-                    <MissionOutline modules={outlineGroups} isDark={dark} text={cp.title} muted={cp.muted} />
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Right sidebar. It sits below the hero, as on the virtual experience page; on a phone
-                the column stacks first. */}
-            <div className="order-1 lg:order-2 lg:sticky" style={{ top: 72, zIndex: 5, display: 'flex', flexDirection: 'column', gap: 16 }}>
-              {/* Borderless, with a soft drop shadow instead of a hairline border. Heavier shadow
-                  in dark mode, where a light one does not read at all. */}
-              <div style={{ background: cp.card, borderRadius: 14, boxShadow: courseCardShadow }}>
-                <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  <ToolsAndTags tools={config.tools} tags={config.tags} palette={{ label: cp.muted, chip: cp.divider, chipText: cp.body }} />
-                  <div>
-                    <p style={{ fontSize: 11, fontWeight: 700, color: cp.muted, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 12 }}>This course includes</p>
-                    <ul style={{ display: 'flex', flexDirection: 'column', gap: 12, margin: 0, padding: 0, listStyle: 'none' }}>
-                      {[...courseFacts.map(f => f.Icon === Zap ? { ...f, label: `${f.label} to earn` } : f), { Icon: BadgeCheck, label: 'Verifiable certificate' }].map(({ Icon, label }) => (
-                        <li key={label} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, color: cp.title }}>
-                          <Icon style={{ width: 15, height: 15, color: cp.muted, flexShrink: 0 }} strokeWidth={2.1} />{label}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                  {/* CTA. A locked course with plans on sale has its button in the price card below. */}
-                  {form.locked ? (hasPriceCard(form.locked, form.unlock) ? null : (
-                    <>
-                    <Link
-                      href={pricingHrefFor(form.id, 'course')}
-                      style={{ width: '100%', padding: '12px', borderRadius: 10, background: accentColor, color: '#fff', fontSize: 14, fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, letterSpacing: '-0.01em' }}
-                    >
-                      {enrollLabel(form.unlock)} <ArrowRight style={{ width: 15, height: 15 }} />
-                    </Link>
-                    </>
-                  )) : signedOut ? (
-                    <Link
-                      href={backHere}
-                      style={{ width: '100%', padding: '12px', borderRadius: 10, background: accentColor, color: '#fff', fontSize: 14, fontWeight: 700, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, letterSpacing: '-0.01em' }}
-                    >
-                      Start for free <ArrowRight style={{ width: 15, height: 15 }} />
-                    </Link>
-                  ) : (
-                    <button onClick={() => setCourseStarted(true)}
-                      style={{ width: '100%', padding: '12px', borderRadius: 10, background: accentColor, color: '#fff', fontSize: 14, fontWeight: 700, border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, letterSpacing: '-0.01em' }}
-                      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '0.9'; }}
-                      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.opacity = '1'; }}>
-                      Start Course <ArrowRight style={{ width: 15, height: 15 }} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              {hasPriceCard(form.locked, form.unlock) && (
-                <PriceCard kind="course" itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled}
-                  palette={{ card: cp.card, text: cp.title, muted: cp.muted, line: cp.border, accent: accentColor, shadow: courseCardShadow, dark }} />
-              )}
-              {instructor && (
-                <InstructorCard instructor={instructor} palette={{ card: cp.card, text: cp.title, muted: cp.muted, accent: accentColor, shadow: courseCardShadow }} />
-              )}
-              {/* Digital products the author recommends with this course (shows nothing if none). */}
-              <RecommendedProducts courseId={form.id} palette={{ card: cp.card, title: cp.title, muted: cp.muted, border: cp.border, accent: accentColor }} />
-              <ShareCard title={config.title || form.title} blurb={toPlainText(config.tagline || config.description || '')}
-                colors={{ card: cp.card, text: cp.title, muted: cp.muted, button: dark ? cp.subtle : '#ffffff', shadow: courseCardShadow }} />
-            </div>
-          </div>
-        )}
-        {!courseStarted && (
-          <MoreLikeThis kind="course" currentId={form.id} category={courseCategory || null} programmes={programmes} palette={{ text: cp.title, muted: cp.muted, tile: cp.subtle, card: cp.card, dark }} />
-        )}
-
-        {/* CourseTaker */}
-        {courseStarted && (
+    const discount = (
+      // On the overview it waits for half scroll; inside the course, for the midpoint lesson.
+      <DiscountScrollPopup
+        paystackEnabled={paystackEnabled}
+        promotion={promotionForItem(promotions, !!form.locked, form.unlock)}
+        reached={courseStarted ? courseHalfway : undefined}
+      />
+    );
+    if (courseStarted) {
+      return (
+        <div style={{ minHeight: '100vh', background: dark ? '#141414' : '#F2F5FA', color: dark ? '#f0f0f0' : '#111111', fontFamily: fontFace }}>
+          <StudentModeBanner context={studentMode} fixed />
+          <style>{googleFontImport}</style>
           <CourseTaker
             key={retakeKey}
             config={config}
@@ -1823,17 +1278,85 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
               if (crossesLessonMidpoint(lessonsDoneBefore, lessonsDone, totalLessons)) setCourseHalfway(true);
             }}
           />
-        )}
+          <PromoCard placement="course" />
+          {discount}
+        </div>
+      );
+    }
 
-        <PromoCard placement="course" />
-        {/* On the overview it waits for half scroll; inside the course, for the midpoint lesson. */}
-        <DiscountScrollPopup
-          paystackEnabled={paystackEnabled}
-          promotion={promotionForItem(promotions, !!form.locked, form.unlock)}
-          reached={courseStarted ? courseHalfway : undefined}
-        />
+    const outcomes = ((config.learnOutcomes ?? []) as string[]).filter(o => String(o ?? '').trim());
+    // A locked preview carries a title-only outline with its exercises withheld, so the catalogue
+    // routes send the real counts; an authored course is counted here.
+    const authored = courseContentCounts(questions);
+    const lessonCount = typeof form.lessonCount === 'number' ? form.lessonCount : authored.lessons;
+    const exerciseCount = typeof form.exerciseCount === 'number' ? form.exerciseCount : authored.exercises;
+    const category = config.category ? String(config.category) : '';
+    const inPath = programmes.find(item => item.type === 'path' && item.pathCourses?.some(course => course.id === form.id));
+    // Questions grouped into the author's sections; lessons before the first section stand alone.
+    const outline: { id: string; title: string; lessons: { id: string; title: string }[] }[] = [];
+    questions.forEach((q: any) => {
+      if (q.isSection) outline.push({ id: q.id, title: q.sectionTitle || 'Section', lessons: [] });
+      else if (q.lesson?.title || q.lesson?.body || q.lesson?.doc) {
+        if (!outline.length) outline.push({ id: '__default__', title: '', lessons: [] });
+        outline[outline.length - 1].lessons.push({ id: q.id, title: q.lesson?.title || q.question });
+      }
+    });
+    const groups = outline.filter(group => group.lessons.length > 0);
 
-      </div>
+    return (
+      <>
+        <StudentModeBanner context={studentMode} fixed />
+        <style>{googleFontImport}</style>
+        <DetailPage dark={dark} sitePrimary={sitePrimary} font={fontFace} chrome={chrome} programmes={programmes}
+          crumb={{ label: 'Courses', href: '/courses', current: category || undefined }}
+          title={config.title || form.title}
+          lead={<>
+            {config.tagline && <p className="dp-lead">{config.tagline}</p>}
+            {config.description && <AuthoredText value={config.description} className="dp-lead" />}
+          </>}
+          line={inPath && (
+            <Link href={`/${encodeURIComponent(inPath.slug || inPath.id)}?catalogueType=learning_path`} className="dp-pathlink">
+              <span style={{ color: 'var(--sub)' }}>This course is part of</span> <strong>
+                {inPath.title.trim().split(' ').slice(0, -1).join(' ')}{' '}
+                {/* The arrow stays with the last word when the title wraps. */}
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  {inPath.title.trim().split(' ').pop()} <ArrowRight weight="bold" size={16} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px' }} />
+                </span>
+              </strong>
+            </Link>
+          )}
+          facts={[
+            ...levelFact(config.difficulty),
+            ...(lessonCount > 0 ? [fact(Video, `${lessonCount} ${lessonCount === 1 ? 'lesson' : 'lessons'}`)] : []),
+            fact(BadgeCheck, 'Certificate'),
+          ]}
+          cover={resolveCoverUrl(config.coverImage) || undefined}
+          video={config.coverVideo}
+          CoverIcon={MonitorPlay}
+          offer={itemOffer({
+            kind: 'course', itemId: form.id, locked: !!form.locked, unlock: form.unlock, paystackEnabled,
+            signedOut, signInHref: backHere, signupOpen: publicSignupEnabled, start: { onClick: () => setCourseStarted(true) }, startLabel: 'Start course',
+            includes: [exerciseCount > 0 ? 'Every lesson and exercise' : 'Every lesson', 'Verifiable certificate'],
+          })}
+          shareText={toPlainText(config.tagline || config.description || '')}
+          sections={[
+            outcomes.length > 0 && {
+              id: 'learn', tab: 'What you will learn',
+              content: <><h2>What you will learn</h2><Outcomes outcomes={outcomes} icons={(config as any).learnOutcomeIcons} /><ToolsAndTopics tools={config.tools} topics={config.tags} /></>,
+            },
+            groups.length > 0 && { id: 'outline', tab: 'Outline', content: <Outline heading="Course outline" groups={groups} /> },
+            instructor && { id: 'instructor', tab: 'Instructor', content: <Instructor instructor={instructor} /> },
+            // Digital products the author recommends with this course (shows nothing if none).
+            {
+              id: 'products',
+              content: <RecommendedProducts courseId={form.id} palette={{ card: 'var(--card)', title: 'var(--ink)', muted: 'var(--muted)', border: 'var(--line)', accent: '#3E93FF' }} />,
+            },
+          ]}
+          more={<MoreLikeThis kind="course" currentId={form.id} category={category || null} programmes={programmes} palette={cardPalette(dark)} />}>
+          <PromoCard placement="course" />
+          {discount}
+        </DetailPage>
+      </>
     );
   }
 
@@ -2312,7 +1835,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
                               <div className="flex items-center">
                                 <span className="px-3 py-3 flex-shrink-0">
                                   <span style={{ width: 18, height: 18 }} className="inline-flex flex-shrink-0">
-                                    {SOCIAL_SVGS[platform.id] ?? null}
+                                    {SOCIAL_LOGOS[platform.id] ?? null}
                                   </span>
                                 </span>
                                 <span className={`w-px self-stretch my-2 ${dividerCls}`} />

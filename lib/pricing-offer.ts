@@ -53,6 +53,13 @@ export function onOffer(price: PricingPrice | null | undefined): price is Pricin
   return Boolean(price?.listAmount && price.listAmount > price.amount);
 }
 
+/** How many whole months a longer length gives for nothing, against paying for each month. */
+export function monthsFree(price: PricingPrice, prices: PricingPrice[]): number {
+  const monthly = prices.find(row => row.durationMonths === 1 && row.currency === price.currency);
+  if (!monthly?.amount) return 0;
+  return Math.max(0, Math.floor(price.durationMonths - price.amount / monthly.amount + 1e-6));
+}
+
 /** The price a day, a month counted as 30 days. */
 export const dailyAmount = (price: PricingPrice) => price.amount / (price.durationMonths * 30);
 

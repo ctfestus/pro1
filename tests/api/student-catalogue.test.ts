@@ -281,7 +281,7 @@ describe('GET /api/student/catalogue', () => {
       mode: 'dark', custom_accent: '#123456',
       background: 'SECRET BRIEF',
       modules: [
-        { id: 'm1', title: 'Week one', lessons: [
+        { id: 'm1', title: 'Week one', description: 'Meet the data', lessons: [
           { id: 'l1', title: 'Meet the team', body: 'SECRET BODY', requirements: ['SECRET DELIVERABLE'] },
         ] },
       ],
@@ -295,7 +295,7 @@ describe('GET /api/student/catalogue', () => {
     expect(item.tools).toEqual(['Excel', 'SQL']);
     expect(item.mode).toBe('dark');
     expect(item.outline).toEqual([
-      { id: 'm1', title: 'Week one', lessons: [{ id: 'l1', title: 'Meet the team' }] },
+      { id: 'm1', title: 'Week one', description: 'Meet the data', lessons: [{ id: 'l1', title: 'Meet the team' }] },
     ]);
     expect(served).not.toContain('SECRET BRIEF');
     expect(served).not.toContain('SECRET BODY');

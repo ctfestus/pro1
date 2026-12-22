@@ -110,8 +110,9 @@ export function PricingPageClient(props: PricingPageClientProps) {
         const itemPlans = props.plans.filter(plan => planIds.has(plan.id));
         if (cancelled || !json?.item?.title || !itemPlans.length) return;
         setForItem({ title: json.item.title, contentTable: CONTENT_TABLE[json.item.type] ?? '', contentId: json.item.id, planIds });
-        // Start on a length these plans sell, the same pick the page makes for all plans.
-        setSelectedDuration(featuredOffer(itemPlans)?.price.durationMonths ?? null);
+        // Start on the length the item's own page quoted: the shortest one these plans sell.
+        const lengths = itemPlans.flatMap(plan => plan.prices.map(price => price.durationMonths));
+        setSelectedDuration(lengths.length ? Math.min(...lengths) : null);
       })
       .catch(() => {});
     return () => { cancelled = true; };
