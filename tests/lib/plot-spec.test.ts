@@ -30,6 +30,13 @@ describe('lesson charts', () => {
     expect(lessonPlot(d, 0, '#10b981').colour).toBe('#f43f5e');
   });
 
+  it('takes the axis line off with the gridlines', () => {
+    const d = starterLessonChart();
+    expect(lessonPlot(d, 0, '#10b981')).toMatchObject({ grid: true, base: true });
+    d.charts[0].spec.grid = false;
+    expect(lessonPlot(d, 0, '#10b981')).toMatchObject({ grid: false, base: false });
+  });
+
   it('leaves the legend out for pies and for lines named at their ends', () => {
     const d = starterLessonChart(), at = (type: 'pie' | 'line' | 'column') => { d.charts[0].spec = { ...d.charts[0].spec, type, legend: true }; return lessonLegend(d, 0, lessonPlot(d, 0, '#10b981')); };
     d.table.columns.push({ name: 'Cost', unit: '' });

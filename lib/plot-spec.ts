@@ -27,7 +27,7 @@ export interface PlotSpec {
   min?: number | 'cut';
   labels?: boolean;
   grid?: boolean;
-  /** The axis line; off only where the author turns off gridlines and axis line together. */
+  /** The axis line. Off with the gridlines, and bars are then round at both ends. */
   base?: boolean;
   hideAxis?: boolean;
   stacked?: boolean;
@@ -87,7 +87,7 @@ function fromMakeover(s: MakeoverSpec, rows: PlotRow[], o: MakeoverExtras): Plot
   const average = drawn.reduce((a, r) => a + r.v[0], 0) / (drawn.length || 1);
   return {
     type: s.type as PlotType, rows: drawn, names: many ? o.names : undefined, unit: o.unit, catName: o.catName, vName: o.vName, xName: o.xName,
-    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, hideAxis: o.hideAxis,
+    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, base: s.grid, hideAxis: o.hideAxis,
     multi: s.colours === 'rainbow', focus: s.colours === 'focus' ? [s.focus, ...(o.also ?? [])].filter(Boolean) : [], fills: s.fills,
     rest: o.rest === 'light' ? `color-mix(in srgb, ${o.colour} 38%, var(--cx-card))` : o.rest || undefined,
     fmt: s.fmt, inside: s.labelPos === 'inside', axisTitles: s.axisTitles, size: s.fontSize, lineW: s.lineW, markers: s.markers,
