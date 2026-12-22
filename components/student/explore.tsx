@@ -143,7 +143,8 @@ export function ExploreSection({ C: theme }: { C: typeof LIGHT_C }) {
 
   const types = TYPE_ORDER.filter(type => items.some(i => i.type === type));
   const paths = items.filter(i => i.type === 'learning_path' && i.pathItems?.length);
-  const topics = exploreTopics(tab === 'all' ? items : items.filter(i => i.type === tab));
+  // An experience's category is its industry (Finance, Healthcare), so those stay on its own tab.
+  const topics = exploreTopics(items.filter(i => tab === 'all' ? i.type !== 'virtual_experience' : i.type === tab));
   // A topic chosen under All stays on the list after "See all", so it can always be cleared.
   if (topic && !topics.includes(topic)) topics.push(topic);
 
