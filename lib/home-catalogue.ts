@@ -23,7 +23,7 @@ export function firstOfEach(items: ProgrammeItem[], count: number): ProgrammeIte
 }
 
 /** A tool typed all in lower case reads as a name: "sql" as SQL, "claude" as Claude. */
-const toolLabel = (tool: string) =>
+export const toolLabel = (tool: string) =>
   tool !== tool.toLowerCase() ? tool : tool.length <= 3 ? tool.toUpperCase() : tool.replace(/(^|\s)\S/g, letter => letter.toUpperCase());
 
 /** The five tools used by the most items, leaving out any without a logo. */

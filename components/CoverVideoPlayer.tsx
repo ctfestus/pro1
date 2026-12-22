@@ -18,8 +18,27 @@ import { videoLength } from '@/components/CoverVideoField';
 
 const PLAY_PATH = 'M8 5.5v13l11-6.5z';
 
-export function CoverVideoPlayer({ video, color, floatOnScroll = false, startPlaying = false, poster, embedded = false }: {
-  video: CoverVideo; color: string; floatOnScroll?: boolean; startPlaying?: boolean;
+/**
+ * The play mark on a video's picture, with the video's length in the corner. The circle and the
+ * triangle are one drawing, so they cannot drift apart while a card lifts or the preview grows.
+ * Turns blue when the pointer is on the `group` around it.
+ */
+function PlayMark({ video, size }: { video: CoverVideo; size: number }) {
+  return (
+    <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] grid place-items-center">
+      <svg viewBox="0 0 40 40" width={size} height={size} className="block">
+        <circle cx="20" cy="20" r="20" className="fill-[rgba(16,24,40,0.72)] transition-[fill] duration-200 group-hover:fill-[#3E93FF]" />
+        <path d="M15.75 14 L26.25 20 L15.75 26 Z" fill="#FFFFFF" stroke="#FFFFFF" strokeWidth="2" strokeLinejoin="round" />
+      </svg>
+      {video.duration > 0 && (
+        <span className="absolute bottom-2 right-2 rounded px-1.5 text-xs font-bold leading-5 tabular-nums" style={{ color: '#FFFFFF', background: 'rgba(16,24,40,0.78)' }}>{videoLength(video.duration)}</span>
+      )}
+    </span>
+  );
+}
+
+export function CoverVideoPlayer({ video, floatOnScroll = false, startPlaying = false, poster, embedded = false }: {
+  video: CoverVideo; floatOnScroll?: boolean; startPlaying?: boolean;
   /** A still to show instead of the video's own (the hover preview passes the cover image it already has). */
   poster?: string;
   /** Inside a frame that already rounds and clips it (the hover preview's cover): no frame of its own. */
@@ -59,14 +78,7 @@ export function CoverVideoPlayer({ video, color, floatOnScroll = false, startPla
         ) : (
           <button type="button" onClick={() => setPlaying(true)} aria-label={`Play ${video.title || 'video'}`} className="group relative block h-full w-full text-left">
             {(poster || video.thumbnail) && <img src={poster || video.thumbnail!} alt="" className="h-full w-full object-cover" />}
-            <span className="absolute left-1/2 top-1/2 grid h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white pl-1 shadow-[0_8px_24px_rgba(0,0,0,0.3)] transition-transform group-hover:scale-105" style={{ color }}>
-              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d={PLAY_PATH} /></svg>
-            </span>
-            <span className="absolute inset-x-0 bottom-0 flex h-[42px] items-center gap-2.5 px-3.5 text-xs text-white" style={{ background: 'linear-gradient(180deg, transparent, rgba(0,0,0,0.78))', textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d={PLAY_PATH} /></svg>
-              <span className="h-1 flex-1 rounded-full bg-white/35" />
-              {video.duration > 0 && <span>0:00 / {videoLength(video.duration)}</span>}
-            </span>
+            <PlayMark video={video} size={embedded ? 40 : 52} />
           </button>
         )}
         {floating && (
@@ -91,7 +103,7 @@ export function CoverVideoHero({ video, poster, color, children }: { video: Cove
       <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-10 sm:px-10 sm:py-14 lg:flex-row lg:items-center lg:justify-between lg:gap-16 lg:px-16 lg:py-[72px] xl:px-[160px]">
         <div className="min-w-0 lg:max-w-[540px] lg:flex-1">{children}</div>
         <div className="w-full lg:max-w-[520px] lg:flex-1">
-          <CoverVideoPlayer video={video} poster={poster || undefined} color={color} floatOnScroll />
+          <CoverVideoPlayer video={video} poster={poster || undefined} floatOnScroll />
         </div>
       </div>
     </section>
@@ -102,12 +114,8 @@ export function CoverVideoHero({ video, poster, color, children }: { video: Cove
  * A play button, always showing, on a card whose content has a cover video, so it reads as a video.
  * The video itself plays from the card's hover preview (CataloguePreview) and the content page.
  */
-export function VideoBadge() {
-  return (
-    <span aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 z-[2] grid h-12 w-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white pl-[3px] shadow-[0_6px_20px_rgba(0,0,0,0.3)]" style={{ color: '#111827' }}>
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d={PLAY_PATH} /></svg>
-    </span>
-  );
+export function VideoBadge({ video }: { video: CoverVideo }) {
+  return <PlayMark video={video} size={40} />;
 }
 
 /**
@@ -150,8 +158,7 @@ function VideoPopup({ video, onClose }: { video: CoverVideo; onClose: () => void
           className="absolute -top-12 right-0 grid h-9 w-9 place-items-center rounded-full text-white" style={{ background: 'rgba(255,255,255,0.15)' }}>
           <X weight="bold" className="h-4 w-4" />
         </button>
-        {/* Starts playing, so the still and its play button (and their colour) never show. */}
-        <CoverVideoPlayer video={video} color="#111827" startPlaying />
+        <CoverVideoPlayer video={video} startPlaying />
       </div>
     </div>,
     document.body,

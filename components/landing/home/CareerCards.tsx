@@ -20,7 +20,7 @@ export function CareerCards({ cards, heading, subtitle, font }: { cards: CareerC
               <span className="mt-4 mb-[22px] flex flex-wrap gap-1.5">
                 {card.skills.map(skill => <span key={skill} className="hp-chip px-2.5 py-1 text-sm leading-5">{skill}</span>)}
               </span>
-              {card.ctaText && card.ctaUrl.trim() && <span className="hp-go">{card.ctaText}<ArrowRight size={18} weight="bold" aria-hidden="true" /></span>}
+              {card.ctaText && card.ctaUrl.trim() && <span className="hp-go hp-mv">{card.ctaText}<ArrowRight size={18} weight="bold" aria-hidden="true" /></span>}
             </span>
           </>;
           return card.ctaUrl.trim()

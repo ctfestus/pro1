@@ -88,9 +88,8 @@ function PreviewFact({ C, icon, children }: { C: typeof LIGHT_C; icon: ReactNode
   );
 }
 
-export function CataloguePreview({ item, accent, href, onOpen, viewOnly = false, font, compact = false, C }: {
+export function CataloguePreview({ item, href, onOpen, viewOnly = false, font, compact = false, C }: {
   item: CatalogueItem;
-  accent: string;
   /** Where the item's page is. */
   href: string;
   /** Locked items, and starting a learning path, go through this rather than a plain link. */
@@ -139,7 +138,7 @@ export function CataloguePreview({ item, accent, href, onOpen, viewOnly = false,
         <div className="p-3 pb-0">
           <div className="relative w-full aspect-video overflow-hidden rounded-lg" style={{ background: coverUrl ? '#0b0b0d' : C.pill }}>
             {item.coverVideo
-              ? <CoverVideoPlayer video={item.coverVideo} color={accent} poster={coverUrl || undefined} embedded />
+              ? <CoverVideoPlayer video={item.coverVideo} poster={coverUrl || undefined} embedded />
               : coverUrl
               ? <img src={coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
               : <div className="w-full h-full flex items-center justify-center"><Layers className="w-9 h-9" style={{ color: C.faint }} /></div>}
@@ -203,7 +202,7 @@ export function CataloguePreview({ item, accent, href, onOpen, viewOnly = false,
       <div className={`relative w-full aspect-video overflow-hidden ${compact ? 'rounded-lg' : 'rounded-xl'}`} style={{ background: coverUrl ? '#0b0b0d' : C.pill }}>
         {item.coverVideo ? (
           // The cover video plays right here in the preview, with sound, once play is pressed.
-          <CoverVideoPlayer video={item.coverVideo} color={accent} poster={coverUrl || undefined} embedded />
+          <CoverVideoPlayer video={item.coverVideo} poster={coverUrl || undefined} embedded />
         ) : coverUrl ? (
           <img src={coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
         ) : (

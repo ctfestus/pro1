@@ -132,13 +132,15 @@ export function stripSqlSolutions(questions: any[] = []) {
 // half only plays where the caller keeps it inside an <AnimatePresence>; everywhere else it
 // still pops out on hover and simply unmounts. Open/close timing lives in useHoverPreview
 // (lib/use-hover-preview), which the callers drive this from.
-export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave, width = 320, children }: {
+export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave, width = 320, from = 0.55, children }: {
   left: number; top: number; originX: number; originY: number;
   onEnter: () => void; onLeave: () => void; width?: number; children: ReactNode;
+  /** The size it grows from, as a share of its own. */
+  from?: number;
 }) {
   // With reduced motion the preview fades in place instead of growing out of the card.
   const reduceMotion = useReducedMotion();
-  const hidden = reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.55 };
+  const hidden = reduceMotion ? { opacity: 0 } : { opacity: 0, scale: from };
   // The caller places the popover from an ESTIMATED height, so a taller one -- a path with two
   // rows of path contents, a course with a long description -- ran off the bottom of the screen
   // with its call-to-action clipped. Only the mounted node knows its real height, so top and
