@@ -143,8 +143,8 @@ export function CataloguePreview({ item, href, startHeight, C, font, headingFont
             <span className="absolute left-0 top-3.5 max-w-[80%] truncate px-3 text-[13px] leading-[26px] font-bold" style={{ background: '#F5D77A', color: '#3D2E00' }}>{label}</span>
           )}
           {item.locked && (
-            <span role="img" aria-label="Locked" title="Locked" className="absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
-              <Lock size={16} weight="bold" />
+            <span role="img" aria-label="Locked" title="Locked" className="absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
+              <Lock size={14} weight="bold" />
             </span>
           )}
         </div>

@@ -1,10 +1,10 @@
 // What Explore shows, and what it must stop hiding.
 //
-// Explore renders eight cards per row before "show more". Locked items used to be sorted to the
+// Explore renders a few cards per row before "show more". Locked items used to be sorted to the
 // end of every row, so a learner with eight free courses saw no paid ones at all -- clipped out,
 // not merely further down. These tests hold the rule that replaced it.
 import { describe, expect, it } from 'vitest';
-import { groupCatalogue, matchesAccess } from '@/lib/explore-filter';
+import { exploreTopics, groupCatalogue, matchesAccess, matchesTopic } from '@/lib/explore-filter';
 
 const ORDER = ['course', 'learning_path'];
 const item = (type: string, locked: boolean, id: string) => ({ type, locked, id });
@@ -36,7 +36,7 @@ describe('matchesAccess', () => {
 describe('groupCatalogue', () => {
   it('does not push paid content to the end of the row', () => {
     // The regression this exists for. Sorting locked last put every paid item behind every free
-    // one, and with eight cards shown before "show more" that clipped them out of view for
+    // one, and with only some cards shown before "show more" that clipped them out of view for
     // anyone with enough free content. The row must come back exactly as it arrived.
     const row = groupCatalogue(mixedRow, ORDER, 'all', 'all').get('course')!;
     expect(row.map(entry => entry.id)).toEqual(mixedRow.map(entry => entry.id));
@@ -80,5 +80,21 @@ describe('groupCatalogue', () => {
   it('keeps the rows in the order given, not the order items arrived in', () => {
     const shuffled = [item('learning_path', false, 'p1'), item('course', false, 'c1')];
     expect([...groupCatalogue(shuffled, ORDER, 'all', 'all').keys()]).toEqual(ORDER);
+  });
+});
+
+describe('topics', () => {
+  const sql = { category: 'SQL' };
+  const path = { category: null, pathItems: [{ category: 'Excel' }, { category: 'SQL' }] };
+
+  it('lists each category once, in order', () => {
+    expect(exploreTopics([sql, path, { category: 'Excel' }, sql])).toEqual(['SQL', 'Excel']);
+  });
+
+  it('finds a learning path through what is inside it', () => {
+    expect(matchesTopic(path, 'SQL')).toBe(true);
+    expect(matchesTopic(path, 'Power BI')).toBe(false);
+    expect(matchesTopic(sql, 'Excel')).toBe(false);
+    expect(matchesTopic(path, '')).toBe(true);
   });
 });
