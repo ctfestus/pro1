@@ -192,7 +192,7 @@ describe('GET /api/student/catalogue', () => {
     h.rows.mockImplementation((table) => {
       if (table === 'courses') return [{
         id: 'c6', title: 'Nested course', slug: 'nested-course', cover_image: 'course.jpg',
-        description: 'What this course covers', category: 'AI',
+        description: 'What this course covers', category: 'AI', tags: ['Prompts'], tools: ['claude'],
         cohort_ids: [], available_to_everyone: false,
         questions: [{ prompt: 'Hidden prompt', correctAnswer: 'Hidden answer' }],
       }];
@@ -215,12 +215,12 @@ describe('GET /api/student/catalogue', () => {
     // preview of the same page, and leaving it out told a signed-in learner LESS about the path
     // than an anonymous visitor was told. What must never appear is the material itself.
     expect(path.pathItems.map((item: any) => Object.keys(item).sort())).toEqual([
-      ['category', 'coverImage', 'description', 'id', 'slug', 'title', 'type'],
-      ['category', 'coverImage', 'description', 'id', 'slug', 'title', 'type'],
+      ['category', 'coverImage', 'description', 'id', 'slug', 'tags', 'title', 'tools', 'type'],
+      ['category', 'coverImage', 'description', 'id', 'slug', 'tags', 'title', 'tools', 'type'],
     ]);
     expect(path.pathItems).toEqual([
-      { id: 'c6', type: 'course', title: 'Nested course', slug: 'nested-course', coverImage: 'course.jpg', description: 'What this course covers', category: 'AI' },
-      { id: 'v6', type: 'virtual_experience', title: 'Nested VE', slug: 'nested-ve', coverImage: 've.jpg', description: 'What this experience covers', category: 'Fintech' },
+      { id: 'c6', type: 'course', title: 'Nested course', slug: 'nested-course', coverImage: 'course.jpg', description: 'What this course covers', category: 'AI', tags: ['Prompts'], tools: ['claude'] },
+      { id: 'v6', type: 'virtual_experience', title: 'Nested VE', slug: 'nested-ve', coverImage: 've.jpg', description: 'What this experience covers', category: 'Fintech', tags: [], tools: [] },
     ]);
     expect(JSON.stringify(path.pathItems)).not.toContain('Hidden answer');
     expect(JSON.stringify(path.pathItems)).not.toContain('Hidden VE answer');

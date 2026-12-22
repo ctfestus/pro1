@@ -112,6 +112,8 @@ a.dp-stepcard:hover{transform:translateY(-4px)}
 .dp-medal{background:var(--tint)}
 .dp-steptitle{display:block;font-size:18px;line-height:25px;font-weight:700;text-wrap:balance}
 .dp-two{margin-top:6px;font-size:15px;line-height:23px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dp-stepmeta{margin-top:8px;display:flex;flex-direction:column;gap:10px}
+.dp-stepmeta .dp-tag{font-size:12px;line-height:22px;padding:0 8px;white-space:nowrap}
 .dp-finish{background:var(--goldsoft);box-shadow:none;margin-bottom:0}
 .dp-finish .dp-medal{background:var(--goldtile);color:var(--gold)}
 .dp-choice{border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:700;min-height:44px;padding:0 16px;border-radius:8px;background:var(--chip);color:var(--ink)}
@@ -141,7 +143,7 @@ a.dp-stepcard:hover{transform:translateY(-4px)}
 .dp-num{height:30px}
 .dp-stepcard{grid-template-columns:88px minmax(0,1fr);gap:14px;padding:12px}
 .dp-stepcard>img,.dp-medal{aspect-ratio:1}
-.dp-stepcard .dp-two{display:none}
+.dp-stepcard .dp-two,.dp-stepmeta{display:none}
 .dp-finish .dp-two{display:block}
 .dp-mgr{grid-template-columns:96px minmax(0,1fr);gap:16px;padding:20px}
 }
