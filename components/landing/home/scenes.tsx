@@ -5,12 +5,13 @@
  * below. A scene is built once, when this file loads, so its keyframe names are the same on the
  * server and in the browser.
  */
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import {
   Briefcase, Certificate, ChartBar, ChartBarHorizontal, ChartLine, ChartPieSlice, Check, CheckCircle,
   DownloadSimple, LinkedinLogo, LinkSimple, MonitorPlay, Play, SealCheck, type Icon,
 } from '@phosphor-icons/react';
-import { useTenant } from '@/components/TenantProvider';
+import { CERT_H, CERT_W, ScaledCertificate } from '@/components/CertificateTemplate';
+import type { SampleCertificate } from '@/lib/certificate';
 import { useToolIcons } from '@/lib/use-tool-icons';
 
 type Css = CSSProperties;
@@ -299,16 +300,16 @@ function briefScene(phone: boolean) {
 // --- 3. The course is passed, the certificate opens and its link is copied ---
 const COURSE = 'SQL for Data Science and Analytics';
 
-/** The site's own logo for dark backgrounds, or its name. */
-function CertificateBrand({ s }: { s: number }) {
-  const { logoDarkUrl, appName } = useTenant();
-  return logoDarkUrl
-    ? <img src={logoDarkUrl} alt="" style={{ position: 'absolute', left: u(44 * s), top: u(36 * s), height: u(38 * s), width: 'auto', maxWidth: 'none' }} />
-    : <span style={{ position: 'absolute', left: u(44 * s), top: u(42 * s), ...type(20 * s, 26 * s, 700, '#FFFFFF') }}>{appName}</span>;
+/** The design of the certificates learners receive here. */
+export const SampleCertificateContext = createContext<SampleCertificate | null>(null);
+
+function LearnerCertificate() {
+  const sample = useContext(SampleCertificateContext);
+  return <ScaledCertificate certId="A1B2C3D4" studentName="Your Name" courseName={COURSE} issueDate={sample?.issueDate ?? 'completion'} settings={sample?.settings ?? undefined} />;
 }
 
 function certificateScene(phone: boolean) {
-  const T = 13, L = phone ? 16 : 28, W = phone ? 310 : 764, full = phone ? 342 : 820, H = phone ? 596 : 470, c = canvas(), z = 4.3, mid = full / 2;
+  const T = 13, L = phone ? 16 : 28, W = phone ? 310 : 764, full = phone ? 342 : 820, H = phone ? 579 : 470, c = canvas(), z = 4.3, mid = full / 2;
   const top = phone ? 96 : 48;
   const arc = 'M18 112a92 92 0 0 1 184 0';
   c.box(mid - 110, top, 220, 124, (
@@ -324,15 +325,8 @@ function certificateScene(phone: boolean) {
   const view: Place = [mid - 100, top + 250, 200, 52];
   c.button(T, view, 'View certificate', BLUE, '#FFFFFF', 3.8, enter(T, 1.3, z), {}, 17);
 
-  // The certificate, in the site's own colours.
-  const a = 4.6, [x, y, w] = phone ? [16, 16, 310] : [28, 28, 500], h = w * 0.7, s = w / 500;
-  const line = (at: number, text: string, size: number, weight = 400) => <span style={{ position: 'absolute', left: u(44 * s), top: u(at * s), ...type(size * s, size * 1.3 * s, weight, '#FFFFFF'), whiteSpace: 'nowrap' }}>{text}</span>;
-  c.box(x, y, w, h, <>
-    <CertificateBrand s={s} />
-    {line(104, 'Certificate of Completion', 19, 700)}{line(138, 'This is to certify that', 15)}{line(162, 'Your Name', 36, 700)}{line(216, 'has successfully completed', 15)}{line(238, COURSE, 21, 700)}
-    <svg viewBox="0 0 500 60" preserveAspectRatio="none" style={{ position: 'absolute', left: 0, bottom: 0, width: '100%', height: u(54 * s), display: 'block' }}><path d="M0 14C110 -8 180 34 270 34S430 -6 500 12V60H0z" style={{ fill: 'var(--accent)' }} /></svg>
-    <span className="hp-an" style={{ position: 'absolute', right: u(34 * s), top: u(34 * s), width: u(74 * s), height: u(74 * s), borderRadius: '50%', background: '#F5D77A', color: '#3D2E00', display: 'grid', placeItems: 'center', ...animate(T, [[0, 'transform:scale(0)'], [a + 0.6, 'transform:scale(0);animation-timing-function:cubic-bezier(.2,1.6,.4,1)'], [a + 1.1, 'transform:scale(1)'], [T, 'transform:scale(1)']]) }}><Ico as={Certificate} weight="duotone" size={42 * s} /></span>
-  </>, { background: 'var(--brand)', borderRadius: u(10), overflow: 'hidden', boxShadow: '0 18px 36px -14px rgba(16,24,40,.4)' },
+  const a = 4.6, [x, y, w] = phone ? [16, 16, 310] : [28, 28, 500], h = w * (CERT_H / CERT_W);
+  c.box(x, y, w, h, <LearnerCertificate />, { borderRadius: u(10), overflow: 'hidden', boxShadow: '0 18px 36px -14px rgba(16,24,40,.4)' },
   animate(T, [[0, 'opacity:0;transform:scale(.86) rotate(-3deg)'], [a, 'opacity:0;transform:scale(.86) rotate(-3deg);animation-timing-function:cubic-bezier(.2,1.3,.4,1)'], [a + 0.7, 'opacity:1;transform:none'], [T - 0.35, 'opacity:1;transform:none'], [T, 'opacity:0;transform:none']]));
 
   const [rx, ry, rw] = phone ? [16, y + h + 16, 310] : [556, 28, 236];

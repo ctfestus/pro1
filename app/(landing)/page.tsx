@@ -3,6 +3,7 @@ import LandingPageClient from '@/components/LandingPageClient';
 import { getLandingPageData, getLandingSiteSettingsOrDefault } from '@/lib/get-landing-page-data';
 import { listStoreBooksOrEmpty } from '@/lib/books/store';
 import { listNavEvents } from '@/lib/events/store';
+import { loadSampleCertificate } from '@/lib/certificate';
 import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { normalizeAbsoluteBaseUrl } from '@/lib/public-url';
 import { resolveConfig } from '@/lib/site-templates';
@@ -63,6 +64,11 @@ export default async function LandingPage({ searchParams }: LandingPageProps) {
     listStoreBooksOrEmpty(),
     listNavEvents(),
   ]);
+  const courseIds = data.programmes.filter(item => item.type === 'course').map(item => item.id);
+  const sampleCertificate = await loadSampleCertificate(courseIds).catch(error => {
+    console.warn('[landing] certificate design unavailable:', error?.message);
+    return null;
+  });
   const navBooks = storeBooks.map(b => ({ id: b.id, slug: b.slug, title: b.title, coverImage: b.coverImage }));
 
   return (
@@ -70,6 +76,7 @@ export default async function LandingPage({ searchParams }: LandingPageProps) {
       initialSiteConfig={data.config}
       initialProgrammes={data.programmes}
       programmesError={data.programmesError}
+      sampleCertificate={sampleCertificate}
       navBooks={navBooks}
       navEvents={navEvents}
       isPreview={'_preview' in params}
