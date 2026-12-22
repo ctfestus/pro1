@@ -56,7 +56,8 @@ function measure(family: string) {
   const ctx = canvas;
   const tw = (s: string, px: number, weight = 500) => {
     ctx.font = `${weight} ${px}px ${family}`;
-    return ctx.measureText(s).width;
+    // Digits are drawn at one width each, the width of a 0.
+    return ctx.measureText(s.replace(/\d/g, '0')).width;
   };
   /** Text broken to fit a width, four lines at most. */
   const wrap = (s: string, px: number, room: number) => {
@@ -151,7 +152,10 @@ export function Plot({
   ring,
   picked: isPick,
   over,
+  layer,
 }: {
+  /** Drawn over the chart, given where each item is: the review's numbered pins. */
+  layer?: (spots: Record<string, { x: number; y: number }>, width: number) => React.ReactNode;
   /** Marks outlined one by one, for charts where a single series' mark can be picked; and a panel shown by an item. */
   picked?: (l: string, j: number) => boolean;
   over?: { l: string; node: React.ReactNode };
@@ -574,7 +578,10 @@ export function Plot({
     const slot = (bar ? y0 - y1 : x1 - x0) / n,
       mid = (i: number) => (bar ? y1 : x0) + slot * (i + 0.5),
       group = slot * (m > 1 && !stack ? 0.74 : 0.62),
-      each = stack || m < 2 ? Math.min(group, 88) : group / m;
+      each = stack || m < 2 ? Math.min(group, 88) : group / m,
+      // Many bars in a short chart: their labels shrink to fit, then every other name is left out.
+      bfs = Math.max(8, Math.min(fs, slot * 0.95)),
+      nth = Math.ceil(bfs / slot);
     rows.forEach((r, i) => {
       const c = mid(i),
         g0 = c - (stack || m < 2 ? each : group) / 2,
@@ -584,7 +591,7 @@ export function Plot({
       const from0 = run;
       if (wf && !last) cum += r.v[0];
       bar
-        ? text('n' + r.l, x0 - 10, c, clip(r.l, fs, x0 - 12 - ax), 'end', { l: r.l, ...picked(r.l) })
+        ? i % nth === 0 && text('n' + r.l, x0 - 10, c, clip(r.l, bfs, x0 - 12 - ax), 'end', { l: r.l, fs: bfs, ...picked(r.l) })
         : i % every === 0 &&
           text('n' + r.l, slant ? c + 5 : c, y0 + (slant ? 12 : 17), slant ? clip(r.l, fs, 92) : r.l, slant ? 'end' : 'middle', {
             l: r.l,
@@ -629,7 +636,7 @@ export function Plot({
                 });
           else if (s.labels && !stack)
             bar
-              ? text(`v${r.l}|${j}`, X(b) + 7, g0 + off + th / 2, num(v), 'start', { l: r.l, c: k.head, w: 700 })
+              ? text(`v${r.l}|${j}`, X(b) + 7, g0 + off + th / 2, num(v), 'start', { l: r.l, fs: Math.max(8, Math.min(fs, each * 1.5)), c: k.head, w: 700 })
               : text(`v${r.l}|${j}`, g0 + off + th / 2, Y(b) - 10, num(v), 'middle', { l: r.l, c: k.head, w: 700 });
         });
       if (s.labels && stack)
@@ -931,6 +938,7 @@ export function Plot({
             })}
         </svg>
       )}
+      {layer && W > 0 && layer(L.spots, W)}
       {tips && at && row && (
         <div
           className="cx-pl-tip"

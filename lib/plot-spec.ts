@@ -2,7 +2,7 @@
 // chart become one PlotSpec, which components/charts/Plot.tsx draws. Pure and client-safe.
 
 import type { ChartRow, ChartSpec, CourseQuestion } from '@/lib/course-schema';
-import type { MakeoverSpec } from '@/lib/chart-makeover';
+import type { MakeoverSpec, VisualData } from '@/lib/chart-makeover';
 import { axisLineOn, type LessonChartData } from '@/lib/lesson-chart';
 import type { StoryDrawing } from '@/lib/story-makeover';
 import { chartInk, isRound, rowValues, seriesCount } from '@/lib/chart';
@@ -87,7 +87,7 @@ function fromMakeover(s: MakeoverSpec, rows: PlotRow[], o: MakeoverExtras): Plot
   const average = drawn.reduce((a, r) => a + r.v[0], 0) / (drawn.length || 1);
   return {
     type: s.type as PlotType, rows: drawn, names: many ? o.names : undefined, unit: o.unit, catName: o.catName, vName: o.vName, xName: o.xName,
-    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, base: o.base ?? (s.grid || s.type === 'scatter'), hideAxis: o.hideAxis,
+    colour: o.colour, cat: o.cat, stacked: o.stacked, cell: o.cell, sort: s.sort, min: s.axisMin, labels: s.labels, grid: s.grid, base: o.base ?? s.axisLine ?? (s.grid || s.type === 'scatter'), hideAxis: o.hideAxis,
     multi: s.colours === 'rainbow', focus: s.colours === 'focus' ? [s.focus, ...(o.also ?? [])].filter(Boolean) : [], fills: s.fills,
     rest: o.rest === 'light' ? `color-mix(in srgb, ${o.colour} 38%, var(--cx-card))` : o.rest || undefined,
     fmt: s.fmt, inside: s.labelPos === 'inside', axisTitles: s.axisTitles, size: s.fontSize, lineW: s.lineW, markers: s.markers,
@@ -120,6 +120,16 @@ export function storyPlot(d: StoryDrawing, colours: string[], unit?: string, lab
   const cat = d.multi ? (Object.values(d.spec.seriesFills ?? {}) as string[]) : colours;
   return fromMakeover(d.spec, d.data.rows.map(r => ({ l: r.l, x: r.x, v: d.multi ? d.multi.vals[r.i] : [r.v] })), {
     names: d.multi?.names, unit, catName: label, vName: d.data.valueName, xName: d.data.xName, colour: d.spec.tint, cat, stacked: d.multi?.stacked, cell: d.markFill,
+  });
+}
+
+/** One chart of a chart makeover. */
+export function makeoverPlot(s: MakeoverSpec, data: VisualData, multi: { names: string[]; vals: number[][]; stacked: boolean } | undefined, dark: boolean): PlotSpec {
+  const grey = plotInk(dark).grey, hue = (c: string | undefined, d: string) => (c === 'grey' ? grey : c || d), colour = hue(s.tint, '#3E93FF'), cat = lessonColours('#3E93FF');
+  const fills = Object.fromEntries(Object.entries(s.fills ?? {}).map(([l, c]) => [l, hue(c, '#3E93FF')]));
+  return fromMakeover({ ...s, fills }, data.rows.map(r => ({ l: r.l, x: r.x, v: multi ? multi.vals[r.i] : [r.v] })), {
+    names: multi?.names, unit: data.unit, catName: data.cat, vName: data.valueName, xName: data.xName, colour, hideAxis: s.hideAxis, stacked: multi?.stacked,
+    cat: multi ? multi.names.map((n, j) => hue(s.seriesFills?.[n], j ? cat[j] : colour)) : cat,
   });
 }
 

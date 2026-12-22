@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { ArrowsOutSimple, Eye, Minus, Plus, Table, Trash } from '@phosphor-icons/react';
-import { CHART_TYPES, FMT_L, MAX_COLUMNS, NO_AXIS, REF_TYPES, tableFromCells, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
+import { CHART_TYPES, FMT_L, MAX_SERIES, NO_AXIS, REF_TYPES, tableFromCells, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 import { CHART_HEIGHT, HEIGHT_RANGE, MAX_NOTES, WIDTH_RANGE, axisLineOn, clamp, withTable, type LessonChartData, type LessonChartNote, type LessonChartPanel } from '@/lib/lesson-chart';
 import { tableFileCells } from '@/lib/chart-file';
 import { padCells, type Cells } from '@/components/ve/chart-story/DataTab';
@@ -89,7 +89,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
   const importFile = async (f: File) => {
     setUploadError('');
     try {
-      const table = tableFromCells(await tableFileCells(f), t.id, t.name);
+      const table = tableFromCells(await tableFileCells(f), t.id, t.name, MAX_SERIES);
       if (!table) { setUploadError(NO_ROWS); return false; }
       setSheet(cellsOf(table));
       save(withTable(latest.current, table, undefined, { title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) }));
@@ -288,7 +288,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
       {sheet && (
         <DataDialog dark={dark} cells={sheet} setCells={typed} names={cols.map(c => c.name)} label={t.cat} onHeader={setHeader} close={() => setSheet(null)}
           upload={{ done: uploaded, setDone: setUploaded, take: importFile, error: uploadError }}>
-          <button type="button" className="cx-ib cx-tx" disabled={cols.length >= MAX_COLUMNS} onClick={addSeries}><Plus size={15} weight="bold" /> Series</button>
+          <button type="button" className="cx-ib cx-tx" disabled={cols.length >= MAX_SERIES} onClick={addSeries}><Plus size={15} weight="bold" /> Series</button>
           {!oneSeries && <button type="button" className="cx-ib cx-tx" onClick={removeSeries}><Minus size={15} weight="bold" /> Remove {cols[cols.length - 1].name || 'the last series'}</button>}
           <Field label="Unit"><input value={cols[0].unit} placeholder="For example $ thousand" onChange={e => save({ ...d, table: { ...t, columns: cols.map(c => ({ ...c, unit: e.target.value.slice(0, 60) })) } })} /></Field>
         </DataDialog>

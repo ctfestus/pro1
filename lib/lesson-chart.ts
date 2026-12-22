@@ -1,7 +1,7 @@
 // The Chart lesson block: one chart, or two side by side, drawn from one table, to teach what a
 // single formatting choice changes. Nothing is marked. Drawn by components/charts/LessonChartBlock.tsx.
 
-import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
+import { FORMAT_DEFAULTS, MAX_SERIES, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
 /** stacked: with two or more series, columns and bars stack instead of standing side by side.
  *  rest: with Highlight one, the colour of the other items: '' grey, 'light' a pale highlight colour, or a hex.
@@ -90,7 +90,7 @@ export function normalizeLessonChart(v: unknown): LessonChartData {
     return { caption: str(p.caption, 80), spec, stacked: p.stacked === true, ...(rest ? { rest } : {}), ...(also.length ? { also } : {}), ...(moreNotes.length ? { moreNotes } : {}), ...(p.hideAxis === true ? { hideAxis: true } : {}), ...(typeof p.axisLine === 'boolean' ? { axisLine: p.axisLine } : {}), ...(typeof p.subtitle === 'string' ? { subtitle: str(p.subtitle, 120) } : {}), ...(p.pieLabel === 'catPct' || p.pieLabel === 'catVal' ? { pieLabel: p.pieLabel } : {}) };
   };
   const first = panel(charts[0]);
-  const table = normalizeTable(d.table);
+  const table = normalizeTable(d.table, 0, MAX_SERIES);
   return {
     layout: d.layout === 'one' ? 'one' : 'two',
     table: table.columns.length ? table : starterLessonChart().table,

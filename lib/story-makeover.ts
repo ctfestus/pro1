@@ -35,7 +35,7 @@ export function storyDrawing(chart: StoryChart, rows: ChartRow[], series: string
     type: chart.type, sort: chart.sort, axisMin: chart.axisMin,
     // A pie gives uncoloured slices the categorical colours, as the review is told; other charts start in one colour.
     colours: isRoundStory(chart.type) ? 'rainbow' : 'one', focus: '',
-    legend: chart.legend, grid: chart.grid, labels: chart.labels, frame: chart.frame, background: chart.background,
+    legend: chart.legend, grid: chart.grid, ...(chart.axisLine === undefined ? {} : { axisLine: chart.axisLine }), labels: chart.labels, frame: chart.frame, background: chart.background,
     title: chart.showTitle ? chart.title : '', fmt: 'plain', labelPos: 'outside', legendPos: 'top', axisTitles: false, fontSize: 'medium',
     lineW: 'medium', markers: true, tint: hex(chart.colors[LAST_SERIES], 'blue'), fills, stacked: isStacked(chart),
     seriesFills: two ? { [firstName]: hex(chart.colors[FIRST_SERIES], 'orange'), [lastName]: hex(chart.colors[LAST_SERIES] ?? (d[0] ? chart.colors[d[0].label] : undefined), 'blue') } : {},
