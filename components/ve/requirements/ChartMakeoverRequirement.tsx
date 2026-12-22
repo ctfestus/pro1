@@ -145,10 +145,10 @@ export function ChartMakeoverRequirement({ req, rowStyle, ctx }: Omit<Requiremen
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <TaskHeader t={taskTheme(isDark, accentColor)} icon={<ChartBar weight="duotone" className="w-3.5 h-3.5" />} label={`Chart makeover - for ${first}`}
           title={req.label} description={description} done={doneText} />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, borderRadius: 16, background: T.card, border: `1px solid ${T.line}` }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: 16, borderRadius: 12, background: T.card, border: `1px solid ${T.line}` }}>
           <div style={{ fontSize: 12.5, fontWeight: 600, color: T.faint }}>Message from {manager.name}</div>
           <div style={{ fontSize: 14, lineHeight: '21px', color: T.text, whiteSpace: 'pre-line' }}>{req.description}</div>
-          <div style={{ maxWidth: m.mode === 'one' ? 340 : 520, border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, overflow: 'hidden' }}>
+          <div style={{ maxWidth: m.mode === 'one' ? 520 : 640, padding: '6px 0' }}>
             <MakeoverThumbs m={m} which={work || saved ? 'learn' : 'bad'} lv={work?.version ?? saved?.version} dark={isDark} hideRemoved={!!(work || saved)} />
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>

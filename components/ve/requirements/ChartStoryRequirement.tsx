@@ -1,19 +1,20 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowBendUpLeft, ChartBar, CheckCircle, WarningCircle } from '@phosphor-icons/react';
+import { ChartBar, PaperPlaneRight, UploadSimple } from '@phosphor-icons/react';
 import AiReviewLockOverlay from '@/components/AiReviewLockOverlay';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { MailCard, type MailAttachment } from '@/components/ve/MailCard';
 import { firstNameOf, workStamp } from '@/components/ve/workplace';
-import { MAX_CHART_SERIES } from '@/lib/chart';
-import { DataTab, cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
-import { ChartTypeMenu, DataCard, ReportFrame, StepTabs, menuBg } from '@/components/ve/chart-story/VizPane';
-import { PBFONT, workspaceTheme } from '@/components/ve/makeover/shared';
-import { REVIEWERS, StoryChartView } from '@/components/ve/chart-story/StoryChartView';
-import { PICK, initialsOf, isStoryRow, storyTheme, useCloseOutside } from '@/components/ve/chart-story/shared';
+import { MAX_CHART_ROWS, MAX_CHART_SERIES } from '@/lib/chart';
+import { ChartStudio } from '@/components/charts/ChartStudio';
+import { Worksheet } from '@/components/charts/Worksheet';
+import { cellsFromTable, padCells, type Cells } from '@/components/ve/chart-story/DataTab';
+import { ReviewLayer, ReviewPane } from '@/components/ve/chart-story/ReviewLayer';
+import { REVIEWERS } from '@/components/ve/chart-story/StoryChartView';
+import { PICK, initialsOf, isStoryRow } from '@/components/ve/chart-story/shared';
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
-import { REVIEW_TOPICS, defaultStoryChart, nextSelection, normalizeStoryChart, storyInk, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
+import { defaultStoryChart, normalizeStoryChart, storyData, type StoryAttempt, type StoryChart, type StoryReview } from '@/lib/chart-story';
 import type { ChartRow } from '@/lib/course-schema';
 import { applyNameTags } from '@/lib/merge-tags';
 import { buildReviewNotes, isFullReport, parseReviewNotes } from '@/lib/reviewRecord';
@@ -71,47 +72,26 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const n = series.length;
   const fromTask = req.chartSource === 'task';
   const first = firstNameOf(manager.name) || manager.name;
-  const t = storyTheme(isDark, accentColor);
-  const ink = useMemo(() => storyInk(isDark, t.surface), [isDark, t.surface]);
 
   // Learners who bring their own data start from an empty sheet; the task's rows are then only the answer key.
   const startCells = (): Cells => (fromTask ? padCells([], n) : cellsOf(req.chartRows ?? [], n));
   const saved = useMemo(() => savedAttempt(progress[req.id]?.notes, n), [progress, req.id, n]);
 
-  const [chart, setChartState] = useState<StoryChart>(() => saved?.chart ?? defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.slice(0, 2).join(' and ')));
+  const [opening] = useState<StoryChart>(() => defaultStoryChart(n, req.chartLabel && n === 1 ? `${series[0]} by ${req.chartLabel}` : series.slice(0, 2).join(' and ')));
+  // The chart as stored, so undoing everything leaves the chart as it was sent.
+  const [work, setWork] = useState(() => (saved ? JSON.stringify(saved.chart) : ''));
+  const chart = useMemo(() => (work ? normalizeStoryChart(JSON.parse(work), n) : opening), [work, opening, n]);
   const [cells, setCells] = useState<Cells>(() => (saved ? (fromTask ? padCells(cellsOf(saved.rows, n), n) : cellsOf(saved.rows, n)) : startCells()));
   const [note, setNote] = useState(saved?.note ?? '');
   const [review, setReview] = useState<StoryReview | null>(saved?.review ?? null);
   const [sentAt, setSentAt] = useState<number | null>(saved ? 0 : null);
   const [now, setNow] = useState(0);
   const [round, setRound] = useState(1);
-  // Learners who enter their own numbers work in two steps: the sheet, then the chart.
-  const [step, setStep] = useState<'data' | 'design'>(fromTask && !saved ? 'data' : 'design');
-  // Where the Visualize menu opens: under the button pinned to the sheet's last row.
-  const [visAt, setVisAt] = useState<{ x: number; y: number } | null>(null);
-  const visRef = useCloseOutside<HTMLDivElement>(!!visAt, () => setVisAt(null));
-  // The menu is placed on the screen, so it closes when the page scrolls away from the button.
-  useEffect(() => {
-    if (!visAt) return;
-    const close = () => setVisAt(null);
-    window.addEventListener('scroll', close, true);
-    window.addEventListener('resize', close);
-    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
-  }, [visAt]);
-  const [sel, setSel] = useState<string | null>(null);
-  // As in Excel, a click on anything but a mark drops the selection; the ribbon and the chart's
-  // own panels (data-keep-sel) act on it, so clicks there keep it.
-  useEffect(() => {
-    if (!sel) return;
-    const down = (e: PointerEvent) => { if (!(e.target as Element).closest?.('[data-region], [data-keep-sel]')) setSel(null); };
-    document.addEventListener('pointerdown', down);
-    return () => document.removeEventListener('pointerdown', down);
-  }, [sel]);
   const [pin, setPin] = useState(0);
   const [error, setError] = useState('');
   const [upgradeUrl, setUpgradeUrl] = useState('');
   const [uploadError, setUploadError] = useState('');
-  const [uploaded, setUploaded] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const inFlight = useRef(false);
 
   const rows = useMemo(() => rowsOf(cells, n), [cells, n]);
@@ -143,24 +123,15 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     return () => clearInterval(id);
   }, [sent, sentAt, review]);
 
-  const setChart = (patch: Partial<StoryChart>) => { if (!sent) setChartState(c => ({ ...c, ...patch })); };
-
-  const source = fromTask
-    ? { label: 'Your own data', menuLabel: 'Type or paste', sub: 'Into the sheet', reset: () => setCells(startCells()) }
-    : { label: `${first}'s file${req.chartFileName ? `, ${req.chartFileName}` : ''}`, menuLabel: `${first}'s file`, sub: req.chartFileName || 'The data you were sent', reset: () => setCells(startCells()) };
-
-  async function importFile(f: File): Promise<boolean> {
+  async function importFile(f: File) {
     setUploadError('');
     try {
       // Tab-separated, so quoted commas and several columns survive the table parser.
       const next = cellsFromTable((await tableFileCells(f)).map(r => r.join('\t')).join('\n'), n);
-      if (!next) { setUploadError('No rows with a label and a number were found in that file.'); return false; }
+      if (!next) { setUploadError('No rows with a label and a number were found in that file.'); return; }
       setCells(next);
-      setSel(null);
-      return true;
     } catch {
       setUploadError('That file could not be read. Try a CSV or an .xlsx file.');
-      return false;
     }
   }
 
@@ -171,7 +142,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     setError(''); setUpgradeUrl('');
     const start = Date.now();
     const sentChart = chart, sentRows = rows, sentNote = note.trim().slice(0, NOTE_MAX);
-    setSentAt(start); setNow(start); setReview(null); setSel(null); setPin(0);
+    setSentAt(start); setNow(start); setReview(null); setPin(0);
     try {
       const res = await fetch('/api/chart-review', {
         method: 'POST',
@@ -208,7 +179,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
     }
   }
 
-  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); setStep('design'); };
+  const revise = () => { setSentAt(null); setReview(null); setRound(r => r + 1); setPin(0); };
 
   const passed = !!review?.passed;
   // The pass mark the server scores against: the step's own, or 70 when it has none.
@@ -225,77 +196,44 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
   const attachments: MailAttachment[] = (req.attachments || []).map(a => ({ name: a.name, url: a.url }));
   const mailBody = req.emailBody || req.description;
 
-  // Learners who enter their own numbers work in two steps, each with the room to itself: the sheet,
-  // where Visualize (at the corner of the data, as Excel's Quick Analysis) picks a chart type and moves on,
-  // then the chart with its ribbon.
-  const withSheet = fromTask && !sent;
-  const onData = withSheet && step === 'data';
-  const pb = workspaceTheme(isDark);
+  const head = [req.chartLabel || 'Label', ...series];
+  const order = storyData(chart, rows, n).map(d => d.label);
+  const sendable = ready && !exhausted && !reviewMode;
   const tool = (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-      {withSheet && (
-        <StepTabs t={t} step={step} setStep={setStep} label="Chart task steps" />
-      )}
-      {onData ? (
-        // The sheet as Power BI's Enter data window, on the report canvas.
-        <DataCard t={t} title="Enter data">
-          <DataTab t={t} cells={cells} setCells={setCells} series={series} labelName={req.chartLabel || 'Label'} setSel={setSel}
-            source={source} uploaded={uploaded} setUploaded={setUploaded} onUpload={importFile} uploadError={uploadError} lockedBy={first}
-            corner={hasData ? (
-              <button type="button" onMouseDown={e => e.stopPropagation()}
-                onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setVisAt(at => (at ? null : { x: r.right, y: r.bottom })); }}
-                aria-haspopup="menu" aria-expanded={!!visAt}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 28, padding: '0 10px', borderRadius: 8, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 12.5, fontWeight: 700, boxShadow: '0 4px 12px rgba(0,0,0,.18)', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-                <ChartBar weight="bold" size={14} aria-hidden /> Visualize
+    <>
+      <ChartStudio key={round} dark={isDark} chart={chart} value={work} onChange={setWork} rows={hasData ? rows : []} series={series} label={req.chartLabel} unit={req.chartUnit} axisLine
+        startOn={fromTask && round === 1 && !saved ? 'data' : 'chart'}
+        sheet={onRow => <Worksheet onRow={onRow} rows={[head, ...cells]}
+          edit={fromTask ? { set: setCells, max: MAX_CHART_ROWS, note: `Columns set by ${first}`, onFile: f => void importFile(f) } : undefined} />}
+        sheetTools={fromTask && <>
+          {uploadError && <span role="alert" className="cx-no-t">{uploadError}</span>}
+          <button type="button" className="cx-ib cx-tx" onClick={() => fileRef.current?.click()}><UploadSimple size={17} aria-hidden /> Upload a file</button>
+          <input ref={fileRef} type="file" accept=".csv,.tsv,.txt,.xlsx" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f); }} />
+        </>}
+        sent={sent ? {
+          pane: <ReviewPane manager={manager.name} first={first} people={people} progress={Math.min(100, elapsed / REVIEW_MS * 100)} review={done ? review : null} passMark={passMark} pin={pin} setPin={setPin}
+            onRevise={!passed && !reviewMode ? revise : undefined} accent={accentColor} onAccent={onAccent(accentColor)} />,
+          layer: (spots, width) => <ReviewLayer spots={spots} width={width} order={order} people={reviewing ? people : []} points={done ? points : []} pin={pin} setPin={setPin} />,
+        } : undefined}
+        foot={<>
+          <label htmlFor={`ve-story-note-${req.id}`}>Reply to {first}</label>
+          {sent ? <p className="cx-bs-said">{note}</p> : (
+            <div className="cx-bs-say">
+              <textarea id={`ve-story-note-${req.id}`} rows={2} value={note} maxLength={NOTE_MAX} onChange={e => setNote(e.target.value)} placeholder="Write a short note to send with your chart" />
+              <button type="button" className="cx-bt" onClick={send} disabled={!sendable} style={sendable ? { background: accentColor, color: onAccent(accentColor) } : undefined}>
+                <PaperPlaneRight size={17} weight="fill" aria-hidden /> {round > 1 ? `Resend to ${first}` : `Send to ${first}`}
               </button>
-            ) : undefined} />
-        </DataCard>
-      ) : (
-        <ReportFrame t={t} ink={ink} chart={chart} setChart={setChart} sel={sel} labels={rows.map(r => r.label)} series={series} building={!sent}
-          {...(withSheet ? { onData: () => setStep('data') } : {})}>
-          <StoryChartView t={t} ink={ink} chart={chart} rows={rows} series={series} hasData={hasData} sel={sel}
-            onPick={sent ? undefined : r => setSel(s => nextSelection(s, r))} sent={sent} done={done} passed={passed}
-            points={points} pin={pin} setPin={setPin} cursors={reviewing ? people : []}
-            labelName={req.chartLabel} unit={req.chartUnit} onBlank={() => setSel(null)} />
-        </ReportFrame>
-      )}
-      {!onData && (<>
-      <div>
-        <label htmlFor={`ve-story-note-${req.id}`} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, fontSize: 13, fontWeight: 600, color: t.muted }}>
-          <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Reply to {first}
-        </label>
-        <textarea id={`ve-story-note-${req.id}`} rows={3} value={note} maxLength={NOTE_MAX} onChange={e => setNote(e.target.value)} disabled={sent}
-          placeholder="Write a short note to send with your chart"
-          style={{ width: '100%', boxSizing: 'border-box', padding: '10px 12px', borderRadius: 12, border: `1px solid ${t.fieldLine}`, background: t.surface, color: t.text, fontSize: 14, lineHeight: 1.5, resize: 'vertical' }} />
-      </div>
-      {!sent && (
-        <>
-          {exhausted && <AiReviewDailyLimitNotice accentColor={accentColor} isDark={isDark} resetsInSeconds={entitlement.resetsInSeconds} priceLabel={entitlement.priceLabel} limit={entitlement.limit} canUpgrade={entitlement.canUpgrade} upgradeUrl={entitlement.upgradeUrl} />}
-          {upgradeUrl && <AiReviewUpgradePrompt accentColor={accentColor} isDark={isDark} planName={entitlement.planName} priceLabel={entitlement.priceLabel} canUpgrade={entitlement.canUpgrade} message={error} upgradeUrl={upgradeUrl} />}
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 12 }}>
-            {error && !upgradeUrl && <p role="alert" style={{ margin: 0, marginRight: 'auto', fontSize: 12.5, fontWeight: 600, color: t.bad }}>{error}</p>}
-            {!error && hint && <p style={{ margin: 0, marginRight: 'auto', fontSize: 12.5, color: negative || repeated ? t.bad : t.muted }}>{hint}</p>}
-            <button type="button" onClick={send} disabled={!ready || exhausted || reviewMode} aria-disabled={!ready}
-              style={{ height: 46, padding: '0 24px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 14, fontWeight: 700, opacity: ready && !exhausted ? 1 : 0.45, cursor: ready ? 'pointer' : 'not-allowed' }}>
-              {round > 1 ? `Resend to ${first}` : `Send to ${first}`}
-            </button>
-          </div>
-        </>
-      )}
-      </>)}
-      {onData && visAt && (
-        <div ref={visRef} data-keep-sel style={{ position: 'fixed', zIndex: 70, top: visAt.y + 6, left: Math.max(8, Math.min(visAt.x - 560, window.innerWidth - 568)), width: 'min(560px, calc(100vw - 16px))', boxSizing: 'border-box', padding: 12, borderRadius: 8, background: menuBg(t), boxShadow: '0 14px 40px rgba(0,0,0,.22)' }}>
-          <p style={{ margin: '2px 4px 8px', fontFamily: PBFONT, fontSize: 12.5, fontWeight: 600, color: pb.sub }}>Pick a chart to start from. You can change it in the next step.</p>
-          <ChartTypeMenu t={t} two={chart.show.length > 1}
-            onPick={(type, stacked) => { setChart({ type, stacked }); setVisAt(null); setStep('design'); }} />
-        </div>
-      )}
-    </div>
+            </div>
+          )}
+          {!sent && (error && !upgradeUrl ? <p role="alert" className="cx-no-t">{error}</p> : hint && <p className={negative || repeated ? 'cx-no-t' : 'cx-ch-s'}>{hint}</p>)}
+        </>} />
+      {!sent && exhausted && <AiReviewDailyLimitNotice accentColor={accentColor} isDark={isDark} resetsInSeconds={entitlement.resetsInSeconds} priceLabel={entitlement.priceLabel} limit={entitlement.limit} canUpgrade={entitlement.canUpgrade} upgradeUrl={entitlement.upgradeUrl} />}
+      {!sent && upgradeUrl && <AiReviewUpgradePrompt accentColor={accentColor} isDark={isDark} planName={entitlement.planName} priceLabel={entitlement.priceLabel} canUpgrade={entitlement.canUpgrade} message={error} upgradeUrl={upgradeUrl} />}
+    </>
   );
 
   return (
     <div style={rowStyle} className="px-4 sm:px-8 py-5">
-      <style>{'.ve-story-cell:focus,.ve-story-cell:focus-visible{outline:2px solid #3E93FF!important;outline-offset:-2px}@keyframes ve-story-in{from{opacity:0;transform:translateY(6px)}}'}</style>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {req.emailFrame && mailBody && (
           <MailCard isDark={isDark} accent={accentColor} reqId={req.id} subject={req.label || 'Chart'} sender={manager} toName={studentName} toEmail={meEmail}
@@ -308,62 +246,7 @@ export function ChartStoryRequirement({ req, qi, rowStyle, ctx }: Omit<Requireme
           <AiNote t={taskTheme(isDark, accentColor)} />
         </div>
 
-        {/* The strips, ribbon, chart and note share one centred column so their edges line up. */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: 960, margin: '0 auto' }}>
-        {reviewing && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 14, background: t.subtle }} role="status">
-            <span style={{ flex: 1, minWidth: 180, fontSize: 13.5, fontWeight: 600, color: t.text }}>{first} and three reviewers are looking at your chart</span>
-            <span style={{ flex: '0 0 120px', height: 6, borderRadius: 99, background: t.surface, overflow: 'hidden' }}>
-              <span style={{ display: 'block', width: `${Math.min(100, elapsed / REVIEW_MS * 100).toFixed(1)}%`, height: '100%', background: t.accent }} />
-            </span>
-          </div>
-        )}
-
-        {done && review && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '14px 16px', borderRadius: 14, background: t.subtle, animation: 've-story-in .4s both' }}>
-            <div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                  <p style={{ margin: 0, fontSize: 13, color: t.muted }}><span style={{ fontWeight: 700, color: t.text }}>{manager.name}</span>, after 5 seconds</p>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 10px', borderRadius: 99, background: t.surface, color: review.read.landed ? t.ok : t.bad, fontSize: 12, fontWeight: 700 }}>
-                    {review.read.landed ? <CheckCircle weight="fill" size={14} aria-hidden /> : <WarningCircle weight="fill" size={14} aria-hidden />}
-                    {review.read.landed ? 'Message landed' : 'Message missed'}
-                  </span>
-                </div>
-                <p style={{ margin: 0, padding: '10px 14px', borderRadius: 12, background: t.surface, fontSize: 14, lineHeight: 1.55, color: t.body }}>{review.read.said}</p>
-              </div>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-              {REVIEW_TOPICS.map(g => {
-                const mine = points.filter(p => p.topic === g.value);
-                if (!mine.length) return null;
-                const good = mine.every(p => p.ok);
-                const on = points[Math.min(pin, points.length - 1)]?.topic === g.value;
-                return (
-                  <button key={g.value} type="button" onClick={() => setPin(points.indexOf(mine[0]))} aria-pressed={on}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 34, padding: '0 12px', borderRadius: 99, border: 0, background: on ? t.surface : 'transparent', color: t.text, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
-                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: g.color }} />{g.label}
-                    <span style={{ fontSize: 12, fontWeight: 700, color: good ? t.ok : t.bad }}>{good ? 'Good' : 'Fix'}</span>
-                  </button>
-                );
-              })}
-            </div>
-            {/* The score against the pass mark, so a learner who has not passed knows what it takes. */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-              <p style={{ margin: 0, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13.5, color: t.text }}>
-                {passed ? <CheckCircle weight="fill" size={16} color={t.ok} aria-hidden /> : <WarningCircle weight="fill" size={16} color={t.bad} aria-hidden />}
-                <span><span style={{ fontWeight: 700 }}>Score {Math.round(review.score)} / 100.</span> {passed ? 'Passed.' : `You need ${passMark} to finish this task.`}</span>
-              </p>
-              {!passed && !reviewMode && (
-                <button type="button" onClick={revise}
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 8, height: 38, padding: '0 16px', borderRadius: 12, border: 0, background: t.accent, color: onAccent(t.accent), fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>
-                  <ArrowBendUpLeft weight="bold" size={15} aria-hidden /> Revise and resend
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 18, width: '100%', maxWidth: 1120, margin: '0 auto' }}>
         {locked ? (
           <AiReviewLockOverlay locked accentColor={accentColor} isDark={isDark} planName={entitlement.planName} upgradeUrl={entitlement.upgradeUrl}
             priceLabel={entitlement.priceLabel} canUpgrade={entitlement.canUpgrade} message="Chart reviews are part of a paid plan. Upgrade to send your chart and get feedback.">

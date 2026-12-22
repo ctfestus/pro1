@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  LAST_ROW, trendOf, aggFor, cardOf, compareOptions, fmtAmt, startCompare, passes,
   CHART_INK, canStack,
   baseCard, cardData, managerReply, fmtNum, normalizeSpec, cellsFromText, changeGroups, cmpKey, colsOf, dataOf, emptyLearnerVersion, exampleMakeover, fixChecks, goodCard, goodSpec,
   growthOf, headlineReview, markedChecks, missingRefs, normalizeLearnerVersion, normalizeMakeover, parseAmt, renameInMakeover, scoreOf, seriesOf, tableFromCells, tableOf, targetOf, unitMoney,
@@ -260,7 +261,7 @@ describe('chart makeover manager reply', () => {
     expect(r.opening).toMatch(/not ready to send/);
     expect(r.works).toBe('I like the chart type.');
     expect(r.headline).toMatch(/does not make the point/);
-    expect(r.close).toMatch(/checklist below and send it back/);
+    expect(r.close).toMatch(/checklist and send it back/);
   });
 
   it('leaves the headline out when the task has none', () => {
@@ -377,5 +378,80 @@ describe('chart makeover series', () => {
     const r = renameInMakeover(m, tableOf(m, m.one.table)!.id, 'column', 'Sales', 'Revenue');
     expect(r.one.cols).toContain('Revenue');
     expect(r.good.specs.c0.seriesFills).toEqual({ Revenue: 'grey' });
+  });
+});
+
+describe('the good version keeps its own layout', () => {
+  it('saves where the instructor moved visuals, and drops broken places', () => {
+    const m = exampleMakeover();
+    const pos = { c1: { x: 8, y: 16, w: 640, h: 400 } };
+    const out = normalizeMakeover({ ...m, good: { ...m.good, pos: { ...pos, c2: { x: 'left' } } } });
+    expect(out.good.pos).toEqual(pos);
+    expect(normalizeMakeover(m).good.pos).toBeUndefined();
+  });
+});
+
+describe('number cards from the data', () => {
+  const month = { id: 'm', name: 'By month', cat: 'Month', columns: [{ name: 'Sales', unit: '$ thousand' }, { name: 'Orders', unit: '' }, { name: 'Budget', unit: '$ thousand' }], rows: [['Jan', 352, 10, 340], ['Jul', 372, 12, 375], ['Aug', 381, 9, 390]].map(([label, ...values]) => ({ label: String(label), values: values as number[] })) };
+  const card = { id: 'k', kind: 'kpi' as const, w: 2, table: 'm', field: 'Sales', agg: 'sum' as const };
+
+  it('shows the latest row and compares the same row of a budget column', () => {
+    const k = cardOf(card, month, { row: LAST_ROW, cmp: 'target', cmpFrom: 'col:Budget' });
+    expect(k).toMatchObject({ value: '$381k', of: 'Aug', cmpLabel: 'Budget', cmpAmt: 390000 });
+    expect(targetOf(k)).toMatchObject({ pct: 98, state: 'near', good: false });
+    expect(targetOf(cardOf(card, month, { cmp: 'target', cmpFrom: 'col:Budget' }))).toMatchObject({ amt: 1105000, state: 'good' });
+  });
+
+  it('works out the change from an earlier row, and offers none for a total', () => {
+    expect(growthOf(cardOf(card, month, { row: LAST_ROW, cmp: 'growth', cmpFrom: 'prev' }))).toMatchObject({ n: 2.4, txt: '2.4% up', good: true });
+    expect(compareOptions(card, month, 'growth', { row: LAST_ROW }).map(o => o.from)).toEqual(['prev', 'first', 'col:Budget']);
+    expect(compareOptions(card, month, 'growth').map(o => o.from)).toEqual(['col:Budget']);
+    expect(growthOf(cardOf(card, month, { cmp: 'growth', cmpFrom: 'prev' })).ok).toBe(false);
+  });
+
+  it('starts from the data only when it clearly has what is needed', () => {
+    expect(startCompare(card, month, 'target')).toMatchObject({ cmpFrom: 'col:Budget' });
+    expect(startCompare(card, month, 'growth')).toMatchObject({ cmpFrom: '' });
+  });
+
+  it('reads a cost as good when it is lower', () => {
+    const k = { amt: 90, cur: '', cmpValue: '100' };
+    expect(targetOf({ ...k, lowGood: true })).toMatchObject({ state: 'good' });
+    expect(targetOf(k)).toMatchObject({ state: 'near' });
+    expect(targetOf({ ...k, amt: 40 })).toMatchObject({ state: 'bad' });
+    expect(targetOf({ ...k, amt: 105, lowGood: true })).toMatchObject({ state: 'near' });
+    expect(growthOf({ cmpValue: '-4%', lowGood: true })).toMatchObject({ good: true });
+  });
+
+  it('keeps percentages and decimals', () => {
+    expect([fmtAmt(12.4, '%'), fmtAmt(4.6, ''), fmtAmt(4.6, '$'), fmtAmt(7950, ''), fmtAmt(1141000, '$', 1), fmtAmt(8, '%', 1)]).toEqual(['12.4%', '4.6', '$4.60', '7,950', '$1.1m', '8.0%']);
+    const pct = { id: 'p', name: '', cat: 'Month', columns: [{ name: 'Margin', unit: '%' }], rows: [{ label: 'Jan', values: [10] }, { label: 'Feb', values: [12.4] }] };
+    expect(growthOf(cardOf({ ...card, field: 'Margin' }, pct, { row: LAST_ROW, cmp: 'growth', cmpFrom: 'prev' }))).toMatchObject({ show: '2.4 points' });
+    expect(aggFor(pct.columns[0])).toBe('avg');
+  });
+
+  it('accepts a comparison that comes to the same, typed or from the data', () => {
+    const base = exampleMakeover(), m = { ...base, mode: 'dash' as const, tables: [month], tiles: [card], good: { ...base.good, removed: {}, cards: { k: { row: LAST_ROW, cmp: 'growth' as const, cmpFrom: 'prev', lowGood: true } } } };
+    const keys = (k: object) => markedChecks(m).filter(({ g, c }) => passes(m, { ...emptyLearnerVersion(), cards: { k } }, g, c)).map(({ c }) => c.key);
+    expect(markedChecks(m).map(({ c }) => c.key)).toEqual(['value', 'cmp', 'low']);
+    expect(keys({ row: 'Aug', cmp: 'growth', cmpValue: '2.4' })).toEqual(['value', 'cmp']);
+    expect(keys({ row: LAST_ROW, cmp: 'growth', cmpFrom: 'first' })).toEqual(['value']);
+    expect(keys({ row: LAST_ROW, cmp: 'growth', cmpFrom: 'prev', lowGood: true })).toEqual(['value', 'cmp', 'low']);
+  });
+
+  it('keeps settings on save, follows a renamed column, and reports a missing one', () => {
+    const base = exampleMakeover(), m = normalizeMakeover({ ...base, mode: 'dash', tables: [month], tiles: [{ ...card, row: 'Aug', dec: 1 }], good: { ...base.good, removed: {}, specs: {}, cards: { k: { cmp: 'target', cmpFrom: 'col:Budget', lowGood: true } } } })!;
+    expect(m.tiles[0]).toMatchObject({ row: 'Aug', dec: 1 });
+    const n = renameInMakeover(renameInMakeover(m, 'm', 'column', 'Budget', 'Plan'), 'm', 'label', 'Aug', 'August');
+    expect([n.good.cards.k.cmpFrom, n.tiles[0].row]).toEqual(['col:Plan', 'August']);
+    expect(missingRefs(n).join()).toMatch(/Plan.*not in/);
+  });
+});
+
+describe('a card for one row', () => {
+  it('has no trend when its table is not by period', () => {
+    const m = exampleMakeover(), card = { id: 'k', kind: 'kpi' as const, w: 2, table: 'region', field: 'Sales' };
+    expect(trendOf(m, card, { trend: 'area' })).not.toBeNull();
+    expect(trendOf(m, card, { trend: 'area', row: m.tables[0].rows[0].label })).toBeNull();
   });
 });

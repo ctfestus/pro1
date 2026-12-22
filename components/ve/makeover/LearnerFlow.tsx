@@ -6,6 +6,7 @@ import {
   HEADLINE_KEY, emptyLearnerVersion, fixChecks, managerReply, scoreOf,
   type ChartMakeover, type LearnerVersion, type MakeoverAttempt, type MakeoverCheck, type MakeoverWork,
 } from '@/lib/chart-makeover';
+import { ChartScope } from '@/components/charts/parts';
 import { MakeoverThumbs, Workspace } from './Workspace';
 import { onAccent } from '@/lib/ve-accent';
 import { HEAD_FONT, Tick, btn, makeoverTheme, type MakeoverTheme } from './shared';
@@ -33,15 +34,13 @@ export function CheckRow({ x, T, dark }: { x: MakeoverCheck; T: MakeoverTheme; d
 export function BeforeAfter({ m, dark, after, lv, beforeLabel, afterLabel }: {
   m: ChartMakeover; dark: boolean; after: 'good' | 'learn'; lv?: LearnerVersion; beforeLabel: string; afterLabel: string;
 }) {
-  const T = makeoverTheme(dark);
-  const cap: React.CSSProperties = { fontSize: 12.5, fontWeight: 600, color: T.faint };
-  const thumb: React.CSSProperties = { border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, marginTop: 6, background: T.card, overflow: 'hidden' };
-  const basis = m.mode === 'one' ? '1 1 300px' : '1 1 340px';
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-      <div style={{ flex: basis, minWidth: 0 }}><div style={cap}>{beforeLabel}</div><div style={thumb}><MakeoverThumbs m={m} which="bad" dark={dark} /></div></div>
-      <div style={{ flex: basis, minWidth: 0 }}><div style={cap}>{afterLabel}</div><div style={thumb}><MakeoverThumbs m={m} which={after} lv={lv} dark={dark} hideRemoved /></div></div>
-    </div>
+    <ChartScope dark={dark}>
+      <div className="cx-ch-2">
+        <div><p className="cx-ch-c">{beforeLabel}</p><MakeoverThumbs m={m} which="bad" dark={dark} height={340} /></div>
+        <div><p className="cx-ch-c">{afterLabel}</p><MakeoverThumbs m={m} which={after} lv={lv} dark={dark} height={340} hideRemoved /></div>
+      </div>
+    </ChartScope>
   );
 }
 
@@ -151,7 +150,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
   const tryAgain = () => { setToast(null); setResult(null); setStep('fix'); setError(''); };
   const reset = () => { setToast(null); setLv(emptyLearnerVersion()); setPick(-1); setWrite(''); setResult(null); setStep('fix'); setError(''); setRound(r => r + 1); };
 
-  const card: React.CSSProperties = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 16, padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 };
+  const card: React.CSSProperties = { background: T.card, border: `1px solid ${T.line}`, borderRadius: 12, padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 };
   const h2: React.CSSProperties = { fontFamily: HEAD_FONT, fontSize: 19, fontWeight: 900, color: T.head, marginBottom: 4 };
   const body: React.CSSProperties = { fontSize: 14, lineHeight: '21px', color: T.text, maxWidth: 760 };
   const hint: React.CSSProperties = { fontSize: 12.5, lineHeight: '18px', color: T.faint };
@@ -160,8 +159,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
   const secondaryBtn: React.CSSProperties = { ...btn, minHeight: 40, padding: '0 14px', fontSize: 13, background: T.input, color: T.head };
   const footRow: React.CSSProperties = { display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 };
   const note: React.CSSProperties = { fontSize: 13.5, lineHeight: '20px', color: T.text, background: T.input, borderRadius: 12, padding: '12px 14px' };
-  const gold = accent || (dark ? '#F2C811' : '#C9A300');
-  const stepOn = accent || '#F2C811';
+  const stepOn = acc;
   const passedN = result ? result.checks.filter(x => x.pass).length : 0;
   const reply = result ? managerReply(m, result) : null;
 
@@ -186,7 +184,7 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
           const can = id !== 'done' || !!result;
           return (
             <button key={id} type="button" onClick={() => { if (can) setStep(id); }} aria-current={now ? 'step' : undefined}
-              style={{ display: 'flex', alignItems: 'center', textAlign: 'left', background: now ? T.card : 'transparent', border: 0, borderTop: `2px dashed ${i <= idx ? gold : (dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)')}`, borderRadius: '0 0 12px 12px', padding: 12, cursor: can ? 'pointer' : 'default', fontFamily: 'inherit' }}>
+              style={{ display: 'flex', alignItems: 'center', textAlign: 'left', background: 'transparent', border: 0, borderTop: `2px dashed ${i <= idx ? stepOn : (dark ? 'rgba(255,255,255,0.18)' : 'rgba(0,0,0,0.18)')}`, borderRadius: 0, padding: '12px 0', cursor: can ? 'pointer' : 'default', fontFamily: 'inherit' }}>
               <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, background: now ? stepOn : done ? (dark ? '#22c55e' : '#16a34a') : T.input, color: now ? onAccent(stepOn) : done ? '#ffffff' : T.faint }}>{i + 1}</span>
                 <span style={{ fontSize: 14, fontWeight: 700, color: now ? T.head : T.text }}>{label}</span>
@@ -198,15 +196,20 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
 
       {step === 'fix' && (
         <>
-          <div style={card}>
-            <div style={{ fontSize: 12.5, fontWeight: 600, color: T.faint }}>Message from {[brief.from, brief.role].filter(Boolean).join(', ')}</div>
-            <div style={{ ...body, whiteSpace: 'pre-line' }}>{brief.msg}</div>
-            {brief.done && <div style={note}><strong>You are done when</strong> {brief.done}</div>}
-            <div style={hint}>{m.mode === 'one' ? 'Select the chart, then use Build and Format on the right until it answers the question.' : 'Select a visual, then use Build and Format on the right. For a number card, pick KPI in Build visual to show growth or a target. Remove visuals that do not help from their More options menu.'}{onWork ? ' Your changes save as you go.' : ''}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: brief.done ? 'repeat(auto-fit, minmax(min(300px, 100%), 1fr))' : undefined, gap: '14px 40px' }}>
+            <div>
+              <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 600, color: T.faint }}>Message from {[brief.from, brief.role].filter(Boolean).join(', ')}</p>
+              <p style={{ ...body, margin: 0, fontSize: 15, lineHeight: '23px', whiteSpace: 'pre-line' }}>{brief.msg}</p>
+            </div>
+            {brief.done && <div>
+              <p style={{ margin: '0 0 6px', fontSize: 13, fontWeight: 600, color: T.faint }}>You are done when</p>
+              <p style={{ ...body, margin: 0, fontSize: 15, lineHeight: '23px' }}>{brief.done}</p>
+            </div>}
           </div>
-          <Workspace key={round} m={m} surface="learn" dark={dark} accent={accent} lv={lv} setLv={f => setLv(f)} />
+          <Workspace key={round} m={m} surface="learn" dark={dark} accent={accent} lv={lv} setLv={f => setLv(f)}
+            onReset={readOnly ? undefined : () => { if (window.confirm(`Start again from the ${what} you were sent? Your changes will be lost.`)) reset(); }} />
           <div style={footRow}>
-            {readOnly ? <span /> : <button type="button" onClick={() => { if (window.confirm(`Start again from the ${what} you were sent? Your changes will be lost.`)) reset(); }} style={secondaryBtn}>Start again</button>}
+            <span style={hint}>{[m.mode === 'dash' && !readOnly && 'Drag visuals to arrange them, and remove the ones that do not help.', onWork && 'Your changes save as you go.'].filter(Boolean).join(' ')}</span>
             {m.headline === 'off'
               ? (readOnly ? <span /> : <button type="button" data-tour="next" onClick={submit} disabled={busy} style={primary}>Submit</button>)
               : <button type="button" data-tour="next" onClick={() => setStep('head')} style={primary}>Next: the headline</button>}
@@ -218,17 +221,17 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
         <div style={card}>
           <div style={h2}>{headTitle}</div>
           <div style={body}>{m.headline === 'pick' ? `Pick the headline that best says what your ${what} shows.` : `Write one sentence that says what your ${what} shows.`}</div>
-          <div style={{ border: `1px solid ${T.line}`, borderRadius: 10, padding: 10, background: T.card, overflow: 'hidden', alignSelf: 'flex-start', maxWidth: '100%', ...(m.mode === 'dash' ? { width: 560 } : {}) }}>
-            <MakeoverThumbs m={m} which="learn" lv={lv} dark={dark} hideRemoved />
-          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))', gap: '20px 36px', alignItems: 'center', marginTop: 8 }}>
+          <div><MakeoverThumbs m={m} which="learn" lv={lv} dark={dark} hideRemoved height={330} /></div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {m.headline === 'pick' && (
-            <div role="radiogroup" aria-label="Headlines" style={{ background: T.input, borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, marginTop: 8 }}>
+            <div role="radiogroup" aria-label="Headlines" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               {m.heads.map((text, i) => {
                 const on = pick === i;
                 return (
                   <button key={i} type="button" role="radio" aria-checked={on} disabled={readOnly} onClick={() => setPick(i)}
-                    style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', background: T.card, border: `2px solid ${on ? gold : 'transparent'}`, borderRadius: 10, padding: 12, cursor: readOnly ? 'default' : 'pointer', fontSize: 14, color: T.head, fontFamily: 'inherit' }}>
-                    <span style={{ width: 20, height: 20, borderRadius: '50%', border: `2px solid ${on ? gold : T.faint}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxSizing: 'border-box' }}>
+                    style={{ display: 'flex', gap: 10, alignItems: 'center', width: '100%', textAlign: 'left', background: T.card, border: 0, boxShadow: on ? `inset 0 0 0 2px ${stepOn}` : `inset 0 0 0 1px ${T.line}`, borderRadius: 8, padding: '14px 14px', cursor: readOnly ? 'default' : 'pointer', fontSize: 15, fontWeight: 600, color: T.head, fontFamily: 'inherit' }}>
+                    <span style={{ width: 20, height: 20, borderRadius: '50%', border: `2px solid ${on ? stepOn : T.faint}`, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', boxSizing: 'border-box' }}>
                       <span style={{ width: 10, height: 10, borderRadius: '50%', background: on ? stepOn : 'transparent' }} />
                     </span>
                     <span>{text}</span>
@@ -245,6 +248,8 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
               {!readOnly && <div style={hint}>The AI review compares your headline with the point the manager wants made.</div>}
             </>
           )}
+          </div>
+          </div>
           {error && <p role="alert" style={{ margin: 0, fontSize: 13, fontWeight: 600, color: dark ? '#f1707b' : '#C4314B' }}>{error}</p>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>
             <button type="button" onClick={() => setStep('fix')} style={secondaryBtn}>Back</button>
@@ -257,14 +262,16 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
       {step === 'done' && result && (
         <div style={card}>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 16 }}>
-            <div style={{ fontFamily: HEAD_FONT, fontSize: 44, fontWeight: 900, color: T.head }}>{result.score}%</div>
+            <div style={{ fontFamily: HEAD_FONT, fontSize: 52, lineHeight: 1, fontWeight: 900, color: T.head }}>{result.score}%</div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 16, fontWeight: 700, color: result.passed ? T.green : T.head }}>{result.passed ? 'Passed' : 'Not passed yet'}</span>
               <span style={hint}>{passedN} of {result.checks.length} checks met. The pass mark is {passMark}%.</span>
             </div>
           </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: '8px 40px', alignItems: 'start', margin: '14px 0 6px' }}>
+          <div>{result.checks.map((x, i) => <CheckRow key={i} x={x} T={T} dark={dark} />)}</div>
           {reply && (
-            <div role="article" aria-label={`Reply from ${brief.from || 'your manager'}`} style={{ background: T.input, borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, margin: '6px 0 8px' }}>
+            <div role="article" aria-label={`Reply from ${brief.from || 'your manager'}`} style={{ background: T.input, borderRadius: 12, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ fontSize: 12.5, fontWeight: 600, color: T.faint }}>Reply from {[brief.from, brief.role].filter(Boolean).join(', ')}</div>
               <div style={body}>{reply.opening}{reply.headline ? ` ${reply.headline}` : ''}</div>
               {reply.works && <div style={body}>{reply.works}</div>}
@@ -272,9 +279,9 @@ export function LearnerFlow({ m, dark, accent, brief, passMark, preview, readOnl
               <div style={body}>Best,</div>
             </div>
           )}
-          {result.checks.map((x, i) => <CheckRow key={i} x={x} T={T} dark={dark} />)}
+          </div>
           {result.headlineFeedback && <div style={note}>{result.headlineFeedback}</div>}
-          <div style={{ marginTop: 10 }}>
+          <div style={{ marginTop: 14, paddingTop: 20, borderTop: `1px solid ${T.line}` }}>
             <BeforeAfter m={m} dark={dark} after="learn" lv={result.version} beforeLabel="What you were sent" afterLabel="Your version" />
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 8, marginTop: 8 }}>

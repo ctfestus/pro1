@@ -253,7 +253,7 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
               {step === 2 && (
                 <>
                   <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
-                    <div><div style={h2}>Make the bad version</div><div style={body}>This is what learners are sent. Build it badly on purpose with the same tools they will use: select a visual, then change it in Build and Format.</div></div>
+                    <div><div style={h2}>Make the bad version</div><div style={body}>This is what learners are sent. Build it badly on purpose with the same tools they will use: select a visual, then change it in Visualizations and Format.</div></div>
                     <div style={segWrap}>{([['one', 'One chart'], ['dash', 'Dashboard']] as const).map(([v, l]) => <button key={v} type="button" onClick={() => setMode(v)} style={seg(m.mode === v)}>{l}</button>)}</div>
                   </div>
                   <Workspace key={`bad-${m.mode}`} m={m} surface="bad" dark={dark} setM={setM} />
@@ -266,7 +266,7 @@ export function MakeoverEditor({ initial, dark, accent, managerName, managerTitl
 
               {step === 3 && (
                 <>
-                  <div><div style={h2}>Fix it yourself</div><div style={body}>{m.mode === 'one' ? 'Fix the chart the way you want learners to. Select it, then use Build and Format. Your changes are saved as you go and listed below.' : 'Fix every visual the way you want learners to. Select one, then use Build and Format, or remove it from its More options menu. Your changes are saved as you go and listed below.'}</div></div>
+                  <div><div style={h2}>Fix it yourself</div><div style={body}>{m.mode === 'one' ? 'Fix the chart the way you want learners to. Select it, then use Visualizations and Format. Your changes are saved as you go and listed below.' : 'Fix every visual the way you want learners to. Select one, then use Visualizations and Format, or drag it to a new place. Click a number card to add a target, a budget or a trend. Your changes are saved as you go and listed below.'}</div></div>
                   <Workspace key={`good-${m.mode}`} m={m} surface="good" dark={dark} setM={setM} />
                   <div style={card}>
                     <div style={h2}>Before and after</div>

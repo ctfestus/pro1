@@ -57,6 +57,8 @@ export interface StoryChart {
   background: boolean;
   labels: boolean;
   note: { label: string; text: string } | null;
+  /** The axis line. Left out, it follows the gridlines. */
+  axisLine?: boolean;
 }
 
 export type ReviewTopic = 'choice' | 'honesty' | 'clutter' | 'story';
@@ -104,6 +106,7 @@ export function normalizeStoryChart(raw: any, seriesCount: number): StoryChart {
     sort: c.sort === 'desc' || c.sort === 'asc' ? c.sort : 'data',
     axisMin: Number.isFinite(axisMin) && axisMin > 0 ? axisMin : 0, colors,
     title: str(c.title, 160), showTitle: c.showTitle !== false, legend: !!c.legend, grid: !!c.grid, frame: !!c.frame, background: !!c.background, labels: !!c.labels,
+    ...(typeof c.axisLine === 'boolean' ? { axisLine: c.axisLine } : {}),
     note: c.note && typeof c.note === 'object' && str(c.note.text, 200).trim() ? { label: str(c.note.label, 80), text: str(c.note.text, 200) } : null,
   };
 }

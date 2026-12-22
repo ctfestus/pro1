@@ -8,6 +8,7 @@ export type MakeoverChartType = 'column' | 'bar' | 'line' | 'area' | 'waterfall'
 export type MakeoverColours = 'rainbow' | 'one' | 'focus';
 export type MakeoverSort = 'data' | 'desc' | 'asc';
 export type CardAgg = 'sum' | 'avg' | 'min' | 'max' | 'count';
+const AGGS: CardAgg[] = ['sum', 'avg', 'min', 'max', 'count'];
 export type CardCompare = 'none' | 'growth' | 'target';
 export type HeadlineMode = 'pick' | 'write' | 'off';
 
@@ -59,6 +60,8 @@ export interface MakeoverSpec {
   refValue: number;
   /** The reference line's name, such as Target; empty shows Average or Reference. */
   refLabel: string;
+  /** The axis line. Left out, it follows the gridlines. */
+  axisLine?: boolean;
 }
 
 export type MakeoverNumFmt = 'plain' | 'comma' | 'short';
@@ -66,11 +69,22 @@ export type MakeoverNumFmt = 'plain' | 'comma' | 'short';
 /** A number column: its name and unit, e.g. Sales in GHS thousand. */
 export interface MakeoverColumn { name: string; unit: string }
 export interface MakeoverRow { label: string; values: number[] }
-/** One table of data: a category column (text) and one to three number columns. */
+/** One table of data: a category column (text) and its number columns. */
 export interface MakeoverTable { id: string; name: string; cat: string; columns: MakeoverColumn[]; rows: MakeoverRow[] }
 
 /** How a number card looks: what can change between the bad, good and learner versions. */
-export interface CardLook { label: string; style: 'box' | 'plain'; cmp: CardCompare; cmpValue: string; cmpLabel: string; textSize?: TextSize }
+export interface CardLook { label: string; style: 'box' | 'plain'; cmp: CardCompare; cmpValue: string; cmpLabel: string; textSize?: TextSize;
+  /** The small trend chart on the card, and the table its points come from. */
+  trend?: CardTrend; trendFrom?: string;
+  /** How the card's column becomes one number, and the row it shows instead: a row's label, or LAST_ROW. */
+  agg?: CardAgg; row?: string;
+  /** What the comparison is worked out from: 'col:<column>', 'prev' or 'first' (rows). Unset, cmpValue holds a typed amount. */
+  cmpFrom?: string;
+  /** A lower number is the better one, as for costs. */
+  lowGood?: boolean;
+  /** Decimals shown. Unset, as many as the number needs. */
+  dec?: number }
+export type CardTrend = 'none' | 'line' | 'area' | 'column';
 export type TextSize = 'small' | 'medium' | 'large';
 /** A place on the report page, in page pixels inside its padding (lib/makeover-layout). */
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -107,6 +121,10 @@ export interface MakeoverGood {
   title?: string;
   /** Text boxes the instructor added in the fix. Not marked. */
   added?: MakeoverVisual[];
+  /** Where the instructor moved visuals in the fix, by id. Not marked. */
+  pos?: Record<string, Rect>;
+  /** The dashboard page's height, when changed. Not marked. */
+  pageH?: number;
 }
 
 export interface ChartMakeover {
@@ -117,6 +135,8 @@ export interface ChartMakeover {
   one: MakeoverVisual;
   /** The bad dashboard, in dashboard mode. */
   tiles: MakeoverVisual[];
+  /** The dashboard page's height, when changed from the usual one. */
+  pageH?: number;
   good: MakeoverGood;
   /** Changes switched on or off as checks, by check key; unset follows the change's default. */
   marks: Record<string, boolean>;
@@ -145,6 +165,8 @@ export interface LearnerVersion {
   added?: MakeoverVisual[];
   /** Where the learner moved visuals on the page, by id. Not marked. */
   pos?: Record<string, Rect>;
+  /** The dashboard page's height, when changed. Not marked. */
+  pageH?: number;
 }
 
 /** One check's result. `key` names the check (markKey, or HEADLINE_KEY), so a saved result stays matched to its check after the task changes. */
@@ -223,9 +245,14 @@ export const AGG_L: Record<CardAgg, string> = { sum: 'Sum', avg: 'Average', min:
 
 export const MAX_TABLES = 4;
 export const MAX_ROWS = 20;
-export const MAX_COLUMNS = 3;
+/** Number columns in a dashboard's table: enough for a value with its budget and last period beside it. */
+export const MAX_COLUMNS = 6;
 /** Text boxes: the most a version can add, and the most words in one. */
 export const MAX_ADDED = 6;
+/** The most visuals a dashboard can have. */
+export const MAX_TILES = 24;
+/** The tallest a dashboard page can grow, in page pixels. */
+export const MAX_H = 3600;
 export const TEXT_MAX = 600;
 
 // ---- The example a new task starts from ----
@@ -295,6 +322,7 @@ export function normalizeSpec(v: unknown): MakeoverSpec {
     markers: s.markers === undefined ? true : bool(s.markers), tint: typeof s.tint === 'string' && isCustomColour(s.tint) ? s.tint : oneOf(s.tint, TINTS.map(([v]) => v), ''),
     fills: colourMap(s.fills, 120, 60), stacked: bool(s.stacked), seriesFills: colourMap(s.seriesFills, 60, 12),
     ...(typeof s.subtitle === 'string' ? { subtitle: str(s.subtitle, 120) } : {}), hideAxis: bool(s.hideAxis), pieLabel: oneOf(s.pieLabel, ['pct', 'catPct', 'catVal'] as const, 'pct'),
+    ...(typeof s.axisLine === 'boolean' ? { axisLine: s.axisLine } : {}),
     note: str(s.note, 140), noteOn: str(s.noteOn, 120), refLine: oneOf(s.refLine, ['none', 'average', 'value'] as const, 'none'), refValue: num(s.refValue), refLabel: str(s.refLabel, 40),
   };
 }
@@ -306,6 +334,13 @@ function normalizeLook(v: unknown): Partial<CardLook> {
   if (k.cmp === 'none' || k.cmp === 'growth' || k.cmp === 'target') out.cmp = k.cmp;
   if (typeof k.cmpValue === 'string') out.cmpValue = str(k.cmpValue, 40);
   if (typeof k.cmpLabel === 'string') out.cmpLabel = str(k.cmpLabel, 80);
+  if (k.trend === 'none' || k.trend === 'line' || k.trend === 'area' || k.trend === 'column') out.trend = k.trend;
+  if (typeof k.trendFrom === 'string') out.trendFrom = str(k.trendFrom, 40);
+  if (AGGS.includes(k.agg)) out.agg = k.agg;
+  if (typeof k.row === 'string') out.row = str(k.row, 80);
+  if (typeof k.cmpFrom === 'string') out.cmpFrom = str(k.cmpFrom, 70);
+  if (typeof k.lowGood === 'boolean') out.lowGood = k.lowGood;
+  if (k.dec === 0 || k.dec === 1 || k.dec === 2) out.dec = k.dec;
   if (k.textSize === 'small' || k.textSize === 'medium' || k.textSize === 'large') out.textSize = k.textSize;
   return out;
 }
@@ -327,19 +362,23 @@ function normalizeVisual(v: unknown, i: number): MakeoverVisual {
 const addedOf = (v: unknown): MakeoverVisual[] | undefined =>
   (Array.isArray(v) ? v.slice(0, MAX_ADDED).map((x, i) => normalizeVisual({ ...obj(x), kind: 'text' }, i)) : undefined);
 
+/** The places a version gave its visuals, if it saved any. */
+const rectsIn = (v: unknown): { pos?: Record<string, Rect> } =>
+  (v && typeof v === 'object' ? { pos: Object.fromEntries(Object.entries(v).map(([k, r]) => [k, normalizeRect(r)]).filter((e): e is [string, Rect] => !!e[1])) } : {});
+const pageIn = (v: unknown): { pageH?: number } => (typeof v === 'number' && Number.isFinite(v) ? { pageH: Math.max(80, Math.min(MAX_H, Math.round(v))) } : {});
 /** A saved position, or none when it is not a usable one. */
 function normalizeRect(v: unknown): Rect | undefined {
   const r = obj(v), n = [r.x, r.y, r.w, r.h];
   if (!n.every(x => typeof x === 'number' && Number.isFinite(x))) return undefined;
-  return { x: Math.max(0, Math.min(1280, Math.round(r.x))), y: Math.max(0, Math.min(720, Math.round(r.y))), w: Math.max(24, Math.min(1280, Math.round(r.w))), h: Math.max(24, Math.min(720, Math.round(r.h))) };
+  return { x: Math.max(0, Math.min(1280, Math.round(r.x))), y: Math.max(0, Math.min(MAX_H, Math.round(r.y))), w: Math.max(24, Math.min(1280, Math.round(r.w))), h: Math.max(24, Math.min(MAX_H, Math.round(r.h))) };
 }
 
 const recordOf = <T>(v: unknown, f: (x: unknown) => T): Record<string, T> => Object.fromEntries(Object.entries(obj(v)).map(([k, x]) => [k, f(x)]));
 
 /** A saved task as the editor and player use it, whatever was stored. */
-export function normalizeTable(x: unknown, i = 0): MakeoverTable {
+export function normalizeTable(x: unknown, i = 0, max = MAX_COLUMNS): MakeoverTable {
   const t = obj(x);
-  const columns = (Array.isArray(t.columns) ? t.columns : []).slice(0, MAX_COLUMNS).map((c: unknown) => ({ name: str(obj(c).name, 60), unit: str(obj(c).unit, 60) }));
+  const columns = (Array.isArray(t.columns) ? t.columns : []).slice(0, max).map((c: unknown) => ({ name: str(obj(c).name, 60), unit: str(obj(c).unit, 60) }));
   const rows = (Array.isArray(t.rows) ? t.rows : []).slice(0, MAX_ROWS).map((r: unknown) => ({
     label: str(obj(r).label, 80), values: columns.map((_: unknown, k: number) => num((Array.isArray(obj(r).values) ? obj(r).values : [])[k])),
   }));
@@ -349,15 +388,16 @@ export function normalizeTable(x: unknown, i = 0): MakeoverTable {
 export function normalizeMakeover(v: unknown): ChartMakeover {
   if (!v || typeof v !== 'object') return exampleMakeover();
   const m = obj(v);
-  const tables = (Array.isArray(m.tables) ? m.tables : []).slice(0, MAX_TABLES).map(normalizeTable);
+  const tables = (Array.isArray(m.tables) ? m.tables : []).slice(0, MAX_TABLES).map((x, i) => normalizeTable(x, i));
   const good = obj(m.good);
   return {
     mode: m.mode === 'dash' ? 'dash' : 'one',
     dashTitle: str(m.dashTitle, 120),
     tables,
     one: { ...normalizeVisual(m.one, 0), id: 'c0', kind: 'chart' },
-    tiles: (Array.isArray(m.tiles) ? m.tiles : []).slice(0, 12).map(normalizeVisual),
-    good: { specs: recordOf(good.specs, normalizeSpec), cards: recordOf(good.cards, normalizeLook), removed: recordOf(good.removed, bool), ...(typeof good.title === 'string' ? { title: str(good.title, 120) } : {}), ...(addedOf(good.added) ? { added: addedOf(good.added) } : {}) },
+    tiles: (Array.isArray(m.tiles) ? m.tiles : []).slice(0, MAX_TILES).map(normalizeVisual),
+    ...pageIn(m.pageH),
+    good: { specs: recordOf(good.specs, normalizeSpec), cards: recordOf(good.cards, normalizeLook), removed: recordOf(good.removed, bool), ...(typeof good.title === 'string' ? { title: str(good.title, 120) } : {}), ...(addedOf(good.added) ? { added: addedOf(good.added) } : {}), ...rectsIn(good.pos), ...pageIn(good.pageH) },
     marks: recordOf(m.marks, bool),
     also: recordOf(m.also, x => (Array.isArray(x) ? x.filter((t): t is MakeoverChartType => CHART_TYPES.includes(t as MakeoverChartType)) : [])),
     headline: oneOf(m.headline, ['pick', 'write', 'off'] as const, 'pick'),
@@ -389,7 +429,8 @@ export function normalizeLearnerVersion(v: unknown): LearnerVersion {
     sizes: recordOf(l.sizes, x => ({ w: Math.max(2, Math.min(6, Math.round(num(obj(x).w, 3)))), h: Math.max(160, Math.min(660, num(obj(x).h, 220))) })),
     ...(typeof l.title === 'string' ? { title: str(l.title, 120) } : {}),
     ...(addedOf(l.added) ? { added: addedOf(l.added) } : {}),
-    ...(l.pos && typeof l.pos === 'object' ? { pos: Object.fromEntries(Object.entries(obj(l.pos)).map(([k, r]) => [k, normalizeRect(r)]).filter((e): e is [string, Rect] => !!e[1])) } : {}),
+    ...rectsIn(l.pos),
+    ...pageIn(l.pageH),
   };
 }
 
@@ -440,71 +481,158 @@ export const canStack = (tbl: MakeoverTable | undefined, names: string[]) => new
 
 /** A unit's currency (a three-letter code at its start) and scale (thousand or million). */
 export function unitMoney(unit: string): { cur: string; scale: number } {
-  const cur = /^([A-Z]{3})\b/.exec(unit.trim())?.[1] ?? '';
+  const cur = /^([A-Z]{3}\b|[$\u00a3\u20ac\u20b5\u20a6])/.exec(unit.trim())?.[1] ?? '';
+  if (/%|^per ?cent/i.test(unit.trim())) return { cur: '%', scale: 1 };
   const scale = /\bmillion/i.test(unit) ? 1e6 : /\bthousand/i.test(unit) ? 1e3 : 1;
   return { cur, scale };
 }
 
-export function fmtAmt(x: number, cur: string): string {
-  if (!cur) return Math.round(x).toLocaleString('en-US');
-  if (Math.abs(x) >= 1e6) return `${cur} ${(x / 1e6).toFixed(2)}m`;
-  if (Math.abs(x) >= 1e3) return `${cur} ${Math.round(x / 1e3)}k`;
-  return `${cur} ${Math.round(x)}`;
+/** An amount as a card shows it: $1.14m, 12.4%, 7,950. `cur` is a currency, '%' or nothing. */
+export function fmtAmt(x: number, cur: string, dec?: number): string {
+  const n = (v: number, auto: number) => v.toLocaleString('en-US', { minimumFractionDigits: dec ?? (auto === 2 ? 2 : 0), maximumFractionDigits: dec ?? auto });
+  // Small numbers keep what rounding would lose: a rating of 4.6, a price of $4.60.
+  const whole = Math.abs(x) >= 100 || Math.abs(x - Math.round(x)) < 0.005;
+  if (!cur || cur === '%') return n(x, whole ? 0 : 1) + cur;
+  // A code is set apart from the amount, a symbol is not: GHS 412k, $412k.
+  const c = cur.length > 1 ? `${cur} ` : cur;
+  if (Math.abs(x) >= 1e6) return `${c}${n(x / 1e6, 2)}m`;
+  if (Math.abs(x) >= 1e3) return `${c}${n(x / 1e3, 0)}k`;
+  return `${c}${n(x, whole ? 0 : 2)}`;
 }
 
-/** Reads a typed amount such as GHS 1.2m, 950k or 8,000. */
 export function parseAmt(s: string): number | null {
-  const m = String(s || '').toLowerCase().replace(/,|\s/g, '').replace(/^[a-z]{2,3}(?=[\d.])/, '').match(/^(\d*\.?\d+)([km]?)$/);
+  const m = String(s || '').toLowerCase().replace(/,|\s|%$/g, '').replace(/^([a-z]{2,3}|[$\u00a3\u20ac\u20b5\u20a6])(?=[\d.])/, '').match(/^(\d*\.?\d+)([km]?)$/);
   return m ? parseFloat(m[1]) * (m[2] === 'm' ? 1e6 : m[2] === 'k' ? 1e3 : 1) : null;
 }
 
-export interface CardValue { value: string; label: string; amt: number | null; cur: string }
+/** `row` that follows the data: the last row, which is the latest period in a table by month or week. */
+export const LAST_ROW = '@last';
+const PERIOD = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4]\b|(week|day|month|quarter|year|wk)\b|(19|20)\d\d\b)/i;
+/** Whether a table's rows are periods, in order, so its rows can be compared with earlier ones. */
+export const isTimed = (x: MakeoverTable) => /\b(day|date|week|month|quarter|year|period)s?\b/i.test(x.cat) || (x.rows.length > 1 && x.rows.every(r => PERIOD.test(r.label.trim())));
 
-export function cardData(t: MakeoverVisual, tbl: MakeoverTable | undefined): CardValue {
-  if (!t.field || !tbl) return { value: '', label: 'Tick a field in the Data pane', amt: null, cur: '' };
+/** How a column becomes one number unless told: percentages do not add up. */
+export const aggFor = (c: MakeoverColumn | undefined): CardAgg => (!c ? 'count' : unitMoney(c.unit).cur === '%' ? 'avg' : 'sum');
+
+/** What a card's number is read from: its column, and one row of it (`at`) or all of them. */
+function sourceOf(t: MakeoverVisual, tbl: MakeoverTable, look: Partial<CardLook>) {
+  const k = tbl.columns.findIndex(c => c.name === t.field), row = look.row ?? t.row ?? '';
+  const at = k < 0 || !row ? -1 : row === LAST_ROW ? tbl.rows.length - 1 : tbl.rows.findIndex(r => r.label === row);
+  const agg: CardAgg = k < 0 ? 'count' : look.agg ?? t.agg ?? aggFor(tbl.columns[k]);
+  const read = (col: number, i: number) => {
+    const vals = i >= 0 ? [tbl.rows[i].values[col] ?? 0] : tbl.rows.map(r => (col >= 0 ? r.values[col] ?? 0 : 0)), tot = vals.reduce((a, b) => a + b, 0);
+    const n = i >= 0 ? tot : agg === 'count' ? vals.length : !vals.length ? 0 : agg === 'sum' ? tot : agg === 'avg' ? tot / vals.length : agg === 'min' ? Math.min(...vals) : Math.max(...vals);
+    return n * (col >= 0 && (agg !== 'count' || i >= 0) ? unitMoney(tbl.columns[col].unit).scale : 1);
+  };
+  const cur = k >= 0 && (agg !== 'count' || at >= 0) ? unitMoney(tbl.columns[k].unit).cur : '';
+  return { k, at, agg, cur, read, counts: agg === 'count' && at < 0 };
+}
+
+export interface CompareOption { from: string; name: string; amt: number }
+const TARGETS = /\b(budget|target|plan|planned|forecast|goal|quota)\b/i;
+const EARLIER = /\b(last|previous|prior|earlier|ly|py|q[1-4]|(19|20)\d\d)\b/i;
+
+/** What a card can be compared with in its table: other columns over the same rows, and for a change, earlier rows. */
+export function compareOptions(t: MakeoverVisual, tbl: MakeoverTable | undefined, cmp: CardCompare, look: Partial<CardLook> = {}): CompareOption[] {
+  if (!tbl || cmp === 'none') return [];
+  const { k, at, cur, read, counts } = sourceOf(t, tbl, look);
+  if (k < 0 || counts) return [];
+  const likely = cmp === 'target' ? TARGETS : EARLIER;
+  const cols = tbl.columns.map((c, i) => ({ from: `col:${c.name}`, name: c.name, amt: read(i, at), i })).filter(o => o.i !== k && unitMoney(tbl.columns[o.i].unit).cur === cur)
+    .sort((a, b) => Number(likely.test(b.name)) - Number(likely.test(a.name))).map(({ from, name, amt }) => ({ from, name, amt }));
+  const rows = cmp === 'growth' && at > 0 && isTimed(tbl) ? [{ from: 'prev', name: tbl.rows[at - 1].label, amt: read(k, at - 1) }, ...(at > 1 ? [{ from: 'first', name: tbl.rows[0].label, amt: read(k, 0) }] : [])] : [];
+  return [...rows, ...cols];
+}
+
+/** The settings a comparison starts with: from the data when it clearly has what is needed, else to be typed. */
+export function startCompare(t: MakeoverVisual, tbl: MakeoverTable | undefined, cmp: CardCompare, look: Partial<CardLook> = {}): Partial<CardLook> {
+  const o = compareOptions(t, tbl, cmp, look)[0], clear = !!o && (o.from === 'prev' || (cmp === 'target' ? TARGETS : EARLIER).test(o.name));
+  return { cmp, cmpValue: '', cmpFrom: clear ? o.from : '', cmpLabel: cmp === 'target' && !clear ? 'Target' : '' };
+}
+
+export interface CardValue { value: string; label: string; amt: number | null; cur: string; of?: string }
+
+export function cardData(t: MakeoverVisual, tbl: MakeoverTable | undefined, look: Partial<CardLook> = {}): CardValue {
+  const none = { value: '', label: 'Tick a field under Fields', amt: null, cur: '' };
+  if (!t.field || !tbl) return none;
+  const src = sourceOf(t, tbl, look), row = look.row ?? t.row ?? '';
+  if (src.k < 0 && t.field !== tbl.cat) return none;
+  if (row && src.k >= 0 && src.at < 0) return { ...none, label: `${row} is not in the data` };
+  const amt = src.read(src.k, src.at);
+  return { value: fmtAmt(amt, src.cur, look.dec ?? t.dec), amt, cur: src.cur, label: t.label || (src.at < 0 ? `${AGG_L[src.agg]} of ${t.field}` : t.field), ...(src.at >= 0 ? { of: tbl.rows[src.at].label } : {}) };
+}
+
+/** The tables a card's trend can be drawn from: those with its field, one with periods such as months first. */
+export function trendTables(m: ChartMakeover, t: MakeoverVisual, row = t.row ?? ''): MakeoverTable[] {
+  // One row of a table that is not by period, such as a region, has no trend of its own: another table's would be of every region.
+  const own = tableOf(m, t.table);
+  if (row && own && !isTimed(own)) return [];
+  return m.tables.filter(x => x.rows.length > 2 && x.columns.some(c => c.name === t.field)).sort((a, b) => Number(isTimed(b)) - Number(isTimed(a)));
+}
+/** The points of a card's trend, oldest first, or none when no table has them. */
+export function trendOf(m: ChartMakeover, t: MakeoverVisual, look: Pick<CardLook, 'trend' | 'trendFrom' | 'row'>): { l: string; v: number }[] | null {
+  if (!look.trend || look.trend === 'none') return null;
+  const all = trendTables(m, t, look.row ?? t.row), tbl = all.find(x => x.id === look.trendFrom) ?? all[0];
+  if (!tbl) return null;
   const k = tbl.columns.findIndex(c => c.name === t.field);
-  if (k < 0 && t.field !== tbl.cat) return { value: '', label: 'Tick a field in the Data pane', amt: null, cur: '' };
-  const agg: CardAgg = k >= 0 ? t.agg || 'sum' : 'count';
-  const vals = tbl.rows.map(r => (k >= 0 ? r.values[k] ?? 0 : 0));
-  const tot = vals.reduce((a, b) => a + b, 0);
-  const n = agg === 'count' ? vals.length : !vals.length ? 0 : agg === 'sum' ? tot : agg === 'avg' ? tot / vals.length : agg === 'min' ? Math.min(...vals) : Math.max(...vals);
-  const money = k >= 0 && agg !== 'count' ? unitMoney(tbl.columns[k].unit) : { cur: '', scale: 1 };
-  const amt = n * money.scale;
-  return { value: fmtAmt(amt, money.cur), amt, cur: money.cur, label: t.label || `${AGG_L[agg]} of ${t.field}` };
+  return tbl.rows.map(r => ({ l: r.label, v: r.values[k] ?? 0 }));
 }
 
-export interface CardView extends CardLook { value: string; amt: number | null; cur: string }
+export interface CardView extends CardLook { value: string; amt: number | null; cur: string;
+  /** The row's name when the card shows one row, such as Aug. */
+  of?: string;
+  /** What a comparison taken from the data comes to; null when the data no longer has it. */
+  cmpAmt?: number | null }
 
+/** A card with a version's changes over the visual. Its value, and a comparison taken from the data, always come from the table. */
+export function cardOf(t: MakeoverVisual, tbl: MakeoverTable | undefined, look: Partial<CardLook> = {}): CardView {
+  const d = cardData(t, tbl, look), from = (look.cmpFrom ?? t.cmpFrom) || '', cmp = look.cmp ?? t.cmp ?? 'none';
+  const hit = from ? compareOptions(t, tbl, cmp, look).find(o => o.from === from) : undefined;
+  return {
+    ...d, label: look.label ?? d.label, style: look.style ?? t.style ?? 'box', cmp, cmpValue: look.cmpValue ?? t.cmpValue ?? '',
+    cmpLabel: hit ? (cmp === 'target' ? hit.name : `vs ${hit.name}`) : from ? '' : look.cmpLabel ?? t.cmpLabel ?? '',
+    cmpFrom: from, ...(from ? { cmpAmt: hit?.amt ?? null } : {}),
+    trend: look.trend ?? t.trend ?? 'none', trendFrom: look.trendFrom ?? t.trendFrom,
+    agg: look.agg ?? t.agg, row: look.row ?? t.row ?? '', lowGood: look.lowGood ?? t.lowGood ?? false, dec: look.dec ?? t.dec,
+  };
+}
 /** A card as the bad version shows it. */
-export function baseCard(t: MakeoverVisual, tbl: MakeoverTable | undefined): CardView {
-  const d = cardData(t, tbl);
-  return { value: d.value, label: d.label, amt: d.amt, cur: d.cur, style: t.style || 'box', cmp: t.cmp || 'none', cmpValue: t.cmpValue || '', cmpLabel: t.cmpLabel || '' };
+export const baseCard = (t: MakeoverVisual, tbl: MakeoverTable | undefined): CardView => cardOf(t, tbl);
+
+type Compared = Pick<CardView, 'cmpValue'> & Partial<Pick<CardView, 'amt' | 'cur' | 'cmpFrom' | 'cmpAmt' | 'lowGood' | 'dec'>>;
+/** Within this much of a target counts as close to it. */
+const NEAR = 0.1;
+
+/** How a card stands against its target: met, close, or missed. For a cost, met is at or under it. */
+export function targetOf(k: Compared) {
+  const tgt = k.cmpFrom ? k.cmpAmt : parseAmt(k.cmpValue);
+  if (k.amt == null || !tgt || tgt < 0) return { ok: false as const };
+  const share = k.amt / tgt, good = k.lowGood ? k.amt <= tgt : k.amt >= tgt, near = !good && Math.abs(1 - share) <= NEAR;
+  return { ok: true as const, amt: tgt, txt: fmtAmt(tgt, k.cur ?? '', k.dec), pct: Math.round(share * 100), good, state: good ? 'good' as const : near ? 'near' as const : 'bad' as const };
 }
 
-/** A card with a version's changes on top; the value always comes from the data. */
-export const cardWith = (base: CardView, look: Partial<CardLook> | undefined): CardView => ({ ...base, ...(look || {}), value: base.value });
-
-/** A target is met when the card's own value reaches it. */
-export function targetOf(k: Pick<CardView, 'cmpValue' | 'amt' | 'cur'>) {
-  const tgt = parseAmt(k.cmpValue);
-  if (k.amt == null || !tgt) return { ok: false as const };
-  return { ok: true as const, amt: tgt, txt: fmtAmt(tgt, k.cur), pct: Math.round(k.amt / tgt * 100), good: k.amt >= tgt };
-}
-
-/** Growth reads its direction from the sign: 6% is up, -4% is down. */
-export function growthOf(k: Pick<CardView, 'cmpValue'>) {
-  const m = String(k.cmpValue || '').replace(/[\s,+%]/g, '').match(/^-?\d*\.?\d+$/);
-  if (!m) return { ok: false as const };
-  const n = parseFloat(m[0]);
-  return { ok: true as const, n, txt: n === 0 ? 'No change' : `${Math.abs(n)}% ${n > 0 ? 'up' : 'down'}` };
+/** The change: worked out from the data, or read from what was typed, where 6% is up and -4% is down. Percentages change by points. */
+export function growthOf(k: Compared) {
+  let n: number, unit = '%';
+  if (k.cmpFrom) {
+    if (k.amt == null || k.cmpAmt == null || (k.cur !== '%' && !k.cmpAmt)) return { ok: false as const };
+    if (k.cur === '%') unit = ' points';
+    n = Math.round((k.cur === '%' ? k.amt - k.cmpAmt : (k.amt - k.cmpAmt) / Math.abs(k.cmpAmt) * 100) * 10) / 10;
+  } else {
+    const m = String(k.cmpValue || '').replace(/[\s,+%]/g, '').match(/^-?\d*\.?\d+$/);
+    if (!m) return { ok: false as const };
+    n = parseFloat(m[0]);
+  }
+  const show = `${Math.abs(n)}${unit}`;
+  return { ok: true as const, n, show, good: n !== 0 && n > 0 !== !!k.lowGood, txt: n === 0 ? 'No change' : `${show} ${n > 0 ? 'up' : 'down'}` };
 }
 
 // ---- Versions ----
 
 export const goodSpec = (m: ChartMakeover, t: MakeoverVisual): MakeoverSpec => m.good.specs[t.id] || t.spec || MESSY;
 export const learnSpec = (l: LearnerVersion, t: MakeoverVisual): MakeoverSpec => l.specs[t.id] || t.spec || MESSY;
-export const goodCard = (m: ChartMakeover, t: MakeoverVisual) => cardWith(baseCard(t, tableOf(m, t.table)), m.good.cards[t.id]);
-export const learnCard = (m: ChartMakeover, l: LearnerVersion, t: MakeoverVisual) => cardWith(baseCard(t, tableOf(m, t.table)), l.cards[t.id]);
+export const goodCard = (m: ChartMakeover, t: MakeoverVisual) => cardOf(t, tableOf(m, t.table), m.good.cards[t.id]);
+export const learnCard = (m: ChartMakeover, l: LearnerVersion, t: MakeoverVisual) => cardOf(t, tableOf(m, t.table), l.cards[t.id]);
 export const visualsIn = (m: ChartMakeover): MakeoverVisual[] => (m.mode === 'one' ? [m.one] : m.tiles);
 
 // ---- Checks: what changed between the bad and the good version ----
@@ -571,7 +699,7 @@ export function chartChanges(bad: MakeoverSpec, good: MakeoverSpec, series: stri
 
 export function cmpDesc(k: CardView): string {
   if (k.cmp === 'growth') { const g = growthOf(k); return `growth of ${g.ok ? g.txt : '?'}${k.cmpLabel ? ' ' + k.cmpLabel : ''}`; }
-  if (k.cmp === 'target') { const t = targetOf(k); return `a target of ${t.ok ? t.txt : '?'}`; }
+  if (k.cmp === 'target') { const t = targetOf(k); return `a ${k.cmpLabel.trim().toLowerCase() || 'target'} of ${t.ok ? t.txt : '?'}`; }
   return 'no comparison';
 }
 /** Two comparisons match when they mean the same: +6% and 6 are one growth. */
@@ -581,10 +709,23 @@ export function cmpKey(k: CardView): string {
   return 'none';
 }
 
+/** Whether a learner's comparison says what the good version's does, typed or taken from the data. */
+function sameCompare(a: CardView, b: CardView): boolean {
+  if (a.cmp !== b.cmp) return false;
+  if (a.cmp === 'growth') { const x = growthOf(a), y = growthOf(b); return x.ok && y.ok ? Math.sign(x.n) === Math.sign(y.n) && Math.abs(x.n - y.n) <= 0.5 : cmpKey(a) === cmpKey(b); }
+  if (a.cmp === 'target') { const x = targetOf(a), y = targetOf(b); return x.ok && y.ok ? Math.abs(x.amt - y.amt) <= y.amt * 0.005 : cmpKey(a) === cmpKey(b); }
+  return true;
+}
+
+const hasTrend = (k: CardLook) => !!k.trend && k.trend !== 'none';
+
 export function cardChanges(b: CardView, g: CardView): Change[] {
   const out: Change[] = [];
-  if (g.value !== b.value || g.label !== b.label) out.push({ key: 'text', text: `Wording: "${b.value} ${b.label}" to "${g.value} ${g.label}"`, check: 'Learners must reword this card to match.', offByDefault: true });
+  if (g.amt !== b.amt) out.push({ key: 'value', text: `Number shown: ${b.value || 'none'} to ${g.value || 'none'}`, check: `Learners must show ${g.value}${g.of ? ` (${g.of})` : ''} on this card.` });
+  if (g.label !== b.label) out.push({ key: 'text', text: `Wording: "${b.label}" to "${g.label}"`, check: 'Learners must reword this card to match.', offByDefault: true });
   if (cmpKey(g) !== cmpKey(b)) out.push({ key: 'cmp', text: `Comparison: ${cmpDesc(b)} to ${cmpDesc(g)}`, check: g.cmp === 'none' ? 'Learners must remove the comparison from this card.' : `Learners must show ${cmpDesc(g)} on this card.` });
+  if (hasTrend(g) !== hasTrend(b)) out.push({ key: 'trend', text: `Trend ${hasTrend(g) ? 'added' : 'removed'}`, check: hasTrend(g) ? 'Learners must show the trend on this card.' : 'Learners must remove the trend from this card.' });
+  if (g.cmp !== 'none' && !!g.lowGood !== !!b.lowGood) out.push({ key: 'low', text: `${g.lowGood ? 'Lower' : 'Higher'} is better`, check: `Learners must set ${g.lowGood ? 'lower' : 'higher'} as better on this card.` });
   if (g.style !== b.style) out.push({ key: 'style', text: `Style: ${boxName(b)} to ${boxName(g)}`, check: g.style === 'plain' ? 'Learners must show this number plainly, without the coloured box.' : 'Learners must show this number in a coloured box.' });
   return out;
 }
@@ -608,15 +749,20 @@ export function renameInMakeover(m: ChartMakeover, tableId: string, kind: 'label
     ...s, focus: sw(s.focus), noteOn: sw(s.noteOn),
     fills: Object.fromEntries(Object.entries(s.fills || {}).map(([l, f]) => [sw(l), f])),
   });
+  const reLook = <T extends Partial<CardLook>>(k: T): T => (kind === 'column' ? (k.cmpFrom === `col:${from}` ? { ...k, cmpFrom: `col:${to}` } : k) : k.row === from ? { ...k, row: to } : k);
   const reVisual = (t: MakeoverVisual): MakeoverVisual => (!on(t) ? t : kind === 'column'
-    ? { ...t, ...(t.cols ? { cols: t.cols.map(sw) } : {}), ...(t.field !== undefined ? { field: sw(t.field) } : {}) }
-    : { ...t, ...(t.spec ? { spec: reSpec(t.spec) } : {}) });
+    ? { ...reLook(t), ...(t.cols ? { cols: t.cols.map(sw) } : {}), ...(t.field !== undefined ? { field: sw(t.field) } : {}) }
+    : { ...reLook(t), ...(t.spec ? { spec: reSpec(t.spec) } : {}) });
   const visuals = visualsIn(m);
   const specs = Object.fromEntries(Object.entries(m.good.specs).map(([id, s]) => {
     const t = visuals.find(v => v.id === id);
     return [id, t && on(t) ? reSpec(s) : s];
   }));
-  return { ...m, one: reVisual(m.one), tiles: m.tiles.map(reVisual), good: { ...m.good, specs } };
+  const cards = Object.fromEntries(Object.entries(m.good.cards).map(([id, k]) => {
+    const t = visuals.find(v => v.id === id);
+    return [id, t && on(t) ? reLook(k) : k];
+  }));
+  return { ...m, one: reVisual(m.one), tiles: m.tiles.map(reVisual), good: { ...m.good, specs, cards } };
 }
 
 /** Names a visual or spec uses that its table no longer has: each one would leave a blank chart or a check no one can pass. */
@@ -627,8 +773,10 @@ export function missingRefs(m: ChartMakeover): string[] {
     const tbl = m.tables.find(x => x.id === t.table), name = visualName(m, t);
     if (!tbl) { out.push(`${name} uses a table that was removed.`); return; }
     const fields = [tbl.cat, ...tbl.columns.map(c => c.name)], labels = tbl.rows.map(r => r.label);
-    const gone = [...(t.cols || []), ...(t.field ? [t.field] : [])].filter(f => !fields.includes(f));
-    if (gone.length) out.push(`${name} uses ${andList(gone)}, which ${gone.length > 1 ? 'are' : 'is'} not in ${tbl.name || 'its table'}.`);
+    const looks = t.kind === 'kpi' ? [baseCard(t, tbl), goodCard(m, t)] : [];
+    looks.forEach(k => { if (k.row && k.row !== LAST_ROW && !labels.includes(k.row)) out.push(`${name} shows ${k.row}, which is not a row in ${tbl.name || 'its table'}.`); });
+    const gone = [...(t.cols || []), ...(t.field ? [t.field] : []), ...looks.flatMap(k => (k.cmp !== 'none' && k.cmpFrom?.startsWith('col:') ? [k.cmpFrom.slice(4)] : []))].filter(f => !fields.includes(f));
+    if (gone.length) out.push(`${name} uses ${andList([...new Set(gone)])}, which ${new Set(gone).size > 1 ? 'are' : 'is'} not in ${tbl.name || 'its table'}.`);
     [t.spec, m.good.specs[t.id]].forEach(s => {
       if (!s) return;
       const named = [...(s.colours === 'focus' && s.focus ? [s.focus] : []), ...(s.note.trim() && s.noteOn ? [s.noteOn] : []), ...Object.keys(s.fills || {})];
@@ -677,9 +825,12 @@ export function passes(m: ChartMakeover, l: LearnerVersion, g: ChangeGroup, c: C
   if (m.mode === 'dash' && l.removed[t.id]) return false;
   if (t.kind === 'kpi') {
     const a = learnCard(m, l, t), b = goodCard(m, t);
-    if (c.key === 'cmp') return cmpKey(a) === cmpKey(b);
+    if (c.key === 'cmp') return sameCompare(a, b);
+    if (c.key === 'value') return a.amt === b.amt;
+    if (c.key === 'low') return !!a.lowGood === !!b.lowGood;
     if (c.key === 'style') return a.style === b.style;
-    return nz(a.value) === nz(b.value) && nz(a.label) === nz(b.label);
+    if (c.key === 'trend') return hasTrend(a) === hasTrend(b);
+    return nz(a.label) === nz(b.label);
   }
   const series = seriesNames(m, t), ok = stackOkOf(m, t), a = asDrawn(learnSpec(l, t), series, ok), b = asDrawn(goodSpec(m, t), series, ok);
   // With series, stacked or clustered is part of the type, as the gallery shows it.
@@ -753,7 +904,7 @@ export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply
   const what = m.mode === 'dash' ? 'dashboard' : 'chart';
   // Changes the checks do not mark still count as work: only an untouched version is told it looks the same.
   const v = a.version, changed = works.length > 0 || Object.keys(v.specs).length > 0 || Object.keys(v.cards).length > 0
-    || Object.values(v.removed).some(Boolean) || !!v.order || Object.keys(v.sizes).length > 0 || !!v.added?.length || Object.keys(v.pos || {}).length > 0;
+    || Object.values(v.removed).some(Boolean) || !!v.order || Object.keys(v.sizes).length > 0 || !!v.added?.length || Object.keys(v.pos || {}).length > 0 || v.pageH !== undefined;
   const opening = !todo && headOk ? `Thank you. This ${what} answers the question at a glance, and it is ready to send.`
     : a.passed ? 'Thank you. This is a real improvement, and it is good enough to send.'
     : changed ? 'Thank you for the changes. It is moving in the right direction, but it is not ready to send yet.'
@@ -762,8 +913,8 @@ export function managerReply(m: ChartMakeover, a: MakeoverAttempt): ManagerReply
     opening,
     works: works.length ? `I like ${andList(works.slice(0, REPLY_LIST))}${works.length > REPLY_LIST ? ', among other things' : ''}.` : '',
     headline: !head.length ? '' : headOk ? 'Your headline makes the point clearly.' : 'The headline does not make the point yet.',
-    close: !todo ? '' : a.passed ? 'If you have a moment, the points still open in the checklist below would make it even better.'
-      : 'Please have another look at the points still open in the checklist below and send it back to me.',
+    close: !todo ? '' : a.passed ? 'If you have a moment, the points still open in the checklist would make it even better.'
+      : 'Please have another look at the points still open in the checklist and send it back to me.',
   };
 }
 
@@ -775,18 +926,18 @@ export function scoreOf(checks: MakeoverCheck[]): number {
 // ---- Pasted or uploaded tables ----
 
 const cellNum = (s: string) => {
-  const t = s.replace(/[,\s]/g, '').replace(/^[A-Za-z]{2,3}(?=[-\d.])/, '');
+  const t = s.replace(/[,\s]|%$/g, '').replace(/^([A-Za-z]{2,3}|[$\u00a3\u20ac\u20b5\u20a6])(?=[-\d.])/, '');
   return t !== '' && Number.isFinite(Number(t)) ? Number(t) : null;
 };
 
 /** A table from rows of cells (a spreadsheet paste or a CSV): the first column is the category, the
  *  rest numbers. A first row that is not numbers is the header: "Sales (GHS thousand)" is a name and a unit. */
-export function tableFromCells(cells: string[][], id: string, name: string): MakeoverTable | null {
+export function tableFromCells(cells: string[][], id: string, name: string, max = MAX_COLUMNS): MakeoverTable | null {
   const rows = cells.map(r => r.map(c => String(c ?? '').trim())).filter(r => r.some(Boolean));
   if (!rows.length) return null;
   const header = rows[0].slice(1).some(c => c && cellNum(c) === null) ? rows[0] : null;
   const body = (header ? rows.slice(1) : rows).filter(r => r[0]);
-  const width = Math.min(MAX_COLUMNS, Math.max(0, ...body.map(r => r.length - 1)));
+  const width = Math.min(max, Math.max(0, ...body.map(r => r.length - 1)));
   if (!body.length || width < 1) return null;
   const columns = Array.from({ length: width }, (_, k) => {
     const h = header?.[k + 1] || `Value ${k + 1}`, m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(h);
