@@ -227,8 +227,19 @@
 }
 .cx.cx .cx-ch-2 {
   display: grid;
+  --gap: 36px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 36px;
+  gap: var(--gap);
+}
+/* The line between the two: upright beside each other, level when they stack. */
+.cx.cx .cx-ch-2 > div + div {
+  position: relative;
+}
+.cx.cx .cx-ch-2 > div + div::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 calc(var(--gap) / -2);
+  border-left: 1px solid var(--cx-line);
 }
 .cx.cx .cx-ch-2 .cx-ch-t {
   font-size: 16px;
@@ -559,11 +570,21 @@
   .cx.cx .cx-ch-2 {
     grid-template-columns: minmax(0, 1fr);
   }
+  .cx.cx .cx-ch-2 > div + div::before {
+    inset: calc(var(--gap) / -2) 0 auto;
+    border: 0;
+    border-top: 1px solid var(--cx-line);
+  }
 }
 /* Inside a tab or card on a tablet there can be too little room for two readable charts. */
 @container cx (max-width: 280px) {
   .cx.cx .cx-ch-2 {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .cx.cx .cx-ch-2 > div + div::before {
+    inset: calc(var(--gap) / -2) 0 auto;
+    border: 0;
+    border-top: 1px solid var(--cx-line);
   }
 }
 @container cx (max-width: 520px) {
@@ -571,7 +592,7 @@
     gap: 12px;
   }
   .cx.cx .cx-ch-2 {
-    gap: 20px;
+    --gap: 24px;
   }
   .cx.cx .cx-cc {
     padding: 8px 12px 14px;
