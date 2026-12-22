@@ -787,7 +787,7 @@ export function Plot({
       ? `M${P(n.r, n.a)}A${n.r} ${n.r} 0 ${big} 1 ${P(n.r, b)}L${P(n.h, b)}A${n.h} ${n.h} 0 ${big} 0 ${P(n.h, n.a)}Z`
       : `M${n.cx} ${n.cy}L${P(n.r, n.a)}A${n.r} ${n.r} 0 ${big} 1 ${P(n.r, b)}Z`;
   };
-  const RING = { pick: '#3E93FF', right: dark ? '#34d399' : '#047857', wrong: dark ? '#F28B82' : '#D93025' };
+  const RING = { pick: '#3E93FF', right: dark ? '#34d399' : '#059669', wrong: dark ? '#F28B82' : '#D93025' };
     return (
     <div ref={box} className="cx-pl" style={{ height: over && W < 460 ? undefined : H }}>
       {W > 0 && (

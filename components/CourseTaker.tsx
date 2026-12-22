@@ -532,7 +532,7 @@ export function CourseTaker({
   const disabledBg = isDark ? '#2a2b31' : '#eceef1';
   // Answer states: one green and one red everywhere in the player (the red matches the
   // virtual experience badges). The lighter pair keeps them readable on dark cards.
-  const rightInk = isDark ? '#34d399' : '#047857';
+  const rightInk = isDark ? '#34d399' : '#059669';
   const wrongInk = isDark ? '#F28B82' : '#D93025';
 
   // Shuffle helper
@@ -3531,7 +3531,7 @@ export function CourseTaker({
                         const isSelected = selectedOption === option;
                         const showCorrect = isChecking && option === currentQuestion.correctAnswer;
                         const showWrong = isChecking && isSelected && !isCorrect;
-                        const stateColor = showCorrect ? '#10b981' : showWrong ? wrongInk : isSelected ? accent : undefined;
+                        const stateColor = showCorrect ? (isDark ? '#10b981' : rightInk) : showWrong ? wrongInk : isSelected ? accent : undefined;
                         return (
                           <button
                             key={idx}
@@ -3724,7 +3724,7 @@ export function CourseTaker({
                         const isSelected = selectedOption === option;
                         const showCorrect = isChecking && option === currentQuestion.correctAnswer;
                         const showWrong = isChecking && isSelected && !isCorrect;
-                        const stateColor = showCorrect ? '#10b981' : showWrong ? wrongInk : isSelected ? accent : undefined;
+                        const stateColor = showCorrect ? (isDark ? '#10b981' : rightInk) : showWrong ? wrongInk : isSelected ? accent : undefined;
                         const optionBg = showCorrect
                           ? (isDark ? 'rgba(16,185,129,0.12)' : '#ecfdf5')
                           : showWrong
@@ -3742,7 +3742,7 @@ export function CourseTaker({
                             className="group w-full text-left px-3.5 py-3.5 rounded-2xl transition-all duration-150 flex items-center gap-3 hover:-translate-y-px disabled:cursor-not-allowed disabled:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2"
                           >
                             <span className="w-5 h-5 flex-shrink-0 flex items-center justify-center" style={{ color: stateColor || txtFaint }}>
-                              {showCorrect && <CheckCircle weight="fill" className="w-4 h-4 text-emerald-500" />}
+                              {showCorrect && <CheckCircle weight="fill" className="w-4 h-4" style={{ color: isDark ? '#10b981' : rightInk }} />}
                               {showWrong && <XCircle weight="fill" className="w-4 h-4" style={{ color: wrongInk }} />}
                               {!showCorrect && !showWrong && <span className="w-3.5 h-3.5 rounded-full border-2" style={{ borderColor: isSelected ? accent : (isDark ? '#52525b' : '#d4d4d8'), background: isSelected ? accent : 'transparent', boxShadow: isSelected ? `inset 0 0 0 3px ${isDark ? '#24252b' : '#fff'}` : 'none' }} />}
                             </span>
