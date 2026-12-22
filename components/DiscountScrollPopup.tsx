@@ -292,7 +292,7 @@ function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
         </span>
         <h2 id="discount-popup-title" className="mt-6 text-[30px] font-black leading-[1.1] tracking-[-0.02em] md:text-[40px]"
           style={{ color: C.text, fontFamily: 'var(--font-display), sans-serif', textWrap: 'balance' }}>
-          Upgrade to {promotion.planName} for less
+          Upgrade to {promotion.planName} and save {promotion.percentOff}%
         </h2>
         <p className="mt-4 flex items-center gap-2 text-[15px] font-bold" style={{ color: tone.offer }}>
           <Tag size={18} className="shrink-0" />
