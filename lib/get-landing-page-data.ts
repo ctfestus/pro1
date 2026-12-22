@@ -143,7 +143,7 @@ const getProgrammes = unstable_cache(
     const db = adminClient();
     const extraResults = await Promise.all([
       courseIds.length ? db.from('courses').select('id,difficulty,tags,tools').in('id', courseIds) : empty,
-      experienceIds.length ? db.from('virtual_experiences').select('id,role,company,duration,tools,tags').in('id', experienceIds) : empty,
+      experienceIds.length ? db.from('virtual_experiences').select('id,role,company,duration,tools,tags,learn_outcomes').in('id', experienceIds) : empty,
       certificationIds.length ? db.from('certifications').select('id,learn_outcomes,time_limit,passmark').in('id', certificationIds) : empty,
       offeredPathIds.length ? db.from('learning_paths').select('id,skills,tools').in('id', offeredPathIds) : empty,
     ]);
@@ -249,7 +249,7 @@ const getProgrammes = unstable_cache(
 
     return [...courses, ...experiences, ...certifications, ...paths];
   },
-  ['landing-programmes-v6'],
+  ['landing-programmes-v7'],
   { revalidate: 60, tags: ['landing-programmes'] },
 );
 

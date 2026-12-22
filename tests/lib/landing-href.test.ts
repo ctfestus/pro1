@@ -44,9 +44,11 @@ describe('landingHref', () => {
   it('is the only source of card destinations on the landing page', () => {
     // Card layouts disagreeing with each other is what left the mobile and slider cards behind
     // when only the hover popup was updated.
-    const page = readFileSync(join(process.cwd(), 'components/LandingPageClient.tsx'), 'utf8');
-    expect(page).toContain("import { landingHref } from '@/lib/landing-href'");
-    expect(page).not.toContain('function landingHref');
+    for (const file of ['components/landing/home/Catalogue.tsx', 'components/landing/ProgrammeCard.tsx']) {
+      const source = readFileSync(join(process.cwd(), file), 'utf8');
+      expect(source).toContain("import { landingHref } from '@/lib/landing-href'");
+      expect(source).not.toContain('function landingHref');
+    }
   });
 
   it('keeps the type value the detail page actually accepts', () => {

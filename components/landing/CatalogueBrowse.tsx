@@ -12,7 +12,7 @@ import { supabase } from '@/lib/supabase';
 import { MenuSelect } from '@/components/MenuSelect';
 import { LIGHT_C } from '@/lib/theme';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { FilterChip, LEVEL_FILTER, ProgrammeCard, levelIcon, useLandingPreview, type LevelFilter } from '@/components/LandingPageClient';
+import { FilterChip, LEVEL_FILTER, ProgrammeCard, levelIcon, useLandingPreview, type LevelFilter } from '@/components/landing/ProgrammeCard';
 
 const BLUE = '#3E93FF';
 
