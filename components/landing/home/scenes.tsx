@@ -8,10 +8,11 @@
 import { Fragment, createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import {
   Briefcase, Certificate, ChartBar, ChartBarHorizontal, ChartLine, ChartPieSlice, Check, CheckCircle,
-  DownloadSimple, LinkedinLogo, LinkSimple, MonitorPlay, Play, SealCheck, type Icon,
+  DownloadSimple, LinkSimple, MonitorPlay, Play, SealCheck, type Icon,
 } from '@phosphor-icons/react';
 import { CERT_H, CERT_W, ScaledCertificate } from '@/components/CertificateTemplate';
 import type { SampleCertificate } from '@/lib/certificate';
+import { SOCIAL_LOGOS } from '@/components/social-logos';
 import { useToolIcons } from '@/lib/use-tool-icons';
 
 type Css = CSSProperties;
@@ -336,7 +337,7 @@ function certificateScene(phone: boolean) {
   const [download, share, copy]: Place[] = phone ? [[rx, ry + 120, 150, 46], [rx + 160, ry + 120, 150, 46], [rx, ry + 176, 310, 46]] : [156, 216, 276].map((dy): Place => [rx, ry + dy, rw, 48]);
   const outline: Css = { border: '1px solid #D5DEE9' };
   c.button(T, download, <><Ico as={DownloadSimple} size={18} />Download</>, BLUE, '#FFFFFF', undefined, enter(T, a + 0.85));
-  c.button(T, share, <><Ico as={LinkedinLogo} weight="fill" size={20} color="#0A66C2" />{phone ? 'LinkedIn' : 'Add to LinkedIn'}</>, '#FFFFFF', INK, undefined, enter(T, a + 0.95), outline);
+  c.button(T, share, <><span style={{ flex: 'none', width: u(19), height: u(19) }}>{SOCIAL_LOGOS.linkedin}</span>{phone ? 'LinkedIn' : 'Add to LinkedIn'}</>, '#FFFFFF', INK, undefined, enter(T, a + 0.95), outline);
   const cCopy = 8.6;
   const state = (icon: Icon, text: string, before: boolean, color: string) => {
     const [first, then] = before ? [1, 0] : [0, 1];
