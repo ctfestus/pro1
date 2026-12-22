@@ -1,9 +1,10 @@
 'use client';
 
 // The Chart block as learners see it in a lesson: one chart, or two versions of one. Two versions
-// open on the first, with a switch to the second or both side by side; hovering one lights the other.
+// open side by side, with a switch to either alone; hovering one lights the other. On phones, where
+// two would stack (see .cx-ch-2 in charts.css), they open on the first.
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { Columns, Table } from '@phosphor-icons/react';
 import { CHART_HEIGHT, type LessonChartData } from '@/lib/lesson-chart';
 import { PLOT_NAMES, capital, lessonLegend, lessonPlot } from '@/lib/plot-spec';
@@ -49,9 +50,17 @@ export function LessonChartPanelView({ d, i, dark, accent, height, lit, onLit, a
   );
 }
 
+const PHONE = '(max-width: 767px)';
+const onPhoneChange = (changed: () => void) => {
+  const m = window.matchMedia(PHONE);
+  m.addEventListener('change', changed);
+  return () => m.removeEventListener('change', changed);
+};
+
 export function LessonChartBlock({ d, dark, accent }: { d: LessonChartData; dark: boolean; accent: string }) {
   const two = d.layout === 'two';
-  const [at, setAt] = useState<'0' | '1' | 'both'>('0');
+  const phone = useSyncExternalStore(onPhoneChange, () => window.matchMedia(PHONE).matches, () => false);
+  const [picked, setAt] = useState<'0' | '1' | 'both' | null>(null), at = picked ?? (phone ? '0' : 'both');
   const [lit, setLit] = useState<string | null>(null);
   const [asTable, setAsTable] = useState(false);
   const both = two && at === 'both', cur = two && at === '1' ? 1 : 0;
