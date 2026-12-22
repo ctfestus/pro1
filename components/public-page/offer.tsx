@@ -74,6 +74,8 @@ export function planOffer({ kind, itemId, unlock, paystackEnabled }: {
   // The price a day, a month counted as 30 days, always to the cent.
   const perDay = `${price.currency || 'GHS'} ${(price.amount / (price.durationMonths * 30)).toFixed(2)}`;
   const included = KINDS.filter(({ key }) => (plan.coverage?.[key] ?? 0) > 0).map(({ label }) => label);
+  // Only a plan that opens every kind of learning is called the full library.
+  const fullLibrary = (['courses', 'learning_paths', 'virtual_experiences'] as const).every(key => (plan.coverage?.[key] ?? 0) > 0);
   const action = { href: pricingHrefFor(itemId, kind), opening: 'Opening plans' };
 
   return {
@@ -82,7 +84,7 @@ export function planOffer({ kind, itemId, unlock, paystackEnabled }: {
     bar: { title: `${from}${amount}`, note: `for ${length}${name ? ` with ${name}` : ''}`, label: 'Enroll' },
     body: (
       <>
-        <p style={{ fontWeight: 700 }}>Get this {NOUN[kind]} and more.</p>
+        <p style={{ fontWeight: 700, textWrap: 'balance' }}>Get this {NOUN[kind]} and {fullLibrary ? 'our full learning library' : 'more'}</p>
         <div>
           <p style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
             {from && <span style={{ fontSize: 17, fontWeight: 700 }}>From</span>}

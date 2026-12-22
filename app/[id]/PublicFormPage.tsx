@@ -303,6 +303,8 @@ function cataloguePathToPathRow(item: any) {
     cover_image: pathItem.coverImage,
     description: pathItem.description,
     category: pathItem.category ?? null,
+    tags: pathItem.tags,
+    tools: pathItem.tools,
     content_type: pathItem.type === 've' ? 'virtual_experience' : pathItem.type,
   }));
   const itemIds = Array.isArray(item.itemIds) && item.itemIds.length

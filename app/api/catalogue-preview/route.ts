@@ -78,7 +78,7 @@ export async function GET(req: NextRequest) {
             pathItems: (pathItems ?? []).map((pathItem: any) => pathItemFromRow(
               pathItem,
               normalizePathItemType(pathItem.type),
-              detailsById.get(pathItem.id) ?? { description: null, category: null },
+              detailsById.get(pathItem.id),
             )),
           },
         });

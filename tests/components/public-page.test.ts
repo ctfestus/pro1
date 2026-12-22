@@ -22,7 +22,7 @@ const control = (selector: string, name: string) =>
   [...document.body.querySelectorAll<HTMLElement>(selector)].find(el => el.textContent?.trim() === name)!;
 const click = (el: HTMLElement) => act(() => el.click());
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const unlock = { plans: [{ id: 'pro', name: 'Pro', coverage: { courses: 3, certifications: 0 }, prices: [
   { id: 'y', durationMonths: 12, amount: 894, listAmount: 1490, currency: 'GHS' },
@@ -50,6 +50,13 @@ describe('the offer card', () => {
     expect(offer.ribbon).toBe('Pro plan');
     expect(offer.bar).toEqual({ title: 'From GHS 89.40', note: 'for 1 month with Pro', label: 'Enroll' });
     expect(control('a', 'Enroll with Pro').getAttribute('href')).toBe('/pricing?ref=c1&type=course');
+  });
+
+  it('offers the full learning library only when the plan opens every kind of learning', () => {
+    expect(show({ locked: true, unlock }).text).toContain('Get this course and more');
+    cleanup();
+    const plan = { ...unlock.plans[0], coverage: { courses: 3, learning_paths: 1, virtual_experiences: 2 } };
+    expect(show({ locked: true, unlock: { plans: [plan] } }).text).toContain('Get this course and our full learning library');
   });
 
   it('does not say From when there is only one price', () => {
@@ -96,6 +103,17 @@ describe('the outline', () => {
 
 describe('the path steps', () => {
   const step = (id: string) => ({ id, slug: id, title: id.toUpperCase(), content_type: 'course' });
+  it('shows tags and tools in place of the description, which stays for a step with neither', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false }))); // the uploaded tool logos
+    render(h(PathSteps, {
+      core: [{ ...step('a'), description: 'About a', tags: ['DAX'], tools: ['power bi'] }, { ...step('b'), description: 'About b', tags: [], tools: [] }],
+      items: [], optional: false, publicIds: new Set<string>(), specializations: [],
+    }));
+    expect(texts('DAX').length).toBeGreaterThan(0);
+    expect(texts('About a')).toHaveLength(0);
+    expect(texts('About b')).toHaveLength(1);
+  });
+
   it('shows the chosen specialization after the core, one certificate, and links only public items', () => {
     render(h(PathSteps, {
       core: [step('core')], items: [step('core'), step('fin'), step('hr')], optional: false, publicIds: new Set(['core', 'hr']),

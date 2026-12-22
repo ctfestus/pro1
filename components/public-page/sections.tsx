@@ -5,6 +5,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Briefcase, CaretDown, Certificate, Medal, MonitorPlay, Trophy, UserCircle } from '@phosphor-icons/react';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
+import { FitTags, ToolLogos } from '@/components/CardMeta';
 import { InstructorLinks } from '@/components/books/store/InstructorLinks';
 import { initials } from '@/components/books/store/card-style';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
@@ -181,6 +182,22 @@ export interface PathStep {
   description?: string | null;
   cover_image?: string | null;
   content_type?: string | null;
+  tags?: string[];
+  tools?: string[];
+}
+
+/** Under a step's title: its tags and tools, as on its card, or its description when it has neither. */
+function StepDetails({ item: { tags = [], tools = [], description } }: { item: PathStep }) {
+  if (!tags.length && !tools.length) {
+    const about = toPlainText(description ?? '');
+    return about ? <span className="dp-two">{about}</span> : null;
+  }
+  return (
+    <div className="dp-stepmeta">
+      {tags.length > 0 && <FitTags tags={tags} chip="dp-tag" />}
+      {tools.length > 0 && <ToolLogos tools={tools} muted="var(--muted)" />}
+    </div>
+  );
 }
 
 /** A path's items in order on a dashed line. Only an item with a public page of its own is a link. */
@@ -189,14 +206,13 @@ function Steps({ items, publicIds, from = 1, certificate }: { items: PathStep[];
     <ol className="dp-steps">
       {items.map((item, i) => {
         const TypeIcon = item.content_type === 'certification' ? Certificate : item.content_type === 'virtual_experience' ? Briefcase : MonitorPlay;
-        const about = toPlainText(item.description ?? '');
         const body = (
           <>
             {item.cover_image ? <img src={resolveCoverUrl(item.cover_image)} alt="" loading="lazy" /> : <span className="dp-medal"><TypeIcon size={36} /></span>}
-            <span style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0 }}>
               <span className="dp-steptitle">{item.title}</span>
-              {about && <span className="dp-two">{about}</span>}
-            </span>
+              <StepDetails item={item} />
+            </div>
           </>
         );
         return (
