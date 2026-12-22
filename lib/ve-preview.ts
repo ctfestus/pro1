@@ -5,7 +5,7 @@
  * shown to anyone who could not open it -- so the same VE had two identities depending on who was
  * looking. There is now one overview, and this is what fills it in for a visitor who has not
  * bought yet: who the work is for, what tools it uses, who guides it, and the titles of the
- * modules and missions.
+ * modules and missions, with each module's introduction.
  *
  * What stays on the server is the work itself: the manager's brief, lesson bodies, requirements
  * and the dataset. Widening this to include any of those would turn a sales page into a way of
@@ -23,6 +23,8 @@ export interface VePreviewOutlineLesson {
 export interface VePreviewOutlineModule {
   id: string;
   title: string;
+  /** The module's own introduction, written to describe it; never a mission's brief. */
+  description: string;
   lessons: VePreviewOutlineLesson[];
 }
 
@@ -84,12 +86,13 @@ export function vePreviewFields(row: any): VePreviewFields {
     font:          row?.font          ?? null,
     customAccent:  row?.custom_accent ?? null,
     hasDataset:    !!(row?.dataset_url || row?.dataset_filename),
-    // Titles only, the same rule the locked course outline follows. Requirements are counted on
+    // Titles and each module's introduction, never a mission's body. Requirements are counted on
     // the overview, so they are deliberately absent rather than zeroed: no deliverable text and
     // no deliverable count leaves the server.
     outline: modules.map((mod: any) => ({
       id:    String(mod?.id ?? ''),
       title: String(mod?.title ?? ''),
+      description: String(mod?.description ?? ''),
       lessons: (Array.isArray(mod?.lessons) ? mod.lessons : []).map((lesson: any) => ({
         id:    String(lesson?.id ?? ''),
         title: String(lesson?.title ?? ''),

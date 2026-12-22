@@ -88,39 +88,6 @@ export function GuideAvatar({ guide, size = 22, accent, ring }: {
   );
 }
 
-/**
- * One-line credit, for cards and hero rows where space is tight.
- *
- * The label says "manager" rather than anything about authorship: selecting a guide sets
- * them as the manager persona and nothing more, so crediting them with designing the
- * experience would be an overclaim on exactly the axis this block exists to build.
- */
-export function GuideByline({ guide, theme, size = 22, label = 'Your manager:', withRole = false, ring }: {
-  guide: GuideSnapshot;
-  theme: GuideTheme;
-  size?: number;
-  label?: string;
-  withRole?: boolean;
-  ring?: string;
-}) {
-  const role = guideRole(guide);
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, minWidth: 0, maxWidth: '100%' }}>
-      <GuideAvatar guide={guide} size={size} accent={theme.accent} ring={ring} />
-      <span style={{ minWidth: 0, lineHeight: 1.3 }}>
-        <span style={{ display: 'block', fontSize: 12, color: theme.muted, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {label} <strong style={{ color: theme.text, fontWeight: 700 }}>{guide.fullName}</strong>
-        </span>
-        {withRole && role && (
-          <span style={{ display: 'block', fontSize: 11, color: theme.faint, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {role}
-          </span>
-        )}
-      </span>
-    </span>
-  );
-}
-
 /** Full profile block: photo, real title and employer, bio, expertise, LinkedIn. */
 export function GuideCard({ guide, theme, heading = 'Your manager', radius = 14 }: {
   guide: GuideSnapshot;

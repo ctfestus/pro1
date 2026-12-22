@@ -44,6 +44,18 @@ export function sellablePlans(unlock: UnlockInfo): UnlockPlan[] {
   return (unlock?.plans ?? []).filter(plan => (plan.prices ?? []).length > 0);
 }
 
+/**
+ * The one price a page leads with: the lowest amount that opens the item, with its plan and how
+ * many prices there are to choose from. A longer length costs less a month but more today, and
+ * every length is on the pricing page.
+ */
+export function leadOffer(unlock: UnlockInfo): { plan: UnlockPlan; price: UnlockPrice; choices: number } | null {
+  const offers = sellablePlans(unlock).flatMap(plan => plan.prices!.map(price => ({ plan, price })));
+  if (!offers.length) return null;
+  const lead = offers.reduce((lowest, offer) => (offer.price.amount < lowest.price.amount ? offer : lowest));
+  return { ...lead, choices: offers.length };
+}
+
 /** The cheapest way in, for compact panels with room for a single number. */
 export function lowestUnlockPrice(unlock: UnlockInfo): UnlockPrice | null {
   const prices = (unlock?.plans ?? []).flatMap(plan => plan.prices ?? []);

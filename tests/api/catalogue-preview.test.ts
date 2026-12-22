@@ -241,7 +241,7 @@ describe('public catalogue preview', () => {
       // The projection returns these two strings in place of the dataset column.
       dataset_filename: 'SECRET-INLINE.csv',
       modules: [
-        { id: 'm1', title: 'Week one', lessons: [
+        { id: 'm1', title: 'Week one', description: 'Meet the data', lessons: [
           { id: 'l1', title: 'Meet the team', body: 'SECRET BODY', requirements: ['SECRET DELIVERABLE'] },
         ] },
       ],
@@ -264,7 +264,7 @@ describe('public catalogue preview', () => {
     expect(item.mode).toBe('dark');
     expect(item.customAccent).toBe('#123456');
     expect(item.outline).toEqual([
-      { id: 'm1', title: 'Week one', lessons: [{ id: 'l1', title: 'Meet the team' }] },
+      { id: 'm1', title: 'Week one', description: 'Meet the data', lessons: [{ id: 'l1', title: 'Meet the team' }] },
     ]);
 
     expect(served).not.toContain('SECRET BRIEF');
