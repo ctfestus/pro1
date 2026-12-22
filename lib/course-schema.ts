@@ -51,7 +51,7 @@ export interface ChartRow { label: string; value: number; values?: number[] }
 
 /** A chart: how it draws its data, and the data itself where the chart owns it (a compare card
  *  when the question's `compareChartOwnData` is on, and fix/find questions). Drawn by
- *  components/Chart.tsx from lib/chart.ts. */
+ *  components/charts/Plot.tsx from lib/plot-spec.ts. */
 export interface ChartSpec {
   type: ChartType;
   sorted?: boolean;              // largest first

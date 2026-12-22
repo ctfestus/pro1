@@ -2,7 +2,7 @@
 // one to four value columns, charting one or two) and sends it with a note; an AI review pins comments on it.
 //
 // This file is the shared contract: the chart the learner builds (StoryChart), its layout on the
-// same 320 x 220 grid lib/chart uses (so components/Chart draws it), the facts the review is told
+// same 320 x 220 grid lib/chart describes, the facts the review is told
 // (worked out here, not by the model, so numbers like the lie factor are exact), and the anchors a
 // review comment may be pinned to. Pure, so it is unit tested.
 

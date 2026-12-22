@@ -1,5 +1,5 @@
 // The Chart lesson block: one chart, or two side by side, drawn from one table, to teach what a
-// single formatting choice changes. Nothing is marked. Charts are the chart makeover's MakeoverChart.
+// single formatting choice changes. Nothing is marked. Drawn by components/charts/LessonChartBlock.tsx.
 
 import { FORMAT_DEFAULTS, normalizeSpec, normalizeTable, type MakeoverSpec, type MakeoverTable } from '@/lib/chart-makeover';
 
@@ -23,7 +23,7 @@ export interface LessonChartData {
   width?: number;
 }
 
-export const CHART_HEIGHT = { one: 360, two: 300 } as const;
+export const CHART_HEIGHT = { one: 360, two: 340 } as const;
 export const HEIGHT_RANGE = [200, 640] as const;
 export const WIDTH_RANGE = [30, 100] as const;
 export const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, Math.round(v)));
