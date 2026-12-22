@@ -12,8 +12,9 @@ import { HomeHero } from '@/components/landing/home/HomeHero';
 import { HowLearningWorks } from '@/components/landing/home/HowLearningWorks';
 import { HOME_CSS } from '@/components/landing/home/style';
 import { LandingNav, LandingFooter } from '@/components/landing/LandingChrome';
+import type { SampleCertificate } from '@/lib/certificate';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { careerCards, hexOr, midAdCards, topAdCards, topSectionOf } from '@/lib/home-sections';
+import { careerCards, midAdCards, topAdCards, topSectionOf } from '@/lib/home-sections';
 import { buildNavGroups, type NavBook } from '@/lib/landing-nav';
 import { resolveConfig, SITE_DEFAULTS, type SiteConfig } from '@/lib/site-templates';
 
@@ -35,12 +36,13 @@ const fontUrl = (family: string) =>
   `https://fonts.googleapis.com/css2?family=${family.replace(/\s+/g, '+')}:wght@400;500;600;700;800;900&display=swap`;
 
 // --- Modern template ---
-function ModernTemplate({ user, profile, scrolled, siteConfig, logoUrl, logoDarkUrl, appName, publicSignupEnabled, programmes, programmesError, navBooks = [], navEvents = [] }: {
+function ModernTemplate({ user, profile, scrolled, siteConfig, logoUrl, logoDarkUrl, appName, publicSignupEnabled, programmes, programmesError, navBooks = [], navEvents = [], sampleCertificate }: {
   user: any; profile: any; scrolled: boolean; siteConfig: SiteConfig; logoUrl: string; logoDarkUrl: string; appName: string;
   publicSignupEnabled: boolean;
   programmes: ProgrammeItem[]; programmesError: boolean;
   navBooks?: NavBook[];
   navEvents?: NavBook[];
+  sampleCertificate: SampleCertificate | null;
 }) {
   const { primaryColor, headingFont, bodyFont, heroTitle, heroTitleAccent } = siteConfig;
   const isPageDark = siteConfig.siteDarkMode === '1';
@@ -104,7 +106,7 @@ function ModernTemplate({ user, profile, scrolled, siteConfig, logoUrl, logoDark
       {courses.length > 0 && <HomeCourses courses={courses} user={user} font={hFont} bodyFont={bFont} isDark={isPageDark} />}
       {paths.length > 0 && <HomePaths paths={paths} user={user} font={hFont} />}
       {midAds.length > 0 && <MidAds ads={midAds} font={hFont} />}
-      <HowLearningWorks font={hFont} brand={hexOr(primaryColor, SITE_DEFAULTS.primaryColor)} accent={hexOr(siteConfig.accentColor, SITE_DEFAULTS.accentColor)} />
+      <HowLearningWorks font={hFont} certificate={sampleCertificate} />
       {ves.length > 0 && <HomeExperiences items={ves} user={user} font={hFont} />}
 
       {programmesError && <ProgrammeLoadError />}
@@ -142,6 +144,8 @@ type LandingPageClientProps = {
   navBooks?: NavBook[];
   /** Upcoming public events, for the Learn menu's Events entry. */
   navEvents?: NavBook[];
+  /** The design of the certificates learners receive, for the animation. */
+  sampleCertificate: SampleCertificate | null;
   isPreview: boolean;
 };
 
@@ -151,6 +155,7 @@ export default function LandingPageClient({
   programmesError,
   navBooks,
   navEvents,
+  sampleCertificate,
   isPreview,
 }: LandingPageClientProps) {
   const { logoUrl, logoDarkUrl, appName, publicSignupEnabled } = useTenant();
@@ -231,7 +236,7 @@ export default function LandingPageClient({
 
   return (
     <>
-      <ModernTemplate user={user} profile={profile} scrolled={scrolled} siteConfig={siteConfig} logoUrl={logoUrl} logoDarkUrl={logoDarkUrl} appName={appName} publicSignupEnabled={publicSignupEnabled} programmes={initialProgrammes} programmesError={programmesError} navBooks={navBooks} navEvents={navEvents} />
+      <ModernTemplate user={user} profile={profile} scrolled={scrolled} siteConfig={siteConfig} logoUrl={logoUrl} logoDarkUrl={logoDarkUrl} appName={appName} publicSignupEnabled={publicSignupEnabled} programmes={initialProgrammes} programmesError={programmesError} navBooks={navBooks} navEvents={navEvents} sampleCertificate={sampleCertificate} />
       {/* Never inside the dashboard's site-editor preview. */}
       {!isPreview && <PromoCard placement="landing" light />}
     </>

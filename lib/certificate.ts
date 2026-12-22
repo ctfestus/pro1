@@ -1,5 +1,8 @@
 import 'server-only';
+import { unstable_cache } from 'next/cache';
 import { createClient } from '@supabase/supabase-js';
+import type { CertificateSettings } from '@/components/CertificateTemplate';
+import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { chosenTrack, requiredItemIds } from '@/lib/learning-path-tracks';
 
 // Server-only loader for public certificate display data. Shared by the
@@ -68,6 +71,21 @@ function mapSettings(raw: any): Record<string, any> | null {
 
 const fmtDate = (iso: string) =>
   new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
+export type SampleCertificate = { settings: CertificateSettings | null; issueDate: string };
+
+/** The design on the certificates of these courses, for the home page's animation: the newest one, when their owners differ. */
+export const loadSampleCertificate = unstable_cache(async (courseIds: string[]): Promise<SampleCertificate> => {
+  const { data: courses, error } = await svc.from('courses').select('user_id').in('id', courseIds);
+  if (error) throw error;
+  const { data: raw, error: designError } = await svc.from('certificate_defaults').select('*')
+    .in('user_id', [...new Set((courses ?? []).map(course => course.user_id))]).eq('content_type', 'default')
+    .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+  if (designError) throw designError;
+  const settings = mapSettings(raw) as CertificateSettings | null;
+  if (settings?.backgroundImageUrl) settings.backgroundImageUrl = resolveCoverUrl(settings.backgroundImageUrl);
+  return { settings, issueDate: fmtDate(new Date().toISOString()) };
+}, ['sample-certificate'], { revalidate: 60 });
 
 export async function loadCertificate(id: string): Promise<CertificateResult> {
   const { data: cert, error } = await svc

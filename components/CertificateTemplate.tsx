@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 // All colors use explicit hex / rgba -- no Tailwind (html2canvas cannot parse oklch)
 const C = {
@@ -12,6 +12,10 @@ const C = {
   w70:        "rgba(255,255,255,0.70)",
   w45:        "rgba(255,255,255,0.45)",
 };
+
+/** The certificate template's own size; previews scale it down to fit. */
+export const CERT_W = 1860;
+export const CERT_H = 1200;
 
 export type TextPosition = { x: number; y: number };
 export interface PartnerAttributionLayout extends TextPosition {
@@ -330,3 +334,25 @@ const CertificateTemplate = React.forwardRef<HTMLDivElement, CertificateTemplate
 
 CertificateTemplate.displayName = "CertificateTemplate";
 export default CertificateTemplate;
+
+/** The certificate template, scaled to the width of its card. */
+export function ScaledCertificate(props: CertificateTemplateProps) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [scale, setScale] = useState(0.38);
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const fit = () => setScale(Math.max(box.clientWidth / CERT_W, 0.05));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(box);
+    return () => ro.disconnect();
+  }, []);
+  return (
+    <div ref={boxRef} className="relative w-full overflow-hidden rounded-xl" style={{ height: Math.round(CERT_H * scale) }}>
+      <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: CERT_W, height: CERT_H }}>
+        <CertificateTemplate {...props}/>
+      </div>
+    </div>
+  );
+}

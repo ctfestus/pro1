@@ -4,14 +4,14 @@
 // layout (components/credential/PublicCredential). A credential can be a certificate, a badge or both.
 
 import { useRef, useState } from "react";
-import { CertificateSettings } from "@/components/CertificateTemplate";
+import { ScaledCertificate, CertificateSettings } from "@/components/CertificateTemplate";
 import { sanitizeRichText } from "@/lib/sanitize";
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { useTenant } from "@/components/TenantProvider";
 import { useC } from "@/lib/theme";
 import {
   ArtSwitch, AwardedTo, BadgeArt, CredentialActions, CredentialFacts, CredentialLayout, CredentialShell, CredentialTitle,
-  IssuerNote, PdfSource, ScaledCertificate, SkillChips, TypePill, downloadCertificatePdf, downloadImage, type DownloadOption,
+  IssuerNote, PdfSource, SkillChips, TypePill, downloadCertificatePdf, downloadImage, type DownloadOption,
 } from "@/components/credential/PublicCredential";
 
 type IssueMode = 'certificate_only' | 'badge_only' | 'both';

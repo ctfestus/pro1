@@ -5,17 +5,13 @@
 // on the right with who it was awarded to, the date, the ID, the actions and who issued it.
 // The certification report uses CredentialShell for the same top bar. Follows the viewer's theme.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
-import CertificateTemplate, { type CertificateTemplateProps } from '@/components/CertificateTemplate';
+import CertificateTemplate, { CERT_H, CERT_W, type CertificateTemplateProps } from '@/components/CertificateTemplate';
 import { useTenant } from '@/components/TenantProvider';
 import { DARK_C, useC } from '@/lib/theme';
 import { DISPLAY_FONT, btnClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { CalendarBlank, CaretDown, Check, Copy, DownloadSimple, IdentificationCard, LinkSimple, LinkedinLogo, SealCheck, SpinnerGap } from '@phosphor-icons/react';
-
-/** The certificate template's own size; previews scale it down to fit. */
-export const CERT_W = 1860;
-export const CERT_H = 1200;
 
 /**
  * This page's address: empty on the server, the real one in the browser, so the server's first render
@@ -60,28 +56,6 @@ export function CredentialLayout({ art, children }: { art: ReactNode; children: 
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <div className={`min-w-0 rounded-2xl p-3 sm:p-4 ${CARD_SHADOW}`} style={{ background: C.card }}>{art}</div>
       <div className={`flex min-w-0 flex-col gap-4 rounded-2xl p-5 ${CARD_SHADOW}`} style={{ background: C.card }}>{children}</div>
-    </div>
-  );
-}
-
-/** The certificate template, scaled to the width of its card. */
-export function ScaledCertificate(props: CertificateTemplateProps) {
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0.38);
-  useEffect(() => {
-    const box = boxRef.current;
-    if (!box) return;
-    const fit = () => setScale(Math.max(box.clientWidth / CERT_W, 0.05));
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(box);
-    return () => ro.disconnect();
-  }, []);
-  return (
-    <div ref={boxRef} className="relative w-full overflow-hidden rounded-xl" style={{ height: Math.round(CERT_H * scale) }}>
-      <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left', width: CERT_W, height: CERT_H }}>
-        <CertificateTemplate {...props}/>
-      </div>
     </div>
   );
 }

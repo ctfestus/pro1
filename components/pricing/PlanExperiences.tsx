@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Clock } from '@phosphor-icons/react';
+import { ArrowRight } from '@phosphor-icons/react';
+import { FitTags } from '@/components/CardMeta';
+import { LevelBars } from '@/components/CataloguePreview';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
+import { toolLabel } from '@/lib/home-catalogue';
 import { landingHref } from '@/lib/landing-href';
-import { toPlainText } from '@/lib/plain-text';
 import { useToolIcons } from '@/lib/use-tool-icons';
 import { FOCUS, H2, INK, SECTION, SHADOW, SUB, TEXT } from '@/components/pricing/style';
 
@@ -48,18 +50,20 @@ export function PlanExperiences({ items, title, user, hFont }: {
             <span className="flex flex-1 flex-col gap-1.5 p-5">
               <h3 className="text-lg leading-6 font-bold" style={{ color: INK, fontFamily: hFont }}>{item.role || item.title}</h3>
               {item.company && <span className="text-sm leading-5" style={{ color: TEXT }}>{item.company}</span>}
-              <span className="mt-1.5 mb-4 line-clamp-4 text-[15px] leading-[22px]" style={{ color: '#344054' }}>{toPlainText(item.description)}</span>
-              <span className="mt-auto flex min-h-6 items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 text-sm" style={{ color: TEXT }}>
-                  {item.duration && <><Clock size={18} weight="duotone" aria-hidden="true" />{item.duration}</>}
-                </span>
-                <span className="flex gap-2">
-                  {(item.tools ?? []).slice(0, 3).map(tool => {
+              {!!item.tags?.length && <div className="mt-2"><FitTags tags={item.tags} lines={2} /></div>}
+              {!!item.tools?.length && (
+                <span className="mt-auto flex flex-wrap gap-x-4 gap-y-2 pt-4 text-sm leading-5" style={{ color: '#344054' }}>
+                  {item.tools.slice(0, SHOWN).map(tool => {
                     const icon = toolIcon(tool);
-                    return icon && <img key={tool} src={icon} alt={tool} className="h-6 w-6 object-contain" />;
+                    return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolLabel(tool)}</span>;
                   })}
                 </span>
-              </span>
+              )}
+              {item.level && (
+                <span className={`${item.tools?.length ? 'mt-2' : 'mt-auto'} flex items-center gap-[7px] pt-3 text-sm leading-5`} style={{ color: TEXT, borderTop: '1px solid #E6EAEF' }}>
+                  <LevelBars level={item.level} color={INK} track="#CBD3DD" />{item.level}
+                </span>
+              )}
             </span>
           </Link>
         ))}

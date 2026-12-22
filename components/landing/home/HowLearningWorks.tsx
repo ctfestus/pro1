@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Pause, Play } from '@phosphor-icons/react';
-import { LEARNING_STEPS, SCENE_KEYFRAMES } from '@/components/landing/home/scenes';
+import { LEARNING_STEPS, SampleCertificateContext, SCENE_KEYFRAMES } from '@/components/landing/home/scenes';
 import { Heading } from '@/components/landing/home/shared';
+import type { SampleCertificate } from '@/lib/certificate';
 
 /**
  * The three steps of learning on the platform, each beside an animated screen. A screen waits at
  * its first picture, plays once enough of it is in view, stops when it leaves, and starts again
  * when it comes back, so nobody arrives halfway through.
  */
-export function HowLearningWorks({ font, brand, accent }: { font?: string; brand: string; accent: string }) {
+export function HowLearningWorks({ font, certificate }: { font?: string; certificate: SampleCertificate | null }) {
   const [paused, setPaused] = useState(false);
   const list = useRef<HTMLOListElement>(null);
 
@@ -37,7 +38,7 @@ export function HowLearningWorks({ font, brand, accent }: { font?: string; brand
   }, []);
 
   return (
-    <section id="how-learning-works" className="hp-w hp-s" style={{ '--ps': paused ? 'paused' : 'running', '--brand': brand, '--accent': accent } as CSSProperties}>
+    <section id="how-learning-works" className="hp-w hp-s" style={{ '--ps': paused ? 'paused' : 'running' } as CSSProperties}>
       <style dangerouslySetInnerHTML={{ __html: SCENE_KEYFRAMES }} />
       <Heading title="How learning works" sub="Three steps, from your first lesson to a certificate that you can share." font={font} action={
         <button type="button" onClick={() => setPaused(p => !p)} className="hp-motion inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-[15px] font-bold"
@@ -54,7 +55,7 @@ export function HowLearningWorks({ font, brand, accent }: { font?: string; brand
               <p className="mt-2.5 text-[17px] leading-[26px]" style={{ color: 'var(--text)' }}>{text}</p>
               <ol className="mt-5">{moments}</ol>
             </div>
-            {screens}
+            <SampleCertificateContext.Provider value={certificate}>{screens}</SampleCertificateContext.Provider>
           </li>
         ))}
       </ol>

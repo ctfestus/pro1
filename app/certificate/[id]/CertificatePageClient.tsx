@@ -4,7 +4,7 @@
 // on the shared credential layout (components/credential/PublicCredential).
 
 import { useRef, useState } from "react";
-import { type CertificateSettings } from "@/components/CertificateTemplate";
+import { ScaledCertificate, type CertificateSettings } from "@/components/CertificateTemplate";
 import { resolveCoverUrl } from "@/lib/cloudinary-url";
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { useTenant } from "@/components/TenantProvider";
@@ -12,7 +12,7 @@ import { useC } from "@/lib/theme";
 import { MonitorPlay } from "@phosphor-icons/react";
 import {
   ArtSwitch, AwardedTo, BadgeArt, CredentialActions, CredentialFacts, CredentialLayout, CredentialShell, CredentialTitle,
-  IssuerNote, PdfSource, ScaledCertificate, SkillChips, TypePill, downloadCertificatePdf, downloadImage, type DownloadOption,
+  IssuerNote, PdfSource, SkillChips, TypePill, downloadCertificatePdf, downloadImage, type DownloadOption,
 } from "@/components/credential/PublicCredential";
 
 interface Props {

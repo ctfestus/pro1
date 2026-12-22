@@ -3,13 +3,13 @@
 /** The home page's look at the catalogue: tools, courses, learning paths and virtual experiences. */
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, CheckCircle, Clock, MonitorPlay } from '@phosphor-icons/react';
+import { ArrowRight, MonitorPlay } from '@phosphor-icons/react';
 import { LevelBars } from '@/components/CataloguePreview';
 import { VideoBadge, WatchVideoButton } from '@/components/CoverVideoPlayer';
 import { useLandingPreview } from '@/components/landing/ProgrammeCard';
 import { Heading } from '@/components/landing/home/shared';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { firstOfEach, topTools } from '@/lib/home-catalogue';
+import { firstOfEach, toolLabel, topTools } from '@/lib/home-catalogue';
 import { landingHref } from '@/lib/landing-href';
 import { groupByField } from '@/lib/landing-nav';
 import { toPlainText } from '@/lib/plain-text';
@@ -54,10 +54,22 @@ export function ToolsRow({ programmes }: { programmes: ProgrammeItem[] }) {
   );
 }
 
+function CardTags({ tags = [] }: { tags?: string[] }) {
+  return tags.length > 0 && (
+    <span className="flex flex-wrap gap-1.5">
+      {tags.slice(0, SHOWN).map(tag => <span key={tag} className="hp-chip h-[26px] px-2.5 text-[13px]">{tag}</span>)}
+      {tags.length > SHOWN && <span className="hp-chip h-[26px] px-2.5 text-[13px]">+{tags.length - SHOWN}</span>}
+    </span>
+  );
+}
+
+function CardLevel({ level }: { level: string }) {
+  return <span className="inline-flex items-center gap-[7px]"><LevelBars level={level} color="var(--ink)" track="var(--track)" />{level}</span>;
+}
+
 /** It stays still under the pointer: its preview grows out of it instead. */
 function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; font?: string }) {
   const toolIcon = useToolIcons();
-  const tags = item.tags ?? [];
   const icon = (item.tools ?? []).map(toolIcon).find(Boolean) ?? toolIcon(item.category ?? '');
   return (
     <Link href={landingHref(item, user)} className="hp-lift still h-full">
@@ -70,15 +82,10 @@ function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; 
           </span>
         )}
         <span className="mt-auto grid gap-3">
-          {tags.length > 0 && (
-            <span className="flex flex-wrap gap-1.5">
-              {tags.slice(0, SHOWN).map(tag => <span key={tag} className="hp-chip h-[26px] px-2.5 text-[13px]">{tag}</span>)}
-              {tags.length > SHOWN && <span className="hp-chip h-[26px] px-2.5 text-[13px]">+{tags.length - SHOWN}</span>}
-            </span>
-          )}
+          <CardTags tags={item.tags} />
           <span className="flex min-h-[22px] items-center justify-between gap-2 text-sm leading-5" style={{ color: 'var(--text)' }}>
             {item.level
-              ? <span className="inline-flex items-center gap-[7px]"><LevelBars level={item.level} color="var(--ink)" track="var(--track)" />{item.level}</span>
+              ? <CardLevel level={item.level} />
               : <span>{item.category}</span>}
             {icon && <img src={icon} alt="" className="h-[22px] w-[22px] object-contain" />}
           </span>
@@ -163,20 +170,17 @@ export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[];
             <div className="flex flex-1 flex-col px-6 pt-[22px] pb-6">
               <h3 className="text-[21px] leading-[27px] font-bold" style={{ fontFamily: font }}>{item.role || item.title}</h3>
               {item.company && <p className="mt-0.5 text-[15px] leading-[22px]" style={{ color: 'var(--faint)' }}>{item.company}</p>}
-              {item.outcomes?.length ? <>
-                <p className="mt-[18px] text-[15px] leading-[22px] font-bold">What you will do</p>
-                <ul className="mt-2.5 mb-5 grid gap-2 text-[15px] leading-[22px]" style={{ color: 'var(--body)' }}>
-                  {item.outcomes.map(outcome => (
-                    <li key={outcome} className="flex gap-2.5"><CheckCircle size={20} weight="fill" aria-hidden="true" className="mt-px flex-none" style={{ color: '#16A34A' }} />{outcome}</li>
-                  ))}
-                </ul>
-              </> : <p className="mt-3 mb-5 line-clamp-4 text-[15px] leading-[22px]" style={{ color: 'var(--body)' }}>{toPlainText(item.description)}</p>}
-              <div className="mt-auto flex flex-wrap items-center gap-x-3.5 gap-y-2 py-3.5 text-sm leading-5" style={{ borderTop: '1px solid var(--line)', color: 'var(--text)' }}>
-                {(item.tools ?? []).slice(0, SHOWN).map(tool => {
-                  const icon = toolIcon(tool);
-                  return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{tool}</span>;
-                })}
-                {item.duration && <span className="ml-auto inline-flex items-center gap-1.5"><Clock size={19} weight="duotone" aria-hidden="true" />{item.duration}</span>}
+              <div className="mt-auto grid gap-4 pt-4 pb-3.5 text-sm leading-5" style={{ color: 'var(--text)' }}>
+                <CardTags tags={item.tags} />
+                {!!item.tools?.length && (
+                  <span className="flex flex-wrap gap-x-4 gap-y-2">
+                    {item.tools.slice(0, SHOWN).map(tool => {
+                      const icon = toolIcon(tool);
+                      return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolLabel(tool)}</span>;
+                    })}
+                  </span>
+                )}
+                {item.level && <span className="pt-3.5" style={{ borderTop: '1px solid var(--line)' }}><CardLevel level={item.level} /></span>}
               </div>
               <Link href={landingHref(item, user)} className="hp-btn mt-1 w-full after:absolute after:inset-0" style={{ background: BLUE, color: '#FFFFFF', minHeight: 48, fontSize: 16 }}>
                 View experience<ArrowRight size={16} weight="bold" aria-hidden="true" />
