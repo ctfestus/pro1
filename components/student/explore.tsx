@@ -24,7 +24,6 @@ import { AnimatePresence } from 'motion/react';
 import { Gift, Globe, LayoutGrid, Lock, Loader2, Search } from 'lucide-react';
 import { MenuSelect } from '@/components/MenuSelect';
 import { supabase } from '@/lib/supabase';
-import { useTenant } from '@/components/TenantProvider';
 import { HoverPreviewCard } from '@/components/student/shared';
 import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
 import { CataloguePreview, TYPE_ICON, resolvedCover, type CatalogueItem, type CatalogueType } from '@/components/CataloguePreview';
@@ -85,18 +84,6 @@ export function ExploreSection({ C }: {
   C: typeof LIGHT_C;
   onNavigate?: (section: SectionId) => void;
 }) {
-  const { accentColor } = useTenant();
-  const typeColor: Record<CatalogueType, string> = {
-    // C.cta, not the raw tenant colour: the palette already resolves to the tenant primary in
-    // light and to the ocean blue in dark, which is the convention everywhere else. Reading
-    // primaryColor directly put the light-mode brand blue on a dark page.
-    course:             C.cta,
-    learning_path:      accentColor  || '#FF9933',
-    virtual_experience: '#00BF63',
-    certification:      '#0891B2',
-    book:               '#C2410C',
-  };
-
   const [items,   setItems]   = useState<CatalogueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
@@ -228,7 +215,7 @@ export function ExploreSection({ C }: {
               onEnter={cancelClose}
               onLeave={scheduleClose}
             >
-              <CataloguePreview item={hover.item} accent={typeColor[hover.item.type]} href={directHref(hover.item)} onOpen={open} compact C={C} />
+              <CataloguePreview item={hover.item} href={directHref(hover.item)} onOpen={open} compact C={C} />
             </HoverPreviewCard>
           )}
         </AnimatePresence>,
@@ -306,7 +293,7 @@ function CatalogueRow({ title, type, items, C, onOpen, onHover, onHoverLeave }: 
                         <Lock className="h-3.5 w-3.5" />
                       </span>
                     )}
-                    {item.coverVideo && <VideoBadge />}
+                    {item.coverVideo && <VideoBadge video={item.coverVideo} />}
                   </div>
 
                   <div className="flex flex-1 flex-col px-3 pt-2.5 pb-3.5 sm:px-4 sm:pt-3.5 sm:pb-[18px]">

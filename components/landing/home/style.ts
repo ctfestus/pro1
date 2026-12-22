@@ -11,7 +11,7 @@ export const HOME_CSS = `
 .hp h3{text-wrap:wrap}
 .hp-sub{margin-top:14px;font-size:18px;line-height:28px;color:var(--text);max-width:680px;text-wrap:pretty}
 .hp-btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:54px;padding:0 26px;border-radius:8px;font-size:17px;font-weight:700;white-space:nowrap;box-sizing:border-box;transition:transform .15s ease}.hp-btn:active{transform:scale(.97)}
-.hp a svg{transition:transform .2s ease}.hp a:hover svg{transform:translateX(4px)}
+.hp a>svg,.hp a .hp-mv>svg{transition:transform .2s ease}.hp a:hover>svg,.hp a:hover .hp-mv>svg{transform:translateX(4px)}
 .hp-lift{background:var(--card);box-shadow:var(--sh);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;transition:transform .3s ease,box-shadow .3s ease}.hp-lift:hover{transform:translateY(-6px);box-shadow:var(--shh)}
 .hp a:focus-visible,.hp button:focus-visible{outline:3px solid #8FC0FF;outline-offset:3px}
 .hp-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:36px}

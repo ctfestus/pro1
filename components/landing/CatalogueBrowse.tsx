@@ -22,7 +22,7 @@ export function CatalogueBrowse({ items, noun, font }: { items: ProgrammeItem[];
   const [group, setGroup] = useState('All');
   const [level, setLevel] = useState<LevelFilter>('all');
   useEffect(() => { supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null)); }, []);
-  const { openHover, scheduleClose, portal } = useLandingPreview({ typeColor: BLUE, buttonColor: BLUE, user, font });
+  const { openHover, scheduleClose, portal } = useLandingPreview({ buttonColor: BLUE, user, font });
 
   const groups = useMemo(() => [...new Set(items.map(item => item.category).filter((c): c is string => !!c))].sort(), [items]);
   const hasLevels = new Set(items.map(item => item.level).filter(Boolean)).size > 1;

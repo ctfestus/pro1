@@ -2,7 +2,7 @@
 
 /**
  * The public catalogue's card with its hover preview, and the filters over a grid of cards. Used by
- * the catalogue pages (/courses, /learning-paths...); the home page's courses open the same preview.
+ * the catalogue pages (/courses, /learning-paths...).
  */
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
@@ -16,7 +16,7 @@ import { M3 } from '@/components/landing/type';
 import { HoverPreviewCard } from '@/components/student/shared';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { landingHref } from '@/lib/landing-href';
-import { DARK_C, LIGHT_C } from '@/lib/theme';
+import { LIGHT_C } from '@/lib/theme';
 import { useHoverPreview } from '@/lib/use-hover-preview';
 
 // One neutral ground for an item without a cover, readable on the light and the dark page.
@@ -49,9 +49,9 @@ function toPreviewItem(item: ProgrammeItem): CatalogueItem {
   };
 }
 
-/** The hover preview (Explore's), shared by the home page's courses and the catalogue pages. */
-export function useLandingPreview({ typeColor, buttonColor, user, isDark, font }: {
-  typeColor: string; buttonColor: string; user: any; isDark?: boolean;
+/** The hover preview (Explore's), for the catalogue pages. */
+export function useLandingPreview({ buttonColor, user, font }: {
+  buttonColor: string; user: any;
   /** The Site settings font, so the preview matches the cards it opens from. */
   font?: string;
 }) {
@@ -72,13 +72,12 @@ export function useLandingPreview({ typeColor, buttonColor, user, isDark, font }
         >
           <CataloguePreview
             item={toPreviewItem(hover.item)}
-            accent={typeColor}
             href={landingHref(hover.item, user)}
             onOpen={() => { window.location.href = landingHref(hover.item, user); }}
             viewOnly={!user}
             compact
             font={font}
-            C={{ ...(isDark ? DARK_C : LIGHT_C), cta: buttonColor }}
+            C={{ ...LIGHT_C, cta: buttonColor }}
           />
         </HoverPreviewCard>
       )}
@@ -115,7 +114,7 @@ export function ProgrammeCard({ item, user, isDark, hFont }: {
             {item.category}
           </span>
         )}
-        {item.coverVideo && <VideoBadge />}
+        {item.coverVideo && <VideoBadge video={item.coverVideo} />}
       </div>
       <div className="flex flex-1 flex-col px-3 pt-2.5 pb-3.5 sm:px-4 sm:pt-3.5 sm:pb-[18px]">
         {/* Two lines kept for the title, so the details line up across a row. */}

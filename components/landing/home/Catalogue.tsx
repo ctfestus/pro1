@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ArrowRight, CheckCircle, Clock, MonitorPlay } from '@phosphor-icons/react';
 import { LevelBars } from '@/components/CataloguePreview';
 import { VideoBadge, WatchVideoButton } from '@/components/CoverVideoPlayer';
-import { useLandingPreview } from '@/components/landing/ProgrammeCard';
+import { useCoursePreview } from '@/components/landing/home/CoursePreview';
 import { Heading } from '@/components/landing/home/shared';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { firstOfEach, topTools } from '@/lib/home-catalogue';
@@ -28,7 +28,7 @@ function Cover({ item, shape }: { item: ProgrammeItem; shape: string }) {
         <span className="absolute left-0 top-3.5 max-w-[80%] truncate px-3 text-[13px] leading-[26px] font-bold" style={{ background: '#F5D77A', color: '#3D2E00' }}>{item.category}</span>
       )}
       {/* A course's video plays in its hover preview; the other cards have none, so they get a button. */}
-      {item.coverVideo && (item.type === 'course' ? <VideoBadge /> : <span className="absolute bottom-2 left-3 z-10"><WatchVideoButton video={item.coverVideo} /></span>)}
+      {item.coverVideo && (item.type === 'course' ? <VideoBadge video={item.coverVideo} /> : <span className="absolute bottom-2 left-3 z-10"><WatchVideoButton video={item.coverVideo} /></span>)}
     </span>
   );
 }
@@ -59,7 +59,7 @@ function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; 
   const tags = item.tags ?? [];
   const icon = (item.tools ?? []).map(toolIcon).find(Boolean) ?? toolIcon(item.category ?? '');
   return (
-    <Link href={landingHref(item, user)} className="hp-lift h-full">
+    <Link href={landingHref(item, user)} className="hp-lift group h-full">
       <Cover item={item} shape="aspect-video" />
       <span className="flex flex-1 flex-col gap-3 px-5 pt-[18px] pb-5">
         <h3 className="text-[19px] leading-[25px] font-bold" style={{ fontFamily: font }}>{item.title}</h3>
@@ -87,12 +87,12 @@ function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; 
   );
 }
 
-/** Three courses at a time: one from each category first, then a tab for every category. */
-export function HomeCourses({ courses, user, font, isDark }: { courses: ProgrammeItem[]; user: unknown; font?: string; isDark: boolean }) {
+/** Three courses at first, one from each category; a category's tab shows every course in it. */
+export function HomeCourses({ courses, user, font, bodyFont, isDark }: { courses: ProgrammeItem[]; user: unknown; font?: string; bodyFont?: string; isDark: boolean }) {
   const [tab, setTab] = useState('Featured');
-  const { openHover, scheduleClose, portal } = useLandingPreview({ typeColor: BLUE, buttonColor: BLUE, user, isDark, font });
+  const { openHover, scheduleClose, portal } = useCoursePreview({ user, isDark, font, bodyFont });
   const groups = groupByField(courses, 'category');
-  const shown = groups.find(([name]) => name === tab)?.[1].slice(0, SHOWN) ?? firstOfEach(courses, SHOWN);
+  const shown = groups.find(([name]) => name === tab)?.[1] ?? firstOfEach(courses, SHOWN);
   return (
     <section id="section-courses" className="hp-w hp-s">
       <Heading title="Courses" sub="Short video lessons with exercises that let you practice each skill." font={font} link={{ href: '/courses', label: 'View all courses' }} />
@@ -138,7 +138,7 @@ export function HomePaths({ paths, user, font }: { paths: ProgrammeItem[]; user:
                   <h3 className="text-xl leading-[26px] font-bold" style={{ fontFamily: font }}>{path.title}</h3>
                 </span>
                 {description && <span className="mt-3 line-clamp-3" style={{ color: 'var(--text)' }}>{description}</span>}
-                <span className="mt-auto inline-flex items-center gap-2 pt-[18px] font-bold">View path<ArrowRight size={16} weight="bold" aria-hidden="true" /></span>
+                <span className="hp-mv mt-auto inline-flex items-center gap-2 pt-[18px] font-bold">View path<ArrowRight size={16} weight="bold" aria-hidden="true" /></span>
               </span>
             </Link>
           );

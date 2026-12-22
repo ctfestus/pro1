@@ -101,7 +101,7 @@ function ModernTemplate({ user, profile, scrolled, siteConfig, logoUrl, logoDark
 
       <ToolsRow programmes={programmes} />
       {careers.length > 0 && <CareerCards cards={careers} heading={siteConfig.careersHeading} subtitle={siteConfig.careersSubtitle} font={hFont} />}
-      {courses.length > 0 && <HomeCourses courses={courses} user={user} font={hFont} isDark={isPageDark} />}
+      {courses.length > 0 && <HomeCourses courses={courses} user={user} font={hFont} bodyFont={bFont} isDark={isPageDark} />}
       {paths.length > 0 && <HomePaths paths={paths} user={user} font={hFont} />}
       {midAds.length > 0 && <MidAds ads={midAds} font={hFont} />}
       <HowLearningWorks font={hFont} brand={hexOr(primaryColor, SITE_DEFAULTS.primaryColor)} accent={hexOr(siteConfig.accentColor, SITE_DEFAULTS.accentColor)} />
