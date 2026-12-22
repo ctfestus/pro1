@@ -8,10 +8,11 @@
 import { useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
 import CertificateTemplate, { CERT_H, CERT_W, type CertificateTemplateProps } from '@/components/CertificateTemplate';
+import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTenant } from '@/components/TenantProvider';
 import { DARK_C, useC } from '@/lib/theme';
 import { DISPLAY_FONT, btnClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
-import { CalendarBlank, CaretDown, Check, Copy, DownloadSimple, IdentificationCard, LinkSimple, LinkedinLogo, SealCheck, SpinnerGap } from '@phosphor-icons/react';
+import { CalendarBlank, CaretDown, Check, Copy, DownloadSimple, IdentificationCard, LinkSimple, SealCheck, SpinnerGap } from '@phosphor-icons/react';
 
 /**
  * This page's address: empty on the server, the real one in the browser, so the server's first render
@@ -183,7 +184,7 @@ export function CredentialActions({ downloads, linkedIn }: { downloads: Download
         </div>
       )}
       <a href={pageUrl ? linkedIn(pageUrl) : '#'} target="_blank" rel="noopener noreferrer" className={btn} style={btnStyle('sec', C)}>
-        <LinkedinLogo size={16} weight="fill" style={{ color: '#0A66C2' }}/> Add to LinkedIn
+        <LinkedInIcon className="h-4 w-4 flex-shrink-0" style={{ color: '#0A66C2' }}/> Add to LinkedIn
       </a>
       <button type="button" onClick={copyLink} className={btn} style={btnStyle('sec', C)}>
         {copied ? <Check size={15} weight="bold" style={{ color: '#12A150' }}/> : <LinkSimple size={15} weight="bold"/>}

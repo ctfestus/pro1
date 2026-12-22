@@ -5,8 +5,8 @@
  * logo, so share surfaces use this filled path instead. `fill="currentColor"` so callers set the
  * colour -- brand blue (#0A66C2) on light chrome, inherited text colour inside coloured buttons.
  *
- * The same path is still inlined in several older files (the certificate, badge and cert-report
- * pages, the dashboard share menu, components/create/shared.tsx). Those predate this component and
+ * The same path is still inlined in several older files (the dashboard share menu,
+ * components/create/shared.tsx). Those predate this component and
  * are worth folding in next time one of them is touched.
  */
 export function LinkedInIcon({ className, style }: { className?: string; style?: React.CSSProperties }) {
