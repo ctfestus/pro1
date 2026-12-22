@@ -1448,7 +1448,7 @@ function CertPrepCourses({ cards, accent, L, sectionStyle }: {
   L: PrepTheme;
   sectionStyle: React.CSSProperties;
 }) {
-  const { hover, open: openPreview, scheduleClose, cancelClose } = useHoverPreview<PrepCard>();
+  const { hover, open: openPreview, scheduleClose, keepOpen } = useHoverPreview<PrepCard>();
   // Path previews widen with the path's contents so their thumbnails lay out in rows.
   const openHover = (item: PrepCard, el: HTMLElement) => openPreview(item, el, {
     width: item.type === 'path' ? Math.min(640, Math.max(360, (item.pathCourses?.length ?? 0) * 120 + 32)) : 320,
@@ -1472,7 +1472,7 @@ function CertPrepCourses({ cards, accent, L, sectionStyle }: {
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {hover && (
-            <HoverPreviewCard key={`${hover.item.type}:${hover.item.id}`} left={hover.left} top={hover.top} originX={hover.originX} originY={hover.originY} width={hover.width} onEnter={cancelClose} onLeave={scheduleClose}>
+            <HoverPreviewCard key={`${hover.item.type}:${hover.item.id}`} left={hover.left} top={hover.top} originX={hover.originX} originY={hover.originY} width={hover.width} onEnter={keepOpen} onLeave={scheduleClose}>
               <PrepPreview item={hover.item} accent={accent} L={L} />
             </HoverPreviewCard>
           )}

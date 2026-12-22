@@ -14,15 +14,13 @@ import { LIGHT_C } from '@/lib/theme';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { FilterChip, LEVEL_FILTER, ProgrammeCard, levelIcon, useLandingPreview, type LevelFilter } from '@/components/landing/ProgrammeCard';
 
-const BLUE = '#3E93FF';
-
 export function CatalogueBrowse({ items, noun, font }: { items: ProgrammeItem[]; noun: string; font?: string }) {
   const [user, setUser] = useState<unknown>(null);
   const [query, setQuery] = useState('');
   const [group, setGroup] = useState('All');
   const [level, setLevel] = useState<LevelFilter>('all');
   useEffect(() => { supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null)); }, []);
-  const { openHover, scheduleClose, portal } = useLandingPreview({ buttonColor: BLUE, user, font });
+  const { openHover, scheduleClose, portal } = useLandingPreview({ user, font, headingFont: font });
 
   const groups = useMemo(() => [...new Set(items.map(item => item.category).filter((c): c is string => !!c))].sort(), [items]);
   const hasLevels = new Set(items.map(item => item.level).filter(Boolean)).size > 1;

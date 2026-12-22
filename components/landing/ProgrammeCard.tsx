@@ -1,23 +1,20 @@
 'use client';
 
 /**
- * The public catalogue's card with its hover preview, and the filters over a grid of cards. Used by
- * the catalogue pages (/courses, /learning-paths...).
+ * The public catalogue's card, and the filters over a grid of cards, used by the catalogue pages
+ * (/courses, /learning-paths...); and the hover preview they share with the home page.
  */
-import { createPortal } from 'react-dom';
-import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
 import { MonitorPlay } from '@phosphor-icons/react';
 import { CategoryIcon } from '@/components/CategoryIcon';
-import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
-import { CataloguePreview, type CatalogueItem } from '@/components/CataloguePreview';
+import { CardMeta, STILL_CARD } from '@/components/CardMeta';
+import type { CatalogueItem } from '@/components/CataloguePreview';
 import { VideoBadge } from '@/components/CoverVideoPlayer';
 import { M3 } from '@/components/landing/type';
-import { HoverPreviewCard } from '@/components/student/shared';
+import { useCataloguePreview } from '@/components/useCataloguePreview';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { landingHref } from '@/lib/landing-href';
-import { LIGHT_C } from '@/lib/theme';
-import { useHoverPreview } from '@/lib/use-hover-preview';
+import { DARK_C, LIGHT_C } from '@/lib/theme';
 
 // One neutral ground for an item without a cover, readable on the light and the dark page.
 const NO_COVER_BG = 'rgba(127,127,127,0.16)';
@@ -49,41 +46,14 @@ function toPreviewItem(item: ProgrammeItem): CatalogueItem {
   };
 }
 
-/** The hover preview (Explore's), for the catalogue pages. */
-export function useLandingPreview({ buttonColor, user, font }: {
-  buttonColor: string; user: any;
-  /** The Site settings font, so the preview matches the cards it opens from. */
-  font?: string;
-}) {
-  const { hover, open, scheduleClose, cancelClose } = useHoverPreview<ProgrammeItem>();
-  const openHover = (item: ProgrammeItem, el: HTMLElement) => open(item, el, { width: 340, height: 560 });
-  const portal = typeof document !== 'undefined' && createPortal(
-    <AnimatePresence>
-      {hover && (
-        <HoverPreviewCard
-          key={hover.item.id}
-          left={hover.left}
-          top={hover.top}
-          originX={hover.originX}
-          originY={hover.originY}
-          width={hover.width}
-          onEnter={cancelClose}
-          onLeave={scheduleClose}
-        >
-          <CataloguePreview
-            item={toPreviewItem(hover.item)}
-            href={landingHref(hover.item, user)}
-            onOpen={() => { window.location.href = landingHref(hover.item, user); }}
-            viewOnly={!user}
-            compact
-            font={font}
-            C={{ ...LIGHT_C, cta: buttonColor }}
-          />
-        </HoverPreviewCard>
-      )}
-    </AnimatePresence>,
-    document.body,
-  );
+// The public pages' own ink, a little deeper than the dashboard's.
+const PREVIEW_LIGHT = { ...LIGHT_C, text: '#101828', muted: '#475467' };
+const PREVIEW_DARK = { ...DARK_C, text: '#FFFFFF', muted: 'rgba(255,255,255,0.75)' };
+
+/** The hover preview for the public pages' cards. `font` is the body's. */
+export function useLandingPreview({ user, isDark, font, headingFont }: { user: unknown; isDark?: boolean; font?: string; headingFont?: string }) {
+  const { openHover: open, scheduleClose, portal } = useCataloguePreview({ C: isDark ? PREVIEW_DARK : PREVIEW_LIGHT, font, headingFont });
+  const openHover = (item: ProgrammeItem, el: HTMLElement) => open(toPreviewItem(item), landingHref(item, user), el);
   return { openHover, scheduleClose, portal };
 }
 
@@ -97,16 +67,14 @@ export function ProgrammeCard({ item, user, isDark, hFont }: {
   const text  = isDark ? 'white' : LAND_C.text;
   const muted = isDark ? 'rgba(255,255,255,0.65)' : LAND_C.muted;
   return (
-    <Link href={landingHref(item, user)} className={FRAMED_CARD} style={{ background: isDark ? '#1E1F26' : '#ffffff' }}>
+    <Link href={landingHref(item, user)} className={STILL_CARD} style={{ background: isDark ? '#1E1F26' : '#ffffff' }}>
       <div className="relative overflow-hidden w-full aspect-video" style={{ background: item.imageUrl ? '#0b0b0d' : 'transparent' }}>
         {item.imageUrl
-          ? <img src={item.imageUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.07]"/>
-          : <div className="w-full h-full flex items-center justify-center transition-transform duration-500 group-hover:scale-[1.07]" style={{ background: NO_COVER_BG }}>
+          ? <img src={item.imageUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover"/>
+          : <div className="w-full h-full flex items-center justify-center" style={{ background: NO_COVER_BG }}>
               <MonitorPlay className="w-8 h-8" style={{ color: LAND_C.faint }}/>
             </div>
         }
-        <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-          style={{ background: 'linear-gradient(to top, rgba(1,15,35,0.42), transparent 55%)' }} />
         {/* An experience's industry on the cover, in the pop-up's yellow tag. Courses leave it off:
             their category is the tab above the grid. */}
         {item.type === 've' && item.category && (
