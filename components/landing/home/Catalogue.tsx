@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ArrowRight, CheckCircle, Clock, MonitorPlay } from '@phosphor-icons/react';
 import { LevelBars } from '@/components/CataloguePreview';
 import { VideoBadge, WatchVideoButton } from '@/components/CoverVideoPlayer';
-import { useCoursePreview } from '@/components/landing/home/CoursePreview';
+import { useLandingPreview } from '@/components/landing/ProgrammeCard';
 import { Heading } from '@/components/landing/home/shared';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import { firstOfEach, topTools } from '@/lib/home-catalogue';
@@ -54,12 +54,13 @@ export function ToolsRow({ programmes }: { programmes: ProgrammeItem[] }) {
   );
 }
 
+/** It stays still under the pointer: its preview grows out of it instead. */
 function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; font?: string }) {
   const toolIcon = useToolIcons();
   const tags = item.tags ?? [];
   const icon = (item.tools ?? []).map(toolIcon).find(Boolean) ?? toolIcon(item.category ?? '');
   return (
-    <Link href={landingHref(item, user)} className="hp-lift group h-full">
+    <Link href={landingHref(item, user)} className="hp-lift still h-full">
       <Cover item={item} shape="aspect-video" />
       <span className="flex flex-1 flex-col gap-3 px-5 pt-[18px] pb-5">
         <h3 className="text-[19px] leading-[25px] font-bold" style={{ fontFamily: font }}>{item.title}</h3>
@@ -90,7 +91,7 @@ function CourseCard({ item, user, font }: { item: ProgrammeItem; user: unknown; 
 /** Three courses at first, one from each category; a category's tab shows every course in it. */
 export function HomeCourses({ courses, user, font, bodyFont, isDark }: { courses: ProgrammeItem[]; user: unknown; font?: string; bodyFont?: string; isDark: boolean }) {
   const [tab, setTab] = useState('Featured');
-  const { openHover, scheduleClose, portal } = useCoursePreview({ user, isDark, font, bodyFont });
+  const { openHover, scheduleClose, portal } = useLandingPreview({ user, isDark, font: bodyFont, headingFont: font });
   const groups = groupByField(courses, 'category');
   const shown = groups.find(([name]) => name === tab)?.[1] ?? firstOfEach(courses, SHOWN);
   return (

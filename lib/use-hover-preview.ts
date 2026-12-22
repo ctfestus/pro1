@@ -6,16 +6,20 @@
 // row on the way to something else flashed a large panel over every card it crossed. This is
 // the one copy, with the behaviour all of them were missing:
 //
-// - Intent delay: the preview opens only once the pointer has rested on a card. While a preview
-//   is already up, moving to the next card swaps it at once, so browsing a row stays quick.
-// - Scrolling the page or the carousel, resizing the window, or pressing Escape closes it, so it
-//   never floats away from the card it belongs to.
+// - Intent delay: the preview opens only once the pointer has rested on a card, and swaps to the
+//   next card the same way, so slipping off its edge and back never loses it.
+// - It scrolls with the page (HoverPreviewCard sits in the document) and stays open until the
+//   pointer leaves it. Scrolling a row or panel far enough to carry its card away, resizing the
+//   window, or pressing Escape closes it. Anything else that scrolls, such as a banner moving by
+//   itself, does not.
 // - Hover-capable pointers only. On touch there is no hover to close it; the card is the way in.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const OPEN_DELAY_MS = 350;
-const CLOSE_DELAY_MS = 120;
+const CLOSE_DELAY_MS = 300;
+/** How far a row or panel can carry the card from under its preview before the preview closes. */
+const CARD_MOVED_PX = 48;
 const DEFAULT_WIDTH = 320;
 
 export type HoverPreview<T> = {
@@ -41,12 +45,19 @@ function place<T>(item: T, el: HTMLElement, { width = DEFAULT_WIDTH, height }: H
   return { item, left, top, originX, originY, width };
 }
 
-export function useHoverPreview<T>() {
+/** Unchanged by the page scrolling, changed by a row or panel inside it scrolling. */
+function documentPlace(el: HTMLElement) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left + window.scrollX, y: r.top + window.scrollY };
+}
+
+/** `openDelay`: how long the pointer rests on a card before its preview opens. */
+export function useHoverPreview<T>(openDelay = OPEN_DELAY_MS) {
   const [hover, setHover] = useState<HoverPreview<T> | null>(null);
   const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Read inside the timers and handlers, which would otherwise see a stale `hover`.
-  const isOpen = useRef(false);
+  /** The card the open preview belongs to, and its place in the document when it opened. */
+  const card = useRef<{ el: HTMLElement; x: number; y: number } | null>(null);
 
   const clearOpen = useCallback(() => {
     if (openTimer.current) { clearTimeout(openTimer.current); openTimer.current = null; }
@@ -58,9 +69,12 @@ export function useHoverPreview<T>() {
   const close = useCallback(() => {
     clearOpen();
     cancelClose();
-    isOpen.current = false;
+    card.current = null;
     setHover(null);
   }, [clearOpen, cancelClose]);
+
+  /** The pointer is on the preview: keep it, whatever it crossed on the way there. */
+  const keepOpen = useCallback(() => { clearOpen(); cancelClose(); }, [clearOpen, cancelClose]);
 
   /** Card mouseleave / popover mouseleave: close after a short grace, unless the pointer arrives. */
   const scheduleClose = useCallback(() => {
@@ -76,35 +90,36 @@ export function useHoverPreview<T>() {
     clearOpen();
     const show = () => {
       openTimer.current = null;
-      isOpen.current = true;
+      card.current = { el, ...documentPlace(el) };
       // Measured when it opens, not when the pointer arrived: the card may have moved since.
       setHover(place(item, el, size));
     };
-    if (isOpen.current) show();
-    else openTimer.current = setTimeout(show, OPEN_DELAY_MS);
-  }, [cancelClose, clearOpen]);
+    openTimer.current = setTimeout(show, openDelay);
+  }, [cancelClose, clearOpen, openDelay]);
 
   const showing = hover !== null;
   useEffect(() => {
     if (!showing) return;
-    const onScroll = (e: Event) => {
-      // A preview taller than the screen scrolls inside itself; that is not the page moving.
-      if (e.target instanceof Element && e.target.closest('[data-hover-preview]')) return;
-      close();
+    const onScroll = () => {
+      if (!card.current) return;
+      const now = documentPlace(card.current.el);
+      if (Math.max(Math.abs(now.x - card.current.x), Math.abs(now.y - card.current.y)) > CARD_MOVED_PX) close();
     };
+    // A video going full screen, or coming back, also resizes the window.
+    const onResize = () => { if (!document.querySelector('[data-hover-preview] iframe')) close(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
-    // Capture, so a carousel's own horizontal scroll is caught as well as the page's.
+    // Capture, because an element's own scroll does not bubble.
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    window.addEventListener('resize', close);
+    window.addEventListener('resize', onResize);
     window.addEventListener('keydown', onKey);
     return () => {
       window.removeEventListener('scroll', onScroll, { capture: true });
-      window.removeEventListener('resize', close);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKey);
     };
   }, [showing, close]);
 
   useEffect(() => () => { clearOpen(); cancelClose(); }, [clearOpen, cancelClose]);
 
-  return { hover, open, scheduleClose, cancelClose, close };
+  return { hover, open, scheduleClose, keepOpen, close };
 }

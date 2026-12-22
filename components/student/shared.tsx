@@ -132,11 +132,12 @@ export function stripSqlSolutions(questions: any[] = []) {
 // half only plays where the caller keeps it inside an <AnimatePresence>; everywhere else it
 // still pops out on hover and simply unmounts. Open/close timing lives in useHoverPreview
 // (lib/use-hover-preview), which the callers drive this from.
-export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave, width = 320, from = 0.55, children }: {
+export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave, width = 320, from = 0.55, ease = [0.16, 1, 0.3, 1], children }: {
   left: number; top: number; originX: number; originY: number;
   onEnter: () => void; onLeave: () => void; width?: number; children: ReactNode;
   /** The size it grows from, as a share of its own. */
   from?: number;
+  ease?: [number, number, number, number];
 }) {
   // With reduced motion the preview fades in place instead of growing out of the card.
   const reduceMotion = useReducedMotion();
@@ -157,10 +158,12 @@ export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave
     el.style.overflowY = overflows ? 'auto' : '';
     const height = Math.min(el.offsetHeight, available);
     const fittedTop = Math.max(12, Math.min(top, window.innerHeight - height - 12));
-    el.style.top = `${fittedTop}px`;
+    // In the document, not fixed to the screen, so it moves with its card when the page scrolls.
+    el.style.top = `${fittedTop + window.scrollY}px`;
+    el.style.left = `${left + window.scrollX}px`;
     // Keep the grow animation anchored on the hovered card: the origin moves with the box.
     el.style.transformOrigin = `${originX}px ${Math.max(0, Math.min(originY + (top - fittedTop), height))}px`;
-  }, [top, originX, originY]);
+  }, [left, top, originX, originY]);
 
   return (
     <motion.div
@@ -171,8 +174,8 @@ export function HoverPreviewCard({ left, top, originX, originY, onEnter, onLeave
       initial={hidden}
       animate={{ opacity: 1, scale: 1 }}
       exit={hidden}
-      transition={{ duration: reduceMotion ? 0.15 : 0.34, ease: [0.16, 1, 0.3, 1] }}
-      style={{ position: 'fixed', left, width, zIndex: 200, willChange: 'opacity, transform' }}
+      transition={{ duration: reduceMotion ? 0.15 : 0.34, ease }}
+      style={{ position: 'absolute', width, zIndex: 200, willChange: 'opacity, transform' }}
     >
       {children}
     </motion.div>

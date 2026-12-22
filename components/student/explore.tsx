@@ -8,10 +8,9 @@
  * self-serve account is the upsell surface. No existing student's My Learning changes.
  *
  * The card treatment follows the landing page's MODERN template -- titled carousel rows, aspect-video
- * thumbnails that lift while the image scales, the shine sweep, and a hover-pop preview on desktop --
- * so somebody arriving from the marketing site meets the same visual language inside the product.
- * HoverPreviewCard is the same shared component the landing page and CertificationTaker use, so the
- * popover placement behaviour cannot drift from theirs.
+ * thumbnails, and on desktop a preview that grows out of the card (useCataloguePreview, the same one
+ * the home page uses) -- so somebody arriving from the marketing site meets the same visual language
+ * inside the product.
  *
  * The padlock is a HINT, not the enforcement. Locked content is refused by the database (RLS on
  * courses and virtual_experiences), and /api/student/catalogue returns display fields only, so a
@@ -19,15 +18,12 @@
  */
 import { VideoBadge } from '@/components/CoverVideoPlayer';
 import { useEffect, useMemo, useState, type ElementType } from 'react';
-import { createPortal } from 'react-dom';
-import { AnimatePresence } from 'motion/react';
 import { Gift, Globe, LayoutGrid, Lock, Loader2, Search } from 'lucide-react';
 import { MenuSelect } from '@/components/MenuSelect';
 import { supabase } from '@/lib/supabase';
-import { HoverPreviewCard } from '@/components/student/shared';
-import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
-import { CataloguePreview, TYPE_ICON, resolvedCover, type CatalogueItem, type CatalogueType } from '@/components/CataloguePreview';
-import { useHoverPreview } from '@/lib/use-hover-preview';
+import { CardMeta, STILL_CARD } from '@/components/CardMeta';
+import { TYPE_ICON, resolvedCover, type CatalogueItem, type CatalogueType } from '@/components/CataloguePreview';
+import { useCataloguePreview } from '@/components/useCataloguePreview';
 import { LIGHT_C } from '@/lib/theme';
 import { matchesSearch } from '@/lib/plain-text';
 import { useToolIcons } from '@/lib/use-tool-icons';
@@ -91,7 +87,7 @@ export function ExploreSection({ C }: {
   const [access,  setAccess]  = useState<ExploreAccess>('all');
   const [search,  setSearch]  = useState('');
 
-  const { hover, open: openPreview, scheduleClose, cancelClose, close: closeHover } = useHoverPreview<CatalogueItem>();
+  const { openHover, scheduleClose, close: closeHover, portal } = useCataloguePreview({ C });
 
   useEffect(() => {
     (async () => {
@@ -128,16 +124,6 @@ export function ExploreSection({ C }: {
     ['--explore-line' as string]: C.cardBorder,
     ['--explore-focus' as string]: isLight ? '#b6bcc6' : 'rgba(255,255,255,0.28)',
   };
-
-  const open = (item: CatalogueItem) => {
-    closeHover();
-    window.location.href = directHref(item);
-  };
-
-  const openHover = (item: CatalogueItem, el: HTMLElement) => openPreview(item, el, {
-    width: 340,
-    height: 560,
-  });
 
   return (
     <div className="space-y-10">
@@ -196,42 +182,22 @@ export function ExploreSection({ C }: {
           type={type}
           items={list}
           C={C}
-          onOpen={open}
-          onHover={openHover}
+          onHover={(item, el) => openHover(item, directHref(item), el)}
           onHoverLeave={scheduleClose}
         />
       ))}
 
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-          {hover && (
-            <HoverPreviewCard
-              key={`${hover.item.type}:${hover.item.id}`}
-              left={hover.left}
-              top={hover.top}
-              originX={hover.originX}
-              originY={hover.originY}
-              width={hover.width}
-              onEnter={cancelClose}
-              onLeave={scheduleClose}
-            >
-              <CataloguePreview item={hover.item} href={directHref(hover.item)} onOpen={open} compact C={C} />
-            </HoverPreviewCard>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
+      {portal}
 
     </div>
   );
 }
 
-function CatalogueRow({ title, type, items, C, onOpen, onHover, onHoverLeave }: {
+function CatalogueRow({ title, type, items, C, onHover, onHoverLeave }: {
   title: string;
   type: CatalogueType;
   items: CatalogueItem[];
   C: typeof LIGHT_C;
-  onOpen: (item: CatalogueItem) => void;
   onHover: (item: CatalogueItem, el: HTMLElement) => void;
   onHoverLeave: () => void;
 }) {
@@ -269,17 +235,14 @@ function CatalogueRow({ title, type, items, C, onOpen, onHover, onHoverLeave }: 
                   <div className="relative overflow-hidden w-full aspect-video" style={{ background: coverUrl ? '#0b0b0d' : C.pill }}>
                     {coverUrl
                       ? <img src={coverUrl} alt={item.title} loading="lazy"
-                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.07]" />
-                      : <div className="w-full h-full flex items-center justify-center transition-transform duration-500 group-hover:scale-[1.07]">
+                          className="w-full h-full object-cover" />
+                      : <div className="w-full h-full flex items-center justify-center">
                           {/* No cover: the tool's logo on soft grey, or the type's icon. */}
                           {item.category && toolIcon(item.category)
                             ? <img src={toolIcon(item.category)!} alt="" className="h-12 w-12 object-contain" />
                             : (() => { const Icon = TYPE_ICON[type]; return <Icon className="w-8 h-8" style={{ color: C.faint }} />; })()}
                         </div>
                     }
-
-                    <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                      style={{ background: 'linear-gradient(to top, rgba(1,15,35,0.42), transparent 55%)' }} />
 
                     {item.category && (
                       <span className="absolute left-0 top-3 max-w-[70%] truncate px-3 py-1 text-[11px] font-bold"
@@ -312,7 +275,7 @@ function CatalogueRow({ title, type, items, C, onOpen, onHover, onHoverLeave }: 
                 </>
               );
               return (
-                <a href={href} className={FRAMED_CARD} style={{ background: C.card, textDecoration: 'none' }}>
+                <a href={href} className={STILL_CARD} style={{ background: C.card, textDecoration: 'none' }}>
                   {inner}
                 </a>
               );

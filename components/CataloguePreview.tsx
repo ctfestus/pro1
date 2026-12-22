@@ -1,23 +1,24 @@
 'use client';
 
 /**
- * The hover preview for a catalogue item: an inset cover with its category, title and byline,
- * description, facts (topics, level, duration, exam time, pass mark, tools), what a certification
- * covers or a book gives, and one full-width action. A learning path shows its contents instead.
- *
- * Explore on the student dashboard and the public landing page both render this one component, so
- * a visitor and a signed-in learner see the same preview.
+ * The hover preview for a catalogue item: its card, grown a little, with the video ready to play, the
+ * description, every tag, the tools and facts, what a certification covers or a book gives, and one
+ * action that opens the item's page. useCataloguePreview places and animates it.
  */
-import { CoverVideoPlayer } from '@/components/CoverVideoPlayer';
-import type { CoverVideo } from '@/lib/course-schema';
-import type { ElementType, ReactNode } from 'react';
-import { ArrowRight, Award, Briefcase, Check, Clock, Film, GraduationCap, Layers, Lock, Package, Play, Tag, Target } from 'lucide-react';
-import { LIGHT_C } from '@/lib/theme';
-import { resolveCoverUrl } from '@/lib/cloudinary-url';
-import { useToolIcons } from '@/lib/use-tool-icons';
-import type { CataloguePathItem } from '@/lib/catalogue-path-items';
-import { formatMoney } from '@/lib/books/format';
+import type { CSSProperties, ElementType, ReactNode } from 'react';
+import Link from 'next/link';
+import { ArrowRight, CheckCircle, Clock, Lock, Target } from '@phosphor-icons/react';
+import { Award, Briefcase, Film, Layers, Package } from 'lucide-react';
 import { ToolLogos } from '@/components/CardMeta';
+import { CoverVideoPlayer } from '@/components/CoverVideoPlayer';
+import { formatMoney } from '@/lib/books/format';
+import type { CataloguePathItem } from '@/lib/catalogue-path-items';
+import { resolveCoverUrl } from '@/lib/cloudinary-url';
+import type { CoverVideo } from '@/lib/course-schema';
+import { toolLabel } from '@/lib/home-catalogue';
+import { toPlainText } from '@/lib/plain-text';
+import { LIGHT_C } from '@/lib/theme';
+import { useToolIcons } from '@/lib/use-tool-icons';
 
 export type CatalogueType = 'course' | 'learning_path' | 'virtual_experience' | 'certification' | 'book';
 
@@ -79,277 +80,116 @@ export function LevelBars({ level, color, track }: { level: string; color: strin
   );
 }
 
-function PreviewFact({ C, icon, children }: { C: typeof LIGHT_C; icon: ReactNode; children: ReactNode }) {
-  return (
-    <span className="inline-flex items-center gap-2 rounded-lg px-3 py-1 text-xs font-semibold" style={{ background: C.pill, color: C.text }}>
-      {icon && <span className="flex" style={{ color: C.faint }}>{icon}</span>}
-      {children}
-    </span>
-  );
-}
+const ACTION: Record<CatalogueType, string> = {
+  course:             'View course',
+  learning_path:      'View path',
+  virtual_experience: 'View experience',
+  certification:      'View certification',
+  book:               'Get your copy',
+};
 
-export function CataloguePreview({ item, href, onOpen, viewOnly = false, font, compact = false, C }: {
+/** Three tools or fewer are named; more show their logos alone. */
+const NAMED_TOOLS = 3;
+/** A path gathers the skills of all its courses, so its tags stop here with a "+N". */
+const PATH_TAGS = 6;
+
+const Fact = ({ icon, children }: { icon?: ReactNode; children: ReactNode }) => (
+  <span className="inline-flex items-center gap-[7px]">{icon}{children}</span>
+);
+
+export function CataloguePreview({ item, href, startHeight, C, font, headingFont }: {
   item: CatalogueItem;
   /** Where the item's page is. */
   href: string;
-  /** Locked items, and starting a learning path, go through this rather than a plain link. */
-  onOpen: (item: CatalogueItem) => void;
-  /** For a visitor who is not signed in: every action reads View details and opens the page. */
-  viewOnly?: boolean;
-  /**
-   * The page's font for every line of the preview. The landing page passes its Site settings font:
-   * the preview renders outside the page (a portal on body), so it would otherwise fall back to the
-   * app's own fonts. Without it, the page's font as Explore uses it, description included.
-   */
-  font?: string;
-  /**
-   * The landing page's preview: smaller type and padding, plain tags, and the level with the
-   * card's bars on its own line with the tool on the right, matching the course card.
-   */
-  compact?: boolean;
+  /** The card's height at the preview's scale: how much of the preview shows when it starts to open. */
+  startHeight: number;
   C: typeof LIGHT_C;
+  font?: string;
+  headingFont?: string;
 }) {
-  // The preview floats over cards of the same colour, so it needs its own edge and a deep shadow
-  // to read as a layer above the page; in dark mode it also sits on a lighter surface.
   const isLight = C.page === LIGHT_C.page;
-  const previewShadow = isLight
-    ? '0 24px 48px -12px rgba(15,23,42,0.30), 0 8px 20px -8px rgba(15,23,42,0.14)'
-    : '0 24px 48px -12px rgba(0,0,0,0.70), 0 8px 20px -8px rgba(0,0,0,0.50)';
-  const previewSurface = isLight ? C.card : '#24252e';
-  const previewEdge = isLight ? 'rgba(15,23,42,0.12)' : 'rgba(255,255,255,0.12)';
   const toolIcon = useToolIcons();
-  const desc = (item.description ?? '')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-  if (item.type === 'learning_path') {
-    // A path's preview, the width of the others: cover, title, description, skills (six,
-    // then "+N"), the item count with the tools, action.
-    const pathItems = item.pathItems ?? [];
-    const skills = item.skills ?? [];
-    const coverUrl = resolvedCover(item.coverImage);
-    const chip = (key: string, label: string) => (
-      <span key={key} className="inline-flex items-center h-[22px] px-2 rounded-md text-[12px] font-medium" style={{ background: C.pill, color: C.muted }}>{label}</span>
-    );
-    return (
-      <div className="rounded-xl overflow-hidden" style={{ fontFamily: font, background: previewSurface, border: `1px solid ${previewEdge}`, boxShadow: previewShadow }}>
-        <div className="p-3 pb-0">
-          <div className="relative w-full aspect-video overflow-hidden rounded-lg" style={{ background: coverUrl ? '#0b0b0d' : C.pill }}>
-            {item.coverVideo
-              ? <CoverVideoPlayer video={item.coverVideo} poster={coverUrl || undefined} embedded />
-              : coverUrl
-              ? <img src={coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
-              : <div className="w-full h-full flex items-center justify-center"><Layers className="w-9 h-9" style={{ color: C.faint }} /></div>}
-            <span className="absolute left-0 top-3 px-3 py-1 text-[11px] font-bold" style={{ background: '#F5D77A', color: '#3d2e00' }}>Learning path</span>
-            {item.locked && (
-              <span role="img" aria-label="Locked" title="Locked" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
-                <Lock className="h-3.5 w-3.5" />
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="flex flex-col gap-3 p-5">
-          <h3 className="text-[15px] leading-5 font-bold line-clamp-2" style={{ color: C.text }}>{item.title}</h3>
-          {desc && <p className="text-[13px] leading-5 line-clamp-2" style={{ color: C.muted }}>{desc}</p>}
-          {skills.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {skills.slice(0, 6).map(skill => chip(skill, skill))}
-              {skills.length > 6 && chip('more', `+${skills.length - 6}`)}
-            </div>
-          )}
-          {(pathItems.length > 0 || (item.tools?.length ?? 0) > 0) && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[13px] leading-[18px]" style={{ color: C.muted }}>
-                {pathItems.length > 0 ? `${pathItems.length} learning item${pathItems.length === 1 ? '' : 's'}` : ''}
-              </span>
-              {(item.tools?.length ?? 0) > 0 && <ToolLogos tools={item.tools!} muted={C.muted} />}
-            </div>
-          )}
-          {item.locked ? (
-            <button type="button" onClick={() => onOpen(item)}
-              className="flex w-full items-center justify-center gap-2 text-[13px] font-bold py-2.5 rounded-xl transition-opacity hover:opacity-90"
-              style={{ background: C.cta, color: C.ctaText }}>
-              <ArrowRight className="w-3.5 h-3.5" /> View details
-            </button>
-          ) : (
-            <button type="button" onClick={() => onOpen(item)}
-              className="flex w-full items-center justify-center gap-2 text-[13px] font-bold py-2.5 rounded-xl transition-opacity hover:opacity-90"
-              style={{ background: '#00bf63', color: 'white' }}>
-              <Play className="w-3.5 h-3.5" /> Start path
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
+  const isPath = item.type === 'learning_path';
   const coverUrl = resolvedCover(item.coverImage);
-  // Laid out like the My Learning card: an inset cover, title and byline, a longer description,
-  // then a full-width action.
+  const description = toPlainText(item.description);
+  const allTags = (isPath ? item.skills : null) ?? item.topics ?? [];
+  const tags = isPath && allTags.length > PATH_TAGS ? [...allTags.slice(0, PATH_TAGS), `+${allTags.length - PATH_TAGS}`] : allTags;
+  const tools = item.tools ?? [];
+  const pathItems = item.pathItems?.length ?? 0;
+  const label = isPath ? 'Learning path' : item.category;
+  const listTitle = item.type === 'certification' ? 'What it covers' : item.type === 'book' ? 'What you will get' : null;
+  const action = item.type === 'book' && item.locked ? `View product${item.prices?.length ? ` - ${bookPrice(item)}` : ''}` : ACTION[item.type];
+  const TypeIcon = TYPE_ICON[item.type];
   return (
-    <div
-      className={`${compact ? 'rounded-xl' : 'rounded-2xl'} overflow-hidden`}
-      style={{
-        fontFamily: font,
-        background: previewSurface,
-        border: `1px solid ${previewEdge}`,
-        boxShadow: previewShadow,
-      }}
-    >
-      <div className="p-3 pb-0">
-      <div className={`relative w-full aspect-video overflow-hidden ${compact ? 'rounded-lg' : 'rounded-xl'}`} style={{ background: coverUrl ? '#0b0b0d' : C.pill }}>
-        {item.coverVideo ? (
-          // The cover video plays right here in the preview, with sound, once play is pressed.
-          <CoverVideoPlayer video={item.coverVideo} poster={coverUrl || undefined} embedded />
-        ) : coverUrl ? (
-          <img src={coverUrl} alt={item.title} loading="lazy" className="w-full h-full object-cover" />
-        ) : (
-          // No cover: the tool's logo on soft grey, as the card shows it.
-          <div className="w-full h-full flex items-center justify-center">
-            {item.category && toolIcon(item.category)
-              ? <img src={toolIcon(item.category)!} alt="" className="h-12 w-12 object-contain" />
-              : (() => { const Icon = TYPE_ICON[item.type]; return <Icon className="w-9 h-9" style={{ color: C.faint }} />; })()}
-          </div>
-        )}
-        {item.category && (
-          <span className="absolute left-0 top-3 max-w-[70%] truncate px-3 py-1 text-[11px] font-bold" style={{ background: '#F5D77A', color: '#3d2e00' }}>
-            {item.category}
-          </span>
-        )}
-        {item.locked && (
-          <span role="img" aria-label="Locked" title="Locked" className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
-            <Lock className="h-3.5 w-3.5" />
-          </span>
-        )}
-      </div>
-      </div>
-
-      <div className={compact ? 'flex flex-col gap-3 p-5' : 'flex flex-col gap-4 p-6'}>
-        <div>
-          <h3 className={`${compact ? 'text-[15px] leading-5' : 'text-base leading-snug'} font-bold line-clamp-2`} style={{ color: C.text }}>{item.title}</h3>
-          {item.byline && (
-            <div className="mt-1 flex items-center gap-2 text-xs" style={{ color: C.faint }}>
-              {item.bylineLogo && <img src={item.bylineLogo} alt="" className="h-4 w-4 object-contain" />}
-              {item.byline}
-            </div>
+    // The shadow is a filter on the outside so that it follows the edge as the preview opens.
+    <div style={{
+      fontFamily: font,
+      filter: isLight ? 'drop-shadow(0 0 1px rgba(16,24,40,.25)) drop-shadow(0 20px 28px rgba(16,24,40,.22))' : 'drop-shadow(0 0 1px rgba(255,255,255,.35)) drop-shadow(0 20px 28px rgba(0,0,0,.6))',
+    }}>
+      <style>{`@keyframes cp-open{from{clip-path:inset(0 0 calc(100% - var(--start)) 0 round 12px)}to{clip-path:inset(0 0 0 0 round 12px)}}.cp-open{animation:cp-open .34s cubic-bezier(.32,.72,0,1)}@media(prefers-reduced-motion:reduce){.cp-open{animation:none}}`}</style>
+      <div className="cp-open overflow-hidden rounded-xl" style={{ '--start': `${Math.round(startHeight)}px`, background: isLight ? '#FFFFFF' : '#272932' } as CSSProperties}>
+        <div className="relative aspect-video w-full" style={{ background: C.pill }}>
+          {item.coverVideo
+            ? <CoverVideoPlayer video={item.coverVideo} poster={coverUrl || undefined} embedded />
+            : coverUrl
+            ? <img src={coverUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            // No cover: the tool's logo, as the card shows it, or the type's icon.
+            : <span className="absolute inset-0 grid place-items-center">
+                {item.category && toolIcon(item.category)
+                  ? <img src={toolIcon(item.category)} alt="" className="h-12 w-12 object-contain" />
+                  : <TypeIcon className="h-9 w-9" style={{ color: C.faint }} />}
+              </span>}
+          {label && (
+            <span className="absolute left-0 top-3.5 max-w-[80%] truncate px-3 text-[13px] leading-[26px] font-bold" style={{ background: '#F5D77A', color: '#3D2E00' }}>{label}</span>
+          )}
+          {item.locked && (
+            <span role="img" aria-label="Locked" title="Locked" className="absolute right-2.5 top-2.5 grid h-7 w-7 place-items-center rounded-md" style={{ background: C.card, color: C.text }}>
+              <Lock size={16} weight="bold" />
+            </span>
           )}
         </div>
-
-        {desc && (
-          <p className={`${compact ? 'text-[13px] leading-5' : 'text-[14px] leading-relaxed'} line-clamp-2`} style={{ color: C.muted }}>
-            {desc}
-          </p>
-        )}
-
-        {compact ? (
-          <>
-            {/* Every tag, plain, as on the card. */}
-            {item.topics?.length ? (
-              <div className="flex flex-wrap gap-1.5">
-                {item.topics.map(topic => (
-                  <span key={topic} className="inline-flex items-center h-[22px] px-2 rounded-md text-[12px] font-medium" style={{ background: C.pill, color: C.muted }}>{topic}</span>
-                ))}
-              </div>
-            ) : null}
-            {/* The level with the card's bars on the left, the tool on the right, as on the card. */}
-            {(item.level || item.tools?.length) ? (
-              <div className="flex items-center justify-between gap-2">
-                {item.level ? (
-                  <span className="inline-flex items-center gap-1.5 text-[13px] leading-[18px]" style={{ color: C.muted }}>
-                    <LevelBars level={item.level} color={C.text} track={C.cardBorder === 'transparent' ? 'rgba(255,255,255,0.25)' : '#D5DAE1'} />
-                    {item.level}
-                  </span>
-                ) : <span />}
-                <span className="flex flex-wrap justify-end gap-1.5">
-                  {/* The logo alone, as on the card; the name only when the tool has no logo. */}
-                  {item.tools?.map(tool => toolIcon(tool)
-                    ? <img key={tool} src={toolIcon(tool)!} alt={tool} title={tool} className="h-4 w-auto max-w-[60px] object-contain" />
-                    : <span key={tool} className="text-[12px] font-semibold" style={{ color: C.text }}>{tool}</span>)}
-                </span>
-              </div>
-            ) : null}
-            {/* Experiences and certifications keep their other facts. */}
-            {Boolean(item.duration || item.examMinutes || item.passmark) && (
-              <div className="flex flex-wrap gap-2">
-                {item.duration && <PreviewFact C={C} icon={<Clock className="h-3.5 w-3.5" />}>{item.duration}</PreviewFact>}
-                {item.examMinutes && <PreviewFact C={C} icon={<Clock className="h-3.5 w-3.5" />}>{item.examMinutes} min exam</PreviewFact>}
-                {item.passmark && <PreviewFact C={C} icon={<Target className="h-3.5 w-3.5" />}>Pass mark {item.passmark}%</PreviewFact>}
-              </div>
-            )}
-          </>
-        ) : null}
-
-        {/* Boolean, not the bare chain: with empty lists it ends on a length of 0, which React prints. */}
-        {!compact && Boolean(item.level || item.duration || item.examMinutes || item.passmark || item.tools?.length || item.topics?.length) && (
-          <div className="flex flex-wrap gap-2">
-            {/* Tags (topics) first, then the level, then the rest. */}
-            {item.topics?.map(topic => <PreviewFact key={topic} C={C} icon={<Tag className="h-3.5 w-3.5" />}>{topic}</PreviewFact>)}
-            {item.level && <PreviewFact C={C} icon={<GraduationCap className="h-3.5 w-3.5" />}>{item.level} level</PreviewFact>}
-            {item.duration && <PreviewFact C={C} icon={<Clock className="h-3.5 w-3.5" />}>{item.duration}</PreviewFact>}
-            {item.examMinutes && <PreviewFact C={C} icon={<Clock className="h-3.5 w-3.5" />}>{item.examMinutes} min exam</PreviewFact>}
-            {item.passmark && <PreviewFact C={C} icon={<Target className="h-3.5 w-3.5" />}>Pass mark {item.passmark}%</PreviewFact>}
-            {item.tools?.map(tool => (
-              <PreviewFact key={tool} C={C} icon={toolIcon(tool) ? <img src={toolIcon(tool)!} alt="" className="h-3.5 w-3.5 object-contain" /> : null}>{tool}</PreviewFact>
-            ))}
-          </div>
-        )}
-
-        {/* Only a certification and a book list theirs; a course's or experience's outcomes are left out. */}
-        {item.outcomes?.length && (item.type === 'certification' || item.type === 'book') ? (
-          <div>
-            <p className="mb-2 text-xs font-bold" style={{ color: C.text }}>
-              {item.type === 'certification' ? 'What it covers' : 'What you will get'}
+        <div className="px-6 pt-5 pb-6">
+          <h3 className="text-[21px] leading-[27px] font-bold" style={{ color: C.text, fontFamily: headingFont, textWrap: 'wrap' }}>{item.title}</h3>
+          {item.byline && (
+            <p className="mt-1.5 flex items-center gap-2 text-sm leading-5" style={{ color: C.muted }}>
+              {item.bylineLogo && <img src={item.bylineLogo} alt="" className="h-4 w-4 object-contain" />}{item.byline}
             </p>
-            <ul className="flex flex-col gap-2">
+          )}
+          {description && <p className="mt-2.5 line-clamp-4 text-[15px] leading-[23px]" style={{ color: C.muted }}>{description}</p>}
+          {listTitle && !!item.outcomes?.length && <>
+            <p className="mt-4 text-[15px] leading-[22px] font-bold" style={{ color: C.text }}>{listTitle}</p>
+            <ul className="mt-2 grid gap-1.5 text-[15px] leading-[22px]" style={{ color: C.muted }}>
               {item.outcomes.map(outcome => (
-                <li key={outcome} className="flex gap-2 text-sm leading-snug" style={{ color: C.muted }}>
-                  <Check className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" strokeWidth={3} style={{ color: C.successText }} />
-                  <span className="line-clamp-2">{outcome}</span>
-                </li>
+                <li key={outcome} className="flex gap-2.5"><CheckCircle size={20} weight="fill" aria-hidden="true" className="mt-px flex-none" style={{ color: '#16A34A' }} /><span className="line-clamp-2">{outcome}</span></li>
               ))}
             </ul>
-          </div>
-        ) : null}
-
-        {viewOnly && !item.locked ? (
-          <a href={href}
-            className={`flex w-full items-center justify-center gap-2 font-bold rounded-xl transition-opacity hover:opacity-90 ${compact ? 'text-[13px] py-2.5' : 'text-sm py-3'}`}
-            style={{ background: C.cta, color: C.ctaText, textDecoration: 'none' }}>
-            <ArrowRight className="w-3.5 h-3.5" />
-            View details
-          </a>
-        ) : item.locked ? (
-          <button
-            type="button"
-            onClick={() => onOpen(item)}
-            className={`flex w-full items-center justify-center gap-2 font-bold rounded-xl transition-opacity hover:opacity-90 ${compact ? 'text-[13px] py-2.5' : 'text-sm py-3'}`}
-            style={{ background: C.cta, color: C.ctaText }}
-          >
-            <ArrowRight className="w-3.5 h-3.5" />
-            {item.type === 'book' ? `View product${item.prices?.length ? ` - ${bookPrice(item)}` : ''}` : 'View details'}
-          </button>
-        ) : (() => {
-          const label = item.type === 'book' ? (
-            <>
-              <Package className="w-3.5 h-3.5" />
-              Get your copy
-            </>
-          ) : (
-            <>
-              <Play className="w-3.5 h-3.5" />
-              {item.type === 'virtual_experience' ? 'Start experience' : item.type === 'certification' ? 'Start certification' : 'Start learning'}
-            </>
-          );
-          const cta = `flex w-full items-center justify-center gap-2 font-bold rounded-xl transition-opacity hover:opacity-90 ${compact ? 'text-[13px] py-2.5' : 'text-sm py-3'}`;
-          const ctaStyle = { background: '#00bf63', color: 'white' };
-          // A link where one exists, for the same reason the card is one: middle-click, open in a
-          // new tab, copy link address, and a screen reader announcing it as a link.
-          return href
-            ? <a href={href} className={cta} style={{ ...ctaStyle, textDecoration: 'none' }}>{label}</a>
-            : <button type="button" onClick={() => onOpen(item)} className={cta} style={ctaStyle}>{label}</button>;
-        })()}
+          </>}
+          {tags.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {tags.map(tag => <span key={tag} className="inline-flex h-[26px] items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium" style={{ background: isLight ? '#F1F3F5' : 'rgba(255,255,255,0.08)', color: isLight ? '#4B5160' : 'rgba(255,255,255,0.76)' }}>{tag}</span>)}
+            </div>
+          )}
+          {Boolean(tools.length || item.level || item.duration || item.examMinutes || item.passmark || pathItems) && (
+            <div className="mt-[18px] flex flex-wrap items-center gap-x-3.5 gap-y-2.5 pt-3.5 text-sm leading-5" style={{ borderTop: `1px solid ${isLight ? '#E6EAEF' : 'rgba(255,255,255,0.1)'}`, color: C.muted }}>
+              {tools.length > NAMED_TOOLS
+                ? <ToolLogos tools={tools} muted={C.muted} large />
+                : tools.map(tool => {
+                  const icon = toolIcon(tool);
+                  return <Fact key={tool} icon={icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}>{toolLabel(tool)}</Fact>;
+                })}
+              <span className={`${tools.length ? 'ml-auto' : ''} flex flex-wrap items-center gap-x-3.5 gap-y-2`}>
+                {pathItems > 0 && <Fact>{pathItems} learning item{pathItems === 1 ? '' : 's'}</Fact>}
+                {item.duration && <Fact icon={<Clock size={18} weight="duotone" aria-hidden="true" />}>{item.duration}</Fact>}
+                {item.examMinutes && <Fact icon={<Clock size={18} weight="duotone" aria-hidden="true" />}>{item.examMinutes} min exam</Fact>}
+                {item.passmark && <Fact icon={<Target size={18} weight="duotone" aria-hidden="true" />}>Pass mark {item.passmark}%</Fact>}
+                {item.level && <Fact icon={<LevelBars level={item.level} color={C.text} track={isLight ? '#CBD3DD' : 'rgba(255,255,255,0.25)'} />}>{item.level}</Fact>}
+              </span>
+            </div>
+          )}
+          <Link href={href} className="group mt-[18px] flex min-h-12 w-full items-center justify-center gap-2.5 rounded-lg text-base font-bold" style={{ background: '#3E93FF', color: '#FFFFFF' }}>
+            {action}<ArrowRight size={16} weight="bold" aria-hidden="true" className="transition-transform duration-200 group-hover:translate-x-1" />
+          </Link>
+        </div>
       </div>
     </div>
   );

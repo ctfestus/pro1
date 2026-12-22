@@ -10,9 +10,12 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LevelBars } from '@/components/CataloguePreview';
 import { useToolIcons } from '@/lib/use-tool-icons';
 
+const CARD = 'flex flex-col h-full cursor-pointer rounded-xl overflow-hidden shadow-[0_1px_2px_rgba(16,24,40,0.06),0_8px_24px_-12px_rgba(16,24,40,0.18)]';
 /** The white card these details sit in: its corners, soft shadow and lift on hover. */
 export const FRAMED_CARD =
-  'flex flex-col h-full group cursor-pointer rounded-xl overflow-hidden transition-[transform,box-shadow] duration-300 hover:-translate-y-1 shadow-[0_1px_2px_rgba(16,24,40,0.06),0_8px_24px_-12px_rgba(16,24,40,0.18)] hover:shadow-[0_2px_4px_rgba(16,24,40,0.06),0_18px_36px_-14px_rgba(16,24,40,0.28)]';
+  `${CARD} group transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_2px_4px_rgba(16,24,40,0.06),0_18px_36px_-14px_rgba(16,24,40,0.28)]`;
+/** The same card, still under the pointer, where a hover preview grows out of it (useCataloguePreview). */
+export const STILL_CARD = CARD;
 
 /** The small grey labels (tags and the "+N" after them). On a tinted card they sit on soft white. */
 function TagChip({ children, isDark, onTint }: { children: ReactNode; isDark?: boolean; onTint?: boolean }) {
