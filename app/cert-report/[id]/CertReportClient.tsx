@@ -9,7 +9,8 @@ import { useC } from '@/lib/theme';
 import type { CertReportData } from '@/lib/cert-report';
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { DISPLAY_FONT, btnClass, btnStyle, palette } from '@/components/dashboard/subscriptions/ui';
-import { ArrowSquareOut, CalendarBlank, Check, CheckCircle, LinkSimple, LinkedinLogo, SealCheck, XCircle } from '@phosphor-icons/react';
+import { LinkedInIcon } from '@/components/LinkedInIcon';
+import { ArrowSquareOut, CalendarBlank, Check, CheckCircle, LinkSimple, SealCheck, XCircle } from '@phosphor-icons/react';
 import { CARD_SHADOW, CredentialShell, usePageUrl } from '@/components/credential/PublicCredential';
 
 export default function CertReportClient({ data }: { data: CertReportData }) {
@@ -57,11 +58,11 @@ export default function CertReportClient({ data }: { data: CertReportData }) {
           <div className="flex flex-wrap gap-2">
             <a href={origin ? linkedInAddCertUrl({ name: data.certTitle, organizationName: org || undefined, issuedAt: data.issuedAt, certId: data.certId, certUrl }) : '#'}
               target="_blank" rel="noopener noreferrer" className={btnClass} style={btnStyle('sec', C)}>
-              <LinkedinLogo size={16} weight="fill" style={{ color: '#0A66C2' }}/> Add to LinkedIn
+              <LinkedInIcon className="h-4 w-4 flex-shrink-0" style={{ color: '#0A66C2' }}/> Add to LinkedIn
             </a>
             <a href={origin ? `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(reportUrl)}` : '#'}
               target="_blank" rel="noopener noreferrer" className={btnClass} style={btnStyle('sec', C)}>
-              <LinkedinLogo size={16} weight="fill" style={{ color: '#0A66C2' }}/> Share a post
+              <LinkedInIcon className="h-4 w-4 flex-shrink-0" style={{ color: '#0A66C2' }}/> Share a post
             </a>
             <button type="button" onClick={copyLink} className={btnClass} style={btnStyle('sec', C)}>
               {copied ? <Check size={15} weight="bold" style={{ color: P.good }}/> : <LinkSimple size={15} weight="bold"/>}

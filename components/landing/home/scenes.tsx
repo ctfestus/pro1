@@ -8,10 +8,11 @@
 import { Fragment, createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import {
   Briefcase, Certificate, ChartBar, ChartBarHorizontal, ChartLine, ChartPieSlice, Check, CheckCircle,
-  DownloadSimple, LinkedinLogo, LinkSimple, MonitorPlay, Play, SealCheck, type Icon,
+  DownloadSimple, LinkSimple, MonitorPlay, Play, SealCheck, type Icon,
 } from '@phosphor-icons/react';
 import { CERT_H, CERT_W, ScaledCertificate } from '@/components/CertificateTemplate';
 import type { SampleCertificate } from '@/lib/certificate';
+import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useToolIcons } from '@/lib/use-tool-icons';
 
 type Css = CSSProperties;
@@ -150,7 +151,7 @@ function lessonScene(phone: boolean) {
       </div>
     );
   });
-  c.box(L, top, W, height, <div style={{ fontFamily: 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace', ...type(size, line), padding: pad(14, phone ? 14 : 20) }}>{lines}</div>, { border: `${u(1.5)} solid #D5DEE9`, borderRadius: u(10) });
+  c.box(L, top, W, height, <div style={{ fontFamily: 'var(--font-mono),"JetBrains Mono",ui-monospace,monospace', ...type(size, line), padding: pad(14, phone ? 14 : 20) }}>{lines}</div>, { border: `${u(1.5)} solid #D5DEE9`, borderRadius: u(10) });
   const y = top + height - 54, small = phone ? 14 : 16;
   const run: Place = phone ? [L + W - 262, y, 112, 42] : [L + W - 302, y, 128, 42];
   const submit: Place = phone ? [L + W - 140, y, 126, 42] : [L + W - 162, y, 146, 42];
@@ -167,12 +168,12 @@ function lessonScene(phone: boolean) {
 }
 
 // --- 2. A manager sends a chart that is hard to read, the learner fixes it and the fix passes ---
+// Sample figures, close enough together that a pie hides their order and bars show it.
 const PRODUCTS: [name: string, value: number, color: string][] = [
-  ['Dynamics', 9006, '#0F766E'], ['Enterprise services', 8260, '#F59E0B'], ['LinkedIn', 19817, '#0EA5E9'], ['Microsoft 365 Commercial', 101997, '#F97316'],
-  ['Microsoft 365 Consumer', 9175, '#84CC16'], ['Other', 109, '#64748B'], ['Search advertising', 15176, '#EF4444'], ['Server products and cloud', 129425, '#2563EB'],
-  ['Windows and Devices', 17084, '#EAB308'], ['Xbox', 21790, '#22C55E'],
+  ['Advertising', 1470, '#F97316'], ['Business software', 1560, '#0EA5E9'], ['Cloud services', 1940, '#22C55E'],
+  ['Devices', 1780, '#EF4444'], ['Support plans', 1350, '#EAB308'], ['Training', 1690, '#0F766E'],
 ];
-const LARGEST = 129425;
+const LARGEST = 1940;
 const RANKED = PRODUCTS.map((_, i) => i).sort((a, b) => PRODUCTS[b][1] - PRODUCTS[a][1]);
 const SLICES = (() => {
   const total = PRODUCTS.reduce((sum, p) => sum + p[1], 0);
@@ -219,9 +220,9 @@ function briefScene(phone: boolean) {
   c.box(0, 0, phone ? 342 : 820, 52, <><Ico as={ChartBar} size={24} color="#1D4ED8" /><span>Fix the chart</span></>, { display: 'flex', alignItems: 'center', gap: u(10), padding: `0 ${u(L)}`, borderBottom: '1px solid #E8ECF1', ...type(17, 24, 700) }, enter(T, a, z, 0));
   c.box(L, phone ? 62 : 66, phone ? 310 : 520, 0, <>Revenue by Product FY26 <span style={type(phone ? 13 : 14, 22, 400, FAINT)}>$ million</span></>, type(phone ? 15 : 17, 22, 700), enter(T, a + 0.1, z));
   // The pie leaves when the chart type changes.
-  c.box(L, phone ? 104 : 98, phone ? 310 : 520, 0, <><span style={{ flex: 'none' }}><Pie size={phone ? 134 : 262} /></span><span>{phone ? <Legend size={12} line={18} /> : <Legend size={14} line={25} />}</span></>,
+  c.box(L, phone ? 104 : 98, phone ? 310 : 520, 0, <><span style={{ flex: 'none' }}><Pie size={phone ? 134 : 262} /></span><span>{phone ? <Legend size={13} line={24} /> : <Legend size={16} line={34} />}</span></>,
     { display: 'flex', alignItems: 'center', gap: u(phone ? 12 : 28) }, enter(T, a + 0.2, cType + 0.05));
-  const [rowH, barsTop, nameW, barW, size] = phone ? [20.5, 88, 144, 104, 12] : [28, 96, 184, 268, 14];
+  const [rowH, barsTop, nameW, barW, size] = phone ? [33, 94, 112, 142, 13] : [45, 102, 140, 300, 16];
   PRODUCTS.forEach(([name, value, color], i) => {
     const rank = RANKED.indexOf(i), first = rank === 0, final = first ? BLUE : '#CBD3DD';
     const sorted = `transform:translateY(${u(+((rank - i) * rowH).toFixed(1))})`;
@@ -230,7 +231,7 @@ function briefScene(phone: boolean) {
     const label = animate(T, [[0, 'opacity:0'], [cLabels + 0.1 + rank * 0.04, 'opacity:0'], [cLabels + 0.4 + rank * 0.04, 'opacity:1'], [T, 'opacity:1']]);
     c.box(L, barsTop + i * rowH, phone ? 310 : 520, rowH, <>
       <span style={{ width: u(nameW), flex: 'none', whiteSpace: 'nowrap', textAlign: 'right' }}>{name}</span>
-      <span className="hp-an" style={{ width: u(+Math.max(2, (barW * value) / LARGEST).toFixed(1)), height: u(phone ? 14 : 19), borderRadius: `0 ${pad(3, 3)} 0`, background: final, transformOrigin: 'left', flex: 'none', ...grow }} />
+      <span className="hp-an" style={{ width: u(+((barW * value) / LARGEST).toFixed(1)), height: u(phone ? 20 : 28), borderRadius: `0 ${pad(3, 3)} 0`, background: final, transformOrigin: 'left', flex: 'none', ...grow }} />
       <span className="hp-an" style={{ marginLeft: u(-3), fontWeight: first ? 700 : 500, color: INK, fontVariantNumeric: 'tabular-nums', ...label }}>{value.toLocaleString('en-US')}</span>
     </>, { opacity: 0, display: 'flex', alignItems: 'center', gap: u(phone ? 9 : 11), ...type(size, 18, 500, TEXT) }, move);
   });
@@ -268,7 +269,7 @@ function briefScene(phone: boolean) {
   </>, {}, enter(T, a + 0.45, z, 8));
   c.box(L, phone ? 482 : 398, W, 0, <>
     <span style={{ display: 'block', ...type(phone ? 13 : 14, 18, 700, FAINT) }}>Your headline</span>
-    <span className="hp-an" style={{ display: 'block', minHeight: u(phone ? 44 : 26), marginTop: u(3), ...animate(T, [[0, 'clip-path:inset(0 100% 0 0)'], [13, 'clip-path:inset(0 100% 0 0)'], [14.3, 'clip-path:inset(0 0 0 0)'], [T, 'clip-path:inset(0 0 0 0)']]) }}>Server products and cloud is the largest line, at $129.4 billion.</span>
+    <span className="hp-an" style={{ display: 'block', minHeight: u(phone ? 44 : 26), marginTop: u(3), ...animate(T, [[0, 'clip-path:inset(0 100% 0 0)'], [13, 'clip-path:inset(0 100% 0 0)'], [14.3, 'clip-path:inset(0 0 0 0)'], [T, 'clip-path:inset(0 0 0 0)']]) }}>Cloud services is the largest line, $160 million ahead of Devices.</span>
   </>, { border: `${u(1.5)} solid #D5DEE9`, borderRadius: u(10), padding: pad(9, 14), ...type(phone ? 15 : 18, phone ? 22 : 26, 700) }, enter(T, a + 0.6, z));
   const submit: Place = phone ? [L + W - 120, H - 60, 120, 44] : [L + W - 130, H - 68, 130, 46];
   c.button(T, submit, 'Submit', BLUE, '#FFFFFF', cSubmit, enter(T, a + 0.7, z), {}, 16);
@@ -280,8 +281,8 @@ function briefScene(phone: boolean) {
     <span style={{ display: 'block', ...type(phone ? 14 : 16, phone ? 20 : 24, 400, TEXT) }}>The client can now see the answer at a glance.</span>
   </span></>, { display: 'flex', alignItems: 'center', gap: u(12) }, enter(T, r));
   const bars = RANKED.map((i, rank) => (
-    <span key={i} style={{ display: 'flex', alignItems: 'center', height: u(phone ? 15 : 20) }}>
-      <span style={{ width: u(+Math.max(2, ((phone ? 118 : 330) * PRODUCTS[i][1]) / LARGEST).toFixed(1)), height: u(phone ? 10 : 14), borderRadius: `0 ${pad(2, 2)} 0`, background: rank ? '#CBD3DD' : BLUE }} />
+    <span key={i} style={{ display: 'flex', alignItems: 'center', height: u(phone ? 25 : 33) }}>
+      <span style={{ width: u(+(((phone ? 118 : 330) * PRODUCTS[i][1]) / LARGEST).toFixed(1)), height: u(phone ? 16 : 22), borderRadius: `0 ${pad(2, 2)} 0`, background: rank ? '#CBD3DD' : BLUE }} />
     </span>
   ));
   const cardW = phone ? 147 : 374;
@@ -336,7 +337,7 @@ function certificateScene(phone: boolean) {
   const [download, share, copy]: Place[] = phone ? [[rx, ry + 120, 150, 46], [rx + 160, ry + 120, 150, 46], [rx, ry + 176, 310, 46]] : [156, 216, 276].map((dy): Place => [rx, ry + dy, rw, 48]);
   const outline: Css = { border: '1px solid #D5DEE9' };
   c.button(T, download, <><Ico as={DownloadSimple} size={18} />Download</>, BLUE, '#FFFFFF', undefined, enter(T, a + 0.85));
-  c.button(T, share, <><Ico as={LinkedinLogo} weight="fill" size={20} color="#0A66C2" />{phone ? 'LinkedIn' : 'Add to LinkedIn'}</>, '#FFFFFF', INK, undefined, enter(T, a + 0.95), outline);
+  c.button(T, share, <><LinkedInIcon style={{ flex: 'none', width: u(19), height: u(19), color: '#0A66C2' }} />{phone ? 'LinkedIn' : 'Add to LinkedIn'}</>, '#FFFFFF', INK, undefined, enter(T, a + 0.95), outline);
   const cCopy = 8.6;
   const state = (icon: Icon, text: string, before: boolean, color: string) => {
     const [first, then] = before ? [1, 0] : [0, 1];

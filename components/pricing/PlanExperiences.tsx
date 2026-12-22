@@ -49,19 +49,14 @@ export function PlanExperiences({ items, title, user, hFont }: {
             </span>
             <span className="flex flex-1 flex-col gap-1.5 p-5">
               <h3 className="text-lg leading-6 font-bold" style={{ color: INK, fontFamily: hFont }}>{item.role || item.title}</h3>
-              {item.company && <span className="text-sm leading-5" style={{ color: TEXT }}>{item.company}</span>}
-              {!!item.tags?.length && <div className="mt-2"><FitTags tags={item.tags} lines={2} /></div>}
+              {item.level && <span className="flex items-center gap-[7px] text-sm leading-5" style={{ color: TEXT }}><LevelBars level={item.level} color={INK} track="#CBD3DD" />{item.level}</span>}
+              {!!item.tags?.length && <div className="mt-2"><FitTags tags={item.tags} /></div>}
               {!!item.tools?.length && (
                 <span className="mt-auto flex flex-wrap gap-x-4 gap-y-2 pt-4 text-sm leading-5" style={{ color: '#344054' }}>
                   {item.tools.slice(0, SHOWN).map(tool => {
                     const icon = toolIcon(tool);
                     return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolLabel(tool)}</span>;
                   })}
-                </span>
-              )}
-              {item.level && (
-                <span className={`${item.tools?.length ? 'mt-2' : 'mt-auto'} flex items-center gap-[7px] pt-3 text-sm leading-5`} style={{ color: TEXT, borderTop: '1px solid #E6EAEF' }}>
-                  <LevelBars level={item.level} color={INK} track="#CBD3DD" />{item.level}
                 </span>
               )}
             </span>

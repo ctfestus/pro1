@@ -18,7 +18,8 @@ export const FRAMED_CARD =
 export const STILL_CARD = CARD;
 
 /** The small grey labels (tags and the "+N" after them). On a tinted card they sit on soft white. */
-function TagChip({ children, isDark, onTint }: { children: ReactNode; isDark?: boolean; onTint?: boolean }) {
+function TagChip({ children, isDark, onTint, chip }: { children: ReactNode; isDark?: boolean; onTint?: boolean; chip?: string }) {
+  if (chip) return <span className={`flex-shrink-0 ${chip}`}>{children}</span>;
   return (
     <span className="inline-flex flex-shrink-0 items-center h-[22px] px-2 rounded-md text-[12px] font-medium whitespace-nowrap"
       style={{
@@ -31,31 +32,23 @@ function TagChip({ children, isDark, onTint }: { children: ReactNode; isDark?: b
 }
 
 /**
- * How many of the tags fit in `lines` rows of `room` px, with a "+N" chip after them when some do
- * not. Packs the chips the way the browser wraps them: left to right, a new row when the next one
- * does not fit.
+ * How many of the tags fit in `room` px, with a "+N" chip after them when some do not.
  */
-function tagsThatFit(widths: number[], moreWidth: (hidden: number) => number, room: number, lines: number, gap: number) {
-  const rows = (chips: number[]) => {
-    let count = 1, used = 0;
-    for (const w of chips) {
-      if (used && used + gap + w > room) { count++; used = w; } else used = used ? used + gap + w : w;
-    }
-    return count;
-  };
+function tagsThatFit(widths: number[], moreWidth: (hidden: number) => number, room: number, gap: number) {
   for (let n = widths.length; n >= 1; n--) {
     const chips = n === widths.length ? widths : [...widths.slice(0, n), moreWidth(widths.length - n)];
-    if (rows(chips) <= lines) return n;
+    if (chips.reduce((used, w) => used + gap + w, -gap) <= room) return n;
   }
   return 1;
 }
 
 /**
- * As many tags as fit on `lines` lines (one by default); when some do not, "+N" counts them.
+ * As many tags as fit on one line; when some do not, "+N" counts them. `chip` is the class of a
+ * page's own chips, in place of the grey ones here.
  * Measured from the card's own width, so a phone shows fewer than a desktop, and measured again
  * when the card resizes.
  */
-export function FitTags({ tags, isDark, lines = 1, onTint }: { tags: string[]; isDark?: boolean; lines?: number; onTint?: boolean }) {
+export function FitTags({ tags, isDark, onTint, chip }: { tags: string[]; isDark?: boolean; onTint?: boolean; chip?: string }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(tags.length);
@@ -67,7 +60,7 @@ export function FitTags({ tags, isDark, lines = 1, onTint }: { tags: string[]; i
       // needs is read from the very chip that would show, not guessed.
       const chips = [...measure.children].map(el => (el as HTMLElement).offsetWidth);
       const widths = chips.slice(0, tags.length);
-      setShown(tagsThatFit(widths, hidden => chips[tags.length + hidden - 1] ?? 0, row.clientWidth, lines, 6));
+      setShown(tagsThatFit(widths, hidden => chips[tags.length + hidden - 1] ?? 0, row.clientWidth, 6));
     };
     // The card resizing changes the room; the hidden row resizing (the web font arriving after the
     // first measure) changes the tags' own widths. Either one re-fits.
@@ -75,15 +68,15 @@ export function FitTags({ tags, isDark, lines = 1, onTint }: { tags: string[]; i
     obs.observe(row);
     obs.observe(measure);
     return () => obs.disconnect();
-  }, [tags, lines]);
+  }, [tags]);
   return (
-    <div ref={rowRef} className={`relative flex gap-1.5 overflow-hidden ${lines > 1 ? 'flex-wrap' : ''}`}>
-      {tags.slice(0, shown).map(tag => <TagChip key={tag} isDark={isDark} onTint={onTint}>{tag}</TagChip>)}
-      {shown < tags.length && <TagChip isDark={isDark} onTint={onTint}>+{tags.length - shown}</TagChip>}
+    <div ref={rowRef} className="relative flex gap-1.5 overflow-hidden">
+      {tags.slice(0, shown).map(tag => <TagChip key={tag} isDark={isDark} onTint={onTint} chip={chip}>{tag}</TagChip>)}
+      {shown < tags.length && <TagChip isDark={isDark} onTint={onTint} chip={chip}>+{tags.length - shown}</TagChip>}
       {/* Every tag and every possible "+N", invisible, so their widths can be read whatever is showing. */}
       <div ref={measureRef} aria-hidden="true" className="absolute left-0 top-0 invisible flex gap-1.5">
-        {tags.map(tag => <TagChip key={tag} isDark={isDark} onTint={onTint}>{tag}</TagChip>)}
-        {tags.slice(1).map((_, i) => <TagChip key={`+${i + 1}`} isDark={isDark} onTint={onTint}>+{i + 1}</TagChip>)}
+        {tags.map(tag => <TagChip key={tag} isDark={isDark} onTint={onTint} chip={chip}>{tag}</TagChip>)}
+        {tags.slice(1).map((_, i) => <TagChip key={`+${i + 1}`} isDark={isDark} onTint={onTint} chip={chip}>+{i + 1}</TagChip>)}
       </div>
     </div>
   );

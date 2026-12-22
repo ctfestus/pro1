@@ -7,6 +7,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { useTenant } from '@/components/TenantProvider';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
@@ -16,7 +17,7 @@ import { FRAMED_CARD } from '@/components/CardMeta';
 import { DISPLAY_FONT, btnClass, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
 import { DepthBar, LearningCardsSkeleton } from '@/components/student/learning-card';
 import {
-  ArrowClockwise, Certificate, MonitorPlay, ChartBar, DownloadSimple, Fire, LinkedinLogo, LockSimple, Medal, Trophy, UsersThree,
+  ArrowClockwise, Certificate, MonitorPlay, ChartBar, DownloadSimple, Fire, LockSimple, Medal, Trophy, UsersThree,
 } from '@phosphor-icons/react';
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 
@@ -59,7 +60,7 @@ function Panel({ title, aside, children, C }: { title: string; aside?: React.Rea
 function LinkedInButton({ href, C, small }: { href: string; C: typeof LIGHT_C; small?: boolean }) {
   return (
     <a href={href} target="_blank" rel="noreferrer" className={small ? btnSmClass : btnClass} style={btnStyle('sec', C)}>
-      <LinkedinLogo size={small ? 14 : 16} weight="fill" style={{ color: '#0A66C2' }}/> Add to LinkedIn
+      <LinkedInIcon className={`${small ? 'h-3.5 w-3.5' : 'h-4 w-4'} flex-shrink-0`} style={{ color: '#0A66C2' }}/> Add to LinkedIn
     </a>
   );
 }
