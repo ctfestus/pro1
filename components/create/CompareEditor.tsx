@@ -174,7 +174,7 @@ export function CompareEditor({ q, onUpdate, tablesField, tables }: CompareEdito
               <CompareBar kind={kind} dark={dark} name={compareCardName(kind, i, q.codeLanguage)}>
                 <button type="button" onClick={() => onUpdate({ correctAnswer: card.id })} aria-pressed={right}
                   className="inline-flex h-8 items-center gap-2 rounded-lg px-2.5 text-[12px] font-semibold"
-                  style={{ background: dark ? '#1E1F26' : '#ffffff', color: right ? (dark ? '#34d399' : '#047857') : (dark ? '#A8B5C2' : '#555555') }}>
+                  style={{ background: dark ? '#1E1F26' : '#ffffff', color: right ? (dark ? '#34d399' : '#059669') : (dark ? '#A8B5C2' : '#555555') }}>
                   <span className="flex h-4 w-4 items-center justify-center rounded-full" style={{ border: '2px solid currentColor' }}>
                     {right && <span className="h-2 w-2 rounded-full" style={{ background: 'currentColor' }} />}
                   </span>
