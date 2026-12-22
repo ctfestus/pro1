@@ -259,6 +259,9 @@ function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
   const end = offerEndsAt(picked, now);
   const includes = INCLUDES.filter(item => promotion.coverage[item.kind] > 0);
   const badge = promotionHeading(promotion.label, 'Limited offer');
+  // Named for one length only when it is the only one on that offer: a promotion on the whole plan
+  // read "off the monthly plan", as if yearly were not included.
+  const wholePlan = prices.every(price => percentOff(price) === promotion.percentOff);
   const tone = dark
     ? { offer: '#fb923c', saveBg: 'rgba(22,163,74,0.18)', saveText: '#4ade80', selectedBg: 'rgba(62,147,255,0.10)', idle: 'rgba(255,255,255,0.08)', dot: '#4a4c57' }
     : { offer: '#c2410c', saveBg: '#DCFCE7', saveText: '#15803d', selectedBg: 'rgba(62,147,255,0.06)', idle: 'rgba(16,24,40,0.10)', dot: '#C9D0DA' };
@@ -289,11 +292,11 @@ function OfferBody({ promotion, signedIn, paystackEnabled, onClose }: {
         </span>
         <h2 id="discount-popup-title" className="mt-6 text-[30px] font-black leading-[1.1] tracking-[-0.02em] md:text-[40px]"
           style={{ color: C.text, fontFamily: 'var(--font-display), sans-serif', textWrap: 'balance' }}>
-          Upgrade to {promotion.planName} for less
+          Upgrade to {promotion.planName} and save {promotion.percentOff}%
         </h2>
         <p className="mt-4 flex items-center gap-2 text-[15px] font-bold" style={{ color: tone.offer }}>
           <Tag size={18} className="shrink-0" />
-          {badge}: {promotion.percentOff}% off the {lengthAdjective(promotion.durationMonths)} plan
+          {badge}: {promotion.percentOff}% off {wholePlan ? promotion.planName : `the ${lengthAdjective(promotion.durationMonths)} plan`}
         </p>
         {includes.length > 0 && (
           <ul className="mt-8 flex flex-col gap-4 pt-7" style={{ borderTop: `1px solid ${C.divider}` }}>
