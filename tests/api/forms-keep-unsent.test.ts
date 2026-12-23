@@ -46,7 +46,7 @@ describe('PUT /api/forms keeps settings that were not sent', () => {
   it('changes only the course settings in the request', async () => {
     const update = await save({ id: 'x1', title: 'New title', config: { isCourse: true, passmark: 70 } });
     expect(update).toEqual({
-      title: 'New title', passmark: 70, status: 'draft', cohort_ids: [], available_to_everyone: false,
+      title: 'New title', passmark: 70, status: 'draft', cohort_ids: [], available_to_everyone: false, free_until: null,
     });
   });
 

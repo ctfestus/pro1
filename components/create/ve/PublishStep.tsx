@@ -5,17 +5,20 @@
 
 import React from 'react';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
+import { FreeUntilField } from '@/components/FreeUntilField';
 import { palette } from '@/components/dashboard/subscriptions/ui';
 import { SwitchRow, TickList } from '@/components/create/EditorKit';
 import { type ThemeColors } from '@/lib/theme';
 import { contentPath } from '@/lib/content-link';
 
-export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToEveryone, cohorts, selectedCohorts, setSelectedCohorts, experienceId, deadlineDays, setDeadlineDays, slug, setSlug }: {
+export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToEveryone, freeUntil, setFreeUntil, cohorts, selectedCohorts, setSelectedCohorts, experienceId, deadlineDays, setDeadlineDays, slug, setSlug }: {
   C: ThemeColors;
   card: React.CSSProperties;
   inp: React.CSSProperties;
   availableToEveryone: boolean;
   setAvailableToEveryone: (on: boolean) => void;
+  freeUntil: string;
+  setFreeUntil: (day: string) => void;
   cohorts: { id: string; name: string }[];
   selectedCohorts: string[];
   setSelectedCohorts: React.Dispatch<React.SetStateAction<string[]>>;
@@ -26,30 +29,26 @@ export function PublishStep({ C, card, inp, availableToEveryone, setAvailableToE
   setSlug: (slug: string) => void;
 }) {
   const P = palette(C);
+  // Only the bootcamp cohorts listed here; a plan's own cohort is managed by the plan picker.
+  const listedCohortCount = selectedCohorts.filter(id => cohorts.some(c => c.id === id)).length;
   return (
     <div className="space-y-4">
 
                     {/* Target Audience card */}
                     <div style={card} className="p-5 space-y-3">
-                      <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold" style={{ color: C.text }}>Who can take it</h3><span className="text-xs" style={{ color: C.muted }}>{availableToEveryone ? 'Everyone' : `${selectedCohorts.length} cohort${selectedCohorts.length === 1 ? '' : 's'}`}</span></div>
-                      <SwitchRow C={C} title="Available to everyone" on={availableToEveryone} onChange={setAvailableToEveryone}
-                        sub="Anyone with an account can open it, including learners not in a cohort. Cohort choices are set aside while this is on." />
+                      <div className="flex items-center justify-between gap-2"><h3 className="text-base font-semibold" style={{ color: C.text }}>Who can take it</h3><span className="text-xs" style={{ color: C.muted }}>{availableToEveryone ? 'Everyone' : `${listedCohortCount} cohort${listedCohortCount === 1 ? '' : 's'}`}</span></div>
+                      <SwitchRow C={C} title="Available to everyone" on={availableToEveryone} onChange={on => { setAvailableToEveryone(on); if (!on) setFreeUntil(''); }}
+                        sub="Anyone with an account can open it, including learners not in a cohort. Cohorts and plans keep their access when this is turned off." />
+                      {availableToEveryone && <FreeUntilField value={freeUntil} onChange={setFreeUntil} C={C} />}
                       {cohorts.length === 0
                         ? <p className="text-sm" style={{ color: C.muted }}>No bootcamp cohorts yet.</p>
-                        : <div style={availableToEveryone ? { opacity: 0.45, pointerEvents: 'none' } : undefined} aria-hidden={availableToEveryone}>
-                            <TickList C={C} items={cohorts} selected={selectedCohorts}
-                              onToggle={id => setSelectedCohorts(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])} />
-                          </div>}
+                        : <TickList C={C} items={cohorts} selected={selectedCohorts}
+                            onToggle={id => setSelectedCohorts(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])} />}
                     </div>
 
                     {/* Subscription plans card */}
                     <div style={card} className="p-5">
-                      <PlanAccessPicker
-                        contentTable="virtual_experiences"
-                        contentId={experienceId}
-                        availableToEveryone={availableToEveryone}
-                        onPublicAccessClosed={() => setAvailableToEveryone(false)}
-                      />
+                      <PlanAccessPicker contentTable="virtual_experiences" contentId={experienceId} />
                     </div>
 
                     {/* Deadline card */}

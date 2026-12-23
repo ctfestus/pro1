@@ -69,7 +69,8 @@ export function PaymentsTab({
               {sweepHeartbeat.lastSuccessAt
                 ? `Last completed ${Math.round(sweepHeartbeat.staleHours)} hours ago. `
                 : 'It has never completed on this environment. '}
-              Expired subscriptions keep their access until it runs. Check the hourly
+              Expired subscriptions keep their access, and ended free promotions stay free, until it
+              runs. Check the hourly
               schedule for /api/cron/subscription-expiry-sweep in the Upstash console.
             </p>
           </div>

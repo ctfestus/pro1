@@ -21,6 +21,8 @@ import { courseProgressPct } from '@/lib/course-progress';
 import { veProgressPct } from '@/lib/ve-completion';
 import { normalizeTracks, tracksError, changedRequirements, pathTracks, chosenTrack, needsTrack, requiredItemIds, isPathComplete, validTrackId, trackLabel, coreOnlyAvailable, CORE_ONLY_TRACK } from '@/lib/learning-path-tracks';
 import { fetchAllRows } from '@/lib/fetch-all-rows';
+import { resolveFreeUntil } from '@/lib/free-promotions';
+import { editorCohortIds } from '@/lib/editor-cohorts';
 
 function adminClient() {
   return createClient(
@@ -114,12 +116,14 @@ export async function POST(req: NextRequest) {
     const user = await getInstructorUser(req);
     if (user instanceof NextResponse) return user;
 
-    const { title, description, cover_image, cover_video, badge_image_url, item_ids, cohort_ids, status, next_path_id, request_id, available_to_everyone,
+    const { title, description, cover_image, cover_video, badge_image_url, item_ids, cohort_ids, status, next_path_id, request_id, available_to_everyone, free_until,
             overview, skills, who_should_take, tools, tracks, tracks_optional } = body;
-    // Open access replaces cohort targeting rather than adding to it -- the database enforces the
-    // exclusion, so normalise here instead of failing the author on a constraint they cannot see.
+    // Open access sits on top of cohort targeting (migration 265): the cohorts are kept, so ending
+    // a free promotion leaves the path assigned exactly as before.
     const openAccess = available_to_everyone === true;
-    const targetCohorts: string[] = openAccess ? [] : (cohort_ids ?? []);
+    const targetCohorts: string[] = cohort_ids ?? [];
+    const freeUntil = resolveFreeUntil(openAccess, free_until);
+    if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
     if (!title?.trim()) return NextResponse.json({ error: 'title is required' }, { status: 400 });
     const createTracksProblem = tracksError(tracks);
     if (createTracksProblem) return NextResponse.json({ error: createTracksProblem }, { status: 400 });
@@ -150,6 +154,7 @@ export async function POST(req: NextRequest) {
       tracks_optional: tracks_optional === true,
       cohort_ids: targetCohorts,
       available_to_everyone: openAccess,
+      free_until: freeUntil.value,
       status: status ?? 'draft',
       next_path_id: next_path_id ?? null,
     }).select('id').single();
@@ -197,7 +202,7 @@ export async function POST(req: NextRequest) {
     const user = await getInstructorUser(req);
     if (user instanceof NextResponse) return user;
 
-    const { id, title, description, cover_image, cover_video, badge_image_url, item_ids, cohort_ids, status, next_path_id, available_to_everyone,
+    const { id, title, description, cover_image, cover_video, badge_image_url, item_ids, cohort_ids, status, next_path_id, available_to_everyone, free_until,
             overview, skills, who_should_take, tools, tracks, tracks_optional } = body;
     if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
     // Checked before saving: normalizeTracks would drop a bad track, silently making its items
@@ -208,7 +213,7 @@ export async function POST(req: NextRequest) {
     // Fetch previous state to detect newly published or newly added cohorts. Scoped to the owner,
     // like the write below: nothing about another instructor's path is read or revealed.
     const { data: prev, error: prevError } = await supabase.from('learning_paths')
-      .select('status, cohort_ids, item_ids, tracks, tracks_optional, updated_at')
+      .select('status, cohort_ids, item_ids, tracks, tracks_optional, available_to_everyone, free_until, updated_at')
       .eq('id', id)
       .eq('instructor_id', user.id)
       .maybeSingle();
@@ -258,13 +263,14 @@ export async function POST(req: NextRequest) {
     if (skills          !== undefined) updateData.skills          = Array.isArray(skills) ? skills : [];
     if (who_should_take !== undefined) updateData.who_should_take = Array.isArray(who_should_take) ? who_should_take : [];
     if (tools           !== undefined) updateData.tools           = Array.isArray(tools) ? tools : [];
-    if (cohort_ids      !== undefined) updateData.cohort_ids      = cohort_ids;
-    // LAST word on access, deliberately after cohort_ids above: open access and cohort targeting
-    // are mutually exclusive in the database, so a path being opened up must not also resubmit the
-    // cohorts it used to target.
-    if (available_to_everyone !== undefined) {
-      updateData.available_to_everyone = available_to_everyone === true;
-      if (available_to_everyone === true) updateData.cohort_ids = [];
+    // A plan's own cohort is kept from the stored row (lib/editor-cohorts).
+    if (cohort_ids      !== undefined) updateData.cohort_ids      = await editorCohortIds(supabase, prev.cohort_ids, cohort_ids ?? []);
+    if (available_to_everyone !== undefined || free_until !== undefined) {
+      const open = available_to_everyone !== undefined ? available_to_everyone === true : prev.available_to_everyone === true;
+      const freeUntil = resolveFreeUntil(open, free_until, prev.free_until);
+      if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
+      updateData.available_to_everyone = open;
+      updateData.free_until = freeUntil.value;
     }
     if (status          !== undefined) updateData.status          = status;
     if (next_path_id    !== undefined) updateData.next_path_id    = next_path_id ?? null;
@@ -299,12 +305,8 @@ export async function POST(req: NextRequest) {
     // Send assignment emails to cohorts that are newly added (or path just published).
     // As with create, the update remains successful when delivery is only partial.
     let notification: any = null;
-    // The cohorts this path ACTUALLY targets after the write, not the ones the request happened to
-    // carry: a path being opened to everyone targets none, and must not email the cohorts it used
-    // to belong to about an assignment it no longer has.
-    const notifyCohorts: string[] = updateData.available_to_everyone === true
-      ? []
-      : (cohort_ids ?? []);
+    // What was stored, not what the request carried: a plan cohort it no longer lists is kept.
+    const notifyCohorts: string[] = updateData.cohort_ids ?? [];
     if ((status ?? 'draft') === 'published' && notifyCohorts.length > 0) {
       const prevCohorts: string[] = prev?.cohort_ids ?? [];
       const wasPublished = prev?.status === 'published';

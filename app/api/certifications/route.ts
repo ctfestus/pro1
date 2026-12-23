@@ -7,6 +7,8 @@ import { normalizeQuestions } from '@/lib/course-schema';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { toPlainText } from '@/lib/plain-text';
 import { cloudinary, extractPublicId } from '@/lib/cloudinary-server';
+import { resolveFreeUntil } from '@/lib/free-promotions';
+import { editorCohortIds } from '@/lib/editor-cohorts';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,19 +139,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const { title, description, slug: preferredSlug, cohort_ids, available_to_everyone, status: bodyStatus } = body;
+  const { title, description, slug: preferredSlug, cohort_ids, available_to_everyone, free_until, status: bodyStatus } = body;
   const config = body.config ?? {};
   const badType = invalidExamType(config.questions) || invalidExamType(config.practiceQuestions);
   if (badType) return NextResponse.json({ error: `Unsupported question type for certifications: ${badType}` }, { status: 400 });
   const status = bodyStatus === 'draft' ? 'draft' : 'published';
+  const freeUntil = resolveFreeUntil(available_to_everyone === true, free_until);
+  if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
 
   const base = {
     user_id:     user.id,
     title:       title ?? config.title ?? 'Untitled',
     description: description ?? config.description ?? null,
     status,
-    cohort_ids:  available_to_everyone === true ? [] : (cohort_ids ?? []),
+    // Kept while it is also open to everyone: that switch sits on top of cohort access
+    // (migration 265), so ending a free promotion leaves these cohorts exactly as they were.
+    cohort_ids:  cohort_ids ?? [],
     available_to_everyone: available_to_everyone === true,
+    free_until:  freeUntil.value,
     ...toRow(config),
   };
 
@@ -186,11 +193,11 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const { id, title, description, slug: preferredSlug, cohort_ids, available_to_everyone, status: bodyStatus } = body;
+  const { id, title, description, slug: preferredSlug, cohort_ids, available_to_everyone, free_until, status: bodyStatus } = body;
   if (!id || !body.config) return NextResponse.json({ error: 'id and config are required' }, { status: 400 });
 
   const { data: existing } = await supabase
-    .from('certifications').select('id, user_id, status, cohort_ids, available_to_everyone').eq('id', id).maybeSingle();
+    .from('certifications').select('id, user_id, status, cohort_ids, available_to_everyone, free_until').eq('id', id).maybeSingle();
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   if (existing.user_id !== user.id && role !== 'admin') {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
@@ -201,17 +208,18 @@ export async function PUT(req: NextRequest) {
   if (badType) return NextResponse.json({ error: `Unsupported question type for certifications: ${badType}` }, { status: 400 });
   const status = bodyStatus === 'draft' ? 'draft' : (bodyStatus === 'published' ? 'published' : existing.status);
   const slugValue = preferredSlug?.trim() || undefined;
-  const submittedCohorts = Array.isArray(cohort_ids) && cohort_ids.length > 0;
-  const effectiveAvailableToEveryone = submittedCohorts
-    ? false
-    : (available_to_everyone ?? existing.available_to_everyone ?? false);
+  const effectiveAvailableToEveryone = (available_to_everyone ?? existing.available_to_everyone ?? false) === true;
+  const freeUntil = resolveFreeUntil(effectiveAvailableToEveryone, free_until, existing.free_until);
+  if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
 
   const payload: any = {
     title:       title ?? config.title ?? 'Untitled',
     description: description ?? config.description ?? null,
     status,
-    cohort_ids:  effectiveAvailableToEveryone ? [] : (cohort_ids ?? existing.cohort_ids ?? []),
+    // A plan's own cohort is kept from the stored row (lib/editor-cohorts).
+    cohort_ids:  Array.isArray(cohort_ids) ? await editorCohortIds(supabase, existing.cohort_ids, cohort_ids) : (existing.cohort_ids ?? []),
     available_to_everyone: effectiveAvailableToEveryone,
+    free_until:  freeUntil.value,
     ...toRow(config),
     ...(slugValue ? { slug: slugValue } : {}),
   };

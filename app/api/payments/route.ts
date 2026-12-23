@@ -280,16 +280,12 @@ export async function GET(req: NextRequest) {
       // Scoped the same way every other subscription read is: someone who manages a subset of
       // plans is told about that subset, not about every plan on the platform.
       if (planIds) query = query.in('plan_id', planIds);
-      // The content's own eligibility comes back with it. The editors store status and the
-      // open-to-everyone flag in seven different shapes, and passing them in from each one would
-      // put the same rule in seven places for the server to overrule anyway.
-      // All four content tables carry available_to_everyone. Reading it for only two left the
-      // picker blind for the other two, so it never offered to close open access and the
-      // request was refused instead.
-      const eligibilityCols = 'status, available_to_everyone';
+      // The content's own status comes back with it. The editors store it in seven different
+      // shapes, and passing it in from each one would put the same rule in seven places for the
+      // server to overrule anyway.
       const [{ data, error }, { data: content, error: contentError }] = await Promise.all([
         query,
-        db.from(contentTable).select(eligibilityCols).eq('id', contentId).maybeSingle(),
+        db.from(contentTable).select('status').eq('id', contentId).maybeSingle(),
       ]);
       if (error) throw error;
       if (contentError) throw contentError;
@@ -297,7 +293,6 @@ export async function GET(req: NextRequest) {
         planIds: (data ?? []).map(row => row.plan_id),
         notifiedPlanIds: (data ?? []).filter(row => row.notified_at).map(row => row.plan_id),
         contentStatus: (content as any)?.status ?? null,
-        availableToEveryone: (content as any)?.available_to_everyone ?? null,
       });
     } catch (err: any) {
       return NextResponse.json({ error: err.message ?? 'Failed to load plans for this content' }, { status: 500 });

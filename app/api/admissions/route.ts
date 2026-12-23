@@ -14,14 +14,6 @@ export const dynamic = 'force-dynamic';
 // everything inside it. The path's own cohort_assignments row (migration 224) is kept by a
 // trigger on learning_paths, so no bookkeeping upsert is done for paths here -- same as
 // POST /api/cohort-content-assignment.
-/** What to call each type in a message a person reads. */
-const CONTENT_LABEL: Record<string, string> = {
-  courses: 'course',
-  virtual_experiences: 'virtual experience',
-  certifications: 'certification',
-  learning_paths: 'learning path',
-};
-
 // Every notify here is the plan case: content became available because someone subscribes,
 // not because an instructor set it. Passing 'plan' is what stops these emails telling a paying
 // learner they have been enrolled in something.
@@ -32,7 +24,7 @@ const SUBSCRIPTION_PLAN_CONTENT: Record<string, {
   notify: (db: ReturnType<typeof adminClient>, content: any, cohortId: string) => Promise<void>;
 }> = {
   courses: {
-    selectCols: 'id, title, slug, status, cohort_ids, available_to_everyone, user_id',
+    selectCols: 'id, title, slug, status, cohort_ids, user_id',
     ownerCol: 'user_id',
     caContentType: 'course',
     notify: async (db, content, cohortId) => {
@@ -41,7 +33,7 @@ const SUBSCRIPTION_PLAN_CONTENT: Record<string, {
     },
   },
   virtual_experiences: {
-    selectCols: 'id, title, slug, status, cohort_ids, available_to_everyone, user_id',
+    selectCols: 'id, title, slug, status, cohort_ids, user_id',
     ownerCol: 'user_id',
     caContentType: 'virtual_experience',
     notify: async (db, content, cohortId) => {
@@ -50,9 +42,7 @@ const SUBSCRIPTION_PLAN_CONTENT: Record<string, {
     },
   },
   certifications: {
-    // available_to_everyone is read by the open-access guard below; without it here the
-    // guard silently never fires.
-    selectCols: 'id, title, slug, status, cohort_ids, available_to_everyone, user_id',
+    selectCols: 'id, title, slug, status, cohort_ids, user_id',
     ownerCol: 'user_id',
     caContentType: 'certification',
     notify: async (db, content, cohortId) => {
@@ -61,7 +51,7 @@ const SUBSCRIPTION_PLAN_CONTENT: Record<string, {
     },
   },
   learning_paths: {
-    selectCols: 'id, title, description, item_ids, status, cohort_ids, available_to_everyone, instructor_id',
+    selectCols: 'id, title, description, item_ids, status, cohort_ids, instructor_id',
     ownerCol: 'instructor_id',
     caContentType: null,
     notify: async (db, content, cohortId) => {
@@ -248,36 +238,19 @@ export async function POST(req: NextRequest) {
       if (adding && (content as any).status !== 'published') {
         return NextResponse.json({ error: 'Only published content can be added.' }, { status: 400 });
       }
-      // Open to everyone and sold in a plan are contradictory: a plan grants access by tagging
-      // the content with its cohort, and open access ignores cohorts entirely. The author can
-      // resolve that from the editor now, but only by asking -- clearing it quietly would take
-      // the content away from every learner relying on the open flag, part-way through included.
-      // Every one of the four types carries this flag, and every one carries a CHECK that a
-      // public item holds no cohorts. A plan grants access by adding its cohort, so attaching
-      // public content is not merely contradictory -- the tag update fails at the database,
-      // after the coverage row is already written.
-      if (adding && (content as any).available_to_everyone === true) {
-        if (body.clearPublicAccess !== true) {
-          return NextResponse.json({
-            error: `This ${CONTENT_LABEL[contentTable] ?? 'content'} is already available to everyone. Restrict it to a cohort first, then add it to the subscription plan.`,
-            code: 'needs_private',
-          }, { status: 400 });
-        }
-        // Acted on inside the transaction below, so a later failure cannot leave the content
-        // closed to its learners while never joining the plan.
-      }
-
-      // One transaction for all four writes: closing open access, the coverage row, the cohort
-      // tag that actually grants access, and the assignment bookkeeping. As separate calls, a
-      // failure part-way left the earlier ones standing -- and the tag genuinely does fail for
-      // open content, because every content table forbids a public item holding cohorts.
+      // Content open to everyone can be in a plan too: open access sits on top of the plan's cohort
+      // tag (migration 265), so subscribers keep it once a free promotion ends. p_clear_public is
+      // left over from when the two could not be combined, and is always false.
+      //
+      // One transaction for the coverage row, the cohort tag that actually grants access, and the
+      // assignment bookkeeping, so a failure part-way leaves none of them standing.
       const { error: applyError } = await db.rpc('set_subscription_plan_content', {
         p_plan_id: plan.id,
         p_content_table: contentTable,
         p_content_id: contentId,
         p_actor_id: auth.user.id,
         p_add: adding,
-        p_clear_public: adding && body.clearPublicAccess === true,
+        p_clear_public: false,
         p_ca_content_type: contentConfig.caContentType,
       });
       if (applyError) throw applyError;

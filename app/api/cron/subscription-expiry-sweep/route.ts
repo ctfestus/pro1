@@ -1,6 +1,6 @@
 /**
- * Hourly subscription maintenance: expire lapsed subscriptions, warn learners whose access
- * ends soon, then retry any subscription email whose delivery failed after the record was
+ * Hourly subscription maintenance: expire lapsed subscriptions, end free promotions whose last
+ * day has passed, warn learners whose access ends soon, then retry any subscription email whose delivery failed after the record was
  * already committed.
  * QStash schedule: 0 * * * * POST /api/cron/subscription-expiry-sweep
  */
@@ -16,6 +16,8 @@ import { reconcileStalePaystackTransactions } from '@/lib/paystack-subscriptions
 import { verifyQStashRequest } from '@/lib/qstash';
 import { sweepBookPurchases } from '@/lib/books/purchases';
 import { resumeStalledAnnouncements } from '@/lib/books/announce';
+import { endFreePromotions } from '@/lib/free-promotions';
+import { revalidatePricingPage } from '@/lib/revalidate-pricing';
 
 export const dynamic = 'force-dynamic';
 // Every send is a network round trip, so a backlog can outlast the default serverless
@@ -90,6 +92,14 @@ export async function POST(req: NextRequest) {
       console.error('[cron/subscription-expiry-sweep]', candidate.id, err);
     }
   }
+
+  // Free promotions, next to subscription expiry because both take access away on a date. Every
+  // table is tried; any failure fails the run (and skips the heartbeat) so it is retried next hour.
+  const promotions = await endFreePromotions(db);
+  const promotionsEnded = promotions.ended;
+  const promotionsFailed = promotions.failures.length > 0;
+  if (promotionsEnded) revalidatePricingPage();
+  if (promotionsFailed) console.error('[cron/subscription-expiry-sweep] free promotions', promotions.failures);
 
   // A learner whose payment committed but whose email failed is otherwise never told:
   // approval removes the item from the instructor's queue, and the email runs after the
@@ -284,12 +294,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const sweepSucceeded = expiryPassCompleted && failed === 0;
+  const sweepSucceeded = expiryPassCompleted && failed === 0 && !promotionsFailed;
   if (sweepSucceeded) {
     const { error: heartbeatError } = await db.from('cron_heartbeats').upsert({
       job_name: 'subscription-expiry-sweep',
       last_success_at: new Date().toISOString(),
-      last_summary: { expired, failed, paystackEventsRetried, paystackTransactionsReconciled, paystackRecoverySkipped },
+      last_summary: { expired, failed, promotionsEnded, paystackEventsRetried, paystackTransactionsReconciled, paystackRecoverySkipped },
     }, { onConflict: 'job_name' });
     if (heartbeatError) console.error('[cron/subscription-expiry-sweep] heartbeat', heartbeatError);
   }
@@ -302,6 +312,7 @@ export async function POST(req: NextRequest) {
     expired,
     skipped,
     failed,
+    promotionsEnded,
     emailsRetried,
     emailRetriesFailed,
     requestEmailsRetried,

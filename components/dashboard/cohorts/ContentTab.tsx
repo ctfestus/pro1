@@ -8,7 +8,6 @@ import type { ThemeColors } from '@/lib/theme';
 import { accessToken } from '../subscriptions/api';
 import { Switch } from '../subscriptions/PlanForm';
 import { Card, Pill, palette } from '../subscriptions/ui';
-import { ConfirmModal } from './CohortModals';
 import { SearchBox } from './StudentsTab';
 import { CONTENT_TYPES, type ContentType } from './shared';
 
@@ -26,13 +25,12 @@ export function ContentTab({ cohort, items, onChanged, notify, C }: {
   const [search, setSearch] = useState('');
   const [type, setType] = useState<'all' | ContentType>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [ask, setAsk] = useState<{ item: ContentItem; question: string } | null>(null);
   const term = search.trim().toLowerCase();
   const shown = items.filter((i) => (type === 'all' || i._type === type) && (!term || (i.title ?? '').toLowerCase().includes(term)));
   const inCohort = (i: ContentItem) => Array.isArray(i.cohort_ids) && i.cohort_ids.includes(cohort.id);
   const assigned = items.filter(inCohort).length;
 
-  async function toggle(item: ContentItem, confirmRestriction = false) {
+  async function toggle(item: ContentItem) {
     const already = inCohort(item);
     const table = CONTENT_TYPES[item._type].table;
     setBusyId(item.id);
@@ -40,15 +38,13 @@ export function ContentTab({ cohort, items, onChanged, notify, C }: {
       const res = await fetch('/api/cohort-content-assignment', {
         method: already ? 'DELETE' : 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await accessToken()}` },
-        body: JSON.stringify({ contentId: item.id, contentTable: table, cohortId: cohort.id, confirmRestriction }),
+        body: JSON.stringify({ contentId: item.id, contentTable: table, cohortId: cohort.id }),
       });
       const json = await res.json().catch(() => ({}));
-      // The server asks first when adding a course to a cohort would take it away from everyone else.
-      if (res.status === 409 && json.requiresConfirmation) { setAsk({ item, question: json.error }); return; }
       if (!res.ok) { notify(false, json.error || (already ? 'Failed to remove from cohort.' : 'Failed to add to cohort.')); return; }
       const ids = item.cohort_ids ?? [];
       const next = already ? ids.filter((id) => id !== cohort.id) : Array.isArray(json.cohortIds) ? json.cohortIds : [...ids, cohort.id];
-      onChanged(item, { cohort_ids: next, ...(table === 'courses' && !already ? { available_to_everyone: false } : {}) });
+      onChanged(item, { cohort_ids: next });
       if (json.notifyError) notify(false, json.notifyError);
       else notify(true, `${item.title || 'Untitled'} ${already ? 'removed from' : 'added to'} ${cohort.name}`);
     } catch {
@@ -101,17 +97,6 @@ export function ContentTab({ cohort, items, onChanged, notify, C }: {
       </Card>
       {items.length > 0 && (
         <p className="text-xs" style={{ color: C.muted }}>{assigned} of {items.length} in this cohort. Switching one on gives every learner in the cohort access straight away.</p>
-      )}
-      {ask && (
-        <ConfirmModal
-          title="Limit this course to cohorts?"
-          eyebrow={ask.item.title}
-          body={ask.question}
-          action="Add to cohort"
-          onClose={() => setAsk(null)}
-          onConfirm={() => { const item = ask.item; setAsk(null); toggle(item, true); }}
-          C={C}
-        />
       )}
     </div>
   );

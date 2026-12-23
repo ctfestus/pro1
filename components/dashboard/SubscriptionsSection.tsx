@@ -29,7 +29,7 @@ import type { PlanSummary, SubsTab } from "@/components/dashboard/subscriptions/
 import {
   DISPLAY_FONT, btnClass, btnStyle, daysRemaining, isLive, money, palette, pastDeadline, shortDate, subscriberBucket,
 } from "@/components/dashboard/subscriptions/ui";
-import { runPlanContentChanges, useClosePublicAsk } from "@/components/dashboard/subscriptions/planContent";
+import { runPlanContentChanges } from "@/components/dashboard/subscriptions/planContent";
 
 type Position = { top: number; right: number };
 
@@ -76,7 +76,6 @@ export function SubscriptionsSection({ C: theme }: { C: ThemeColors }) {
   const [historySub, setHistorySub] = useState<any>(null);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editPlan, setEditPlan] = useState<any>(null);
-  const { askToClosePublic, dialog: closePublicDialog } = useClosePublicAsk(C);
 
   async function loadPlanContent(id: string) {
     const ticket = ++planContentTicket.current;
@@ -132,9 +131,7 @@ export function SubscriptionsSection({ C: theme }: { C: ThemeColors }) {
       CONTENT_TYPES.map((type) =>
         supabase
           .from(type.value)
-          // available_to_everyone comes too. Without it this screen cannot tell which items are
-          // open to everyone, so it could not warn before closing that, and could not ask.
-          .select("id,title,available_to_everyone")
+          .select("id,title")
           .eq("status", "published")
           .order("title"),
       ),
@@ -302,15 +299,13 @@ export function SubscriptionsSection({ C: theme }: { C: ThemeColors }) {
       const result = await runPlanContentChanges([
         ...selectedContentKeys.filter((key) => !current.has(key)).map((key) => toChange(key, true)),
         ...[...current].filter((key) => !desired.has(key)).map((key) => toChange(key, false)),
-      ], contentOptions, askToClosePublic);
-      // Cancelled at the confirmation. Nothing was sent, so say nothing happened.
-      if (!result) return;
+      ]);
 
       // Re-read before reporting. Each change was its own request, so the stored answer is the
       // only honest account of where this plan ended up.
       await loadPlanContent(selectedPlan.id);
       const message = describePlanContentResult(result.summary, result.total);
-      if (result.summary.failed.length || result.summary.needsPrivate.length) throw new Error(message);
+      if (result.summary.failed.length) throw new Error(message);
       return result.summary.warnings.length ? `${message} Some learners could not be emailed.` : "Plan content updated for every subscriber.";
     });
   };
@@ -617,7 +612,6 @@ export function SubscriptionsSection({ C: theme }: { C: ThemeColors }) {
         <PlanBuilderModal
           contentOptions={contentOptions}
           currency={currency}
-          askToClosePublic={askToClosePublic}
           onClose={() => setBuilderOpen(false)}
           onChanged={(planId) => load(planId)}
           onSaved={(message, planId) => { setBuilderOpen(false); finished(message, planId); }}
@@ -633,7 +627,6 @@ export function SubscriptionsSection({ C: theme }: { C: ThemeColors }) {
           C={C}
         />
       )}
-      {closePublicDialog}
     </div>
   );
 }

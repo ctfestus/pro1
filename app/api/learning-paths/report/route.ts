@@ -104,7 +104,8 @@ export async function GET(req: NextRequest) {
       ]);
       for (const a of discovered.flat()) if (a.student_id) activityIds.add(a.student_id);
     }
-    if (!path.available_to_everyone) {
+    {
+      // A free path keeps its cohorts (migration 265), so this applies whether or not it is free.
       // Expiry clears students.cohort_id, and a subscriber who lapsed mid-item may have attempts but
       // no stored progress row. Their subscription still names the plan cohort, so find them there.
       // Lapsed subscribers with nothing done are dropped once progress is known, below.

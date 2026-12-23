@@ -6,6 +6,7 @@
 import { useEffect, useState, type ElementType, type ReactNode } from 'react';
 import { DotsThree } from '@phosphor-icons/react';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
+import { formatDateKey } from '@/components/DatePicker';
 import { supabase } from '@/lib/supabase';
 import type { ThemeColors } from '@/lib/theme';
 import { FloatingMenu, menuPosition, type MenuItem, type MenuPosition } from '@/components/dashboard/subscriptions/Menus';
@@ -44,7 +45,7 @@ export function useReach(contentTable: 'courses' | 'virtual_experiences' | 'cert
 
 /** Every way learners reach an item: "Free" when open to everyone, else cohorts, plans and paths. */
 export function audience(item: any, reach: Reach | null) {
-  if (item.available_to_everyone) return 'Free';
+  if (item.available_to_everyone) return item.free_until ? `Free until ${formatDateKey(item.free_until)}` : 'Free';
   const parts = [
     item.cohort_ids?.length ? plural(item.cohort_ids.length, 'cohort') : '',
     reach?.plans[item.id] ? plural(reach.plans[item.id], 'plan') : '',

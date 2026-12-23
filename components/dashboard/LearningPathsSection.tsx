@@ -15,6 +15,7 @@ import { toPlainText } from '@/lib/plain-text';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { ImageLibrary } from '@/components/ImageLibrary';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
+import { FreeUntilField } from '@/components/FreeUntilField';
 import { DARK_C, type ThemeColors } from '@/lib/theme';
 import { LearningPathReport, SectionHead } from '@/components/dashboard/LearningPathReport';
 import type { PathTrack } from '@/lib/learning-path-tracks';
@@ -352,6 +353,8 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
     const selectedIds: string[]    = editing.item_ids ?? [];
     const tracks: PathTrack[]      = Array.isArray(editing.tracks) ? editing.tracks : [];
     const selectedCohorts: string[] = editing.cohort_ids ?? [];
+    // Only the bootcamp cohorts listed here; a plan's own cohort is managed by the plan picker.
+    const listedCohortCount = selectedCohorts.filter(id => cohorts.some((c: any) => c.id === id)).length;
     const openToEveryone: boolean = editing.available_to_everyone === true;
     // The header shows the saved status, not the choice in the Audience tab that has not been saved yet.
     const savedStatus = editingBaseline.current ? JSON.parse(editingBaseline.current).status : 'draft';
@@ -369,7 +372,7 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-2 text-sm" style={{ color: C.muted }}>
               {savedStatus === 'published' ? <Pill tone="good" dot C={C}>Published</Pill> : <Pill tone="warn" C={C}>Draft</Pill>}
               <span>{plural(selectedIds.length, 'item')}</span>
-              <span>{openToEveryone ? 'Everyone' : plural(selectedCohorts.length, 'cohort')}</span>
+              <span>{openToEveryone ? 'Everyone' : plural(listedCohortCount, 'cohort')}</span>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">{actions}</div>
@@ -710,21 +713,27 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
 
         {lpSection === 'audience' && (
           <Card C={C} className="overflow-hidden">
-            <Sect C={C} title="Who gets this path" aside={openToEveryone ? 'Everyone' : plural(selectedCohorts.length, 'cohort')} first>
+            <Sect C={C} title="Who gets this path" aside={openToEveryone ? 'Everyone' : plural(listedCohortCount, 'cohort')} first>
               <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold" style={{ color: C.text }}>Available to everyone</p>
-                  <p className="text-xs" style={{ color: C.muted }}>Anyone with an account can open the path and what is in it, including learners with no cohort. Cohort choices are set aside while this is on.</p>
+                  <p className="text-xs" style={{ color: C.muted }}>Anyone with an account can open the path and what is in it, including learners with no cohort. Cohorts and plans keep their access when this is turned off.</p>
                 </div>
                 <Switch on={openToEveryone} label="Available to everyone" C={C}
-                  onChange={on => setEditing((prev: any) => ({ ...prev, available_to_everyone: on, cohort_ids: on ? [] : (prev.cohort_ids ?? []) }))}/>
+                  onChange={on => setEditing((prev: any) => ({ ...prev, available_to_everyone: on, free_until: on ? (prev.free_until ?? null) : null }))}/>
               </div>
+              {openToEveryone && (
+                <div className="mt-4">
+                  <FreeUntilField value={editing.free_until ?? ''} C={C}
+                    onChange={day => setEditing((prev: any) => ({ ...prev, free_until: day || null }))}/>
+                </div>
+              )}
             </Sect>
             <Sect C={C} title="Cohorts">
               {cohorts.length === 0 ? (
                 <p className="text-sm" style={{ color: C.muted }}>No bootcamp cohorts yet. Create a cohort to assign this path.</p>
               ) : (
-                <div style={openToEveryone ? { opacity: 0.45, pointerEvents: 'none' } : undefined} aria-hidden={openToEveryone}>
+                <div>
                   {cohorts.map((cohort: any, i: number) => {
                     const on = selectedCohorts.includes(cohort.id);
                     return (
@@ -738,8 +747,7 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
               )}
             </Sect>
             <div className="p-5" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <PlanAccessPicker contentTable="learning_paths" contentId={editing.id} availableToEveryone={editing.available_to_everyone}
-                onPublicAccessClosed={() => setEditing((prev: any) => ({ ...prev, available_to_everyone: false }))}/>
+              <PlanAccessPicker contentTable="learning_paths" contentId={editing.id}/>
             </div>
             <Sect C={C} title="Status">
               <div className="grid gap-3 sm:grid-cols-2">
