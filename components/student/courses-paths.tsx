@@ -24,6 +24,7 @@ import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { courseProgressCounts, courseProgressPct } from '@/lib/course-progress';
 import { enrollLabel } from '@/lib/unlock-pricing';
 import { CORE_ONLY_TRACK } from '@/lib/learning-path-tracks';
+import { useFreeAccess } from '@/lib/use-free-access';
 import { LearningCard, LearningCardsSkeleton, deadlineTag, matchesStatus, progressStatus, type LearningStatusFilter } from '@/components/student/learning-card';
 import { EmptyState, ProgressBar, stripSqlSolutions } from '@/components/student/shared';
 
@@ -37,8 +38,8 @@ function courseCover(c: any): string | null {
   return c.config?.coverImage ?? c.form?.config?.coverImage ?? c.form?.cover_image ?? null;
 }
 
-function CourseCard({ course, deadline, C, onDetails }: {
-  course: any; deadline?: Date | null; C: typeof LIGHT_C; onDetails: () => void;
+function CourseCard({ course, deadline, freeUntil, C, onDetails }: {
+  course: any; deadline?: Date | null; freeUntil?: string | null; C: typeof LIGHT_C; onDetails: () => void;
 }) {
   const questions = course.form?.questions ?? course.config?.questions ?? course.form?.config?.questions ?? [];
   const completed = !!course.completed_at;
@@ -61,6 +62,7 @@ function CourseCard({ course, deadline, C, onDetails }: {
       fallbackLogo={icon}
       category={category}
       tag={deadlineTag(deadline, completed)}
+      freeUntil={freeUntil}
       title={course.form?.title ?? 'Untitled course'}
       byline={partner ? (
         <span className="inline-flex items-center gap-2">
@@ -459,6 +461,7 @@ function PathPageSkeleton({ C }: { C: typeof LIGHT_C }) {
 }
 
 function LearningPathGrid({ paths, C, onOpen }: { paths: any[]; C: typeof LIGHT_C; onOpen: (id: string) => void }) {
+  const free = useFreeAccess();
   return (
     <div className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-3 sm:gap-6">
       {paths.map((path: any) => {
@@ -472,6 +475,7 @@ function LearningPathGrid({ paths, C, onOpen }: { paths: any[]; C: typeof LIGHT_
             C={C}
             cover={path.cover_image}
             fallbackIcon={Layers}
+            freeUntil={free[path.id]}
             title={path.title}
             meta={`${completedCount} of ${totalItems} completed`}
             progress={pct}
@@ -1301,6 +1305,7 @@ async function loadOutlines(ids: string[]): Promise<Record<string, any[]>> {
 }
 
 export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstandingProp, searchQuery = '', statusFilter = 'all' }: { userEmail: string; userId?: string; C: typeof LIGHT_C; isOutstandingProp?: boolean; searchQuery?: string; statusFilter?: LearningStatusFilter }) {
+  const free = useFreeAccess();
   const [courses,   setCourses]   = useState<any[]>([]);
   const [deadlines, setDeadlines] = useState<Record<string, Date | null>>({});
   const [loading,   setLoading]   = useState(true);
@@ -1536,7 +1541,7 @@ export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstanding
 
       <div className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-3 sm:gap-6">
         {byTool(searchResults ?? courses).map((c: any) => (
-          <CourseCard key={c.form_id} course={c} deadline={deadlines[c.form_id]} C={C}
+          <CourseCard key={c.form_id} course={c} deadline={deadlines[c.form_id]} freeUntil={free[c.form_id]} C={C}
             onDetails={() => setDetailCourse(c)} />
         ))}
       </div>

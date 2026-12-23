@@ -12,6 +12,7 @@ import { LIGHT_C } from '@/lib/theme';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { veProgressPct, veCompletionCounts } from '@/lib/ve-completion';
 import { EmptyState, ProgressBar } from '@/components/student/shared';
+import { useFreeAccess } from '@/lib/use-free-access';
 import { LearningCard, LearningCardsSkeleton, deadlineTag, matchesStatus, progressStatus, type LearningStatusFilter } from '@/components/student/learning-card';
 import { matchesSearch } from '@/lib/plain-text';
 import { publicGuide, GuideCard } from '@/components/ve/guide';
@@ -221,8 +222,8 @@ function VirtualExperienceDetailPane({ form, attempt, C, onClose, focusReview = 
 }
 
 // Group virtual experiences by industry; named industries alphabetical, "Other" last
-function VeCard({ form, attempt, deadline, C, onDetails }: {
-  form: any; attempt: any; deadline?: Date | null; C: typeof LIGHT_C; onDetails: () => void;
+function VeCard({ form, attempt, deadline, freeUntil, C, onDetails }: {
+  form: any; attempt: any; deadline?: Date | null; freeUntil?: string | null; C: typeof LIGHT_C; onDetails: () => void;
 }) {
   const completed = !!attempt?.completed_at;
   const modules = form.config?.modules || form.modules || [];
@@ -238,6 +239,7 @@ function VeCard({ form, attempt, deadline, C, onDetails }: {
       fallbackIcon={Briefcase}
       category={industry}
       tag={deadlineTag(deadline, completed)}
+      freeUntil={freeUntil}
       title={form.title}
       byline={role || null}
       meta={missions ? `${missions} mission${missions === 1 ? '' : 's'}` : undefined}
@@ -251,6 +253,7 @@ function VeCard({ form, attempt, deadline, C, onDetails }: {
 }
 
 export function VirtualExperiencesSection({ userId, userEmail, C, searchQuery = '', statusFilter = 'all' }: { userId: string; userEmail: string; C: typeof LIGHT_C; searchQuery?: string; statusFilter?: LearningStatusFilter }) {
+  const free = useFreeAccess();
   const [items,       setItems]       = useState<any[]>([]);
   const [attempts,    setAttempts]    = useState<Record<string, any>>({});
   const [deadlines,   setDeadlines]   = useState<Record<string, Date | null>>({});
@@ -402,7 +405,7 @@ export function VirtualExperiencesSection({ userId, userEmail, C, searchQuery = 
       )}
       <div className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-3 sm:gap-6">
         {shown.map((form: any) => (
-          <VeCard key={form.id} form={form} attempt={attempts[form.id]} deadline={deadlines[form.id]} C={C}
+          <VeCard key={form.id} form={form} attempt={attempts[form.id]} deadline={deadlines[form.id]} freeUntil={free[form.id]} C={C}
             onDetails={() => setDetail(form)} />
         ))}
       </div>

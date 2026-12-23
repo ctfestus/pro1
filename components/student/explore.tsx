@@ -23,6 +23,9 @@ import { MenuSelect } from '@/components/MenuSelect';
 import { useTenant } from '@/components/TenantProvider';
 import { supabase } from '@/lib/supabase';
 import { CardMeta, STILL_CARD } from '@/components/CardMeta';
+import { FreeTag } from '@/components/FreeAccess';
+import { useFreeAccess } from '@/lib/use-free-access';
+import type { FreeAccess } from '@/lib/free-access';
 import { TYPE_ICON, resolvedCover, type CatalogueItem, type CatalogueType } from '@/components/CataloguePreview';
 import { useCataloguePreview } from '@/components/useCataloguePreview';
 import { LIGHT_C } from '@/lib/theme';
@@ -98,6 +101,7 @@ export function ExploreSection({ C: theme }: { C: typeof LIGHT_C }) {
     cardBorder: isLight ? '#E4E7EC' : 'rgba(255,255,255,0.1)',
   }), [theme, isLight]);
 
+  const free = useFreeAccess();
   const [items,   setItems]   = useState<CatalogueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error,   setError]   = useState('');
@@ -217,7 +221,7 @@ export function ExploreSection({ C: theme }: { C: typeof LIGHT_C }) {
         {featured && (
           <section className="mt-7">
             <RowHead title={ROW_TITLE.learning_path} onAll={() => openTab('learning_path')} />
-            <FeaturedPath paths={paths} C={C} isLight={isLight} />
+            <FeaturedPath paths={paths} free={free} C={C} isLight={isLight} />
           </section>
         )}
 
@@ -229,7 +233,7 @@ export function ExploreSection({ C: theme }: { C: typeof LIGHT_C }) {
               <div className={GRID}>
                 {list.slice(0, max).map(item => (
                   <div key={item.id} className="min-w-0" onMouseEnter={e => openHover(item, directHref(item), e.currentTarget)} onMouseLeave={scheduleClose}>
-                    <ExploreCard item={item} C={C} isLight={isLight} />
+                    <ExploreCard item={item} freeUntil={free[item.id]} C={C} isLight={isLight} />
                   </div>
                 ))}
               </div>
@@ -277,7 +281,7 @@ function RowHead({ title, onAll }: { title: string; onAll?: () => void }) {
 }
 
 /** One learning path at a time: what it is on the left, what the learner completes on the right. */
-function FeaturedPath({ paths, C, isLight }: { paths: CatalogueItem[]; C: typeof LIGHT_C; isLight: boolean }) {
+function FeaturedPath({ paths, free, C, isLight }: { paths: CatalogueItem[]; free: FreeAccess; C: typeof LIGHT_C; isLight: boolean }) {
   const { primaryColor } = useTenant();
   const [index, setIndex] = useState(0);
   const path = paths[index];
@@ -298,6 +302,7 @@ function FeaturedPath({ paths, C, isLight }: { paths: CatalogueItem[]; C: typeof
           <img src={cover} alt="" className="absolute left-0 top-0 h-[220px] w-full object-cover lg:h-[264px]" />
           <span aria-hidden="true" className="absolute -left-px -right-px top-[90px] h-[132px] lg:top-[114px] lg:h-[152px]" style={{ background: `linear-gradient(to bottom, transparent, ${hero})` }} />
         </>}
+        <FreeTag until={free[path.id]} />
         <div className="relative px-5 pb-6 lg:px-7 lg:pb-7" aria-live="polite">
           <h3 className="line-clamp-2 text-[26px] leading-8 font-bold tracking-[-0.01em]" style={{ color: '#FFFFFF' }}>{path.title}</h3>
           <p className="mt-2 line-clamp-2 text-[15px] leading-[22px]" style={{ color: 'rgba(255,255,255,0.9)' }}>{toPlainText(path.description)}</p>
@@ -344,7 +349,7 @@ function FeaturedPath({ paths, C, isLight }: { paths: CatalogueItem[]; C: typeof
   );
 }
 
-function ExploreCard({ item, C, isLight }: { item: CatalogueItem; C: typeof LIGHT_C; isLight: boolean }) {
+function ExploreCard({ item, freeUntil, C, isLight }: { item: CatalogueItem; freeUntil?: string | null; C: typeof LIGHT_C; isLight: boolean }) {
   const toolIcon = useToolIcons();
   const cover = resolvedCover(item.coverImage);
   const Icon = TYPE_ICON[item.type];
@@ -368,6 +373,7 @@ function ExploreCard({ item, C, isLight }: { item: CatalogueItem; C: typeof LIGH
             <Lock size={14} weight="bold" />
           </span>
         )}
+        <FreeTag until={freeUntil} />
         {item.coverVideo && <VideoBadge video={item.coverVideo} />}
       </div>
       <div className="flex flex-1 flex-col px-4 pt-3.5 pb-[18px]">
