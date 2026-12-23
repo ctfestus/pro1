@@ -16,4 +16,16 @@ describe('createSubscriptionPlan', () => {
     expect(update).toHaveBeenCalledWith({ name: 'Pro' });
     expect(eq).toHaveBeenCalledWith('id', 'cohort-1');
   });
+
+  it('still returns the created plan when naming the cohort fails', async () => {
+    const created = { ok: true, planId: 'plan-1', cohortId: 'cohort-1' };
+    const db: any = {
+      rpc: vi.fn(async () => ({ data: created, error: null })),
+      from: vi.fn(() => ({ update: () => ({ eq: async () => ({ error: { message: 'timeout' } }) }) })),
+    };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(createSubscriptionPlan(db, { name: 'Pro', createdBy: 'admin-1' })).resolves.toEqual(created);
+    quiet.mockRestore();
+  });
 });
