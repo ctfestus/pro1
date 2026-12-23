@@ -79,7 +79,7 @@ export function CertificationsManageSection({ C: theme }: { C: typeof LIGHT_C })
 
   useEffect(() => {
     supabase.from('certifications')
-      .select('id, title, slug, status, passmark, time_limit, max_attempts, created_at, cover_image, badge_image_url, description, cert_type, questions, cohort_ids, available_to_everyone')
+      .select('id, title, slug, status, passmark, time_limit, max_attempts, created_at, cover_image, badge_image_url, description, cert_type, questions, cohort_ids, available_to_everyone, free_until')
       .order('created_at', { ascending: false })
       .then(({ data }) => { setItems(data ?? []); setLoading(false); });
   }, []);

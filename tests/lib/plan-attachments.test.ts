@@ -6,7 +6,6 @@
 // will refuse on save, which is the dead end this feature exists to remove.
 import { describe, expect, it } from 'vitest';
 import {
-  needsPrivacyChange,
   planAttachmentDiff,
   planPickerState,
   plansThatWillNotify,
@@ -28,14 +27,6 @@ describe('planPickerState', () => {
     const state = planPickerState({ contentTable: 'courses', contentId: 'c1', status: 'draft' });
     expect(state.enabled).toBe(false);
     expect(state.enabled === false && state.reason).toMatch(/publish this first/i);
-  });
-
-  it('stays usable on content that is open to everyone', () => {
-    // That is a contradiction the author can resolve here, having been told what it costs --
-    // not a dead end that sends them to another screen and back.
-    expect(planPickerState({
-      contentTable: 'courses', contentId: 'c1', status: 'published', availableToEveryone: true,
-    })).toEqual({ enabled: true });
   });
 
   it('reports the missing item before the draft status, since saving comes first', () => {
@@ -85,27 +76,5 @@ describe('plansThatWillNotify', () => {
   it('says nothing about plans being removed', () => {
     const diff = planAttachmentDiff(['p1'], []);
     expect(plansThatWillNotify(diff, [active], 'c1')).toEqual([]);
-  });
-});
-
-describe('needsPrivacyChange', () => {
-  it('is true for content still open to everyone', () => {
-    expect(needsPrivacyChange({ contentTable: 'courses', availableToEveryone: true })).toBe(true);
-    expect(needsPrivacyChange({ contentTable: 'certifications', availableToEveryone: true })).toBe(true);
-  });
-
-  it('is false once it is not', () => {
-    expect(needsPrivacyChange({ contentTable: 'courses', availableToEveryone: false })).toBe(false);
-    expect(needsPrivacyChange({ contentTable: 'courses' })).toBe(false);
-    expect(needsPrivacyChange({ contentTable: 'courses', availableToEveryone: null })).toBe(false);
-  });
-
-  it('applies to every content type, because every one carries the flag', () => {
-    // Excluding virtual experiences and learning paths did not make them work. Their tables have
-    // available_to_everyone too, and the same CHECK forbidding a public item from holding
-    // cohorts -- so the coverage row was written and the cohort tag then failed at the database.
-    for (const contentTable of ['courses', 'certifications', 'virtual_experiences', 'learning_paths'] as const) {
-      expect(needsPrivacyChange({ contentTable, availableToEveryone: true })).toBe(true);
-    }
   });
 });

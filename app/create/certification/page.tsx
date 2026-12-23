@@ -19,6 +19,7 @@ import { supabase } from '@/lib/supabase';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { uploadToGithub } from '@/lib/uploadToGithub';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
+import { FreeUntilField } from '@/components/FreeUntilField';
 import { DARK_C, useC, type ThemeColors } from '@/lib/theme';
 import { THEME_ACCENT_COLORS, accentColorFor, type ThemeColor } from '@/lib/theme-types';
 import { inputCls, labelCls } from '@/components/create/shared';
@@ -103,6 +104,8 @@ interface CertState {
   examProtection: boolean;
   cohortIds: string[];
   availableToEveryone: boolean;
+  /** Last free day, "YYYY-MM-DD", or empty for no end date. */
+  freeUntil: string;
   skillAreas: SkillArea[];
   scenarios: CertificationScenario[];  // case studies (shared stimulus referenced by questions)
   studyGuideUrl: string;
@@ -127,6 +130,7 @@ const DEFAULTS: CertState = {
   passmark: 70, timeLimit: 30, maxAttempts: 1, retakeCooldownHours: 24, examProtection: true,
   cohortIds: [],
   availableToEveryone: false,
+  freeUntil: '',
   skillAreas: [], scenarios: [], studyGuideUrl: '', studyGuideName: '', studyGuidePublished: false,
   posterUrl: '', posterPublished: false, practiceTestUrl: '', prepItems: [], playgroundData: {},
   randomizeQuestions: false, shuffleOptions: false, questionPoolSize: 0,
@@ -186,7 +190,7 @@ function CertificationEditor() {
           badgeImageUrl: data.badge_image_url ?? '',
           passmark: data.passmark ?? 70, timeLimit: data.time_limit ?? 0, maxAttempts: data.max_attempts ?? 1,
           retakeCooldownHours: data.retake_cooldown_hours ?? 24,
-          examProtection: data.exam_protection !== false, cohortIds: data.cohort_ids ?? [], availableToEveryone: data.available_to_everyone === true,
+          examProtection: data.exam_protection !== false, cohortIds: data.cohort_ids ?? [], availableToEveryone: data.available_to_everyone === true, freeUntil: data.free_until ?? '',
           skillAreas: Array.isArray(data.skill_areas) ? data.skill_areas : [],
           scenarios: Array.isArray(data.scenarios) ? data.scenarios : [],
           studyGuideUrl: data.study_guide_url ?? '', studyGuideName: data.study_guide_name ?? '',
@@ -209,6 +213,8 @@ function CertificationEditor() {
   }, [editId]);
 
   const update = useCallback((patch: Partial<CertState>) => setState(prev => ({ ...prev, ...patch })), []);
+  // Only the bootcamp cohorts listed here; a plan's own cohort is managed by the plan picker.
+  const listedCohortCount = state.cohortIds.filter(id => cohorts.some(c => c.id === id)).length;
   const updateQuestion = useCallback((id: string, patch: Partial<CourseQuestion>) => {
     setState(prev => ({ ...prev, questions: prev.questions.map(q => q.id === id ? { ...q, ...patch } : q) }));
   }, []);
@@ -294,6 +300,7 @@ function CertificationEditor() {
         slug: state.slug.trim() || undefined,
         cohort_ids: state.cohortIds,
         available_to_everyone: state.availableToEveryone,
+        free_until: state.freeUntil || null,
         status,
         config: {
           overview: state.overview,
@@ -550,18 +557,19 @@ function CertificationEditor() {
         </>)}
 
         {editorTab === 'publish' && (<>
-          <Sect C={C} title="Who can take it" first aside={state.availableToEveryone ? 'Everyone' : `${state.cohortIds.length} cohort${state.cohortIds.length === 1 ? '' : 's'}`}>
-            <SwitchRow C={C} title="Available to everyone" sub="Anyone with an account can take it. Cohort choices are set aside while this is on." on={state.availableToEveryone}
-              onChange={v => update({ availableToEveryone: v, ...(v ? { cohortIds: [] } : {}) })} />
+          <Sect C={C} title="Who can take it" first aside={state.availableToEveryone ? 'Everyone' : `${listedCohortCount} cohort${listedCohortCount === 1 ? '' : 's'}`}>
+            <SwitchRow C={C} title="Available to everyone" sub="Anyone with an account can take it. Cohorts and plans keep their access when this is turned off." on={state.availableToEveryone}
+              onChange={v => update({ availableToEveryone: v, ...(v ? {} : { freeUntil: '' }) })} />
+            {state.availableToEveryone && <FreeUntilField value={state.freeUntil} onChange={freeUntil => update({ freeUntil })} C={C} />}
             {cohorts.length === 0 ? (
               <p className="text-sm" style={{ color: C.muted }}>No bootcamp cohorts yet.</p>
             ) : (
-              <div style={state.availableToEveryone ? { opacity: 0.45, pointerEvents: 'none' } : undefined} aria-hidden={state.availableToEveryone}>
+              <div>
                 {cohorts.map((c, i) => {
                   const on = state.cohortIds.includes(c.id);
                   return (
                     <button key={c.id} type="button" role="checkbox" aria-checked={on}
-                      onClick={() => update({ availableToEveryone: false, cohortIds: on ? state.cohortIds.filter(x => x !== c.id) : [...state.cohortIds, c.id] })}
+                      onClick={() => update({ cohortIds: on ? state.cohortIds.filter(x => x !== c.id) : [...state.cohortIds, c.id] })}
                       className="w-full flex items-center gap-3 px-1 py-3 text-left text-sm font-semibold" style={{ color: C.text, borderTop: i ? `1px solid ${C.divider}` : undefined }}>
                       <Tick on={on} C={C} />{c.name}
                     </button>
@@ -570,8 +578,7 @@ function CertificationEditor() {
               </div>
             )}
             <div className="pt-4" style={{ borderTop: `1px solid ${C.divider}` }}>
-              <PlanAccessPicker contentTable="certifications" contentId={editId} availableToEveryone={state.availableToEveryone}
-                onPublicAccessClosed={() => update({ availableToEveryone: false })} />
+              <PlanAccessPicker contentTable="certifications" contentId={editId} />
             </div>
           </Sect>
           <Sect C={C} title="Status">

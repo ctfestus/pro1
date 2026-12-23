@@ -74,7 +74,8 @@ import {
   SortableContext, verticalListSortingStrategy, useSortable, arrayMove,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { DateField, TimeField } from '@/components/DatePicker';
+import { DateField, TimeField, formatDateKey } from '@/components/DatePicker';
+import { FreeUntilField } from '@/components/FreeUntilField';
 import { OutcomeIconButton } from '@/components/OutcomeIconButton';
 import { LessonContentStyles } from '@/components/lesson/LessonContentStyles';
 import { renameOutcomeIcon } from '@/lib/lesson-icons';
@@ -721,13 +722,14 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const toolIconMap = useToolIconMap();
   const [selectedCohortIds, setSelectedCohortIds] = useState<string[]>([]);
   const [courseAvailableToEveryone, setCourseAvailableToEveryone] = useState(false);
+  const [courseFreeUntil, setCourseFreeUntil] = useState('');
 
   // Real unsaved-change tracking: what is on screen compared with what was last loaded or saved.
   // (The label used to read "Unsaved changes" whenever it was not briefly showing "Saved!".)
   const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
   const currentSnapshot = useMemo(
-    () => (formConfig ? JSON.stringify([formConfig, customSlug, selectedCohortIds, courseAvailableToEveryone]) : null),
-    [formConfig, customSlug, selectedCohortIds, courseAvailableToEveryone],
+    () => (formConfig ? JSON.stringify([formConfig, customSlug, selectedCohortIds, courseAvailableToEveryone, courseFreeUntil]) : null),
+    [formConfig, customSlug, selectedCohortIds, courseAvailableToEveryone, courseFreeUntil],
   );
   useEffect(() => {
     if (!isLoading && savedSnapshot === null && currentSnapshot) setSavedSnapshot(currentSnapshot);
@@ -756,8 +758,10 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     return () => window.removeEventListener('beforeunload', warn);
   }, [isDirty]);
   const savedCohortIds = useRef<string[]>([]);
+  // Only the bootcamp cohorts listed here. A subscription plan's own cohort is in the saved list
+  // too, but the plan picker below shows and manages it.
+  const listedCohortCount = selectedCohortIds.filter(id => cohorts.some(c => c.id === id)).length;
   const toggleCohort = (id: string) => {
-    if (contentType === 'course') setCourseAvailableToEveryone(false);
     setSelectedCohortIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
   const speakerDraft = useSpeakerDraft();
@@ -798,7 +802,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     setIsLoading(true);
     (async () => {
       if (contentType === 'course') {
-        const { data: course } = await supabase.from('courses').select('id, title, description, slug, cohort_ids, available_to_everyone, questions, fields, passmark, course_timer, learn_outcomes, learn_outcome_icons, points_enabled, points_base, points_system, post_submission, cover_image, cover_video, badge_image_url, deadline_days, theme, mode, font, custom_accent, category, partner_id, show_answers, lesson_timing, max_attempts, ai_tutor_enabled, difficulty, tags, tools').eq('id', formId).maybeSingle();
+        const { data: course } = await supabase.from('courses').select('id, title, description, slug, cohort_ids, available_to_everyone, free_until, questions, fields, passmark, course_timer, learn_outcomes, learn_outcome_icons, points_enabled, points_base, points_system, post_submission, cover_image, cover_video, badge_image_url, deadline_days, theme, mode, font, custom_accent, category, partner_id, show_answers, lesson_timing, max_attempts, ai_tutor_enabled, difficulty, tags, tools').eq('id', formId).maybeSingle();
         if (course) {
           setFormConfig({
             isCourse: true,
@@ -834,6 +838,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
           const loadedCohorts = course.cohort_ids ?? [];
           setSelectedCohortIds(loadedCohorts);
           setCourseAvailableToEveryone(course.available_to_everyone === true);
+          setCourseFreeUntil(course.free_until ?? '');
           savedCohortIds.current = loadedCohorts;
         }
       } else {
@@ -1237,7 +1242,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
               : {}),
           },
           cohort_ids: selectedCohortIds,
-          ...(contentType === 'course' ? { available_to_everyone: courseAvailableToEveryone } : {}),
+          ...(contentType === 'course' ? { available_to_everyone: courseAvailableToEveryone, free_until: courseFreeUntil || null } : {}),
           ...(slugValue ? { slug: slugValue } : {}),
         }),
       });
@@ -1270,7 +1275,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
         }
       }
       savedCohortIds.current = [...selectedCohortIds];
-      setSavedSnapshot(JSON.stringify([configToSave, customSlug, selectedCohortIds, courseAvailableToEveryone]));
+      setSavedSnapshot(JSON.stringify([configToSave, customSlug, selectedCohortIds, courseAvailableToEveryone, courseFreeUntil]));
 
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);
@@ -2291,17 +2296,20 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
               <div className={studioPanelClass} style={{ ...studioPanelStyle, order: 2 }}>
                 <div className="flex items-baseline justify-between gap-3">
                   <h3 className="text-base font-semibold" style={{ color: FE.text }}>{formConfig.isCourse ? 'Who gets it' : 'Access'}</h3>
-                  {formConfig.isCourse && <span className="text-xs" style={{ color: FE.muted }}>{courseAvailableToEveryone ? 'Everyone' : `${selectedCohortIds.length} cohort${selectedCohortIds.length === 1 ? '' : 's'}`}</span>}
+                  {formConfig.isCourse && <span className="text-xs" style={{ color: FE.muted }}>{courseAvailableToEveryone ? 'Everyone' : `${listedCohortCount} cohort${listedCohortCount === 1 ? '' : 's'}`}</span>}
                 </div>
                 {formConfig.isCourse && (
                   <div className="flex items-center justify-between gap-4">
                     <div>
                       <p className="text-sm font-semibold" style={{ color: FE.text }}>Available to everyone</p>
-                      <p className="text-xs mt-0.5" style={{ color: FE.muted }}>Anyone with an account can open it. Cohort choices are set aside while this is on.</p>
+                      <p className="text-xs mt-0.5" style={{ color: FE.muted }}>Anyone with an account can open it. The cohorts and plans below keep their access when this is turned off.</p>
                     </div>
                     <SwitchToggle checked={courseAvailableToEveryone} accentColor={accentColor}
-                      onChange={v => { setCourseAvailableToEveryone(v); if (v) setSelectedCohortIds([]); }} />
+                      onChange={v => { setCourseAvailableToEveryone(v); if (!v) setCourseFreeUntil(''); }} />
                   </div>
+                )}
+                {formConfig.isCourse && courseAvailableToEveryone && (
+                  <FreeUntilField value={courseFreeUntil} onChange={setCourseFreeUntil} C={FE} />
                 )}
                 {cohorts.length === 0 ? (
                   <p className="text-sm" style={{ color: FE.muted }}>No cohorts yet. Create one from the dashboard first.</p>
@@ -2323,19 +2331,16 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                 )}
                 {formConfig.isCourse && <p className="text-xs" style={{ color: FE.faint }}>
                   {courseAvailableToEveryone
-                    ? 'Available to every signed-in student.'
-                    : selectedCohortIds.length > 0
-                      ? 'Only the selected cohorts can access this course.'
-                      : 'Nobody can access this yet. Choose Everyone or select at least one cohort.'}
+                    ? courseFreeUntil
+                      ? `Everyone can open this course through ${formatDateKey(courseFreeUntil)} (UTC). After that, cohort and plan access continues.`
+                      : 'Everyone can open this course until you turn this off.'
+                    : listedCohortCount > 0
+                      ? 'The selected cohorts can open this course, along with any plan or path that includes it.'
+                      : 'No cohort selected. Only a plan or path that includes this course gives access.'}
                 </p>}
                 {formConfig.isCourse && (
                   <div className="pt-3 border-t" style={{ borderColor: FE.inputBorder }}>
-                    <PlanAccessPicker
-                      contentTable="courses"
-                      contentId={formId}
-                      availableToEveryone={courseAvailableToEveryone}
-                      onPublicAccessClosed={() => setCourseAvailableToEveryone(false)}
-                    />
+                    <PlanAccessPicker contentTable="courses" contentId={formId} />
                   </div>
                 )}
                 {selectedCohortIds.length > 0 && (

@@ -40,7 +40,8 @@ describe('certification open access is explicit', () => {
 
   it('persists the flag on create and update', () => {
     expect(writeRoute).toContain('available_to_everyone: available_to_everyone === true');
-    expect(writeRoute).toContain('const submittedCohorts = Array.isArray(cohort_ids) && cohort_ids.length > 0');
+    // Open access sits on top of cohorts (migration 265): sending cohorts no longer switches it off.
+    expect(writeRoute).not.toContain('submittedCohorts');
     expect(writeRoute).toContain('available_to_everyone: effectiveAvailableToEveryone');
     expect(writeRoute).toContain('const next = payload.cohort_ids ?? []');
   });

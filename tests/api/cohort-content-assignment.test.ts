@@ -55,61 +55,36 @@ function makeDb(course: CourseState) {
   return { db: { from }, updates, get courseReads() { return courseReads; } };
 }
 
-const request = (confirmRestriction = false) => new NextRequest('http://localhost/api/cohort-content-assignment', {
+const request = () => new NextRequest('http://localhost/api/cohort-content-assignment', {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
     contentId: 'course-1',
     contentTable: 'courses',
     cohortId: 'cohort-a',
-    confirmRestriction,
   }),
 });
 
-describe('cohort content assignment access confirmation', () => {
+describe('cohort content assignment on a course open to everyone', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it('returns 409 without changing an Everyone course', async () => {
+  it('adds the cohort and leaves the course open to everyone', async () => {
+    // Open access sits on top of cohort access (migration 265), so there is nothing to confirm:
+    // the cohort keeps access once a free promotion ends.
     const state: CourseState = {
       id: 'course-1', title: 'Open course', slug: 'open-course', status: 'published',
-      cohort_ids: [], available_to_everyone: true, user_id: 'owner-1',
+      cohort_ids: ['cohort-other'], available_to_everyone: true, user_id: 'owner-1',
     };
     const recorder = makeDb(state);
     authState.requireUser.mockResolvedValue({ user: { id: 'owner-1' }, serviceDb: recorder.db });
 
     const response = await POST(request());
-    const json = await response.json();
 
-    expect(response.status).toBe(409);
-    expect(json).toMatchObject({ requiresConfirmation: true });
-    expect(recorder.updates).toEqual([]);
+    expect(response.status).toBe(200);
+    expect(recorder.updates).toContainEqual({ cohort_ids: ['cohort-other', 'cohort-a'] });
     expect(state.available_to_everyone).toBe(true);
-  });
-
-  it('re-reads current state and narrows access on the confirmed retry', async () => {
-    const state: CourseState = {
-      id: 'course-1', title: 'Open course', slug: 'open-course', status: 'published',
-      cohort_ids: [], available_to_everyone: true, user_id: 'owner-1',
-    };
-    const recorder = makeDb(state);
-    authState.requireUser.mockResolvedValue({ user: { id: 'owner-1' }, serviceDb: recorder.db });
-
-    const warning = await POST(request());
-    expect(warning.status).toBe(409);
-
-    // Simulate another admin adding a different cohort before confirmation.
-    state.cohort_ids = ['cohort-other'];
-    const confirmed = await POST(request(true));
-
-    expect(confirmed.status).toBe(200);
-    expect(recorder.courseReads).toBe(2);
-    expect(recorder.updates).toContainEqual({
-      cohort_ids: ['cohort-other', 'cohort-a'],
-      available_to_everyone: false,
-    });
-    expect(state.available_to_everyone).toBe(false);
     expect(state.cohort_ids).toEqual(['cohort-other', 'cohort-a']);
   });
 });

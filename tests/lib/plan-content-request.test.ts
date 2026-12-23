@@ -1,8 +1,7 @@
 // One path for putting content into a plan, used by all three callers.
 //
-// The bug this exists for: the rule about closing open access was taught to the content-editor
-// picker and to nothing else, so the same action worked from a course editor and was refused
-// from the Subscriptions screen. The rule now lives here, and these tests hold both the request
+// Two callers once carried a rule the third did not, so the same action worked from a course
+// editor and was refused from the Subscriptions screen. These tests hold both the request
 // contract and the fact that every caller goes through it.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -35,30 +34,14 @@ function mockFetch(response: { ok: boolean; body: any }) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('applyPlanContentChange', () => {
-  it('does not ask to close open access unless told to', () => {
+  it('sends only the change itself', async () => {
+    // Content open to everyone joins a plan like anything else (migration 265), so there is no
+    // flag to close it with.
     const spy = mockFetch({ ok: true, body: { ok: true, applied: true } });
-    return applyPlanContentChange(change, { token: 't' }).then(() => {
-      const sent = JSON.parse(spy.mock.calls[0][1].body);
-      expect(sent).not.toHaveProperty('clearPublicAccess');
+    await applyPlanContentChange(change, { token: 't' });
+    expect(JSON.parse(spy.mock.calls[0][1].body)).toEqual({
+      action: 'add-subscription-plan-content', planId: 'plan-1', contentTable: 'certifications', contentId: 'cert-1',
     });
-  });
-
-  it('sends the flag only for an addition, never for a removal', async () => {
-    // Removing content from a plan has nothing to do with open access, and asking to clear it
-    // there would close something nobody was asked about.
-    const spy = mockFetch({ ok: true, body: { ok: true, applied: true } });
-    await applyPlanContentChange({ ...change, add: false }, { token: 't', clearPublicAccess: true });
-    expect(JSON.parse(spy.mock.calls[0][1].body)).not.toHaveProperty('clearPublicAccess');
-
-    const spy2 = mockFetch({ ok: true, body: { ok: true, applied: true } });
-    await applyPlanContentChange(change, { token: 't', clearPublicAccess: true });
-    expect(JSON.parse(spy2.mock.calls[0][1].body).clearPublicAccess).toBe(true);
-  });
-
-  it('reports a refusal for open access as a question, not a failure', async () => {
-    mockFetch({ ok: false, body: { error: 'already available to everyone', code: 'needs_private' } });
-    const outcome = await applyPlanContentChange(change, { token: 't' });
-    expect(outcome.kind).toBe('needs_private');
   });
 
   it('treats a committed change with a failed email as applied', async () => {
@@ -114,16 +97,6 @@ describe('batches', () => {
     const summary = summarizePlanContentOutcomes([{ kind: 'applied', change }]);
     expect(describePlanContentResult(summary, 1)).toBe('Saved.');
   });
-
-  it('counts what is still open to everyone separately from what failed', () => {
-    const summary = summarizePlanContentOutcomes([
-      { kind: 'needs_private', change, error: 'x' },
-      { kind: 'failed', change, error: 'y' },
-    ]);
-    expect(summary.needsPrivate).toHaveLength(1);
-    expect(summary.failed).toHaveLength(1);
-    expect(describePlanContentResult(summary, 2)).toContain('still open to everyone');
-  });
 });
 
 describe('every caller goes through this module', () => {
@@ -148,15 +121,10 @@ describe('every caller goes through this module', () => {
     expect(dashboard.match(/runPlanContentChanges\(/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('loads the flag it needs to warn with, for every content type', () => {
-    // Selecting id and title only is why this screen could not tell which items were public.
-    expect(dashboard).toContain('"id,title,available_to_everyone"');
-  });
-
-  it('asks before closing, and again if the server turns something back', () => {
-    expect(dashboard).toContain('askToClosePublic');
-    expect(dashboard).toMatch(/needs_private[\s\S]{0,400}askToClosePublic/);
-    expect(dashboard).toContain('Make plan-only');
+  it('never asks to close open access', () => {
+    expect(dashboard).not.toContain('askToClosePublic');
+    expect(dashboard).not.toContain('Make plan-only');
+    expect(picker).not.toContain('Make plan-only');
   });
 
   it('re-reads stored content before reporting a batch', () => {
@@ -174,6 +142,7 @@ describe('activating a newly created plan', () => {
     { contentTable: 'courses' as const, contentId: 'c1', title: 'Excel Basics' },
     { contentTable: 'certifications' as const, contentId: 'x1', title: 'Data Certificate' },
   ];
+  const nothingAttached = [{ kind: 'failed' as const, change: { planId: 'p', contentTable: 'courses' as const, contentId: 'c1', add: true }, error: 'x' }, { kind: 'failed' as const, change: { planId: 'p', contentTable: 'certifications' as const, contentId: 'x1', add: true }, error: 'y' }];
   const applied = (contentId: string) => ({
     kind: 'applied' as const,
     change: { planId: 'p', contentTable: 'courses' as const, contentId, add: true },
@@ -190,16 +159,6 @@ describe('activating a newly created plan', () => {
     expect(decision.message).toContain('ready for learners');
   });
 
-  it('stays a draft when the open-access warning was cancelled', () => {
-    // Cancelled means no request was made at all, so the plan would have gone on sale with none
-    // of the content its buyer is being shown.
-    const decision = decideNewPlanActivation({ requested, outcomes: null, wantActive: true });
-    expect(decision.activate).toBe(false);
-    expect(decision.tone).toBe('error');
-    expect(decision.message).toContain('draft');
-    expect(decision.unresolved).toEqual(['Excel Basics', 'Data Certificate']);
-  });
-
   it('stays a draft when only some of the content attached', () => {
     const decision = decideNewPlanActivation({
       requested,
@@ -213,21 +172,8 @@ describe('activating a newly created plan', () => {
     expect(decision.unresolved).toEqual(['Data Certificate']);
   });
 
-  it('stays a draft when something is still open to everyone', () => {
-    const decision = decideNewPlanActivation({
-      requested,
-      outcomes: [
-        applied('c1'),
-        { kind: 'needs_private', change: { planId: 'p', contentTable: 'certifications', contentId: 'x1', add: true }, error: 'open' },
-      ],
-      wantActive: true,
-    });
-    expect(decision.activate).toBe(false);
-    expect(decision.message).toContain('Data Certificate');
-  });
-
   it('names what is missing, so somebody can finish the job', () => {
-    const decision = decideNewPlanActivation({ requested, outcomes: null, wantActive: true });
+    const decision = decideNewPlanActivation({ requested, outcomes: nothingAttached, wantActive: true });
     expect(decision.message).toContain('Excel Basics');
     expect(decision.message).toContain('Data Certificate');
     expect(decision.message).toMatch(/then activate it/i);
@@ -236,7 +182,7 @@ describe('activating a newly created plan', () => {
   it('never says ready for learners when something is missing', () => {
     // The old flow set an error and then a success line after it, so a partial result read as a
     // finished one.
-    const decision = decideNewPlanActivation({ requested, outcomes: null, wantActive: true });
+    const decision = decideNewPlanActivation({ requested, outcomes: nothingAttached, wantActive: true });
     expect(decision.message).not.toContain('ready for learners');
   });
 

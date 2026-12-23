@@ -228,8 +228,10 @@ CREATE TABLE public.courses (
   cohort_ids      uuid[]      NOT NULL DEFAULT '{}',
   -- migration 174: present for parity with certifications, not yet consulted by the
   -- course access checks. See that migration for why the switch is a separate decision.
-  available_to_everyone boolean NOT NULL DEFAULT false
-    CHECK (NOT available_to_everyone OR cardinality(cohort_ids) = 0),
+  available_to_everyone boolean NOT NULL DEFAULT false,
+  -- migration 265: open access sits on top of cohort and plan access instead of replacing it, and
+  -- free_until (the last day of a promotion) is when the hourly sweep turns it off again.
+  free_until      date        CHECK (free_until IS NULL OR available_to_everyone),
   cover_image     text,
   cover_video     jsonb,        -- migration 253: { embedUrl, thumbnail, title, duration }
   deadline_days   integer,
@@ -344,10 +346,11 @@ CREATE TABLE public.virtual_experiences (
   status          text        NOT NULL DEFAULT 'published'
                                 CHECK (status IN ('draft','published','archived')),
   cohort_ids      uuid[]      NOT NULL DEFAULT '{}',
-  -- migration 186: offered to everyone, including accounts with no cohort. Mutually exclusive
-  -- with cohort targeting, so "everyone" can never quietly mean "everyone plus these cohorts".
-  available_to_everyone boolean NOT NULL DEFAULT false
-    CHECK (NOT available_to_everyone OR cardinality(cohort_ids) = 0),
+  -- migration 186: offered to everyone, including accounts with no cohort.
+  available_to_everyone boolean NOT NULL DEFAULT false,
+  -- migration 265: open access sits on top of cohort and plan access instead of replacing it, and
+  -- free_until (the last day of a promotion) is when the hourly sweep turns it off again.
+  free_until      date        CHECK (free_until IS NULL OR available_to_everyone),
   cover_image     text,
   cover_video     jsonb,        -- migration 253: { embedUrl, thumbnail, title, duration }
   deadline_days   integer,
@@ -401,8 +404,10 @@ CREATE TABLE public.certifications (
   cohort_ids      uuid[]      NOT NULL DEFAULT '{}',
   -- migration 174: explicit open access. When false, access is limited to cohort_ids,
   -- and an empty cohort_ids then means nobody rather than everyone.
-  available_to_everyone boolean NOT NULL DEFAULT false
-    CHECK (NOT available_to_everyone OR cardinality(cohort_ids) = 0),
+  available_to_everyone boolean NOT NULL DEFAULT false,
+  -- migration 265: open access sits on top of cohort and plan access instead of replacing it, and
+  -- free_until (the last day of a promotion) is when the hourly sweep turns it off again.
+  free_until      date        CHECK (free_until IS NULL OR available_to_everyone),
   cover_image     text,
   cover_video     jsonb,        -- migration 253: { embedUrl, thumbnail, title, duration }
   badge_image_url text,
@@ -815,16 +820,11 @@ CREATE TABLE public.learning_paths (
   -- complete on the core alone.
   tracks_optional boolean     NOT NULL DEFAULT false,
   -- migration 186, as for virtual_experiences above.
-  available_to_everyone boolean NOT NULL DEFAULT false
-    CHECK (NOT available_to_everyone OR cardinality(cohort_ids) = 0),
-  -- A public path names no cohort, so open access satisfies the same intent the cohort list did:
-  -- a published path reaches somebody. Without this branch, publishing one fails on a constraint
-  -- the author cannot see.
-  CONSTRAINT check_published_requires_cohort CHECK (
-    status = 'draft'
-    OR available_to_everyone
-    OR (status = 'published' AND array_length(cohort_ids, 1) > 0)
-  )
+  available_to_everyone boolean NOT NULL DEFAULT false,
+  -- migration 265: last day of a free promotion; the hourly sweep turns open access off after it.
+  free_until      date        CHECK (free_until IS NULL OR available_to_everyone)
+  -- migration 265 dropped check_published_requires_cohort: once a promotion ends, a published path
+  -- with no cohorts reaches nobody, as a course, experience or certification already can.
 );
 
 -- ── course_attempts ───────────────────────────────────────────
@@ -1612,6 +1612,7 @@ BEGIN
     tools                 = v_new.tools,
     cohort_ids            = v_new.cohort_ids,
     available_to_everyone = v_new.available_to_everyone,
+    free_until            = v_new.free_until,
     status                = v_new.status,
     next_path_id          = v_new.next_path_id
   WHERE id = p_path_id;

@@ -18,7 +18,6 @@ import { supabase } from '@/lib/supabase';
 import { useC } from '@/lib/theme';
 import { applyPlanContentChange } from '@/lib/plan-content-request';
 import {
-  needsPrivacyChange,
   planAttachmentDiff,
   planPickerState,
   plansThatWillNotify,
@@ -31,24 +30,9 @@ export interface PlanAccessPickerProps {
   contentTable: PlanContentTable;
   /** Absent until the item has been saved once. */
   contentId?: string | null;
-  /**
-   * Only where the editor holds a fresher value than the saved row -- a course whose
-   * "available to everyone" switch has been flipped but not saved yet. Otherwise the server's
-   * answer is used, so six other editors need pass nothing.
-   */
-  availableToEveryone?: boolean | null;
-  /**
-   * Called after open access has been closed here, so the editor can drop its own copy of that
-   * switch. Without it the editor still shows Everyone selected and its next save writes the
-   * flag straight back on -- silently undoing the change and leaving the content in a plan it
-   * contradicts.
-   */
-  onPublicAccessClosed?: () => void;
 }
 
-export function PlanAccessPicker({
-  contentTable, contentId, availableToEveryone, onPublicAccessClosed,
-}: PlanAccessPickerProps) {
+export function PlanAccessPicker({ contentTable, contentId }: PlanAccessPickerProps) {
   const C = useC();
   const [plans, setPlans] = useState<Plan[]>([]);
   const [attached, setAttached] = useState<string[]>([]);
@@ -58,27 +42,12 @@ export function PlanAccessPicker({
   const [error, setError] = useState('');
   /** The change landed but the email did not. Said plainly, and not as a failure. */
   const [warning, setWarning] = useState('');
-  /** A ticked plan waiting on a yes, with what saying yes would do. */
-  const [confirming, setConfirming] = useState<
-    { plan: Plan; willEmail: boolean; willClosePublic: boolean } | null
-  >(null);
-  /** The saved row's own state, which is what the API will judge the request against. */
-  const [subject, setSubject] = useState<{ status: string | null; free: boolean | null }>({
-    status: null, free: null,
-  });
+  /** A ticked plan waiting on a yes, because adding it would email the plan's learners. */
+  const [confirming, setConfirming] = useState<Plan | null>(null);
+  /** The saved row's status, which is what the API will judge the request against. */
+  const [savedStatus, setSavedStatus] = useState<string | null>(null);
 
-  // Either source saying "public" means a change is needed. `??` only falls back when the prop
-  // is null, so an editor passing a plain false -- its state before its own record has loaded,
-  // or a switch flipped but not saved -- hid the stored true underneath it. The picker then
-  // offered nothing and the server refused, which is the dead end this feature exists to remove.
-  const isPublic = availableToEveryone === true || subject.free === true;
-
-  const gate = planPickerState({
-    contentTable,
-    contentId,
-    status: subject.status,
-    availableToEveryone: isPublic,
-  });
+  const gate = planPickerState({ contentTable, contentId, status: savedStatus });
 
   const load = useCallback(async () => {
     if (!contentId) { setLoading(false); return; }
@@ -102,7 +71,7 @@ export function PlanAccessPicker({
       setPlans(planBody.plans ?? []);
       setAttached(mineBody.planIds ?? []);
       setNotified(mineBody.notifiedPlanIds ?? []);
-      setSubject({ status: mineBody.contentStatus ?? null, free: mineBody.availableToEveryone ?? null });
+      setSavedStatus(mineBody.contentStatus ?? null);
     } catch (e: any) {
       setError(e?.message || 'Could not load plans.');
     } finally {
@@ -112,8 +81,7 @@ export function PlanAccessPicker({
 
   useEffect(() => { void load(); }, [load]);
 
-  /** Whether adding this plan would email its learners. Asked before the confirm, and again if
-   *  the server turns the request back. */
+  /** Whether adding this plan would email its learners. */
   const willNotify = (plan: Plan) =>
     plansThatWillNotify(
       planAttachmentDiff(attached, [...attached, plan.id]),
@@ -124,23 +92,16 @@ export function PlanAccessPicker({
       String(contentId),
     ).includes(plan.id);
 
-  const apply = async (plan: Plan, add: boolean, clearPublicAccess = false) => {
+  const apply = async (plan: Plan, add: boolean) => {
     setBusyId(plan.id); setError(''); setWarning(''); setConfirming(null);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const outcome = await applyPlanContentChange(
         { planId: plan.id, contentTable, contentId: String(contentId), add },
-        { token: session?.access_token, clearPublicAccess },
+        { token: session?.access_token },
       );
 
-      // A refusal for open access is the question, not an error: the picture here can always be
-      // behind -- another tab, another person, an editor still loading its own record.
-      if (outcome.kind === 'needs_private') {
-        setConfirming({ plan, willEmail: willNotify(plan), willClosePublic: true });
-        return;
-      }
       if (outcome.kind === 'applied') {
-        if (clearPublicAccess) onPublicAccessClosed?.();
         if (outcome.notificationWarning) setWarning(outcome.notificationWarning);
       } else {
         setError(outcome.error);
@@ -159,16 +120,9 @@ export function PlanAccessPicker({
     const adding = !attached.includes(plan.id);
     if (!adding) return apply(plan, false);
 
-    const willEmail = willNotify(plan);
-    const willClosePublic = needsPrivacyChange({
-      contentTable,
-      contentId,
-      availableToEveryone: isPublic,
-    });
-
-    // Anything with a consequence somebody would want to know about first gets asked.
-    if (willEmail || willClosePublic) {
-      setConfirming({ plan, willEmail, willClosePublic });
+    // Emailing a plan's learners is a consequence somebody would want to know about first.
+    if (willNotify(plan)) {
+      setConfirming(plan);
       return;
     }
     return apply(plan, true);
@@ -227,32 +181,22 @@ export function PlanAccessPicker({
               {on && busyId !== plan.id && <Check className="w-3.5 h-3.5" style={{ color: C.cta }} />}
             </label>
 
-            {confirming?.plan.id === plan.id && (
-              // Said before it happens, not after. Both consequences are real and neither is
-              // obvious from a checkbox: an active plan emails its learners, and closing open
-              // access takes the content away from anyone outside a cohort or a plan.
+            {confirming?.id === plan.id && (
+              // Said before it happens, not after: an active plan emails its learners, which is
+              // not obvious from a checkbox.
               <div className="rounded-xl p-3 my-1 text-xs" style={{ background: C.page }}>
-                {confirming.willClosePublic && (
-                  <p className="flex items-start gap-2 font-semibold mb-2" style={{ color: C.text }}>
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-                    This is public. Make it available to {plan.name} and your cohorts instead?
-                    Everyone else loses access.
-                  </p>
-                )}
-                {confirming.willEmail && (
-                  <p className="flex items-start gap-2 font-semibold" style={{ color: C.text }}>
-                    <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-                    Everyone on {plan.name} will be emailed once about this.
-                  </p>
-                )}
+                <p className="flex items-start gap-2 font-semibold" style={{ color: C.text }}>
+                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+                  Everyone on {plan.name} will be emailed once about this.
+                </p>
                 <div className="flex gap-2 mt-2.5">
                   <button
                     type="button"
-                    onClick={() => apply(plan, true, confirming.willClosePublic)}
+                    onClick={() => apply(plan, true)}
                     className="rounded-lg px-3 py-1.5 text-xs font-bold"
                     style={{ background: C.cta, color: '#ffffff' }}
                   >
-                    {confirming.willClosePublic ? 'Make plan-only' : 'Add and notify'}
+                    Add and notify
                   </button>
                   <button
                     type="button"

@@ -9,16 +9,15 @@ import { ContentPicker } from './ContentPicker';
 import { freshPlanDiscount, planDiscountPayload, planPriceDrafts, pricesPayload, splitContentKey } from './drafts';
 import { BUTTON, FIELD, Modal, UnsavedChangesDialog, inputStyle } from './Modal';
 import { PlanDiscountFields, PlanPriceFields } from './PlanForm';
-import { contentTitle, runPlanContentChanges, type AskToClosePublic } from './planContent';
+import { contentTitle, runPlanContentChanges } from './planContent';
 import { palette } from './ui';
 
 const STEPS = [['Details', 'Name your offer'], ['Content', 'Choose learning'], ['Pricing', 'Set purchase options']] as const;
 
 /** Create plan in three steps: details, content, prices. Saves as a draft first, then activates. */
-export function PlanBuilderModal({ contentOptions, currency, askToClosePublic, onClose, onChanged, onSaved, C }: {
+export function PlanBuilderModal({ contentOptions, currency, onClose, onChanged, onSaved, C }: {
   contentOptions: any[];
   currency: string;
-  askToClosePublic: AskToClosePublic;
   onClose: () => void;
   /** The plans changed but the builder stays open (a draft was saved or discarded). */
   onChanged: (planId?: string) => void;
@@ -94,16 +93,13 @@ export function PlanBuilderModal({ contentOptions, currency, askToClosePublic, o
         discount: planDiscountPayload(discount),
       }, 'Failed to save plan prices');
 
-      // Through the same path as every other caller, so this flow asks about open access rather
-      // than being refused by the server for not asking.
+      // Through the same path as every other caller.
       const requested = contentKeys.map((key) => {
         const { contentTable, contentId } = splitContentKey(key);
         return { contentTable: contentTable as PlanContentChange['contentTable'], contentId, title: contentTitle(contentOptions, contentTable, contentId) };
       });
       const contentResult = await runPlanContentChanges(
         requested.map(({ contentTable, contentId }) => ({ planId: savedPlanId, contentTable, contentId, add: true })),
-        contentOptions,
-        askToClosePublic,
       );
 
       // A plan is put on sale by activating it, and the public pricing view asks for an active
@@ -111,7 +107,7 @@ export function PlanBuilderModal({ contentOptions, currency, askToClosePublic, o
       // did not attach publishes something buyable and empty, so it stays a draft instead.
       const decision = decideNewPlanActivation({
         requested,
-        outcomes: contentResult ? contentResult.outcomes : null,
+        outcomes: contentResult.outcomes,
         wantActive: status === 'active',
       });
 

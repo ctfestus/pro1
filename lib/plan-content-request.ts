@@ -4,15 +4,9 @@
  * The one place the browser asks to put content into a subscription plan, or take it out.
  *
  * There are three callers -- the picker inside each content editor, the dashboard's new-plan
- * flow, and the dashboard's "included content" save. The first was taught to close open access
- * on request and the other two were not, so the same action worked from a course editor and was
- * refused from the Subscriptions screen. Writing that rule a second and third time is how it
- * would drift again, so it is written here once and the callers decide only what to say to the
- * person in front of them.
- *
- * Nothing here decides to remove anyone's access. `clearPublicAccess` is passed through from a
- * caller that has asked and been told yes; this module's job is to make sure the answer reaches
- * the server and that a refusal comes back as a question rather than an error.
+ * flow, and the dashboard's "included content" save -- and one way to send the request, so a
+ * rule added for one of them cannot drift from the others. Content open to everyone can join a
+ * plan like anything else (migration 265).
  */
 import type { PlanContentTable } from '@/lib/plan-attachments';
 
@@ -27,14 +21,10 @@ export interface PlanContentChange {
 export type PlanContentOutcome =
   /** Committed. `notificationWarning` means the change landed but the email did not. */
   | { kind: 'applied'; change: PlanContentChange; notificationWarning?: string }
-  /** Refused because the content is open to everyone and nobody has agreed to close that. */
-  | { kind: 'needs_private'; change: PlanContentChange; error: string }
   | { kind: 'failed'; change: PlanContentChange; error: string };
 
 export interface PlanContentRequestOptions {
   token?: string;
-  /** Only ever true when a person has been shown who loses access and said yes. */
-  clearPublicAccess?: boolean;
 }
 
 export async function applyPlanContentChange(
@@ -53,17 +43,10 @@ export async function applyPlanContentChange(
         planId: change.planId,
         contentTable: change.contentTable,
         contentId: change.contentId,
-        ...(options.clearPublicAccess && change.add ? { clearPublicAccess: true } : {}),
       }),
     });
     const body = await res.json().catch(() => ({}));
 
-    // Asked for before it is refused. A caller whose picture of the content is out of date --
-    // another tab, another person, a form that has not finished loading -- gets the question
-    // rather than a dead end.
-    if (!res.ok && body.code === 'needs_private') {
-      return { kind: 'needs_private', change, error: String(body.error || '') };
-    }
     // The access change commits before anyone is emailed, so a failed send is not a failed
     // attachment. The server says which happened; nothing here infers it from a status code.
     if (body.applied === true) {
@@ -98,7 +81,6 @@ export async function applyPlanContentChanges(
 
 export interface PlanContentSummary {
   applied: PlanContentOutcome[];
-  needsPrivate: PlanContentOutcome[];
   failed: PlanContentOutcome[];
   warnings: string[];
 }
@@ -106,7 +88,6 @@ export interface PlanContentSummary {
 export function summarizePlanContentOutcomes(outcomes: readonly PlanContentOutcome[]): PlanContentSummary {
   return {
     applied: outcomes.filter(o => o.kind === 'applied'),
-    needsPrivate: outcomes.filter(o => o.kind === 'needs_private'),
     failed: outcomes.filter(o => o.kind === 'failed'),
     warnings: outcomes
       .map(o => (o.kind === 'applied' ? o.notificationWarning : undefined))
@@ -120,15 +101,10 @@ export function summarizePlanContentOutcomes(outcomes: readonly PlanContentOutco
  */
 export function describePlanContentResult(summary: PlanContentSummary, total: number): string {
   const done = summary.applied.length;
-  if (!summary.failed.length && !summary.needsPrivate.length) {
+  if (!summary.failed.length) {
     return total === 1 ? 'Saved.' : `Saved all ${total} changes.`;
   }
-  const parts = [`${done} of ${total} saved`];
-  if (summary.needsPrivate.length) {
-    parts.push(`${summary.needsPrivate.length} still open to everyone`);
-  }
-  if (summary.failed.length) parts.push(`${summary.failed.length} failed`);
-  return `${parts.join(', ')}.`;
+  return `${done} of ${total} saved, ${summary.failed.length} failed.`;
 }
 
 export interface NewPlanDecision {
@@ -146,15 +122,11 @@ export interface NewPlanDecision {
  * A plan is put on sale by activating it, and the public pricing view asks for an active plan
  * with a live price -- not for any content behind it. So activating a plan whose content did not
  * attach publishes something buyable and empty.
- *
- * `outcomes` is null when the person cancelled the open-access confirmation, in which case
- * nothing was attached at all.
  */
 export function decideNewPlanActivation(input: {
   /** What the person chose to include. */
   requested: readonly { contentTable: PlanContentTable; contentId: string; title: string }[];
-  /** Null when the confirmation was cancelled, so no request was made. */
-  outcomes: readonly PlanContentOutcome[] | null;
+  outcomes: readonly PlanContentOutcome[];
   /** Whether they asked for the plan to go live. */
   wantActive: boolean;
 }): NewPlanDecision {
@@ -162,12 +134,9 @@ export function decideNewPlanActivation(input: {
     input.requested.find(r => r.contentTable === contentTable && r.contentId === contentId)?.title
       ?? 'one item';
 
-  const unresolved = input.outcomes === null
-    // Cancelled: nothing was attached, so everything asked for is outstanding.
-    ? input.requested.map(r => r.title)
-    : input.outcomes
-      .filter(o => o.kind !== 'applied')
-      .map(o => titleOf(o.change.contentTable, o.change.contentId));
+  const unresolved = input.outcomes
+    .filter(o => o.kind !== 'applied')
+    .map(o => titleOf(o.change.contentTable, o.change.contentId));
 
   if (!unresolved.length) {
     return {

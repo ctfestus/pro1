@@ -166,6 +166,7 @@ function VirtualExperienceCreatePageInner() {
   // Offered to everyone, including accounts with no cohort. Mutually exclusive with cohort
   // targeting, matching courses and certifications and the database constraint behind them.
   const [availableToEveryone, setAvailableToEveryone] = useState(false);
+  const [freeUntil, setFreeUntil] = useState('');
 
   const [deadlineDays, setDeadlineDays] = useState<string>('');
   const [coverImage,  setCoverImage]  = useState('');
@@ -285,6 +286,7 @@ function VirtualExperienceCreatePageInner() {
           setCoverImage(cfg.coverImage || '');
           setSelectedCohorts(ve.cohort_ids || []);
           setAvailableToEveryone(ve.available_to_everyone === true);
+          setFreeUntil(ve.free_until ?? '');
           setDeadlineDays(cfg.deadline_days ? String(cfg.deadline_days) : '');
           const knownIndustry = INDUSTRIES.find(i => i.id === cfg.industry);
           if (knownIndustry) {
@@ -609,7 +611,7 @@ function VirtualExperienceCreatePageInner() {
   // someone tries to leave, not on every keystroke. A loaded experience starts clean; a new one
   // (generated or blank) counts as unsaved until its first save.
   const savedSnapshot = useRef<string | null>(null);
-  const snapshotNow = (cfg = config) => JSON.stringify([cfg, title, coverImage, selectedCohorts, availableToEveryone, deadlineDays, industry, customIndustry, difficulty, slugInput]);
+  const snapshotNow = (cfg = config) => JSON.stringify([cfg, title, coverImage, selectedCohorts, availableToEveryone, freeUntil, deadlineDays, industry, customIndustry, difficulty, slugInput]);
   const hasUnsavedChanges = () => step === 2 && !!config && savedSnapshot.current !== null && savedSnapshot.current !== snapshotNow();
   const unsavedRef = useRef(hasUnsavedChanges);
   unsavedRef.current = hasUnsavedChanges;
@@ -1032,8 +1034,9 @@ function VirtualExperienceCreatePageInner() {
           // focus would otherwise persist a blank or duplicate skill name.
           config: { ...config, tools: normalizeToolList(config?.tools) },
           coverImage,
-          cohort_ids: availableToEveryone ? [] : selectedCohorts,
+          cohort_ids: selectedCohorts,
           available_to_everyone: availableToEveryone,
+          free_until: freeUntil || null,
           group_ids:  [],
           deadline_days: deadlineDays ? Number(deadlineDays) : null,
           slug: slugInput,
@@ -2246,6 +2249,7 @@ function VirtualExperienceCreatePageInner() {
                 {activeSection === 'delivery' && (
                   <PublishStep C={C} card={card} inp={inp} experienceId={effectiveId}
                     availableToEveryone={availableToEveryone} setAvailableToEveryone={setAvailableToEveryone}
+                    freeUntil={freeUntil} setFreeUntil={setFreeUntil}
                     cohorts={cohorts} selectedCohorts={selectedCohorts} setSelectedCohorts={setSelectedCohorts}
                     deadlineDays={deadlineDays} setDeadlineDays={setDeadlineDays}
                     slug={slugInput} setSlug={setSlugInput} />

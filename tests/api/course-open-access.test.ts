@@ -26,14 +26,14 @@ describe('course open access is explicit', () => {
     expect(editor).toContain("setCourseAvailableToEveryone(course.available_to_everyone === true)");
     expect(editor).toContain("available_to_everyone: courseAvailableToEveryone");
     expect(formsRoute).toContain('available_to_everyone: courseAvailableToEveryone');
-    expect(formsRoute).toContain('courseAvailableToEveryone ? []');
-    expect(formsRoute).toContain('isCourse && available_to_everyone === true ? []');
-    expect(formsRoute).toContain('submittedCourseCohorts ? false');
+    // Open access sits on top of cohorts (migration 265): turning it on keeps them.
+    expect(formsRoute).not.toContain('courseAvailableToEveryone ? []');
+    expect(formsRoute).not.toContain('submittedCourseCohorts');
     // A new course is created as a draft that nobody can access until the instructor chooses;
     // the choice itself is made in the one editor (components/FormEditor), checked above.
     expect(createEditor).toContain('available_to_everyone: false');
     expect(createEditor).not.toContain('available_to_everyone: true');
-    expect(editor).toContain('Nobody can access this yet. Choose Everyone or select at least one cohort.');
+    expect(editor).toContain('No cohort selected. Only a plan or path that includes this course gives access.');
     expect(editor).not.toContain('No cohort selected -- course will be public.');
   });
 

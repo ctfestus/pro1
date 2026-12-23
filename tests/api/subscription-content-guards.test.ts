@@ -22,65 +22,32 @@ beforeEach(() => {
   requireRole.mockResolvedValue({ user: { id: 'admin-1' }, role: 'admin' });
 });
 
-describe('subscription plan content guards', () => {
-  it('does not turn a globally open certification into cohort-restricted content', async () => {
+describe('subscription plan content on items open to everyone', () => {
+  // Open access sits on top of the plan's cohort tag (migration 265), so a free promotion can
+  // end without taking anything away from subscribers. Nothing is refused and nothing is closed.
+  it.each([
+    ['certifications', { id: 'cert-1', title: 'Open certification', slug: 'cert', status: 'published', cohort_ids: [], available_to_everyone: true, user_id: 'owner-1' }],
+    ['courses', { id: 'course-1', title: 'Open course', slug: 'course', status: 'published', cohort_ids: ['cohort-a'], available_to_everyone: true, user_id: 'owner-1' }],
+  ])('adds %s that are free to a plan and leaves them free', async (contentTable, row) => {
+    rpc.mockResolvedValue({ data: null, error: null });
     createClient.mockReturnValue({
       ...makeSupabaseStub({
-        certifications: {
-          data: { id: 'cert-1', title: 'Open certification', status: 'published', cohort_ids: [], available_to_everyone: true, user_id: 'owner-1' },
-          error: null,
-        },
-        subscription_plans: { data: { id: 'plan-1', cohort_id: 'plan-cohort-1' }, error: null },
+        [contentTable]: { data: row, error: null },
+        subscription_plans: { data: { id: 'plan-1', cohort_id: 'plan-cohort-1', status: 'draft' }, error: null },
       }),
       rpc,
     });
 
-    const response = await POST(new NextRequest('http://localhost/api/admissions', {
+    await POST(new NextRequest('http://localhost/api/admissions', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer token' },
       body: JSON.stringify({
-        action: 'add-subscription-plan-content', planId: 'plan-1',
-        contentTable: 'certifications', contentId: 'cert-1',
-      }),
-    }));
-    const body = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(body.error).toBe(
-      'This certification is already available to everyone. Restrict it to a cohort first, then add it to the subscription plan.',
-    );
-    expect(rpc).not.toHaveBeenCalled();
-  });
-
-  it('does not add a globally available course to a restricted plan', async () => {
-    createClient.mockReturnValue({
-      ...makeSupabaseStub({
-        courses: {
-          data: { id: 'course-1', title: 'Open course', status: 'published', cohort_ids: [], available_to_everyone: true, user_id: 'owner-1' },
-          error: null,
-        },
-        subscription_plans: { data: { id: 'plan-1', cohort_id: 'plan-cohort-1' }, error: null },
-      }),
-      rpc,
-    });
-
-    const response = await POST(new NextRequest('http://localhost/api/admissions', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: 'Bearer token' },
-      body: JSON.stringify({
-        action: 'add-subscription-plan-content', planId: 'plan-1',
-        contentTable: 'courses', contentId: 'course-1',
+        action: 'add-subscription-plan-content', planId: 'plan-1', contentTable, contentId: row.id,
       }),
     }));
 
-    expect(response.status).toBe(400);
-    // Held to the refusal and its reason rather than to the whole body: the response also
-    // carries a code the editor uses to offer closing the open access, and a caller that did
-    // not ask for that must still be turned away.
-    const body = await response.json();
-    expect(body.error).toBe(
-      'This course is already available to everyone. Restrict it to a cohort first, then add it to the subscription plan.',
-    );
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).toHaveBeenCalledWith('set_subscription_plan_content', expect.objectContaining({
+      p_content_table: contentTable, p_content_id: row.id, p_add: true, p_clear_public: false,
+    }));
   });
 });

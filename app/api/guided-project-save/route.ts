@@ -7,6 +7,8 @@ import { validateVirtualExperienceForPublish } from '@/lib/virtual-experience-va
 import { ExperienceGuideResolutionError, resolveExperienceGuide } from '@/lib/experience-guide';
 import { normalizeExperienceReviewSheetNames } from '@/lib/excel-review-config';
 import { cleanOutcomeIcons } from '@/lib/lesson-icons';
+import { resolveFreeUntil } from '@/lib/free-promotions';
+import { editorCohortIds } from '@/lib/editor-cohorts';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +41,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
 
-  const { editId, title, config, coverImage, cohort_ids, group_ids, deadline_days, status: bodyStatus, available_to_everyone } = body;
+  const { editId, title, config, coverImage, cohort_ids, group_ids, deadline_days, status: bodyStatus, available_to_everyone, free_until } = body;
   // An optional custom end of the link. Blank keeps the current link (or generates one for a new
   // experience).
   const customSlug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') : '';
@@ -63,11 +65,11 @@ export async function POST(req: NextRequest) {
 
   // An edit is allowed to the experience's owner, or to any admin, as reading it is (RLS). The
   // owner's guides are the ones the experience may use, whoever saves it.
-  let existing: { user_id: string; cohort_ids: string[] | null; slug: string | null; status: string | null } | null = null;
+  let existing: { user_id: string; cohort_ids: string[] | null; slug: string | null; status: string | null; available_to_everyone: boolean | null; free_until: string | null } | null = null;
   if (editId) {
     const { data } = await supabase
       .from('virtual_experiences')
-      .select('user_id, cohort_ids, slug, status')
+      .select('user_id, cohort_ids, slug, status, available_to_everyone, free_until')
       .eq('id', editId)
       .maybeSingle();
     if (!data || (data.user_id !== user.id && auth.role !== 'admin')) {
@@ -94,13 +96,17 @@ export async function POST(req: NextRequest) {
     throw error;
   }
 
-  const openAccess = available_to_everyone === true;
-  // Open access and cohort targeting are mutually exclusive -- the database enforces it, so send a
-  // shape the database can accept rather than letting a stale cohort selection reach the insert and
-  // fail on a constraint the author cannot see.
-  const newCohortIds: string[] = openAccess
-    ? []
-    : (Array.isArray(cohort_ids) ? cohort_ids : []);
+  // Left out of the request: the stored value is kept, as for the other content types.
+  const openAccess = available_to_everyone !== undefined ? available_to_everyone === true : existing?.available_to_everyone === true;
+  const freeUntil = resolveFreeUntil(openAccess, free_until, existing?.free_until);
+  if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
+  // Kept while the experience is also open to everyone: that switch sits on top of cohort access
+  // (migration 265), so ending a free promotion leaves these cohorts exactly as they were. A plan's
+  // own cohort is kept from the stored row (lib/editor-cohorts).
+  const submittedCohortIds: string[] = Array.isArray(cohort_ids) ? cohort_ids : [];
+  const newCohortIds: string[] = existing
+    ? await editorCohortIds(supabase, existing.cohort_ids, submittedCohortIds)
+    : submittedCohortIds;
   // Standalone VEs are cohort-only. Group targeting applies only through the assignment system
   // (assignments.config.ve_form_id). Persisting group_ids here would create VEs that RLS hides
   // from students (migration 100_remove_ve_group_rls.sql removed group visibility).
@@ -112,6 +118,7 @@ export async function POST(req: NextRequest) {
     status:         formStatus,
     cohort_ids:     newCohortIds,
     available_to_everyone: openAccess,
+    free_until:     freeUntil.value,
     group_ids:      [],
     // What the editor sends is the whole truth: an empty cover or deadline means it was cleared.
     cover_image:    coverImage || null,
