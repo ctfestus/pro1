@@ -26,6 +26,7 @@ import { useHoverPreview } from '@/lib/use-hover-preview';
 import Link from 'next/link';
 import { useTenant } from '@/components/TenantProvider';
 import { useSessionToken } from '@/lib/use-session-token';
+import { FreeAccessNotice } from '@/components/FreeAccess';
 import { resolveCoverUrl, heroSrcSet } from '@/lib/cloudinary-url';
 import { ChartFixSample, ResultSample, ShareScene, SHARE_SCENE_CSS } from '@/components/certification/LandingSamples';
 import { sanitizeQuestionContent, sanitizeRichText } from '@/lib/sanitize';
@@ -775,6 +776,7 @@ export default function CertificationTaker({
         )}
 
         <main style={{ maxWidth: 1140, margin: '0 auto', padding: '24px 16px 56px', display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
+          <FreeAccessNotice id={certificationId} kind="certification" isDark={isDark} className="-order-2 w-full" />
           <div style={{ flex: '999 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
             {overview && (
               <section style={section}>

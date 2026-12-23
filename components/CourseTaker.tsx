@@ -16,6 +16,7 @@ import {
   PencilSimpleLine, LinkSimple, ImageSquare, CalendarDots, Trophy, Fire, Lightning, GraduationCap, type IconWeight,
 } from '@phosphor-icons/react';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
+import { FreeAccessNotice } from '@/components/FreeAccess';
 import { MenuIcon } from '@/components/MenuIcon';
 import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { XpBadgeStack } from '@/components/XpBadge';
@@ -273,6 +274,16 @@ export function CourseTaker({
   const [phase, setPhase] = useState<'info' | 'course' | 'complete'>(
     initialStudentName ? 'info' : 'course'
   );
+  // The free access notice's height: the SQL and Python exercises are fixed over the page, so they
+  // start below it.
+  const [noticeBox, setNoticeBox] = useState<HTMLDivElement | null>(null);
+  const [noticeHeight, setNoticeHeight] = useState(0);
+  useEffect(() => {
+    if (!noticeBox) return;
+    const obs = new ResizeObserver(() => setNoticeHeight(noticeBox.offsetHeight));
+    obs.observe(noticeBox);
+    return () => obs.disconnect();
+  }, [noticeBox]);
   const [reviewMode, setReviewMode] = useState(false); // true when student has already earned a cert -- no XP/saves
   const [studentName] = useState(initialStudentName);
   const [studentEmail] = useState(initialStudentEmail);
@@ -2875,6 +2886,10 @@ export function CourseTaker({
           className="flex-1 overflow-hidden flex flex-col"
           style={{ background: isDark ? '#17181E' : '#F2F5FA' }}
         >
+          <div ref={setNoticeBox} className="flex-shrink-0 px-2 sm:px-4">
+            <FreeAccessNotice id={formId} kind="course" isDark={isDark}
+              className={`mx-auto mt-3 transition-[max-width] duration-300 ${sidebarOpen ? 'max-w-4xl' : 'max-w-[1400px]'}`} />
+          </div>
 
           {/* SQL exercise player -- rendered outside AnimatePresence so CSS transforms from motion.div don't break its fixed positioning during slide transitions */}
           {questionType === 'sql_exercise' && (
@@ -2889,7 +2904,7 @@ export function CourseTaker({
               accentColor={accent}
               savedAnswer={answers[currentQuestion.id]}
               completed={isAnswerCorrect(currentQuestion, answers[currentQuestion.id] ?? '')}
-              topOffset={44}
+              topOffset={44 + noticeHeight}
               leftOffset={typeof window !== 'undefined' && window.innerWidth >= 640 ? (sidebarOpen ? 372 : 60) : 0}
               sessionToken={sessionTokenRef.current ?? undefined}
               onComplete={handleSqlComplete}
@@ -2924,7 +2939,7 @@ export function CourseTaker({
               accentColor={accent}
               savedAnswer={answers[currentQuestion.id]}
               completed={isAnswerCorrect(currentQuestion, answers[currentQuestion.id] ?? '')}
-              topOffset={44}
+              topOffset={44 + noticeHeight}
               leftOffset={typeof window !== 'undefined' && window.innerWidth >= 640 ? (sidebarOpen ? 372 : 60) : 0}
               sessionToken={sessionTokenRef.current ?? undefined}
               onComplete={handlePythonComplete}

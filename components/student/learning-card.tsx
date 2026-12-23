@@ -9,6 +9,7 @@ import { MonitorPlay } from 'lucide-react';
 import { DARK_C, type LIGHT_C } from '@/lib/theme';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { FRAMED_CARD } from '@/components/CardMeta';
+import { FreeTag } from '@/components/FreeAccess';
 import { Pill, type Tone } from '@/components/dashboard/subscriptions/ui';
 
 export type LearningCardTag = { label: string; tone: 'red' | 'amber' | 'green' | 'muted' };
@@ -55,7 +56,7 @@ export function DepthBar({ pct, done, C, className }: { pct: number; done: boole
 }
 
 export function LearningCard({
-  C, cover, fallbackIcon: FallbackIcon = MonitorPlay, fallbackLogo, category, tag, title, byline, meta,
+  C, cover, fallbackIcon: FallbackIcon = MonitorPlay, fallbackLogo, category, tag, freeUntil, title, byline, meta,
   progress, done, status, action, onOpen,
 }: {
   C: typeof LIGHT_C;
@@ -67,6 +68,8 @@ export function LearningCard({
   category?: string | null;
   /** On the cover: how long is left before a deadline. */
   tag?: LearningCardTag | null;
+  /** The item's entry in useFreeAccess, for the "Free until" tag. */
+  freeUntil?: string | null;
   title: string;
   byline?: ReactNode;
   /** One line under the title, such as "12 lessons". */
@@ -111,6 +114,7 @@ export function LearningCard({
             {tag.label}
           </span>
         )}
+        <FreeTag until={freeUntil} className={tag ? 'top-9' : undefined} />
       </div>
 
       <div className="flex flex-1 flex-col gap-3.5 px-3 pt-2.5 pb-3.5 sm:px-4 sm:pt-3.5 sm:pb-[18px]">

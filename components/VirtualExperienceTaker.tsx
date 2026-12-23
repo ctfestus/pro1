@@ -6,6 +6,7 @@ import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { ArrowCounterClockwise, Briefcase, CaretDown, CaretLeft, CaretRight, ChatTeardrop, CheckCircle, Circle, CircleNotch, DownloadSimple, Eye, LinkSimple, Medal, SkipForward, Star, Trophy, X } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useSessionToken } from '@/lib/use-session-token';
+import { FreeAccessNotice } from '@/components/FreeAccess';
 import { useAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
@@ -853,6 +854,9 @@ export default function VirtualExperienceTaker({
 
       {/* Main content */}
       <main className="flex-1 overflow-hidden flex flex-col">
+        <div className="flex-shrink-0 px-2 sm:px-4">
+          <FreeAccessNotice id={formId} kind="virtual experience" isDark={isDark} className="mx-auto mt-3 max-w-4xl" />
+        </div>
         {/* Review mode banner. A preview run reaches review through the completion screen, and
             there is no saved progress behind it to reassure anyone about. */}
         {reviewMode && (
