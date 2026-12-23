@@ -55,24 +55,22 @@ export function GuestReturn({ reference, primaryColor, onRetryAllowed }: { refer
     return () => { cancelled = true; if (timer) window.clearTimeout(timer); };
   }, [reference]);
 
-  const box = 'rounded-2xl px-4 py-3 text-sm';
-  const boxStyle = { background: '#ffffff', color: '#334155', boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' };
   if (phase === 'checking' || phase === 'pending') {
     return (
-      <div className={`${box} inline-flex items-center gap-2`} style={boxStyle}>
-        <Loader2 className="w-4 h-4 animate-spin" />
+      <div className="st-box flex items-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
         {phase === 'checking' ? 'Confirming your payment' : 'Waiting for your payment to be confirmed. Your download link will also arrive by email.'}
       </div>
     );
   }
-  if (phase === 'failed') return <div className={box} style={boxStyle}>The payment did not go through, and you have not been charged. You can try again.</div>;
-  if (phase === 'abandoned') return <div className={box} style={boxStyle}>The payment was not completed. You can try again.</div>;
+  if (phase === 'failed') return <div className="st-box">The payment did not go through, and you have not been charged. You can try again.</div>;
+  if (phase === 'abandoned') return <div className="st-box">The payment was not completed. You can try again.</div>;
   if (phase === 'gave-up') {
-    return <div className={box} style={boxStyle}>Your payment is taking longer than usual to confirm. If it goes through, your download link will arrive by email.</div>;
+    return <div className="st-box">Your payment is taking longer than usual to confirm. If it goes through, your download link will arrive by email.</div>;
   }
-  if (phase === 'review') return <div className={box} style={boxStyle}>Your payment was received and needs a check by our team. They will contact you at the email you paid with.</div>;
+  if (phase === 'review') return <div className="st-box">Your payment was received and needs a check by our team. They will contact you at the email you paid with.</div>;
   return (
-    <div className={`${box} space-y-3`} style={boxStyle}>
+    <div className="st-box grid gap-3">
       <p>If your payment went through, your download link is on its way to your email. Did not get it?</p>
       <ResendGuestLink primaryColor={primaryColor} />
     </div>

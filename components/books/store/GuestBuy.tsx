@@ -6,19 +6,13 @@
  * The return code for the checkout stays in this browser (lib/books/guest-checkout-store.ts).
  */
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { CircleNotch } from '@phosphor-icons/react';
 import { formatMoney, isEmail } from '@/lib/books/format';
+import { focusOnOpen } from '@/components/books/store/OfferPrice';
 import { latestGuestCheckout, rememberGuestCheckout } from '@/lib/books/guest-checkout-store';
 import { PRICE_CHANGED_EVENT } from '@/lib/books/use-current-prices';
 
-
-export function GuestBuy({ bookId, price, primaryColor, primaryBtn }: {
-  bookId: string;
-  price: { currency: string; amount: number };
-  primaryColor: string;
-  primaryBtn: string;
-}) {
-  const [open, setOpen] = useState(false);
+export function GuestBuy({ bookId, price }: { bookId: string; price: { currency: string; amount: number } }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -63,29 +57,15 @@ export function GuestBuy({ bookId, price, primaryColor, primaryBtn }: {
     }
   }
 
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-        Buy now
-      </button>
-    );
-  }
-
-  const field = 'w-full rounded-xl px-4 py-2.5 text-sm outline-none';
-  const fieldStyle = { background: '#ffffff', color: '#0f172a', boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' };
   return (
-    // A full row of its own, so the other buttons wrap below the form instead of stretching beside it.
-    <div className="w-full basis-full">
-    <form onSubmit={pay} className="w-full max-w-md space-y-3">
-      <p className="text-sm" style={{ color: '#475569' }}>No account needed. We will email your download link to you.</p>
-      <input type="text" autoComplete="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} placeholder="Full name" aria-label="Full name" className={field} style={fieldStyle} />
-      <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" aria-label="Email address" className={field} style={fieldStyle} />
-      <button type="submit" disabled={busy} className={`${primaryBtn} w-full sm:w-auto`} style={{ background: primaryColor, color: '#ffffff' }}>
-        {busy && <Loader2 className="w-4 h-4 animate-spin" />} Pay {formatMoney(price.amount, price.currency)}
+    <form onSubmit={pay} noValidate className="st-form">
+      <label>Full name<input ref={focusOnOpen} type="text" autoComplete="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      {note && <p className="st-note" role="status">{note}</p>}
+      {error && <p className="st-error" role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className="dp-cta" style={{ gap: 8 }}>
+        {busy && <CircleNotch size={18} weight="bold" className="animate-spin" aria-hidden="true" />}Pay {formatMoney(price.amount, price.currency)}
       </button>
-      {note && <p className="text-sm" style={{ color: '#475569' }}>{note}</p>}
-      {error && <p className="text-sm" style={{ color: '#dc2626' }}>{error}</p>}
     </form>
-    </div>
   );
 }

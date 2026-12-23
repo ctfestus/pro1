@@ -21,7 +21,6 @@ export function ShareProduct({ url, title, free, prices, blurb }: {
   const current = useCurrentPrices(prices);
   const price = productPriceLabel({ free, prices: current });
   return (
-    <ShareButtons url={url} title={price ? `${title} - ${price}` : title} blurb={blurb}
-      className="flex flex-wrap items-center gap-2" />
+    <ShareButtons url={url} title={price ? `${title} - ${price}` : title} blurb={blurb} compact className="dp-share" />
   );
 }

@@ -120,15 +120,15 @@ function Photo({ src, name }: { src?: string | null; name: string }) {
     : <span className="dp-photo" aria-hidden="true">{initials(name)}</span>;
 }
 
-export function Instructor({ instructor }: { instructor: StoreInstructor }) {
+export function Instructor({ instructor, heading = 'Your instructor' }: { instructor: StoreInstructor; heading?: string }) {
   return (
     <>
-      <h2>Your instructor</h2>
+      <h2>{heading}</h2>
       <div className="dp-person">
         <Photo src={instructor.avatar} name={instructor.name} />
         <div style={{ flex: 1, minWidth: 0 }}>
           <h3>{instructor.name}</h3>
-          {instructor.bio && <p style={{ margin: '6px 0 0', color: 'var(--muted)', textWrap: 'pretty' }}>{instructor.bio}</p>}
+          {instructor.bio && <p style={{ margin: '6px 0 0', color: 'var(--muted)', textWrap: 'pretty', whiteSpace: 'pre-line' }}>{instructor.bio}</p>}
           {instructor.links.length > 0 && <InstructorLinks name={instructor.name} links={instructor.links} plain />}
         </div>
       </div>

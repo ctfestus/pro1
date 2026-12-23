@@ -4,7 +4,7 @@ import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { resolveConfig } from '@/lib/site-templates';
 import { listStoreBooksOrEmpty } from '@/lib/books/store';
 import { listNavEvents } from '@/lib/events/store';
-import { StoreChrome } from '@/components/books/store/StoreChrome';
+import { StoreShell } from '@/components/books/store/StoreShell';
 import { ProductPreview } from '@/components/books/store/ProductPreview';
 
 type Params = { params: Promise<{ id: string }> };
@@ -31,13 +31,12 @@ export default async function ProductPreviewPage({ params }: Params) {
   ]);
   const config = resolveConfig(site.config);
   const primaryColor = config.primaryColor || tenant.primaryColor;
-  const accentColor = config.accentColor || tenant.accentColor || primaryColor;
   const navBooks = books.map(b => ({ id: b.id, slug: b.slug, title: b.title, coverImage: b.coverImage }));
 
   return (
-    <StoreChrome siteConfig={config} primaryColor={primaryColor}
+    <StoreShell siteConfig={config} primaryColor={primaryColor}
       bodyFont={config.bodyFont} programmes={programmes} navBooks={navBooks} navEvents={navEvents}>
-      <ProductPreview id={id} more={books.slice(0, 5)} primaryColor={primaryColor} appName={tenant.appName} />
-    </StoreChrome>
+      <ProductPreview id={id} more={books.slice(0, 5)} appName={tenant.appName} />
+    </StoreShell>
   );
 }

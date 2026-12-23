@@ -44,6 +44,31 @@ export function descriptionSections(value: string | null | undefined): { title: 
   return sections.filter(s => s.title && descriptionText(s.html));
 }
 
+/** A part of a section: prose as written, a list, or cards (a list whose items each open with a bold sentence). */
+export type DescriptionBlock =
+  | { kind: 'html'; html: string }
+  | { kind: 'list'; items: string[] }
+  | { kind: 'cards'; cards: { lead: string; html: string }[] };
+
+/**
+ * A section's sanitized HTML with its bulleted lists taken out, so the page can draw them itself.
+ * A section with anything around or inside a list (a nested list, a quote, a table) stays as written.
+ */
+export function descriptionBlocks(html: string): DescriptionBlock[] {
+  if (/<(blockquote|table)\b/i.test(html) || /<li\b[^>]*>(?:(?!<\/li>)[\s\S])*<[uo]l\b/i.test(html)) return [{ kind: 'html', html }];
+  return html.split(/<ul\b[^>]*>([\s\S]*?)<\/ul>/i).flatMap((part, i): DescriptionBlock[] => {
+    if (!descriptionText(part)) return [];
+    if (i % 2 === 0) return [{ kind: 'html', html: part }];
+    const items = [...part.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)].map(m => m[1].trim()).filter(item => descriptionText(item));
+    const cards = items.flatMap(item => {
+      const m = item.match(/^(?:<p>\s*)?<(b|strong)>([\s\S]*?)<\/\1>([\s\S]*)$/i);
+      const lead = descriptionText(m?.[2]);
+      return m && /[.!?]$/.test(lead) && descriptionText(m[3]) ? [{ lead: lead.replace(/\.$/, ''), html: m[3].replace(/<\/p>\s*$/i, '').trim() }] : [];
+    });
+    return [cards.length === items.length ? { kind: 'cards', cards } : { kind: 'list', items }];
+  });
+}
+
 /** What to store from the editor: sanitized rich text, or null when it has no words. */
 export function descriptionForSave(value: string | null): string | null {
   if (!value || !hasRichContent(value)) return null;

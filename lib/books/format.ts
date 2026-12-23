@@ -48,3 +48,6 @@ export function longDate(iso: string | null | undefined): string {
 
 /** A plausible email address, for the buyer forms (the server checks it again). */
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim());
+
+/** "Beginner" from "beginner", as the level bars name it. */
+export const levelLabel = (difficulty: string | null) => (difficulty ? difficulty.charAt(0).toUpperCase() + difficulty.slice(1) : '');
