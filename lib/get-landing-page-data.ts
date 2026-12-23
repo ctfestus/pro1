@@ -32,8 +32,6 @@ export type ProgrammeItem = {
   partnerLogoUrl?: string;
   /** An experience's role and company, under the title in the hover preview. */
   byline?: string;
-  /** The byline's role alone, the title of an experience's card on the home and pricing pages. */
-  role?: string;
   /** A course's tags (topics such as AI), every one of them. */
   tags?: string[];
   pathCourses?: PathCourse[];
@@ -186,7 +184,6 @@ const getProgrammes = unstable_cache(
         ? row.industry.charAt(0).toUpperCase() + row.industry.slice(1)
         : '',
       byline: [extras.get(row.id)?.role, extras.get(row.id)?.company].filter(Boolean).join(', ') || undefined,
-      role: extras.get(row.id)?.role || undefined,
       ...previewFacts({ ...extras.get(row.id), difficulty: row.difficulty }),
       tags: cleanList(extras.get(row.id)?.tags),
     }));
