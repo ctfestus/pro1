@@ -7,7 +7,7 @@ import { normalizeAbsoluteBaseUrl } from '@/lib/public-url';
 import { getStoreBook, listStoreBooksOrEmpty, type StoreBookDetail } from '@/lib/books/store';
 import { productMetadata } from '@/lib/books/share';
 import { listNavEvents } from '@/lib/events/store';
-import { StoreChrome } from '@/components/books/store/StoreChrome';
+import { StoreShell } from '@/components/books/store/StoreShell';
 import { ProductPageView } from '@/components/books/store/ProductPageView';
 
 type Params = { params: Promise<{ slug: string }> };
@@ -49,7 +49,6 @@ export default async function BookStorePage({ params }: Params) {
   if (!book) notFound();
   const config = resolveConfig(site.config);
   const primaryColor = config.primaryColor || tenant.primaryColor;
-  const accentColor = config.accentColor || tenant.accentColor || primaryColor;
   const navBooks = books.map(b => ({ id: b.id, slug: b.slug, title: b.title, coverImage: b.coverImage }));
   // Absolute, from the tenant's own address, the same as the page's preview tags.
   const baseUrl = normalizeAbsoluteBaseUrl(tenant.appUrl, process.env.APP_URL, process.env.NEXT_PUBLIC_APP_URL);
@@ -57,9 +56,9 @@ export default async function BookStorePage({ params }: Params) {
   const more = books.filter(b => b.id !== book.id).slice(0, 4);
 
   return (
-    <StoreChrome siteConfig={config} primaryColor={primaryColor}
+    <StoreShell siteConfig={config} primaryColor={primaryColor}
       bodyFont={config.bodyFont} programmes={programmes} navBooks={navBooks} navEvents={navEvents}>
-      <ProductPageView book={book} more={more} primaryColor={primaryColor} appName={tenant.appName} shareUrl={shareUrl} />
-    </StoreChrome>
+      <ProductPageView book={book} more={more} appName={tenant.appName} shareUrl={shareUrl} />
+    </StoreShell>
   );
 }

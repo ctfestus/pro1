@@ -6,11 +6,11 @@
  * only reaches the owner of the address.
  */
 import { useState } from 'react';
-import { Loader2, MailCheck } from 'lucide-react';
+import { CircleNotch, EnvelopeSimple } from '@phosphor-icons/react';
 import { isEmail } from '@/lib/books/format';
+import { focusOnOpen } from '@/components/books/store/OfferPrice';
 
-export function FreeClaim({ bookId, primaryColor, primaryBtn }: { bookId: string; primaryColor: string; primaryBtn: string }) {
-  const [open, setOpen] = useState(false);
+export function FreeClaim({ bookId }: { bookId: string }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,35 +41,21 @@ export function FreeClaim({ bookId, primaryColor, primaryBtn }: { bookId: string
 
   if (sentTo) {
     return (
-      <div className="w-full basis-full max-w-md rounded-2xl px-4 py-3 flex items-start gap-3 text-sm"
-        style={{ background: '#ffffff', color: '#334155', boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' }}>
-        <MailCheck className="w-5 h-5 shrink-0 mt-0.5" style={{ color: '#16a34a' }} />
-        <p>Check your email. We sent the download link to <b>{sentTo}</b>. It can take a minute to arrive; look in spam if you do not see it.</p>
+      <div className="st-box flex items-start gap-3" role="status">
+        <EnvelopeSimple size={22} weight="fill" color="#16A34A" className="shrink-0" aria-hidden="true" />
+        <p style={{ minWidth: 0, overflowWrap: 'anywhere' }}>The download link has been sent to <b>{sentTo}</b>. If you do not see it within a minute, check your spam folder.</p>
       </div>
     );
   }
 
-  if (!open) {
-    return (
-      <button onClick={() => setOpen(true)} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-        Get it free
-      </button>
-    );
-  }
-
-  const field = 'w-full rounded-xl px-4 py-2.5 text-sm outline-none';
-  const fieldStyle = { background: '#ffffff', color: '#0f172a', boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' };
   return (
-    <div className="w-full basis-full">
-      <form onSubmit={send} className="w-full max-w-md space-y-3">
-        <p className="text-sm" style={{ color: '#475569' }}>No account needed. We will email you the download link.</p>
-        <input type="text" autoComplete="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} placeholder="Full name" aria-label="Full name" className={field} style={fieldStyle} />
-        <input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="Email address" aria-label="Email address" className={field} style={fieldStyle} />
-        <button type="submit" disabled={busy} className={`${primaryBtn} w-full sm:w-auto`} style={{ background: primaryColor, color: '#ffffff' }}>
-          {busy && <Loader2 className="w-4 h-4 animate-spin" />} Email me the link
-        </button>
-        {error && <p className="text-sm" style={{ color: '#dc2626' }}>{error}</p>}
-      </form>
-    </div>
+    <form onSubmit={send} noValidate className="st-form">
+      <label>Full name<input ref={focusOnOpen} type="text" autoComplete="name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+      {error && <p className="st-error" role="alert">{error}</p>}
+      <button type="submit" disabled={busy} className="dp-cta" style={{ gap: 8 }}>
+        {busy && <CircleNotch size={18} weight="bold" className="animate-spin" aria-hidden="true" />}Email me the link
+      </button>
+    </form>
   );
 }

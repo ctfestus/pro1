@@ -8,7 +8,7 @@
  */
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Eye, Loader2 } from 'lucide-react';
+import { CircleNotch, Eye } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { signInHref } from '@/lib/auth-redirect';
 import { ProductPageView } from '@/components/books/store/ProductPageView';
@@ -20,10 +20,9 @@ type State =
   | { phase: 'error'; message: string }
   | { phase: 'ready'; book: StoreBookDetail; blockers: string[] };
 
-export function ProductPreview({ id, more, primaryColor, appName }: {
+export function ProductPreview({ id, more, appName }: {
   id: string;
   more: StoreBook[];
-  primaryColor: string;
   appName: string;
 }) {
   const [state, setState] = useState<State>({ phase: 'loading' });
@@ -54,17 +53,16 @@ export function ProductPreview({ id, more, primaryColor, appName }: {
   }, [id]);
 
   if (state.phase === 'loading') {
-    return <div className="py-32 flex justify-center"><Loader2 className="w-6 h-6 animate-spin" style={{ color: '#94a3b8' }} /></div>;
+    return <div className="py-32 flex justify-center"><CircleNotch className="w-6 h-6 animate-spin" style={{ color: '#94a3b8' }} /></div>;
   }
   if (state.phase === 'signedOut' || state.phase === 'error') {
     return (
       <div className="max-w-md mx-auto px-4 py-24 text-center">
-        <p className="text-base font-semibold" style={{ color: '#0f172a' }}>
+        <p className="text-base font-semibold" style={{ color: 'var(--ink)' }}>
           {state.phase === 'signedOut' ? 'Sign in to preview this page.' : state.message}
         </p>
         {state.phase === 'signedOut' && (
-          <Link href={signInHref(`/products/preview/${id}`)} className="mt-5 inline-flex px-5 py-2.5 rounded-xl text-sm font-semibold"
-            style={{ background: primaryColor, color: '#ffffff' }}>Sign in</Link>
+          <Link href={signInHref(`/products/preview/${id}`)} className="dp-cta mt-5" style={{ width: 'fit-content', marginInline: 'auto' }}>Sign in</Link>
         )}
       </div>
     );
@@ -74,19 +72,19 @@ export function ProductPreview({ id, more, primaryColor, appName }: {
   const live = blockers.length === 0;
   return (
     <>
-      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 md:px-10 pt-5">
-        <div className="rounded-2xl bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm"
-          style={{ boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' }}>
-          <p className="inline-flex items-center gap-2 font-semibold shrink-0" style={{ color: '#0f172a' }}>
-            <Eye className="w-4 h-4" style={{ color: '#64748b' }} /> Preview
+      <div className="dp-wrap py-4">
+        <div className="rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4 text-sm"
+          style={{ background: 'var(--tint)' }}>
+          <p className="inline-flex items-center gap-2 font-semibold shrink-0" style={{ color: 'var(--ink)' }}>
+            <Eye className="w-4 h-4" style={{ color: 'var(--muted)' }} /> Preview
           </p>
-          <div className="min-w-0 flex-1" style={{ color: '#475569' }}>
+          <div className="min-w-0 flex-1" style={{ color: 'var(--body)' }}>
             {live ? (
               <p>This page is live. Buttons are off in the preview.</p>
             ) : (
               <>
                 <p>Buyers cannot see this page yet. Buttons are off in the preview.</p>
-                <ul className="mt-1 list-disc pl-5">
+                <ul className="mt-1 grid gap-0.5">
                   {blockers.map(b => <li key={b}>{b}</li>)}
                 </ul>
               </>
@@ -94,11 +92,11 @@ export function ProductPreview({ id, more, primaryColor, appName }: {
           </div>
           {live && (
             <Link href={`/products/${encodeURIComponent(book.slug)}`} target="_blank" rel="noopener noreferrer"
-              className="shrink-0 font-semibold underline underline-offset-2" style={{ color: '#0f172a' }}>Open the live page</Link>
+              className="shrink-0 font-semibold" style={{ color: 'var(--ink)' }}>Open the live page</Link>
           )}
         </div>
       </div>
-      <ProductPageView book={book} more={more.filter(b => b.id !== book.id).slice(0, 4)} primaryColor={primaryColor}
+      <ProductPageView book={book} more={more.filter(b => b.id !== book.id).slice(0, 4)}
         appName={appName} shareUrl="" preview />
     </>
   );

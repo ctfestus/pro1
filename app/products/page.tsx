@@ -4,7 +4,7 @@ import { getTenantSettings } from '@/lib/get-tenant-settings';
 import { resolveConfig } from '@/lib/site-templates';
 import { listStoreBooksOrEmpty } from '@/lib/books/store';
 import { listNavEvents } from '@/lib/events/store';
-import { StoreChrome } from '@/components/books/store/StoreChrome';
+import { StoreShell } from '@/components/books/store/StoreShell';
 import { BookCatalogue } from '@/components/books/store/BookCatalogue';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,17 +33,9 @@ export default async function BooksStorePage() {
   const navBooks = books.map(b => ({ id: b.id, slug: b.slug, title: b.title, coverImage: b.coverImage }));
 
   return (
-    <StoreChrome siteConfig={config} primaryColor={primaryColor}
+    <StoreShell siteConfig={config} primaryColor={primaryColor}
       bodyFont={config.bodyFont} programmes={programmes} navBooks={navBooks} navEvents={navEvents}>
-      <section className="max-w-[1240px] mx-auto px-4 sm:px-6 md:px-10 pt-10 sm:pt-14 pb-16">
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight" style={{ color: '#0f172a' }}>Digital products</h1>
-        <p className="mt-3 max-w-2xl text-base" style={{ color: '#475569' }}>
-          Practical guides and resources. Pay once, then download them and keep them; many have a free sample to read first.
-        </p>
-        <div className="mt-8">
-          <BookCatalogue books={books} />
-        </div>
-      </section>
-    </StoreChrome>
+      <BookCatalogue books={books} />
+    </StoreShell>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { descriptionForSave, descriptionHtml, descriptionText } from '@/lib/books/description';
+import { descriptionBlocks, descriptionForSave, descriptionHtml, descriptionText } from '@/lib/books/description';
 import { bookColumnsFromInput } from '@/lib/books/admin';
 
 describe('product descriptions', () => {
@@ -38,5 +38,25 @@ describe('product descriptions', () => {
 
   it('sanitizes what is saved', () => {
     expect(bookColumnsFromInput({ description: '<p>Hi<script>x</script></p>' }).description).toBe('<p>Hi</p>');
+  });
+});
+
+describe('the lists of a description section', () => {
+  it('become cards when every item opens with a bold sentence, and a checklist otherwise', () => {
+    expect(descriptionBlocks('<p>Intro</p><ul><li><strong>Write a brief.</strong> Line by line.</li><li><b>Ready?</b> Start here.</li></ul>')).toEqual([
+      { kind: 'html', html: '<p>Intro</p>' },
+      { kind: 'cards', cards: [{ lead: 'Write a brief', html: 'Line by line.' }, { lead: 'Ready?', html: 'Start here.' }] },
+    ]);
+    expect(descriptionBlocks('<ul><li><strong>10 chapters</strong>, in order</li><li><b>One.</b> Two</li></ul>')).toEqual([
+      { kind: 'list', items: ['<strong>10 chapters</strong>, in order', '<b>One.</b> Two'] },
+    ]);
+  });
+
+  it.each([
+    '<ul><li>One<ul><li>Two</li></ul></li></ul>',
+    '<ol><li>One<ul><li>Two</li></ul></li></ol>',
+    '<blockquote><ul><li>One</li></ul></blockquote>',
+  ])('stay as written when nested: %s', html => {
+    expect(descriptionBlocks(html)).toEqual([{ kind: 'html', html }]);
   });
 });

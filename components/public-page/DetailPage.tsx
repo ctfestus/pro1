@@ -6,12 +6,13 @@
  * a bar that repeats the offer once its button has scrolled away. Each page supplies its facts,
  * its offer (components/public-page/offer) and its sections (components/public-page/sections).
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { CaretRight, type Icon } from '@phosphor-icons/react';
 import { StoreChrome } from '@/components/books/store/StoreChrome';
 import { CoverVideoPlayer } from '@/components/CoverVideoPlayer';
 import { ShareButtons } from '@/components/ShareButtons';
+import { SectionTabs, useOfferBar } from '@/components/public-page/SectionTabs';
 import { DARK_CARD, DARK_FOOTER, DARK_PAGE, DetailStyles } from '@/components/public-page/style';
 import { OfferButton, type Offer } from '@/components/public-page/offer';
 import type { CoverVideo } from '@/lib/course-schema';
@@ -126,62 +127,6 @@ export function DetailPage({ dark, sitePrimary, font, chrome, programmes, crumb,
       )}
       {children}
     </>
-  );
-}
-
-/** Whether the card's own button is out of reach: scrolled away, or below the fold on a phone. */
-function useOfferBar(): boolean {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const update = () => {
-      const button = document.getElementById('enroll')?.getBoundingClientRect();
-      setShown(!!button && (button.bottom < 64 || (window.innerWidth < 900 && button.top > window.innerHeight - 90)));
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    window.addEventListener('resize', update);
-    return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
-  }, []);
-  // The promo card sits above whatever bar a page has.
-  useEffect(() => {
-    if (!shown) return;
-    const root = document.documentElement;
-    root.style.setProperty('--bottom-bar', '70px');
-    return () => { root.style.removeProperty('--bottom-bar'); };
-  }, [shown]);
-  return shown;
-}
-
-function SectionTabs({ tabs }: { tabs: { id: string; tab: string }[] }) {
-  const [active, setActive] = useState(tabs[0].id);
-  const navRef = useRef<HTMLElement>(null);
-  const ids = tabs.map(tab => tab.id).join(' ');
-
-  useEffect(() => {
-    const update = () => {
-      let current = ids.split(' ')[0];
-      for (const id of ids.split(' ')) {
-        const top = document.getElementById(id)?.getBoundingClientRect().top;
-        if (top !== undefined && window.scrollY > 0 && top < 160) current = id;
-      }
-      setActive(current);
-    };
-    update();
-    window.addEventListener('scroll', update, { passive: true });
-    return () => window.removeEventListener('scroll', update);
-  }, [ids]);
-
-  // On a phone the strip scrolls sideways, so the active tab is brought to its middle.
-  useEffect(() => {
-    const nav = navRef.current;
-    const link = nav?.querySelector<HTMLElement>('[aria-current]');
-    if (nav && link) nav.scrollLeft = link.offsetLeft - nav.offsetLeft - (nav.clientWidth - link.offsetWidth) / 2;
-  }, [active]);
-
-  return (
-    <nav ref={navRef} aria-label="On this page" className="dp-tabs">
-      {tabs.map(({ id, tab }) => <a key={id} href={`#${id}`} aria-current={active === id ? 'true' : undefined}>{tab}</a>)}
-    </nav>
   );
 }
 

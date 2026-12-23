@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * The product page's price and actions, shown in the hero under the tags.
+ * The product page's price and actions, in the card beside its title, and the bar that repeats
+ * them once they have scrolled away.
  *   signed out, for sale -> Buy now with only an email (GuestBuy), or sign in
  *   signed out, free     -> Get it free with a name and email (the link is emailed), or sign in
  *   owns it             -> Download, and a link to My Books
@@ -13,26 +14,26 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Download, ExternalLink, Eye, Loader2, Package } from 'lucide-react';
+import { ArrowSquareOut, CheckCircle, CircleNotch, DownloadSimple, Eye, Package } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { signInHref } from '@/lib/auth-redirect';
 import { MenuSelect } from '@/components/MenuSelect';
-import { LIGHT_C } from '@/lib/theme';
-
-/** The store is light: the shared dropdown in light colours with the primary blue. */
-const STORE_C = { ...LIGHT_C, cta: '#3E93FF' };
+import { useTheme } from '@/components/ThemeProvider';
+import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { downloadBook } from '@/lib/books/open-preview';
 import { clearBookPage, rememberBookPage } from '@/lib/books/pending-return';
-import { formatMoney, getItLabel, longDate, opensInBrowser } from '@/lib/books/format';
-import { PriceTag } from '@/components/books/store/PriceTag';
+import { formatMoney, getItLabel, opensInBrowser } from '@/lib/books/format';
+import { BuyBar } from '@/components/books/store/BuyBar';
+import { OfferPrice, SampleNote } from '@/components/books/store/OfferPrice';
 import { GuestBuy } from '@/components/books/store/GuestBuy';
 import { GuestReturn } from '@/components/books/store/GuestReturn';
 import { FreeClaim } from '@/components/books/store/FreeClaim';
-import { CURRENCY_CHANGED_EVENT, PRICE_CHANGED_EVENT, useCurrentPrices } from '@/lib/books/use-current-prices';
+import { PRICE_CHANGED_EVENT, useCurrentPrices } from '@/lib/books/use-current-prices';
 
 export interface BuyPanelBook {
   id: string;
   slug: string;
+  title: string;
   format: string;
   free: boolean;
   /** As shown now: the sale price while a sale is on, with the regular price as `original`. */
@@ -49,11 +50,14 @@ async function currentToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
-export function BuyPanel({ book, primaryColor }: { book: BuyPanelBook; primaryColor: string }) {
+export function BuyPanel({ book }: { book: BuyPanelBook }) {
+  const C = useTheme().theme === 'dark' ? DARK_C : LIGHT_C;
   const [viewer, setViewer] = useState<Viewer>({ phase: 'loading' });
   const [currency, setCurrency] = useState(book.prices[0]?.currency ?? '');
   const [busy, setBusy] = useState<null | 'buy' | 'download' | 'sample'>(null);
   const [error, setError] = useState('');
+  // The form a visitor without an account fills in, opened by the button or by the bar.
+  const [formOpen, setFormOpen] = useState(false);
   const [note, setNote] = useState('');
   // Paystack sent a guest buyer back here (lib/paystack.ts paystackGuestBookCallbackUrl).
   const [guestReference, setGuestReference] = useState<string | null>(null);
@@ -91,7 +95,7 @@ export function BuyPanel({ book, primaryColor }: { book: BuyPanelBook; primaryCo
     return () => { cancelled = true; subscription.unsubscribe(); };
   }, [checkOwned]);
 
-  // Prices as shown now, shared with the phone price bar (lib/books/use-current-prices.ts).
+  // Prices as shown now (lib/books/use-current-prices.ts).
   const prices = useCurrentPrices(book.prices);
   const price = prices.find(p => p.currency === currency) ?? prices[0];
   const backHere = `/products/${book.slug}`;
@@ -157,95 +161,86 @@ export function BuyPanel({ book, primaryColor }: { book: BuyPanelBook; primaryCo
     }
   }
 
-  const primaryBtn = 'inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold disabled:opacity-60 transition-transform active:scale-[0.98]';
-  const secondaryBtn = 'inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-semibold disabled:opacity-60 transition-transform active:scale-[0.98]';
-  const secondaryStyle = { background: '#ffffff', color: '#0f172a', boxShadow: '0 1px 2px rgba(15,23,42,0.06), 0 8px 20px -12px rgba(15,23,42,0.2)' };
+  const signedOut = viewer.phase === 'signedOut';
   const owned = viewer.phase === 'signedIn' && viewer.owned;
-  const saleEnds = longDate(price?.saleEndsAt);
+  // Free for everyone signed in; the access check says otherwise only if it failed.
+  const ready = owned || (viewer.phase === 'signedIn' && book.free);
+  // Back from Paystack: the return message handles it; no second Buy while it confirms.
+  const returning = signedOut && !book.free && !!guestReference && !retryAllowed;
+  const onSale = book.free || !!price;
+  const GetIcon = book.format === 'link' ? ArrowSquareOut : DownloadSimple;
+  const spinner = <CircleNotch size={18} weight="bold" className="animate-spin" aria-hidden="true" />;
+
+  const act = () => { if (ready) void download(); else if (signedOut) setFormOpen(true); else void buy(); };
+  const fromBar = () => {
+    document.getElementById('buy')?.scrollIntoView({ block: 'center' });
+    act();
+  };
+  const ticks = ready ? []
+    : signedOut || viewer.phase === 'loading' ? [book.format === 'link' ? 'Link sent to your email' : 'Download link sent to your email', 'No account needed', 'Yours to keep']
+    : ['Saved in My Products', 'Yours to keep'];
 
   return (
-    <div>
-      {guestReference && (
-        <div className="mb-5"><GuestReturn reference={guestReference} primaryColor={primaryColor} onRetryAllowed={allowRetry} /></div>
-      )}
-      {book.free ? (
-        <p className="text-2xl font-extrabold tracking-tight" style={{ color: '#16a34a' }}>Free</p>
-      ) : price ? (
-        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-2">
-          <PriceTag prices={[price]} className="text-2xl font-extrabold tracking-tight" style={{ color: '#0f172a' }} />
-          {price.original !== undefined && (
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full" style={{ background: '#ffffff', color: '#16a34a' }}>
-              Save {formatMoney(price.original - price.amount, price.currency)}{saleEnds ? ` until ${saleEnds}` : ''}
-            </span>
-          )}
+    <>
+      {guestReference && <GuestReturn reference={guestReference} primaryColor="#3E93FF" onRetryAllowed={allowRetry} />}
+      {owned && !book.free ? <p className="st-price" style={{ fontSize: 22, lineHeight: '28px' }}>You own this product</p> : (
+        <OfferPrice free={book.free} price={price}>
           {prices.length > 1 && (
-            <MenuSelect label="Currency" C={STORE_C} value={currency}
-              onChange={next => { setCurrency(next); window.dispatchEvent(new CustomEvent(CURRENCY_CHANGED_EVENT, { detail: next })); }}
+            <MenuSelect label="Currency" C={C} className="!rounded-lg" value={currency} onChange={setCurrency}
               options={prices.map(p => ({ value: p.currency, label: p.currency }))} />
           )}
-        </div>
-      ) : null}
+        </OfferPrice>
+      )}
 
-      <div className="mt-5 flex flex-col sm:flex-row sm:items-start flex-wrap gap-3">
+      <div id="buy" className="grid gap-2.5 empty:hidden">
         {viewer.phase === 'loading' ? (
-          <div className={`${primaryBtn} min-w-[200px]`} style={{ background: '#E8EBEF', color: '#94a3b8' }}><Loader2 className="w-4 h-4 animate-spin" /></div>
-        ) : owned ? (
+          <button type="button" disabled aria-label="Loading" className="dp-second">{spinner}</button>
+        ) : returning || !onSale && !owned ? null : ready ? (
           <>
-            <button onClick={download} disabled={busy === 'download'} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-              {busy === 'download' ? <Loader2 className="w-4 h-4 animate-spin" /> : book.format === 'link' ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />} {getItLabel(book.format)}
+            <button type="button" onClick={download} disabled={busy === 'download'} className="dp-cta" style={{ gap: 8 }}>
+              {busy === 'download' ? spinner : <GetIcon size={18} weight="bold" aria-hidden="true" />}{getItLabel(book.format)}
             </button>
-            <Link href="/student#products" className={secondaryBtn} style={secondaryStyle}>
-              <Package className="w-4 h-4" /> Open My Products
-            </Link>
+            {owned && <Link href="/student#products" className="dp-second"><Package size={18} aria-hidden="true" />Open My Products</Link>}
           </>
-        ) : viewer.phase === 'signedOut' && !book.free && price && guestReference && !retryAllowed ? (
-          // Back from Paystack: the return panel above handles it; no second Buy while it confirms.
-          null
-        ) : viewer.phase === 'signedOut' && !book.free && price ? (
-          // No account needed to buy (lib/books/guest-access.ts); signing in stays one click away.
-          <GuestBuy bookId={book.id} price={price} primaryColor={primaryColor} primaryBtn={primaryBtn} />
-        ) : viewer.phase === 'signedOut' && book.free ? (
-          // Free without an account: the link is emailed, so only the owner of the address gets it.
-          <FreeClaim bookId={book.id} primaryColor={primaryColor} primaryBtn={primaryBtn} />
-        ) : viewer.phase === 'signedOut' ? (
-          <Link href={signInHref(backHere)} onClick={() => rememberBookPage(book.slug)} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-            Sign in to buy
-          </Link>
-        ) : book.free ? (
-          // Free for everyone signed in; the access check said otherwise only if it failed.
-          <button onClick={download} disabled={busy === 'download'} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-            {busy === 'download' ? <Loader2 className="w-4 h-4 animate-spin" /> : book.format === 'link' ? <ExternalLink className="w-4 h-4" /> : <Download className="w-4 h-4" />} {getItLabel(book.format)}
+        ) : signedOut && formOpen ? (
+          // No account needed: the link is emailed, so only the owner of the address gets it.
+          book.free ? <FreeClaim bookId={book.id} /> : <GuestBuy bookId={book.id} price={price} />
+        ) : (
+          <button type="button" onClick={act} disabled={busy === 'buy'} className="dp-cta" style={{ gap: 8 }}>
+            {busy === 'buy' && spinner}{book.free ? 'Get it free' : 'Buy now'}
           </button>
-        ) : price ? (
-          <button onClick={buy} disabled={busy === 'buy'} className={primaryBtn} style={{ background: primaryColor, color: '#ffffff' }}>
-            {busy === 'buy' && <Loader2 className="w-4 h-4 animate-spin" />} Buy for {formatMoney(price.amount, price.currency)}
-          </button>
-        ) : null}
-
-        {book.hasSample && !owned && (
-          <button onClick={openSample} disabled={busy === 'sample'} className={secondaryBtn} style={secondaryStyle}>
-            {busy === 'sample' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+        )}
+        {book.hasSample && !owned && !formOpen && (
+          <button type="button" onClick={openSample} disabled={busy === 'sample'} className="dp-second">
+            {busy === 'sample' ? spinner : opensInBrowser(book.format) ? <Eye size={18} aria-hidden="true" /> : <DownloadSimple size={18} aria-hidden="true" />}
             {opensInBrowser(book.format) ? 'Read free sample' : 'Download free sample'}
           </button>
         )}
       </div>
 
-      {viewer.phase === 'signedOut' && (book.free || (price && (!guestReference || retryAllowed))) && (
-        // Below the buttons, for buyers who would rather keep it in My Products.
-        <p className="mt-4 text-sm" style={{ color: '#64748b' }}>
-          Have an account?{' '}
-          <Link href={signInHref(backHere)} onClick={() => rememberBookPage(book.slug)} className="font-semibold underline underline-offset-2" style={{ color: '#0f172a' }}>
-            Sign in
-          </Link>
-          {book.free ? ' to download it now.' : ''}
+      {note && <p className="st-note" role="status">{note}</p>}
+      {error && <p className="st-error" role="alert">{error}</p>}
+      {signedOut && onSale && !returning && (
+        // For buyers who would rather keep it in My Products.
+        <p className="st-note">
+          Have an account? <Link href={signInHref(backHere)} onClick={() => rememberBookPage(book.slug)}>Sign in</Link>{book.free ? ' to download it now.' : ''}
         </p>
       )}
-      {owned && !book.free && <p className="mt-3 text-sm" style={{ color: '#16a34a' }}>You own this product.</p>}
-      {book.hasSample && !owned && book.format === 'epub' && (
-        <p className="mt-3 text-xs" style={{ color: '#64748b' }}>Open the sample in an ebook app such as Apple Books or Google Play Books.</p>
+      {book.hasSample && !owned && <SampleNote format={book.format} />}
+      {ticks.length > 0 && <Ticks lines={ticks} />}
+
+      {viewer.phase !== 'loading' && !returning && (onSale || owned) && (
+        <BuyBar title={book.title} label={ready ? getItLabel(book.format) : book.free ? 'Get it free' : 'Buy now'} onClick={fromBar}
+          price={owned && !book.free ? 'You own this product' : book.free ? 'Free' : formatMoney(price.amount, price.currency)} />
       )}
-      {note && <p className="mt-3 text-sm" style={{ color: '#475569' }}>{note}</p>}
-      {error && <p className="mt-3 text-sm" style={{ color: '#dc2626' }}>{error}</p>}
-    </div>
+    </>
+  );
+}
+
+export function Ticks({ lines }: { lines: string[] }) {
+  return (
+    <ul className="dp-ticks">
+      {lines.map(line => <li key={line}><CheckCircle weight="fill" size={20} color="#16A34A" style={{ flex: 'none' }} aria-hidden="true" />{line}</li>)}
+    </ul>
   );
 }
