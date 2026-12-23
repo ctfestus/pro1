@@ -109,6 +109,19 @@ describe('POST /api/learning-paths authoring gate', () => {
     });
   });
 
+  it('notifies only the bootcamp cohorts it saved, never a plan cohort', async () => {
+    mockRole.mockResolvedValue(instructor as any);
+    h.db = makeSupabaseStub({
+      learning_paths: { data: { id: 'lp1' }, error: null },
+      cohorts: { data: [{ id: 'co1', cohort_kind: 'bootcamp' }, { id: 'plan1', cohort_kind: 'subscription_plan' }], error: null },
+    });
+
+    const res = await post({ action: 'create', title: 'Path', status: 'published', cohort_ids: ['co1', 'plan1'] });
+
+    expect(res.status).toBe(200);
+    expect(mockSendPathNotification).toHaveBeenCalledWith(expect.anything(), expect.anything(), ['co1']);
+  });
+
   it('reuses a path created by the same request id without resending notifications', async () => {
     mockRole.mockResolvedValue(instructor as any);
     const requestId = '11111111-1111-4111-8111-111111111111';
