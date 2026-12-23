@@ -3,6 +3,7 @@
 // Learning-path management workspace shared by the instructor dashboard.
 
 import { normalizeCoverVideo } from '@/lib/course-schema';
+import { promotionToSend } from '@/lib/free-promotions';
 import { CoverVideoField } from '@/components/CoverVideoField';
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -212,7 +213,14 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
       const { data: { session } } = await supabase.auth.getSession();
       const headers = { 'Content-Type': 'application/json', ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}) };
       const action = editingToSave.id ? 'update' : 'create';
-      const res = await fetch('/api/learning-paths', { method: 'POST', headers, body: JSON.stringify({ action, ...editingToSave }) });
+      // Free access goes only when it changed here, so a save cannot undo a Free access tab change.
+      const { available_to_everyone, free_until, ...rest } = editingToSave;
+      const loaded = editingToSave.id && editingBaseline.current ? JSON.parse(editingBaseline.current) : null;
+      const promotion = promotionToSend(
+        { free: available_to_everyone === true, until: free_until ?? null },
+        loaded && { free: loaded.available_to_everyone === true, until: loaded.free_until ?? null },
+      );
+      const res = await fetch('/api/learning-paths', { method: 'POST', headers, body: JSON.stringify({ action, ...rest, ...promotion }) });
       const json = await res.json();
 
       if (!res.ok) {

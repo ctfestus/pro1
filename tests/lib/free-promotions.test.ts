@@ -1,6 +1,6 @@
 // Free promotions: open access sits on top of cohorts and plans (migration 265) and ends by date.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { endFreePromotions, resolveFreeUntil } from '@/lib/free-promotions';
+import { endFreePromotions, promotionToSend, resolveFreeUntil } from '@/lib/free-promotions';
 
 afterEach(() => vi.useRealTimers());
 
@@ -93,5 +93,28 @@ describe('endFreePromotions', () => {
     expect(calls).toHaveLength(4);
     expect(result.ended).toBe(3);
     expect(result.failures).toEqual(['courses: down']);
+  });
+});
+
+// The four editors (course, virtual experience, learning path, certification) send free access on
+// an update only when it was changed in the editor, so a stale editor cannot undo the Free access tab.
+describe('promotionToSend', () => {
+  const loaded = { free: false, until: null };
+
+  it('sends nothing on an update that did not touch free access', () => {
+    expect(promotionToSend({ free: false, until: null }, loaded)).toEqual({});
+    expect(promotionToSend({ free: true, until: '2099-01-05' }, { free: true, until: '2099-01-05' })).toEqual({});
+    // A date left in the field while the switch is off is not a change.
+    expect(promotionToSend({ free: false, until: '2099-01-05' }, loaded)).toEqual({});
+  });
+
+  it('sends the switch and date when either changed in the editor', () => {
+    expect(promotionToSend({ free: true, until: '2099-01-05' }, loaded)).toEqual({ available_to_everyone: true, free_until: '2099-01-05' });
+    expect(promotionToSend({ free: true, until: null }, { free: true, until: '2099-01-05' })).toEqual({ available_to_everyone: true, free_until: null });
+    expect(promotionToSend({ free: false, until: '2099-01-05' }, { free: true, until: '2099-01-05' })).toEqual({ available_to_everyone: false, free_until: null });
+  });
+
+  it('always sends it for a new item', () => {
+    expect(promotionToSend({ free: false, until: null }, null)).toEqual({ available_to_everyone: false, free_until: null });
   });
 });

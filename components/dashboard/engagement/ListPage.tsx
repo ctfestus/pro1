@@ -19,7 +19,7 @@ import { SectionSkeleton } from '@/components/dashboard/content/SectionSkeleton'
 
 export type Column = { label: string; width: string; cell: (item: any) => ReactNode };
 
-export function ListPage({ table, title, sub, noun, createHref, createLabel, columns, nameOf, searchText, chips, beforeDelete, deleteBody, C: theme }: {
+export function ListPage({ table, title, sub, noun, createHref, createLabel, columns, nameOf, searchText, chips, beforeDelete, deleteBody, tabs, C: theme }: {
   table: string;
   title: string;
   sub: string;
@@ -37,6 +37,8 @@ export function ListPage({ table, title, sub, noun, createHref, createLabel, col
   /** Runs before the row is deleted (cleaning up a cover image, say). */
   beforeDelete?: (item: any) => Promise<void>;
   deleteBody?: string;
+  /** A tab bar under the page header, for a page with more than this list (Promotions). */
+  tabs?: ReactNode;
   C: ThemeColors;
 }) {
   // As on the other admin pages: the dark-mode blue for buttons and selection controls.
@@ -104,6 +106,7 @@ export function ListPage({ table, title, sub, noun, createHref, createLabel, col
           {createLabel}
         </Link>
       } />
+      {tabs}
       {(notice || loadError) && (
         <div role={notice?.ok ? 'status' : 'alert'} className="rounded-2xl px-4 py-3 text-sm flex items-center gap-3"
           style={notice?.ok ? { background: C.successBg, color: C.successText, border: `1px solid ${C.successBorder}` } : { background: C.errorBg, color: C.errorText, border: `1px solid ${C.errorBorder}` }}>

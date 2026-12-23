@@ -24,7 +24,8 @@ describe('course open access is explicit', () => {
 
   it('persists an explicit Everyone choice in course authoring', () => {
     expect(editor).toContain("setCourseAvailableToEveryone(course.available_to_everyone === true)");
-    expect(editor).toContain("available_to_everyone: courseAvailableToEveryone");
+    // Sent when changed in the editor (lib/free-promotions promotionToSend), so a save cannot undo the Free access tab.
+    expect(editor).toContain("promotionToSend({ free: courseAvailableToEveryone");
     expect(formsRoute).toContain('available_to_everyone: courseAvailableToEveryone');
     // Open access sits on top of cohorts (migration 265): turning it on keeps them.
     expect(formsRoute).not.toContain('courseAvailableToEveryone ? []');

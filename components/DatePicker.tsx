@@ -93,7 +93,7 @@ function usePopover() {
   return { open, position, fieldRef, popRef, onBlur, onKeyDown, toggle, close };
 }
 
-export function DateField({ value, onChange, label, placeholder = 'Choose a date', min, max, disabled = false, clearable = true, utc = false, compact = false, className = '', C }: {
+export function DateField({ value, onChange, label, placeholder = 'Choose a date', min, max, disabled = false, clearable = true, utc = false, compact = false, suffix, className = '', C }: {
   /** "YYYY-MM-DD", or empty. */
   value: string;
   onChange: (value: string) => void;
@@ -109,6 +109,8 @@ export function DateField({ value, onChange, label, placeholder = 'Choose a date
   /** Count "today" in UTC instead of on the viewer's clock. */
   utc?: boolean;
   compact?: boolean;
+  /** A short note after the chosen date, such as "UTC". */
+  suffix?: string;
   className?: string;
   C: PickerColors;
 }) {
@@ -151,6 +153,7 @@ export function DateField({ value, onChange, label, placeholder = 'Choose a date
           <span className="truncate" style={{ color: value ? C.text : C.faint, fontWeight: value ? 500 : 400 }}>
             {value ? formatDateKey(value) : placeholder}
           </span>
+          {suffix && value && <span className="flex-shrink-0 text-[11px] font-semibold" style={{ color: C.faint }}>{suffix}</span>}
         </button>
         {clearable && value && !disabled && (
           <button type="button" onClick={() => onChange('')} aria-label={`Clear ${label.toLowerCase()}`} className="w-8 h-8 mr-1 grid place-items-center rounded-lg flex-shrink-0" style={{ color: C.faint }}>

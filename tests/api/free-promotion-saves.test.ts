@@ -93,6 +93,13 @@ describe('the Free until date on save', () => {
     expect(h.updates[0].free_until).toBe('2099-01-05');
   });
 
+  it('keeps a promotion set on the Free access tab when an editor opened before it saves a title', async () => {
+    h.row = { ...h.row, available_to_everyone: true, free_until: '2099-01-05' };
+    // The editor loaded the course as not free and only the title changed, so it sends no promotion fields.
+    await put({ title: 'Renamed', cohort_ids: ['boot1'] });
+    expect(h.updates[0]).toMatchObject({ available_to_everyone: true, free_until: '2099-01-05' });
+  });
+
   it('clears the date when the switch is turned off', async () => {
     h.row = { ...h.row, available_to_everyone: true, free_until: '2099-01-05' };
     await put({ available_to_everyone: false, free_until: '2099-01-05' });
