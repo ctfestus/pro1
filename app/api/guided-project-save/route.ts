@@ -104,9 +104,7 @@ export async function POST(req: NextRequest) {
   // (migration 265), so ending a free promotion leaves these cohorts exactly as they were. A plan's
   // own cohort is kept from the stored row (lib/editor-cohorts).
   const submittedCohortIds: string[] = Array.isArray(cohort_ids) ? cohort_ids : [];
-  const newCohortIds: string[] = existing
-    ? await editorCohortIds(supabase, existing.cohort_ids, submittedCohortIds)
-    : submittedCohortIds;
+  const newCohortIds: string[] = await editorCohortIds(supabase, existing?.cohort_ids, submittedCohortIds);
   // Standalone VEs are cohort-only. Group targeting applies only through the assignment system
   // (assignments.config.ve_form_id). Persisting group_ids here would create VEs that RLS hides
   // from students (migration 100_remove_ve_group_rls.sql removed group visibility).

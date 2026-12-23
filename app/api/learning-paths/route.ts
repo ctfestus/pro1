@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
     // Open access sits on top of cohort targeting (migration 265): the cohorts are kept, so ending
     // a free promotion leaves the path assigned exactly as before.
     const openAccess = available_to_everyone === true;
-    const targetCohorts: string[] = cohort_ids ?? [];
+    const targetCohorts: string[] = await editorCohortIds(supabase, null, Array.isArray(cohort_ids) ? cohort_ids : []);
     const freeUntil = resolveFreeUntil(openAccess, free_until);
     if (!freeUntil.ok) return NextResponse.json({ error: freeUntil.error }, { status: 400 });
     if (!title?.trim()) return NextResponse.json({ error: 'title is required' }, { status: 400 });
