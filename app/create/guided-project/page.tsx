@@ -1,6 +1,7 @@
 'use client';
 
 import { normalizeCoverVideo } from '@/lib/course-schema';
+import { promotionToSend, type Promotion } from '@/lib/free-promotions';
 import { CoverVideoField } from '@/components/CoverVideoField';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { DARK_C, useC } from '@/lib/theme';
@@ -211,6 +212,8 @@ function VirtualExperienceCreatePageInner() {
   // After the first save of a brand-new experience the API returns its id. Keep it so further
   // saves update the same record (editId comes from the URL and stays null for a new VE).
   const [savedId, setSavedId] = useState<string | null>(null);
+  // Free access as loaded or last saved: a save sends it only when it changed here.
+  const savedPromotion = useRef<Promotion | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
   // The mission whose video the Bunny picker fills, as "moduleId::lessonId"; null when closed.
@@ -287,6 +290,7 @@ function VirtualExperienceCreatePageInner() {
           setSelectedCohorts(ve.cohort_ids || []);
           setAvailableToEveryone(ve.available_to_everyone === true);
           setFreeUntil(ve.free_until ?? '');
+          savedPromotion.current = { free: ve.available_to_everyone === true, until: ve.free_until ?? null };
           setDeadlineDays(cfg.deadline_days ? String(cfg.deadline_days) : '');
           const knownIndustry = INDUSTRIES.find(i => i.id === cfg.industry);
           if (knownIndustry) {
@@ -1035,8 +1039,7 @@ function VirtualExperienceCreatePageInner() {
           config: { ...config, tools: normalizeToolList(config?.tools) },
           coverImage,
           cohort_ids: selectedCohorts,
-          available_to_everyone: availableToEveryone,
-          free_until: freeUntil || null,
+          ...promotionToSend({ free: availableToEveryone, until: freeUntil || null }, effectiveId ? savedPromotion.current : null),
           group_ids:  [],
           deadline_days: deadlineDays ? Number(deadlineDays) : null,
           slug: slugInput,
@@ -1059,6 +1062,7 @@ function VirtualExperienceCreatePageInner() {
         setSavedId(json.id);
         window.history.replaceState(null, '', `/create/guided-project?id=${json.id}`);
       }
+      savedPromotion.current = { free: availableToEveryone, until: freeUntil || null };
       if (json.slug) { setVeSlug(json.slug); setSlugInput(json.slug); }
       if (json.registrationWarning) setSaveWarning(json.registrationWarning);
       setSavedStatus(status);

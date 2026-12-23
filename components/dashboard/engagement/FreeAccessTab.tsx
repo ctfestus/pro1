@@ -6,7 +6,7 @@
 // throughout (migration 265); the hourly sweep ends a dated promotion by itself.
 
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { Briefcase, Check, CheckCircle, Minus, MonitorPlay, SealCheck, Stack, Sun, X, XCircle } from '@phosphor-icons/react';
+import { Briefcase, Check, CheckCircle, Minus, MonitorPlay, SealCheck, Stack, Sun, Warning, X, XCircle } from '@phosphor-icons/react';
 import { DateField, formatDateKey } from '@/components/DatePicker';
 import { MenuSelect } from '@/components/MenuSelect';
 import { SearchBox } from '@/components/dashboard/cohorts/StudentsTab';
@@ -27,6 +27,8 @@ type Item = {
   editable: boolean;
   keeps: string[];
   viaPaths: string[];
+  // Ids of the free published learning paths that include it: they open it to everyone too.
+  freeVia: string[];
 };
 
 const TYPES: Record<PromotableTable, { label: string; plural: string; Icon: ComponentType<{ className?: string }> }> = {
@@ -40,6 +42,7 @@ const TYPE_ORDER: PromotableTable[] = ['courses', 'virtual_experiences', 'learni
 const keyOf = (item: Item) => `${item.table}:${item.id}`;
 const shortDay = (key: string) => formatDateKey(key).replace(/ \d{4}$/, '');
 const freeLabel = (item: Item) => (item.free ? (item.freeUntil ? `Free until ${formatDateKey(item.freeUntil)}` : 'Free, no end date') : 'Not free');
+const openToAll = (item: Item) => item.free || item.freeVia.length > 0;
 const keepsAccess = (item: Item) => item.keeps.length > 0 || item.viaPaths.length > 0;
 function keepsLabel(item: Item) {
   if (item.keeps.length) return item.keeps.join(', ');
@@ -65,8 +68,13 @@ function Tick({ state, C }: { state: 'on' | 'off' | 'mixed'; C: ThemeColors }) {
   );
 }
 
-function Tag({ children, color, background }: { children: ReactNode; color: string; background: string }) {
-  return <span className="rounded-full px-2 text-xs font-semibold leading-5 whitespace-nowrap" style={{ color, background }}>{children}</span>;
+function Tag({ children, color, background, ring }: { children: string; color: string; background: string; ring?: string }) {
+  return (
+    <span title={children} className="max-w-[240px] truncate rounded-full px-2 text-xs font-semibold leading-5 whitespace-nowrap"
+      style={{ color, background, boxShadow: ring ? `inset 0 0 0 1px ${ring}` : undefined }}>
+      {children}
+    </span>
+  );
 }
 
 function Dialog({ title, onClose, C, children }: { title: string; onClose: () => void; C: ThemeColors; children: ReactNode }) {
@@ -131,7 +139,7 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
   const P = palette(C);
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'good' | 'warn' | 'bad'; text: string } | null>(null);
   const [search, setSearch] = useState('');
   const [type, setType] = useState<'all' | PromotableTable>('all');
   const [access, setAccess] = useState<'any' | 'free' | 'not'>('any');
@@ -146,7 +154,7 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
       const data = await getJson('/api/free-access', 'Could not load the content list.');
       setItems(data.items ?? []);
     } catch (err: any) {
-      setNotice({ ok: false, text: err.message });
+      setNotice({ tone: 'bad', text: err.message });
     } finally {
       setLoading(false);
     }
@@ -155,13 +163,23 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
 
   const term = search.trim().toLowerCase();
   const shown = items.filter((item) => (type === 'all' || item.table === type)
-    && (access === 'any' || (access === 'free' ? item.free : !item.free))
+    && (access === 'any' || (access === 'free') === openToAll(item))
     && (!term || item.title.toLowerCase().includes(term)));
   const pickable = shown.filter((item) => item.editable);
   const allOn = pickable.length > 0 && pickable.every((item) => selected.includes(keyOf(item)));
   const someOn = !allOn && pickable.some((item) => selected.includes(keyOf(item)));
   const chosen = items.filter((item) => selected.includes(keyOf(item)));
   const chosenFree = chosen.filter((item) => item.free);
+  const pathTitle = new Map(items.filter((item) => item.table === 'learning_paths').map((item) => [item.id, item.title]));
+  const pathNames = (ids: string[]) => ids.map((id) => pathTitle.get(id)).filter(Boolean).join(', ');
+
+  // End free access: a free path that is not being ended in the same action keeps its items open.
+  const endingPaths = new Set(chosenFree.filter((item) => item.table === 'learning_paths').map((item) => item.id));
+  function endTag(item: Item) {
+    const stillVia = item.freeVia.filter((id) => !endingPaths.has(id));
+    if (stillVia.length) return <Tag color={P.good} background={C.card} ring={P.goodSoft}>{`Still free via ${pathNames(stillVia)}`}</Tag>;
+    return keepsAccess(item) ? null : <Tag color={P.bad} background={P.badSoft}>Nobody keeps access</Tag>;
+  }
 
   // Make free: the end date every chosen item gets, once it is decided.
   const target = mode === 'none' ? '' : until;
@@ -188,25 +206,32 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
     if (!busy) setDialog(null);
   }
 
+  function openMakeFree() {
+    setMode('date');
+    setUntil('');
+    setDialog('free');
+  }
+
   async function apply(free: boolean) {
     const changing = free ? toChange : chosenFree;
     setBusy(true);
     try {
-      await sendJson('/api/free-access', 'POST', {
+      const { changed, skipped } = await sendJson('/api/free-access', 'POST', {
         items: changing.map(({ table, id }) => ({ table, id })),
         free,
         freeUntil: free ? target || null : null,
       }, 'Could not update free access.');
-      setNotice({
-        ok: true,
-        text: !free ? 'Free access ended. Cohorts and plans keep their access.'
-          : target ? `Free access updated. The selected items are free until ${formatDateKey(target)} (UTC).`
-          : 'Free access updated. The selected items are free with no end date.',
-      });
+      const itemCount = (n: number) => `${n} item${n === 1 ? '' : 's'}`;
+      const done = !free ? `Free access ended for ${itemCount(changed)}. Cohorts and plans keep their access.`
+        : target ? `${itemCount(changed)} ${changed === 1 ? 'is' : 'are'} now free until ${formatDateKey(target)} (UTC).`
+        : `${itemCount(changed)} ${changed === 1 ? 'is' : 'are'} now free with no end date.`;
+      setNotice(skipped > 0
+        ? { tone: 'warn', text: `${changed ? `${done} ` : ''}${itemCount(skipped)} could not be changed: ${skipped === 1 ? 'it is' : 'they are'} no longer published or not yours.` }
+        : { tone: 'good', text: done });
       setSelected([]);
       setDialog(null);
     } catch (err: any) {
-      setNotice({ ok: false, text: err.message });
+      setNotice({ tone: 'bad', text: err.message });
       setDialog(null);
     } finally {
       setBusy(false);
@@ -222,9 +247,11 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
   return (
     <div className="grid gap-5">
       {notice && (
-        <div role={notice.ok ? 'status' : 'alert'} className="rounded-2xl px-4 py-3 text-sm flex items-center gap-3"
-          style={notice.ok ? { background: C.successBg, color: C.successText } : { background: C.errorBg, color: C.errorText }}>
-          {notice.ok ? <CheckCircle className="w-4 h-4 flex-shrink-0" /> : <XCircle className="w-4 h-4 flex-shrink-0" />}
+        <div role={notice.tone === 'good' ? 'status' : 'alert'} className="rounded-2xl px-4 py-3 text-sm flex items-center gap-3"
+          style={notice.tone === 'good' ? { background: C.successBg, color: C.successText }
+            : notice.tone === 'warn' ? { background: P.warnSoft, color: P.warn } : { background: C.errorBg, color: C.errorText }}>
+          {notice.tone === 'good' ? <CheckCircle className="w-4 h-4 flex-shrink-0" />
+            : notice.tone === 'warn' ? <Warning className="w-4 h-4 flex-shrink-0" /> : <XCircle className="w-4 h-4 flex-shrink-0" />}
           <span className="flex-1">{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss" className="w-8 h-8 -my-1 grid place-items-center rounded-lg flex-shrink-0">
             <X className="w-3.5 h-3.5" />
@@ -262,7 +289,7 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
             className={btnClass} style={btnStyle('danger', C)}>
             End free access
           </button>
-          <button type="button" onClick={() => setDialog('free')} className={btnClass} style={{ background: BLUE, color: '#FFFFFF' }}>
+          <button type="button" onClick={openMakeFree} className={btnClass} style={{ background: BLUE, color: '#FFFFFF' }}>
             <Sun className="w-4 h-4" />
             Make free
           </button>
@@ -308,7 +335,10 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
                     </div>
                   </td>
                   <td className="px-4 py-3" style={cell}>
-                    <Pill tone={item.free ? 'good' : 'mute'} dot={item.free} C={C}>{freeLabel(item)}</Pill>
+                    <Pill tone={openToAll(item) ? 'good' : 'mute'} dot={openToAll(item)} C={C}>{item.free || !item.freeVia.length ? freeLabel(item) : 'Free via learning path'}</Pill>
+                    {item.freeVia.length > 0 && (
+                      <p className="text-xs mt-1" style={{ color: C.muted }}>{item.free ? 'Also free via ' : ''}{pathNames(item.freeVia)}</p>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-[13px]" style={{ ...cell, color: keepsAccess(item) ? C.text : C.faint }}>{keepsLabel(item)}</td>
                 </tr>
@@ -352,8 +382,7 @@ export function FreeAccessTab({ C }: { C: ThemeColors }) {
         <Dialog title="End free access" onClose={close} C={C}>
           <div className="max-h-[300px] overflow-y-auto" style={{ borderTop: `1px solid ${C.divider}` }}>
             {chosenFree.map((item) => (
-              <ItemRow key={keyOf(item)} item={item} C={C}
-                tag={keepsAccess(item) ? null : <Tag color={P.bad} background={P.badSoft}>Nobody keeps access</Tag>} />
+              <ItemRow key={keyOf(item)} item={item} C={C} tag={endTag(item)} />
             ))}
           </div>
           <div className="flex justify-end gap-2">

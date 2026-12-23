@@ -20,6 +20,7 @@ import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
 import { uploadToGithub } from '@/lib/uploadToGithub';
 import { PlanAccessPicker } from '@/components/PlanAccessPicker';
 import { FreeUntilField } from '@/components/FreeUntilField';
+import { promotionToSend, type Promotion } from '@/lib/free-promotions';
 import { DARK_C, useC, type ThemeColors } from '@/lib/theme';
 import { THEME_ACCENT_COLORS, accentColorFor, type ThemeColor } from '@/lib/theme-types';
 import { inputCls, labelCls } from '@/components/create/shared';
@@ -172,6 +173,8 @@ function CertificationEditor() {
   const [error, setError] = useState('');
   const [editorTab, setEditorTab] = useState<EditorTab>('details');
   const [savedStatus, setSavedStatus] = useState<'draft' | 'published'>('draft');
+  // Free access as loaded: a save sends it only when it changed here.
+  const loadedPromotion = useRef<Promotion | null>(null);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -184,6 +187,7 @@ function CertificationEditor() {
     supabase.from('certifications').select('*').eq('id', editId).single().then(({ data }) => {
       if (data) {
         setSavedStatus(data.status === 'published' ? 'published' : 'draft');
+        loadedPromotion.current = { free: data.available_to_everyone === true, until: data.free_until ?? null };
         setState({
           title: data.title ?? '', description: data.description ?? '', overview: data.overview ?? '', certType: data.cert_type === 'career' ? 'career' : 'technology',
           slug: data.slug ?? '', coverImage: data.cover_image ?? '', coverVideo: normalizeCoverVideo(data.cover_video),
@@ -299,8 +303,7 @@ function CertificationEditor() {
         description: state.description,
         slug: state.slug.trim() || undefined,
         cohort_ids: state.cohortIds,
-        available_to_everyone: state.availableToEveryone,
-        free_until: state.freeUntil || null,
+        ...promotionToSend({ free: state.availableToEveryone, until: state.freeUntil || null }, editId ? loadedPromotion.current : null),
         status,
         config: {
           overview: state.overview,

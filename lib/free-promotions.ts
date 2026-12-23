@@ -61,3 +61,17 @@ export function resolveFreeUntil(availableToEveryone: boolean, sent: unknown, st
   }
   return { ok: true, value: sent };
 }
+
+export type Promotion = { free: boolean; until: string | null };
+
+/**
+ * The promotion fields an editor sends on save. A new item always gets them. An existing one gets
+ * them only when the editor's switch or date differs from what it loaded (or last saved), so
+ * saving a title or a lesson in an editor opened before a change on the Free access tab keeps
+ * that change; the save routes keep the stored values when the fields are left out.
+ */
+export function promotionToSend(now: Promotion, loaded: Promotion | null): { available_to_everyone?: boolean; free_until?: string | null } {
+  const until = now.free ? now.until || null : null;
+  if (loaded && now.free === loaded.free && until === (loaded.free ? loaded.until || null : null)) return {};
+  return { available_to_everyone: now.free, free_until: until };
+}

@@ -37,6 +37,7 @@ import { withRelationshipFixes } from '@/lib/sql-relationships';
 import { groupOutline, moveModule, moduleIds } from '@/lib/course-outline';
 import { pointsSystemFromCourseRow, newLinkedInShareSlide, DEFAULT_LINKEDIN_SHARE_POINTS, MAX_LINKEDIN_SHARE_POINTS, COURSE_DIFFICULTIES, normalizeCoverVideo } from '@/lib/course-schema';
 import type { BusinessQuestion } from '@/lib/course-schema';
+import { promotionToSend, type Promotion } from '@/lib/free-promotions';
 import { NEW_BUSINESS_QUESTION } from '@/lib/business-question';
 import { CoverVideoField } from '@/components/CoverVideoField';
 import { useToolIconMap } from '@/lib/use-tool-icons';
@@ -758,6 +759,8 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
     return () => window.removeEventListener('beforeunload', warn);
   }, [isDirty]);
   const savedCohortIds = useRef<string[]>([]);
+  // The course's free access as loaded or last saved: a save sends it only when it changed here.
+  const savedPromotion = useRef<Promotion | null>(null);
   // Only the bootcamp cohorts listed here. A subscription plan's own cohort is in the saved list
   // too, but the plan picker below shows and manages it.
   const listedCohortCount = selectedCohortIds.filter(id => cohorts.some(c => c.id === id)).length;
@@ -839,6 +842,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
           setSelectedCohortIds(loadedCohorts);
           setCourseAvailableToEveryone(course.available_to_everyone === true);
           setCourseFreeUntil(course.free_until ?? '');
+          savedPromotion.current = { free: course.available_to_everyone === true, until: course.free_until ?? null };
           savedCohortIds.current = loadedCohorts;
         }
       } else {
@@ -1242,7 +1246,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
               : {}),
           },
           cohort_ids: selectedCohortIds,
-          ...(contentType === 'course' ? { available_to_everyone: courseAvailableToEveryone, free_until: courseFreeUntil || null } : {}),
+          ...(contentType === 'course' ? promotionToSend({ free: courseAvailableToEveryone, until: courseFreeUntil || null }, savedPromotion.current) : {}),
           ...(slugValue ? { slug: slugValue } : {}),
         }),
       });
@@ -1275,6 +1279,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
         }
       }
       savedCohortIds.current = [...selectedCohortIds];
+      if (contentType === 'course') savedPromotion.current = { free: courseAvailableToEveryone, until: courseFreeUntil || null };
       setSavedSnapshot(JSON.stringify([configToSave, customSlug, selectedCohortIds, courseAvailableToEveryone, courseFreeUntil]));
 
       setSaved(true);

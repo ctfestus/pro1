@@ -48,15 +48,15 @@ const post = (body: unknown) => new NextRequest('http://localhost/api/free-acces
 
 const CONTENT = {
   courses: [
-    { id: 'c1', title: 'In a plan', available_to_everyone: false, free_until: null, cohort_ids: ['plan-cohort', 'boot'], user_id: 'me' },
-    { id: 'c2', title: 'Only through a path', available_to_everyone: true, free_until: null, cohort_ids: [], user_id: 'me' },
-    { id: 'c3', title: 'Nobody else', available_to_everyone: true, free_until: '2999-01-05', cohort_ids: [], user_id: 'someone-else' },
+    { id: 'c1', status: 'published', title: 'In a plan', available_to_everyone: false, free_until: null, cohort_ids: ['plan-cohort', 'boot'], user_id: 'me' },
+    { id: 'c2', status: 'published', title: 'Only through a path', available_to_everyone: true, free_until: null, cohort_ids: [], user_id: 'me' },
+    { id: 'c3', status: 'published', title: 'Nobody else', available_to_everyone: true, free_until: '2999-01-05', cohort_ids: [], user_id: 'someone-else' },
   ],
   virtual_experiences: [],
   certifications: [],
   learning_paths: [
-    { id: 'p1', title: 'Path with a cohort', available_to_everyone: false, free_until: null, cohort_ids: ['boot'], instructor_id: 'me', item_ids: ['c2'] },
-    { id: 'p2', title: 'Path without cohorts', available_to_everyone: true, free_until: null, cohort_ids: [], instructor_id: 'me', item_ids: ['c3'] },
+    { id: 'p1', status: 'published', title: 'Path with a cohort', available_to_everyone: false, free_until: null, cohort_ids: ['boot'], instructor_id: 'me', item_ids: ['c2'] },
+    { id: 'p2', status: 'published', title: 'Path without cohorts', available_to_everyone: true, free_until: null, cohort_ids: [], instructor_id: 'me', item_ids: ['c3'] },
   ],
   cohorts: [{ id: 'plan-cohort', name: 'Subscription - Basic' }, { id: 'boot', name: 'AI Career Accelerator 26.2' }],
   subscription_plans: [{ cohort_id: 'plan-cohort', name: 'Basic' }],
@@ -80,6 +80,17 @@ describe('free access list', () => {
     expect(byId.c2).toMatchObject({ free: true, freeUntil: null, keeps: [], viaPaths: ['Path with a cohort'] });
     // A path that is only free does not count: its access ends with the promotion.
     expect(byId.c3).toMatchObject({ freeUntil: '2999-01-05', keeps: [], viaPaths: [], editable: false });
+  });
+
+  it('marks items opened to everyone by a free learning path', async () => {
+    signedIn('instructor', makeDb(CONTENT).db);
+    const { items } = await (await GET(get())).json();
+    const byId = Object.fromEntries(items.map((item: any) => [item.id, item]));
+
+    expect(byId.c3.freeVia).toEqual(['p2']);
+    // p1 includes c2 but is not free, so it opens nothing to everyone.
+    expect(byId.c2.freeVia).toEqual([]);
+    expect(byId.p2.freeVia).toEqual([]);
   });
 
   it('lets an admin change content anyone owns', async () => {
@@ -118,8 +129,18 @@ describe('making content free or ending it', () => {
     expect(updates.map((call) => call.table)).toEqual(['courses', 'learning_paths']);
     for (const call of updates) {
       expect(call.update).toEqual({ available_to_everyone: false, free_until: null });
-      expect(call.filters.some(([op]) => op === 'eq')).toBe(false);
+      expect(call.filters.some(([, column]) => column === 'user_id' || column === 'instructor_id')).toBe(false);
     }
+  });
+
+  it('changes published content only, and counts the rest as skipped', async () => {
+    const recorder = makeDb({ ...CONTENT, courses: [...CONTENT.courses, { id: 'd1', status: 'draft', title: 'Unpublished since the list loaded', available_to_everyone: false, free_until: null, cohort_ids: [], user_id: 'me' }] });
+    signedIn('admin', recorder.db);
+
+    const response = await POST(post({ free: true, items: [{ table: 'courses', id: 'c1' }, { table: 'courses', id: 'd1' }] }));
+
+    expect(await response.json()).toMatchObject({ changed: 1, skipped: 1 });
+    expect(recorder.calls.find((call) => call.update)!.filters).toContainEqual(['eq', 'status', 'published']);
   });
 
   it.each([

@@ -2,10 +2,12 @@
  * Free access for many items at once: the Free access tab on the Promotions page.
  *
  * GET  lists the published courses, virtual experiences, learning paths and certifications with
- *      their free state, and who keeps access once free access ends: the item's own cohorts and
- *      plans, or else a learning path with cohorts that includes it.
- * POST makes the given items free, with an optional last free day, or ends free access. Each
- *      item's owner can change it, and an admin can change any, as on the cohort content route.
+ *      their free state, the free published paths that open them to everyone too (freeVia), and
+ *      who keeps access once free access ends: the item's own cohorts and plans, or else a
+ *      learning path with cohorts that includes it.
+ * POST makes the given published items free, with an optional last free day, or ends free
+ *      access. Each item's owner can change it, and an admin can change any, as on the cohort
+ *      content route.
  *
  * Free access sits on top of cohorts and plans (migration 265), so neither action touches them.
  */
@@ -54,6 +56,10 @@ export async function GET(req: NextRequest) {
     const viaPaths = keeps.length || table === 'learning_paths'
       ? []
       : paths.filter((path) => (path.item_ids ?? []).includes(row.id) && (path.cohort_ids ?? []).length > 0).map((path) => path.title as string);
+    // A published path that is free opens its items to everyone, whatever their own switch says.
+    const freeVia = table === 'learning_paths'
+      ? []
+      : paths.filter((path) => path.available_to_everyone === true && (path.item_ids ?? []).includes(row.id)).map((path) => path.id as string);
     return {
       table,
       id: row.id as string,
@@ -63,6 +69,7 @@ export async function GET(req: NextRequest) {
       editable: auth.role === 'admin' || row[OWNER_COL[table]] === auth.user.id,
       keeps,
       viaPaths,
+      freeVia,
     };
   }));
 
@@ -100,7 +107,8 @@ export async function POST(req: NextRequest) {
   for (const [table, tableIds] of ids) {
     let update = db.from(table)
       .update({ available_to_everyone: free, free_until: until.value })
-      .in('id', tableIds);
+      .in('id', tableIds)
+      .eq('status', 'published');
     if (auth.role !== 'admin') update = update.eq(OWNER_COL[table], auth.user.id);
     const { data, error } = await update.select('id');
     if (error) failures.push(`${table}: ${error.message}`);
