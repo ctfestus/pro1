@@ -115,7 +115,26 @@ export async function createSubscriptionPlan(
     p_created_by: input.createdBy,
   });
   if (error) throw error;
+  await nameAccessCohort(db, data.cohortId, input.name);
   return data;
+}
+
+/**
+ * A plan grants access through its own cohort, and pages that list cohorts show that cohort's
+ * name. It carries the plan's current name, so every page says "Pro" rather than the name the plan
+ * had when it was created.
+ *
+ * Never throws: the name is only what pages display, and the plan is already saved by now. Failing
+ * the request would report a plan that exists as not created, and a retry would make a second one.
+ */
+export async function nameAccessCohort(db: SupabaseClient, cohortId: string | null | undefined, planName: string) {
+  if (!cohortId) return;
+  try {
+    const { error } = await db.from('cohorts').update({ name: planName.trim() }).eq('id', cohortId);
+    if (error) throw error;
+  } catch (err: any) {
+    console.error('[subscription-plans] could not rename the access cohort:', err?.message ?? err);
+  }
 }
 
 export async function getSubscriptionPlans(

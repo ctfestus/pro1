@@ -34,6 +34,7 @@ import {
   changeSubscriptionPlan,
   createSubscriptionPaymentRequest,
   createSubscriptionPlan,
+  nameAccessCohort,
   deleteSubscriptionPlan,
   getCollectedThisMonth,
   getEligibleSubscriptionStudents,
@@ -595,8 +596,10 @@ export async function POST(req: NextRequest) {
         }
       }
       if (body.status === 'active') await assertPlanReadyForActivation(String(body.planId));
-      const { error } = await db.from('subscription_plans').update(updates).eq('id', body.planId);
+      const { data: updated, error } = await db.from('subscription_plans').update(updates).eq('id', body.planId)
+        .select('cohort_id').maybeSingle();
       if (error) throw error;
+      if (typeof updates.name === 'string') await nameAccessCohort(db, updated?.cohort_id, updates.name);
       // Deactivating is the case that sent us looking: without this the public page kept
       // advertising the plan, buy button and all, until the cache timer ran out.
       revalidatePricingPage();

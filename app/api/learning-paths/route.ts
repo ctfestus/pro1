@@ -184,7 +184,7 @@ export async function POST(req: NextRequest) {
         notification = await sendPathNotification(
           supabase,
           { id: data.id, title: title.trim(), description, item_ids: item_ids ?? [] },
-          cohort_ids,
+          targetCohorts,
         );
       } catch (err) {
         console.error('[learning-paths] create notify error:', err);

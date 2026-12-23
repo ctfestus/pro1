@@ -56,6 +56,8 @@ async function resolveCohortId(db: ReturnType<typeof adminClient>, value: string
   const { data } = await db
     .from('cohorts')
     .select('id, status, created_at')
+    // A plan's cohort carries the plan's name: a form naming "Pro" must not admit into the plan.
+    .eq('cohort_kind', 'bootcamp')
     .ilike('name', v)
     .order('created_at', { ascending: false });
   if (!data || data.length === 0) return null;
