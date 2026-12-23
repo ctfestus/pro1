@@ -15,8 +15,12 @@ import { Card, DISPLAY_FONT, palette, plural } from '@/components/dashboard/subs
 export type Status = 'all' | 'published' | 'draft';
 const CHIPS: [Status, string][] = [['all', 'All'], ['published', 'Published'], ['draft', 'Draft']];
 
-/** How many subscription plans and learning paths include each item, by id. */
-export type Reach = { plans: Record<string, number>; paths: Record<string, number> };
+/**
+ * How many subscription plans and learning paths include each item, by id. `planCohorts` holds
+ * every plan's own access cohort: it sits in an item's cohort_ids too, but the plan is already
+ * counted under plans.
+ */
+export type Reach = { plans: Record<string, number>; paths: Record<string, number>; planCohorts: Set<string> };
 
 /**
  * Plans (and, for content a path can hold, learning paths) also give learners an item. Null until
@@ -30,12 +34,14 @@ export function useReach(contentTable: 'courses' | 'virtual_experiences' | 'cert
     Promise.all([
       supabase.from('subscription_plan_content').select('content_id').eq('content_table', contentTable),
       inPaths ? supabase.from('learning_paths').select('item_ids') : Promise.resolve({ data: [], error: null }),
-    ]).then(([plans, paths]) => {
-      if (!live || plans.error || paths.error) return;
+      supabase.from('subscription_plans').select('cohort_id'),
+    ]).then(([plans, paths, planRows]) => {
+      if (!live || plans.error || paths.error || planRows.error) return;
       const count = (ids: string[]) => ids.reduce<Record<string, number>>((acc, id) => { acc[id] = (acc[id] ?? 0) + 1; return acc; }, {});
       setReach({
         plans: count((plans.data ?? []).map((r: any) => r.content_id)),
         paths: count((paths.data ?? []).flatMap((r: any) => [...new Set<string>(r.item_ids ?? [])])),
+        planCohorts: new Set((planRows.data ?? []).map((r: any) => r.cohort_id).filter(Boolean)),
       });
     });
     return () => { live = false; };
@@ -46,8 +52,9 @@ export function useReach(contentTable: 'courses' | 'virtual_experiences' | 'cert
 /** Every way learners reach an item: "Free" when open to everyone, else cohorts, plans and paths. */
 export function audience(item: any, reach: Reach | null) {
   if (item.available_to_everyone) return item.free_until ? `Free until ${formatDateKey(item.free_until)}` : 'Free';
+  const cohorts = (item.cohort_ids ?? []).filter((id: string) => !reach?.planCohorts.has(id)).length;
   const parts = [
-    item.cohort_ids?.length ? plural(item.cohort_ids.length, 'cohort') : '',
+    cohorts ? plural(cohorts, 'cohort') : '',
     reach?.plans[item.id] ? plural(reach.plans[item.id], 'plan') : '',
     reach?.paths[item.id] ? plural(reach.paths[item.id], 'path') : '',
   ].filter(Boolean);
