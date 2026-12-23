@@ -89,7 +89,10 @@ describe('POST /api/learning-paths authoring gate', () => {
   it('returns success when the path saves but a notification batch partially fails', async () => {
     mockRole.mockResolvedValue(instructor as any);
     mockSendPathNotification.mockResolvedValue({ total: 10, sent: 9, failed: 1 });
-    h.db = makeSupabaseStub({ learning_paths: { data: { id: 'lp1' }, error: null } });
+    h.db = makeSupabaseStub({
+      learning_paths: { data: { id: 'lp1' }, error: null },
+      cohorts: { data: [{ id: 'co1', cohort_kind: 'bootcamp' }], error: null },
+    });
 
     const res = await post({
       action: 'create',
@@ -114,6 +117,7 @@ describe('POST /api/learning-paths authoring gate', () => {
         { data: null, error: { code: '23505' } },
         { data: { id: requestId }, error: null },
       ],
+      cohorts: { data: [{ id: 'co1', cohort_kind: 'bootcamp' }], error: null },
     });
 
     const res = await post({

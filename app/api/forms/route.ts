@@ -147,7 +147,7 @@ export async function POST(req: NextRequest) {
     status:        formStatus,
     // Kept when the course is also open to everyone: that switch sits on top of cohort access
     // (migration 265), so ending a free promotion leaves these cohorts exactly as they were.
-    cohort_ids:    cohort_ids ?? [],
+    cohort_ids:    isCourse ? await editorCohortIds(supabase, null, Array.isArray(cohort_ids) ? cohort_ids : []) : (cohort_ids ?? []),
     cover_image:   config.coverImage ?? null,
     deadline_days: deadline_days ? Number(deadline_days) : (config.deadline_days ? Number(config.deadline_days) : null),
     theme:         config.theme ?? null,

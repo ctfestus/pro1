@@ -154,7 +154,7 @@ export async function POST(req: NextRequest) {
     status,
     // Kept while it is also open to everyone: that switch sits on top of cohort access
     // (migration 265), so ending a free promotion leaves these cohorts exactly as they were.
-    cohort_ids:  cohort_ids ?? [],
+    cohort_ids:  await editorCohortIds(supabase, null, Array.isArray(cohort_ids) ? cohort_ids : []),
     available_to_everyone: available_to_everyone === true,
     free_until:  freeUntil.value,
     ...toRow(config),

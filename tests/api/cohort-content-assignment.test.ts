@@ -11,7 +11,7 @@ vi.mock('@/lib/api-auth', () => ({
 vi.mock('@/lib/send-assignment-notification', () => ({ sendAssignmentNotifications: notifications.send }));
 vi.mock('@/lib/send-path-notification', () => ({ sendPathNotification: notifications.sendPath }));
 
-import { POST } from '@/app/api/cohort-content-assignment/route';
+import { DELETE, POST } from '@/app/api/cohort-content-assignment/route';
 
 type CourseState = {
   id: string;
@@ -23,7 +23,7 @@ type CourseState = {
   user_id: string;
 };
 
-function makeDb(course: CourseState) {
+function makeDb(course: CourseState, cohortKind = 'bootcamp') {
   const updates: Array<Record<string, unknown>> = [];
   let courseReads = 0;
 
@@ -33,7 +33,7 @@ function makeDb(course: CourseState) {
       select: vi.fn(() => chain),
       eq: vi.fn(() => chain),
       maybeSingle: vi.fn(async () => {
-        if (table === 'cohorts') return { data: { id: 'cohort-a' }, error: null };
+        if (table === 'cohorts') return { data: { id: 'cohort-a', cohort_kind: cohortKind }, error: null };
         if (table === 'courses') {
           courseReads += 1;
           return { data: { ...course, cohort_ids: [...course.cohort_ids] }, error: null };
@@ -55,8 +55,8 @@ function makeDb(course: CourseState) {
   return { db: { from }, updates, get courseReads() { return courseReads; } };
 }
 
-const request = () => new NextRequest('http://localhost/api/cohort-content-assignment', {
-  method: 'POST',
+const request = (method = 'POST') => new NextRequest('http://localhost/api/cohort-content-assignment', {
+  method,
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
     contentId: 'course-1',
@@ -86,5 +86,28 @@ describe('cohort content assignment on a course open to everyone', () => {
     expect(recorder.updates).toContainEqual({ cohort_ids: ['cohort-other', 'cohort-a'] });
     expect(state.available_to_everyone).toBe(true);
     expect(state.cohort_ids).toEqual(['cohort-other', 'cohort-a']);
+  });
+});
+
+describe('a subscription plan cohort', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  // Only the plan's content list may add or remove its cohort, or the item opens to a plan that
+  // does not show it.
+  it.each(['POST', 'DELETE'])('is refused by %s and nothing changes', async (method) => {
+    const state: CourseState = {
+      id: 'course-1', title: 'Course', slug: 'course', status: 'published',
+      cohort_ids: method === 'DELETE' ? ['cohort-a'] : [], available_to_everyone: false, user_id: 'owner-1',
+    };
+    const recorder = makeDb(state, 'subscription_plan');
+    authState.requireUser.mockResolvedValue({ user: { id: 'owner-1' }, serviceDb: recorder.db });
+
+    const response = await (method === 'POST' ? POST : DELETE)(request(method));
+
+    expect(response.status).toBe(400);
+    expect(recorder.updates).toEqual([]);
+    expect(notifications.send).not.toHaveBeenCalled();
   });
 });

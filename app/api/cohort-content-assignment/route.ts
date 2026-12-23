@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser, isAuthError } from '@/lib/api-auth';
 import { sendAssignmentNotifications } from '@/lib/send-assignment-notification';
 import { sendPathNotification } from '@/lib/send-path-notification';
+import { COHORT_KIND_BOOTCAMP } from '@/lib/cohort-kind';
 
 export const dynamic = 'force-dynamic';
 
@@ -58,6 +59,19 @@ async function fetchAndVerify(
   return data;
 }
 
+// A subscription plan's cohort is added and removed only with the plan's content list
+// (set_subscription_plan_content), so the two always agree. Changing it here would open content to
+// a plan, or close it, without the plan showing it.
+async function refuseUnlessBootcamp(supabase: any, cohortId: string): Promise<NextResponse | null> {
+  // Validate cohort exists (basic ownership -- cohorts.created_by would be a stricter check)
+  const { data: cohort } = await supabase.from('cohorts').select('id, cohort_kind').eq('id', cohortId).maybeSingle();
+  if (!cohort) return NextResponse.json({ error: 'Cohort not found' }, { status: 404 });
+  if (cohort.cohort_kind !== COHORT_KIND_BOOTCAMP) {
+    return NextResponse.json({ error: 'This cohort belongs to a subscription plan. Change what the plan includes from its content list.' }, { status: 400 });
+  }
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireUser(req);
   if (isAuthError(auth)) return auth.error;
@@ -74,9 +88,8 @@ export async function POST(req: NextRequest) {
   if (!cohortId)     return NextResponse.json({ error: 'cohortId is required' },     { status: 400 });
   if (!OWNER_COL[contentTable]) return NextResponse.json({ error: 'Invalid contentTable' }, { status: 400 });
 
-  // Validate cohort exists (basic ownership -- cohorts.created_by would be a stricter check)
-  const { data: cohort } = await supabase.from('cohorts').select('id').eq('id', cohortId).maybeSingle();
-  if (!cohort) return NextResponse.json({ error: 'Cohort not found' }, { status: 404 });
+  const refused = await refuseUnlessBootcamp(supabase, cohortId);
+  if (refused) return refused;
 
   const content = await fetchAndVerify(supabase, user.id, contentTable, contentId);
   if (!content) return NextResponse.json({ error: 'Content not found or forbidden' }, { status: 403 });
@@ -162,6 +175,9 @@ export async function DELETE(req: NextRequest) {
   if (!contentTable) return NextResponse.json({ error: 'contentTable is required' }, { status: 400 });
   if (!cohortId)     return NextResponse.json({ error: 'cohortId is required' },     { status: 400 });
   if (!OWNER_COL[contentTable]) return NextResponse.json({ error: 'Invalid contentTable' }, { status: 400 });
+
+  const refused = await refuseUnlessBootcamp(supabase, cohortId);
+  if (refused) return refused;
 
   const content = await fetchAndVerify(supabase, user.id, contentTable, contentId);
   if (!content) return NextResponse.json({ error: 'Content not found or forbidden' }, { status: 403 });
