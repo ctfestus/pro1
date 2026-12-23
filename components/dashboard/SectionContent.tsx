@@ -19,6 +19,7 @@ import { PaymentsSection } from '@/components/dashboard/PaymentsSection';
 import { LeaderboardSection } from '@/components/dashboard/LeaderboardSection';
 import { StudentsSection } from '@/components/dashboard/StudentsSection';
 import { SubscriptionsSection } from '@/components/dashboard/SubscriptionsSection';
+import { ReportsSection } from '@/components/dashboard/ReportsSection';
 import { StudentTrackingSection } from '@/components/dashboard/StudentTrackingSection';
 import { LearningPathsSection } from '@/components/dashboard/LearningPathsSection';
 import { BrandingSection } from '@/components/dashboard/BrandingSection';
@@ -56,6 +57,7 @@ export function SectionContent({ section, forms, setFormToDelete, onDuplicated, 
   if (section === 'subscriptions') return <SubscriptionsSection C={C} />;
   if (section === 'cohorts')      return <CohortsSection C={C} />;
   if (section === 'payments')     return <PaymentsSection C={C} />;
+  if (section === 'reports')      return <ReportsSection C={C} />;
   if (section === 'tracking')     return <StudentTrackingSection C={C} />;
   if (section === 'attendance')   return <AttendanceReportSection C={C} />;
   if (section === 'leaderboard')  return <LeaderboardSection C={C} />;

@@ -22,7 +22,7 @@ import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
 const OWN_HEADING = new Set<SectionId>([
   'learning_paths', 'subscriptions', 'payments', 'students', 'cohorts', 'courses', 'assignments',
   'virtual_experiences', 'certifications', 'events', 'community', 'announcements', 'promotions', 'schedule', 'products', 'data_center',
-  'tracking', 'attendance', 'leaderboard', 'badges', 'certificates',
+  'reports', 'tracking', 'attendance', 'leaderboard', 'badges', 'certificates',
   'partners', 'job_board', 'applications', 'email_templates', 'branding', 'site',
 ]);
 

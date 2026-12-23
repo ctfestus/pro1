@@ -5,7 +5,7 @@ import {
   PlayCircle, ClipboardText, CalendarDots, UsersThree, Megaphone, SealPercent, Briefcase, SealCheck,
   Calendar, VideoCamera, Stack, Package, Database, Certificate, Trophy, Medal, ChartLineUp, CheckCircle,
   Student, CurrencyCircleDollar, GraduationCap, CreditCard, Handshake, FileText, EnvelopeSimple, Palette,
-  Globe, IdentificationBadge, Signpost,
+  Globe, IdentificationBadge, Signpost, ChartBar,
 } from '@phosphor-icons/react';
 import { LIGHT_C } from '@/lib/theme';
 
@@ -27,6 +27,7 @@ export const NAV_ITEMS = [
   { id: 'certificates',  label: 'Certificates',   Icon: Certificate,         adminOnly: false },
   { id: 'leaderboard',   label: 'Leaderboard',    Icon: Trophy,        adminOnly: false },
   { id: 'badges',        label: 'Badges',         Icon: Medal,         adminOnly: false },
+  { id: 'reports',       label: 'Reports',        Icon: ChartBar,      adminOnly: false },
   { id: 'tracking',      label: 'Tracking',       Icon: ChartLineUp,      adminOnly: false },
   { id: 'attendance',    label: 'Live Sessions',  Icon: CheckCircle,  adminOnly: false },
   { id: 'students',      label: 'Students',       Icon: Student,         adminOnly: false },
@@ -48,7 +49,7 @@ export const COMING_SOON: SectionId[] = [];
 export const NAV_GROUPS: { label: string; items: SectionId[] }[] = [
   { label: 'Content',    items: ['courses', 'assignments', 'virtual_experiences', 'certifications', 'learning_paths', 'products', 'data_center'] },
   { label: 'Engagement', items: ['events', 'community', 'announcements', 'promotions', 'schedule', 'recordings'] },
-  { label: 'Insights',   items: ['tracking', 'attendance', 'leaderboard', 'badges', 'certificates'] },
+  { label: 'Insights',   items: ['reports', 'tracking', 'attendance', 'leaderboard', 'badges', 'certificates'] },
   { label: 'Admin',      items: ['students', 'subscriptions', 'cohorts', 'payments', 'partners', 'job_board', 'applications', 'email_templates', 'branding', 'site'] },
 ];
 
