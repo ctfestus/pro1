@@ -26,6 +26,7 @@ const getCollectedThisMonth = vi.hoisted(() => vi.fn());
 const getSubscriptionForStudent = vi.hoisted(() => vi.fn());
 const getSubscriptionHistory = vi.hoisted(() => vi.fn());
 const getSubscriptionPaymentRequests = vi.hoisted(() => vi.fn());
+const nameAccessCohort = vi.hoisted(() => vi.fn());
 
 vi.mock('@/lib/api-auth', () => ({ requireUser, isAuthError: (value: any) => Boolean(value?.error) }));
 vi.mock('@/lib/db-subscriptions', () => ({
@@ -45,6 +46,7 @@ vi.mock('@/lib/db-subscriptions', () => ({
   getSubscriptionForStudent,
   getSubscriptionHistory,
   getSubscriptionPaymentRequests,
+  nameAccessCohort,
 }));
 vi.mock('@supabase/supabase-js', () => ({ createClient }));
 // after() schedules work for once the response is sent and needs a Next request context,
@@ -320,6 +322,30 @@ describe('subscription payment actions', () => {
       p_discount_type: null,
       p_discount_label: null,
     }));
+  });
+
+  it("renames the plan's access cohort with the plan", async () => {
+    authenticateAs('admin');
+    createClient.mockReturnValue(makeSupabaseStub({
+      subscription_plans: { data: { cohort_id: 'cohort-1' }, error: null },
+    }));
+
+    const response = await POST(request({ action: 'update-subscription-plan', planId: 'plan-1', name: ' Pro ' }));
+
+    expect(response.status).toBe(200);
+    expect(nameAccessCohort).toHaveBeenCalledWith(expect.anything(), 'cohort-1', 'Pro');
+  });
+
+  it('leaves the access cohort alone when the name does not change', async () => {
+    authenticateAs('admin');
+    createClient.mockReturnValue(makeSupabaseStub({
+      subscription_plans: { data: { cohort_id: 'cohort-1' }, error: null },
+    }));
+
+    const response = await POST(request({ action: 'update-subscription-plan', planId: 'plan-1', description: 'Updated' }));
+
+    expect(response.status).toBe(200);
+    expect(nameAccessCohort).not.toHaveBeenCalled();
   });
 
   it('refuses to activate a plan without an active price', async () => {
