@@ -8,7 +8,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const PROMOTABLE_TABLES = ['courses', 'virtual_experiences', 'learning_paths', 'certifications'] as const;
+export const PROMOTABLE_TABLES = ['courses', 'virtual_experiences', 'learning_paths', 'certifications'] as const;
+export type PromotableTable = typeof PROMOTABLE_TABLES[number];
 
 const todayUtc = () => new Date().toISOString().slice(0, 10);
 

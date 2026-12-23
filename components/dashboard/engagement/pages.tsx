@@ -2,10 +2,13 @@
 
 // Announcements, Promotions, Community and Schedule: the same table page with their own columns.
 
+import { useState } from 'react';
 import { PROMO_PLACEMENTS, promoStatus } from '@/lib/promotions';
 import { deleteFromCloudinary } from '@/lib/uploadToCloudinary';
 import type { ThemeColors } from '@/lib/theme';
 import { Pill, plural, shortDate, type Tone } from '@/components/dashboard/subscriptions/ui';
+import { PageHeader } from '@/components/dashboard/content/kit';
+import { FreeAccessTab } from './FreeAccessTab';
 import { ListPage } from './ListPage';
 
 function TitleCell({ title, sub, C }: { title: string; sub?: string | null; C: ThemeColors }) {
@@ -45,9 +48,37 @@ export function AnnouncementsSection({ C }: { C: ThemeColors }) {
 
 const PROMO_TONE: Record<string, Tone> = { Live: 'good', Scheduled: 'mute', Paused: 'warn', Ended: 'mute' };
 
-export function PromotionsSection({ C }: { C: ThemeColors }) {
+const PROMOTIONS_SUB = 'Banners, event spotlights and free access for learners and visitors.';
+
+/** Banners or Free access, in the white switch the Subscriptions page uses. */
+function PromotionTabs({ tab, onChange, C }: { tab: 'banners' | 'free'; onChange: (tab: 'banners' | 'free') => void; C: ThemeColors }) {
   return (
-    <ListPage table="promotions" title="Promotions" sub="Banners and event spotlights shown to learners and visitors." noun={['promotion', 'promotions']}
+    <div role="tablist" aria-label="Promotions sections" className="inline-flex max-w-full overflow-x-auto gap-1 p-1 rounded-2xl" style={{ background: C.card }}>
+      {([['banners', 'Banners'], ['free', 'Free access']] as const).map(([id, label]) => (
+        <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => onChange(id)}
+          className="inline-flex items-center h-9 px-4 rounded-[10px] text-sm font-semibold whitespace-nowrap"
+          style={tab === id ? { background: '#3E93FF', color: '#FFFFFF' } : { color: C.muted }}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function PromotionsSection({ C }: { C: ThemeColors }) {
+  const [tab, setTab] = useState<'banners' | 'free'>('banners');
+  const tabs = <PromotionTabs tab={tab} onChange={setTab} C={C} />;
+  if (tab === 'free') {
+    return (
+      <div className="space-y-5 pb-12">
+        <PageHeader title="Promotions" sub={PROMOTIONS_SUB} actions={null} C={C} />
+        {tabs}
+        <FreeAccessTab C={C} />
+      </div>
+    );
+  }
+  return (
+    <ListPage table="promotions" title="Promotions" sub={PROMOTIONS_SUB} tabs={tabs} noun={['promotion', 'promotions']}
       createHref="/create/promotion" createLabel="New promotion" C={C}
       nameOf={(i) => i.title} searchText={(i) => i.title ?? ''}
       columns={[
