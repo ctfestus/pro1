@@ -48,7 +48,7 @@ export function PlanExperiences({ items, title, user, hFont }: {
               {item.imageUrl && <img src={item.imageUrl} alt="" loading="lazy" className="block h-full w-full object-cover" />}
             </span>
             <span className="flex flex-1 flex-col gap-1.5 p-5">
-              <h3 className="text-lg leading-6 font-bold" style={{ color: INK, fontFamily: hFont }}>{item.role || item.title}</h3>
+              <h3 className="text-lg leading-6 font-bold" style={{ color: INK, fontFamily: hFont }}>{item.title}</h3>
               {item.level && <span className="flex items-center gap-[7px] text-sm leading-5" style={{ color: TEXT }}><LevelBars level={item.level} color={INK} track="#CBD3DD" />{item.level}</span>}
               {!!item.tags?.length && <div className="mt-2"><FitTags tags={item.tags} /></div>}
               {!!item.tools?.length && (

@@ -164,7 +164,7 @@ export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[];
           <article key={item.id} className="hp-lift relative">
             <Cover item={item} shape="aspect-video" />
             <div className="flex flex-1 flex-col px-6 pt-[22px] pb-6">
-              <h3 className="text-[21px] leading-[27px] font-bold" style={{ fontFamily: font }}>{item.role || item.title}</h3>
+              <h3 className="text-[21px] leading-[27px] font-bold" style={{ fontFamily: font }}>{item.title}</h3>
               {item.level && <p className="mt-2 text-sm leading-5" style={{ color: 'var(--text)' }}><CardLevel level={item.level} /></p>}
               <div className="mt-auto grid gap-4 pt-4 pb-3.5 text-sm leading-5" style={{ color: 'var(--text)' }}>
                 <CardTags tags={item.tags} />
