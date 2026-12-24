@@ -10,7 +10,7 @@
 
 import { useMemo, useState } from 'react';
 import type React from 'react';
-import { Minus, Plus, Table, Trash } from '@phosphor-icons/react';
+import { Minus, Plus, Table } from '@phosphor-icons/react';
 import type { ChartRow, ChartSpec, ChartType, CourseQuestion } from '@/lib/course-schema';
 import { MAX_CHART_SERIES, chartRows, isRound, parseChartTable, reshapeSeries, rowValues, seriesCount } from '@/lib/chart';
 import { CHART_SWITCH_LABEL, chartSettings, chartSwitches, fixPasses, fixRulesAnswer, fixedSettings, parseFixRules, splitLabels, type ChartRule } from '@/lib/chart-questions';
@@ -24,6 +24,7 @@ import { padCells, type Cells } from '@/components/ve/chart-story/DataTab';
 import { Plot } from '@/components/charts/Plot';
 import { ChartScope, Seg, Switch, TypeButtons } from '@/components/charts/parts';
 import { DataDialog, Field, Group, NO_ROWS, Tabs, UNREADABLE } from '@/components/charts/editor-parts';
+import { AddCard, CardsHead, EditCard } from '@/components/create/compare-parts';
 import { QUESTION_TYPES, SeriesLegend } from '@/components/ChartQuestions';
 
 interface Props {
@@ -260,11 +261,11 @@ export function ChartFindEditor({ q, onUpdate }: Props) {
 
 // ---- Compare: chart cards. CompareEditor adds cards and removes them.
 
-export function ChartCompareEditor({ q, onUpdate, onRemove }: Props & { onRemove: (id: string) => void }) {
+export function ChartCompareEditor({ q, onUpdate, onAdd, onRemove }: Props & { onAdd: () => void; onRemove: (id: string) => void }) {
   const dark = useTheme().theme === 'dark';
-  const [tab, setTab] = useState<'chart' | 'answer'>('chart'), [picked, setPicked] = useState(0), [lit, setLit] = useState<string | null>(null);
+  const [picked, setPicked] = useState(0), [lit, setLit] = useState<string | null>(null);
   const cards = useMemo(() => q.compareCards ?? [], [q.compareCards]), at = Math.min(picked, cards.length - 1), card = cards[at], chart = card?.chart ?? PLAIN;
-  const base = q.compareChartData ?? [], own = !!q.compareChartOwnData, n = seriesCount(q.chartSeries), rightAt = cards.findIndex(c => c.id === q.correctAnswer);
+  const base = q.compareChartData ?? [], own = !!q.compareChartOwnData, n = seriesCount(q.chartSeries), marked = cards.some(c => c.id === q.correctAnswer);
   const setChart = (patch: Partial<ChartSpec>) => onUpdate({ compareCards: cards.map((c, k) => (k === at ? { ...c, chart: { ...chart, ...patch } } : c)) });
   const copy = (rows: ChartRow[]) => rows.map(r => ({ ...r }));
   // Series reach every card: their own copies reshape the same way, and two or more turn pie and donut cards into columns.
@@ -294,42 +295,44 @@ export function ChartCompareEditor({ q, onUpdate, onRemove }: Props & { onRemove
   });
   const plots = useMemo(() => cards.map(c => questionPlot(c.chart ?? PLAIN, chartRows(q, c.chart), q, dark)), [cards, q, dark]);
   const differs = ownRows.filter(r => { const t = base.find(b => b.label === r.label); return !t || rowValues(t, n).join() !== rowValues(r, n).join(); }).map(r => r.label);
-  const status: Status = !hasData(base) ? { warn: true, text: 'Add the data for the charts.' }
-    : rightAt < 0 ? { warn: true, text: 'Choose the right answer.' } : { text: `Chart ${rightAt + 1} is the right answer.` };
   return (
-    <Shell status={status} onData={sheet.open} stage={
-      <div className="cx-cmp">
-        {cards.map((c, k) => (
-          <div key={c.id} className="cx-cc" data-on={k === at} onClick={() => setPicked(k)}>
-            <div className="cx-cc-r">
-              <button type="button" className="cx-cc-h" aria-pressed={k === at}>Chart {k + 1}{k === rightAt && <span className="cx-rt">Right answer</span>}</button>
-              {cards.length > 2 && <button type="button" className="cx-ib" aria-label={`Remove chart ${k + 1}`} title="Remove" onClick={e => { e.stopPropagation(); onRemove(c.id); }}><Trash size={16} /></button>}
-            </div>
-            <Drawing plot={plots[k]} onData={sheet.open} dark={dark} height={220} lit={lit} onLit={setLit} label={`Chart ${k + 1}`} />
-          </div>
-        ))}
+    <ChartScope dark={dark}>
+      <CardsHead need={!hasData(base) ? 'Add the data for the charts.' : !marked && 'Mark the correct answer.'}>
+        <button type="button" className="cq-bt" onClick={sheet.open}><Table size={15} aria-hidden="true" /> Edit data</button>
+      </CardsHead>
+      <div className="cq-charts">
+        <div className="cq-cards">
+          {cards.map((c, k) => {
+            const name = `Chart ${k + 1}`;
+            return (
+              <EditCard key={c.id} kind="chart" dark={dark} name={name} right={c.id === q.correctAnswer} active={k === at} onClick={() => setPicked(k)}
+                onMark={() => onUpdate({ correctAnswer: c.id })} onRemove={cards.length > 2 ? () => onRemove(c.id) : undefined}>
+                <div className="cq-plot"><Drawing plot={plots[k]} onData={sheet.open} dark={dark} height={220} lit={lit} onLit={setLit} label={name} /></div>
+              </EditCard>
+            );
+          })}
+          <AddCard count={cards.length} onAdd={onAdd} />
+        </div>
+        {card && (
+          <aside className="cq-side cx-ed-p" aria-label="Chart settings">
+            <Seg label="Chart to edit" at={String(at)} set={v => setPicked(Number(v))} items={cards.map((_, k) => [String(k), `Chart ${k + 1}`] as const)} />
+            <p className="cx-eg-t">Type</p>
+            <ChartControls chart={chart} set={setChart} n={n} />
+            <Group title="Data">
+              <Switch label="Each chart has its own data" hint="For questions such as which chart is honest" on={own} set={setOwn} />
+              {own && (
+                <>
+                  <button type="button" className="cx-ln" onClick={ownSheet.open}><Table size={15} /> Edit the values of Chart {at + 1}</button>
+                  <button type="button" className="cx-ln" onClick={() => setChart({ data: copy(base) })}>Copy from the table</button>
+                  {differs.length > 0 && <p className="cx-warn">Different from the table: {differs.join(', ')}.</p>}
+                </>
+              )}
+            </Group>
+          </aside>
+        )}
       </div>
-    }>
-      <Tabs items={[['chart', 'Chart'], ['answer', 'Answer']]} at={tab} set={setTab} />
-      {tab === 'chart' && card && (
-        <>
-          <Seg label="Chart to edit" at={String(at)} set={v => setPicked(Number(v))} items={cards.map((_, k) => [String(k), `Chart ${k + 1}`] as const)} />
-          <ChartControls chart={chart} set={setChart} n={n} />
-          <Group title="Data">
-            <Switch label="Each chart has its own data" hint="For questions such as which chart is honest" on={own} set={setOwn} />
-            {own && (
-              <>
-                <button type="button" className="cx-ln" onClick={ownSheet.open}><Table size={15} /> Edit the values of Chart {at + 1}</button>
-                <button type="button" className="cx-ln" onClick={() => setChart({ data: copy(base) })}>Copy from the table</button>
-                {differs.length > 0 && <p className="cx-warn">Different from the table: {differs.join(', ')}.</p>}
-              </>
-            )}
-          </Group>
-        </>
-      )}
-      {tab === 'answer' && <Group title="Right answer"><Seg label="Right answer" at={q.correctAnswer ?? ''} set={id => onUpdate({ correctAnswer: id })} items={cards.map((c, k) => [c.id, `Chart ${k + 1}`] as const)} /></Group>}
       {sheet.dialog}{ownSheet.dialog}
-    </Shell>
+    </ChartScope>
   );
 }
 

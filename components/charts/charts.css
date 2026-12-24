@@ -298,64 +298,6 @@
   align-items: center;
   gap: 7px;
 }
-.cx.cx .cx-cmp {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 18px;
-}
-.cx.cx .cx-cc {
-  position: relative;
-  border-radius: 12px;
-  padding: 8px 18px 16px;
-  box-shadow: 0 0 0 1px var(--cx-line);
-  cursor: pointer;
-  transition:
-    box-shadow 0.18s,
-    transform 0.18s;
-}
-.cx.cx .cx-cc:hover:not([data-done='true']) {
-  box-shadow:
-    0 0 0 1px var(--cx-line),
-    0 14px 30px -14px rgba(15, 23, 42, 0.28);
-  transform: translateY(-2px);
-}
-.cx.cx.cx-dark .cx-cc:hover:not([data-done='true']) {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
-.cx.cx .cx-cc svg {
-  cursor: inherit !important;
-}
-.cx.cx .cx-cc[data-done='true'] {
-  cursor: default;
-}
-.cx.cx .cx-cc[data-on='true'],
-.cx.cx .cx-cc[data-on='true']:hover {
-  box-shadow: 0 0 0 3px var(--cx-b) !important;
-}
-.cx.cx .cx-cc[data-r='true'] {
-  box-shadow: 0 0 0 3px var(--cx-ok);
-}
-.cx.cx .cx-cc[data-w='true'] {
-  box-shadow: 0 0 0 3px var(--cx-no);
-}
-.cx.cx .cx-cc-h {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--cx-ink);
-  font: 700 15px var(--cx-f);
-  padding: 0;
-  margin-bottom: 8px;
-  cursor: inherit;
-  text-align: left;
-}
-.cx.cx .cx-cc-h .cx-mk {
-  margin-left: auto;
-}
 .cx.cx .cx-rd {
   width: 20px;
   height: 20px;
@@ -551,7 +493,6 @@
   cursor: default;
 }
 /* Charts beside each other line up, even when one has a legend or a longer title. */
-.cx.cx .cx-cc,
 .cx.cx .cx-ch-2 > div,
 .cx.cx .cx-ch-2 .cx-pn {
   display: flex;
@@ -560,13 +501,11 @@
 .cx.cx .cx-ch-2 .cx-pn {
   flex: 1;
 }
-.cx.cx .cx-cc .cx-pl,
 .cx.cx .cx-ch-2:not(:has(.cx-lg-b)) .cx-pl {
   margin-top: auto;
 }
 /* Two charts to compare stack on phones only, never because the course outline is open. */
 @media (max-width: 767px) {
-  .cx.cx .cx-cmp,
   .cx.cx .cx-ch-2 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -588,14 +527,8 @@
   }
 }
 @container cx (max-width: 520px) {
-  .cx.cx .cx-cmp {
-    gap: 12px;
-  }
   .cx.cx .cx-ch-2 {
     --gap: 24px;
-  }
-  .cx.cx .cx-cc {
-    padding: 8px 12px 14px;
   }
 }
 @container cx (max-width: 680px) {
@@ -1012,12 +945,6 @@
   gap: 6px;
   padding: 8px 0;
   font-size: 14px;
-}
-.cx.cx .cx-rt {
-  margin-left: auto;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--cx-ok);
 }
 .cx.cx .cx-to {
   display: flex;
@@ -1668,11 +1595,9 @@
   .cx.cx .cx-xs-g thead th.cx-xs-0 { width: 44px; }
 }
 
-.cx.cx .cx-cc, .cx.cx .cx-fx-c { background: var(--cx-card); }
+.cx.cx .cx-fx-c { background: var(--cx-card); }
 
 .cx.cx .cx-ed-q { padding: 0; }
-.cx.cx .cx-cc-r { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-.cx.cx .cx-cc-r .cx-cc-h { margin: 0; }
 .cx.cx .cx-none { display: grid; place-items: center; align-content: center; gap: 14px; min-height: 220px; color: var(--cx-sub); font-size: 15px; }
 /* The chart studio's extra parts for virtual experiences: a typed title, an editable sheet, the reply and the review. */
 .cx.cx .cx-bs-i { display: block; width: calc(100% + 8px); outline: none; cursor: text; }

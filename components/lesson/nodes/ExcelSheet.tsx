@@ -6,7 +6,7 @@
 // the same sheet is filled in place: paste from Excel, type into cells, set formulas and
 // styles, add frames and sheets. Data rules live in lib/excel-sheet.ts.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Node, mergeAttributes } from '@tiptap/core';
 import { ReactNodeViewRenderer, NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { CaretDown, CaretLeft, CaretRight, Check, ClipboardText, DotsThreeVertical, Eye, FrameCorners, HighlighterCircle, MicrosoftExcelLogo, Plus, X } from '@phosphor-icons/react';
@@ -19,6 +19,9 @@ import {
 } from '@/lib/excel-sheet';
 
 const NOTE_CARD_WIDTH = 280;
+
+/** True inside a compare card: one row of icon tools above the sheet, always on, instead of the side panel. */
+export const ExcelCompact = createContext(false);
 
 const STYLE_OPTIONS: { value: ExcelCellStyle; label: string }[] = [
   { value: '', label: 'Text' }, { value: 'num', label: 'Number' }, { value: 'hd', label: 'Header' }, { value: 'tot', label: 'Total' },
@@ -61,7 +64,8 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [editable, active]);
-  const authoring = editable && active && !preview;
+  const compact = useContext(ExcelCompact);
+  const authoring = editable && (active || compact) && !preview;
 
   const index = Math.min(sheetIndex, sheets.length - 1);
   const sheet = sheets[index];
@@ -320,10 +324,45 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
   };
   const openNoteFrame = openFrame === null ? null : sheet.frames[openFrame];
 
+  const styleButtons = (
+    <div className="lesson-xl__seg">
+      {STYLE_OPTIONS.map((o) => {
+        const st = current?.s || '';
+        const on = o.value === 'tot' ? st.includes('tot') : o.value === 'num' ? st === 'num' : st === o.value;
+        return <button key={o.label} type="button" data-on={on ? 'true' : 'false'} onClick={() => setStyle(o.value)}>{o.label}</button>;
+      })}
+    </div>
+  );
+  const frameList = sheet.frames.length > 0 && (
+    <div className="lesson-xl__frames">
+      {sheet.frames.map((f, i) => (
+        <div key={`${f.a}-${f.b}-${f.n}`} className="lesson-xl__frame-row">
+          <div className="lesson-xl__frame-head">
+            <span className="lesson-xl__badge">{f.n}</span>
+            <span>{frameRange(f)}</span>
+            <button type="button" aria-label={`Remove frame ${f.n}`} onClick={() => removeFrame(i)}><X weight="bold" width={12} height={12} /></button>
+          </div>
+          <p className="lesson-xl__label">Note learners see</p>
+          <ExcelFrameNote value={f.note || ''} label={`Note for frame ${f.n}`} onCommit={(html) => setFrameNote(i, html)} />
+        </div>
+      ))}
+    </div>
+  );
+
   return (
-    <NodeViewWrapper ref={blockRef} className="lesson-xl-block" data-editing={authoring ? 'true' : 'false'} data-idle={editable && !active ? 'true' : 'false'}
+    <NodeViewWrapper ref={blockRef} className="lesson-xl-block" data-editing={authoring ? 'true' : 'false'} data-idle={editable && !active && !compact ? 'true' : 'false'}
       contentEditable={false} onMouseDownCapture={() => editable && setActive(true)} onFocusCapture={() => editable && setActive(true)}>
-      {editable && active && (
+      {compact && authoring && (
+        <div className="lesson-xl__strip">
+          <button type="button" className="cq-ib" title="Paste from Excel" aria-label="Paste from Excel" onClick={() => setPasteOpen(true)}><ClipboardText size={18} aria-hidden="true" /></button>
+          <i />
+          {styleButtons}
+          <i />
+          <button type="button" className="cq-ib" title="Highlight cells" aria-label="Highlight cells" data-on={allHighlighted ? 'true' : 'false'} aria-pressed={allHighlighted} onClick={toggleHighlight}><HighlighterCircle size={18} aria-hidden="true" /></button>
+          <button type="button" className="cq-ib" title="Add numbered frame" aria-label="Add numbered frame" disabled={sheet.frames.length >= 9} onClick={addFrame}><FrameCorners size={18} aria-hidden="true" /></button>
+        </div>
+      )}
+      {editable && active && !compact && (
         <div className="lesson-xl__bar">
           <span className="lesson-xl__name"><MicrosoftExcelLogo weight="duotone" width={15} height={15} aria-hidden="true" /> Excel sheet</span>
           {!preview && (
@@ -338,7 +377,7 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
           <NodeDeleteButton editor={editor} getPos={getPos} nodeSize={node.nodeSize} label="Excel sheet" />
         </div>
       )}
-      <div className="lesson-xl__layout" data-panel={authoring ? 'true' : 'false'}>
+      <div className="lesson-xl__layout" data-panel={authoring && !compact ? 'true' : 'false'}>
         <div className="lesson-xl">
           <div className="lesson-xl__win">
             <span className="lesson-xl__dots" aria-hidden="true"><i /><i /><i /></span>
@@ -467,18 +506,12 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
           </div>
         </div>
 
-        {authoring && (
+        {authoring && !compact && (
           <aside className="lesson-xl__panel" aria-label="Selected cells">
             <p className="lesson-xl__panel-title">Selected <span>{rangeName}</span></p>
             <div>
               <p className="lesson-xl__label">Style</p>
-              <div className="lesson-xl__seg">
-                {STYLE_OPTIONS.map((o) => {
-                  const st = current?.s || '';
-                  const on = o.value === 'tot' ? st.includes('tot') : o.value === 'num' ? st === 'num' : st === o.value;
-                  return <button key={o.label} type="button" data-on={on ? 'true' : 'false'} onClick={() => setStyle(o.value)}>{o.label}</button>;
-                })}
-              </div>
+              {styleButtons}
             </div>
             <div>
               <p className="lesson-xl__label">Highlight</p>
@@ -492,26 +525,13 @@ function ExcelSheetView({ node, editor, getPos, updateAttributes }: NodeViewProp
                 <FrameCorners weight="duotone" width={15} height={15} aria-hidden="true" /> Add numbered frame
               </button>
             </div>
-            {sheet.frames.length > 0 && (
-              <div className="lesson-xl__frames">
-                {sheet.frames.map((f, i) => (
-                  <div key={`${f.a}-${f.b}-${f.n}`} className="lesson-xl__frame-row">
-                    <div className="lesson-xl__frame-head">
-                      <span className="lesson-xl__badge">{f.n}</span>
-                      <span>{frameRange(f)}</span>
-                      <button type="button" aria-label={`Remove frame ${f.n}`} onClick={() => removeFrame(i)}><X weight="bold" width={12} height={12} /></button>
-                    </div>
-                    <p className="lesson-xl__label">Note learners see</p>
-                    <ExcelFrameNote value={f.note || ''} label={`Note for frame ${f.n}`} onCommit={(html) => setFrameNote(i, html)} />
-                  </div>
-                ))}
-              </div>
-            )}
+            {frameList}
             {sheet.frames.length > 0 && <p className="lesson-xl__note">A frame with no note still shows its number.</p>}
             <p className="lesson-xl__note">Learners can click cells to see formulas and switch sheets. They cannot change anything.</p>
           </aside>
         )}
       </div>
+      {compact && authoring && frameList}
 
       {openNoteFrame && openFrame !== null && cardAt && (
         <div ref={cardRef} className="lesson-xl__note-card" role="dialog" aria-label={`Note ${openNoteFrame.n}`} style={{ ...cardAt, width: NOTE_CARD_WIDTH }}>

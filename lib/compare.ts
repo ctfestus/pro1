@@ -18,16 +18,10 @@ export const CLAUDE_CLAY = '#D97757';
 
 /** Excel and Claude cards take their tool's colour on the title bar; code, image and text cards
  *  share a neutral bar. */
-export function compareBar(kind: CompareKind, dark: boolean): { bg: string; ink: string; dot: string; line: boolean } {
-  if (kind === 'excel') return { bg: '#217346', ink: '#ffffff', dot: 'rgba(255,255,255,0.55)', line: false };  // Excel green
-  if (kind === 'claude') {
-    return dark
-      ? { bg: '#262624', ink: '#FAF9F5', dot: 'rgba(250,249,245,0.3)', line: true }
-      : { bg: '#FAF9F5', ink: '#141413', dot: 'rgba(20,20,19,0.22)', line: true };
-  }
-  return dark
-    ? { bg: '#1b1b1f', ink: '#f8fafc', dot: '#33353f', line: true }
-    : { bg: '#f8fafc', ink: '#111111', dot: '#d9dde3', line: true };
+export function compareBar(kind: CompareKind, dark: boolean): { bg: string; ink: string } {
+  if (kind === 'excel') return { bg: '#217346', ink: '#ffffff' };  // Excel green
+  if (kind === 'claude') return dark ? { bg: '#262624', ink: '#FAF9F5' } : { bg: '#FAF9F5', ink: '#141413' };
+  return dark ? { bg: '#1b1b1f', ink: '#f8fafc' } : { bg: '#f8fafc', ink: '#111111' };
 }
 
 /** What a card is called: "Query 2", "Sheet 1", "Prompt 1" ... */

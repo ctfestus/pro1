@@ -5,7 +5,7 @@
 // answer is the chart as they leave it, and they can look back at the original at any time.
 // Find on the chart: learners click the bar or point that answers the question.
 // Compare: two to four charts, and one pick. A pick is outlined in blue; once checked, green and red
-// with a tick or cross say what was right. With two or more series (`chartSeries`), pie and donut are
+// outlines say what was right. With two or more series (`chartSeries`), pie and donut are
 // off, fix gains a Stack the series switch, and find picks a whole category.
 // Rules: lib/chart-questions.ts.
 
@@ -18,6 +18,7 @@ import { CHART_SWITCH_LABEL, chartSettings, chartSwitches, fixChecks, fixPasses,
 import { compareCardName } from '@/lib/compare';
 import { capital, questionPlot, type PlotSpec } from '@/lib/plot-spec';
 import { Plot } from '@/components/charts/Plot';
+import { PickCard } from '@/components/CompareParts';
 import { ChartScope, DataTable, Legend, Mark, Seg, TypeButtons } from '@/components/charts/parts';
 
 export const QUESTION_TYPES: ChartType[] = CHART_TYPES.map(t => t.value);
@@ -146,7 +147,6 @@ export function ChartCompareCards({ q, isDark, selected, onSelect, checked }: { 
   const [lit, setLit] = useState<string | null>(null);
   const cards = useMemo(() => q.compareCards ?? [], [q.compareCards]), n = seriesCount(q.chartSeries);
   const plots = useMemo(() => cards.map(c => questionPlot(c.chart ?? { type: 'column' }, chartRows(q, c.chart), q, isDark)), [cards, q, isDark]);
-  const pick = (id: string) => { if (!checked) onSelect(id); };
   return (
     <ChartScope dark={isDark}>
       {q.compareChartOwnData && (
@@ -154,17 +154,16 @@ export function ChartCompareCards({ q, isDark, selected, onSelect, checked }: { 
           <DataTable rows={(q.compareChartData ?? []).map(r => ({ l: r.label.trim(), v: rowValues(r, n) }))} names={n > 1 ? q.chartSeries! : ['Value']} label="Label" unit={q.compareChartUnit} lit={lit} onLit={setLit} />
         </div>
       )}
-      <div className="cx-cmp">
+      <div className="cq-cards cq-pickers">
         {cards.map((card, i) => {
-          const on = selected === card.id, right = checked && card.id === q.correctAnswer, wrong = checked && on && !right, name = compareCardName('chart', i);
+          const name = compareCardName('chart', i);
           return (
-            <div key={card.id} className="cx-cc" data-on={on && !checked} data-r={right} data-w={wrong} data-done={checked} onClick={() => pick(card.id)}>
-              <button type="button" className="cx-cc-h" aria-pressed={on} disabled={checked} onClick={(e: React.MouseEvent) => { e.stopPropagation(); pick(card.id); }}>
-                <span className="cx-rd" data-on={on} />{name}{(right || wrong) && <Mark ok={right} />}
-              </button>
-              <SeriesLegend plot={plots[i]} />
-              <Plot spec={plots[i]} dark={isDark} height={270} lit={lit} onLit={setLit} label={`${name}: ${chartSummary(card.chart ?? { type: 'column' }, chartRows(q, card.chart), q.compareChartUnit, false, q.chartSeries)}`} />
-            </div>
+            <PickCard key={card.id} kind="chart" dark={isDark} name={name} picked={selected === card.id} right={card.id === q.correctAnswer} checked={checked} onPick={() => onSelect(card.id)}>
+              <div className="cq-plot">
+                <SeriesLegend plot={plots[i]} />
+                <Plot spec={plots[i]} dark={isDark} height={270} lit={lit} onLit={setLit} label={`${name}: ${chartSummary(card.chart ?? { type: 'column' }, chartRows(q, card.chart), q.compareChartUnit, false, q.chartSeries)}`} />
+              </div>
+            </PickCard>
           );
         })}
       </div>

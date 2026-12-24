@@ -1196,7 +1196,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
   if (qType === 'compare') {
     // Exams never reveal the key, so the cards only ever show the pick. The exam chrome is dark in
     // both themes, so the cards are too.
-    body = <CompareQuestion q={q} isDark={t.dark} accent={accentColor} rightInk={accentColor} wrongInk={accentColor}
+    body = <CompareQuestion q={q} isDark={t.dark} accent={accentColor}
       selected={value} onSelect={onChange} checked={false} tables={compareTables(q, sharedPlayground)} />;
   } else if (qType === 'chart_fix' || qType === 'chart_find') {
     // Like compare: the key is stripped from exams, so the chart only ever shows the learner's answer.
