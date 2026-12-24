@@ -1799,7 +1799,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   const DC = FE === FE_DARK ? DASH_DARK : DASH_LIGHT_BLUE;
   const inputStyle = { background: FE.input, border: `1px solid ${FE.inputBorder}`, color: FE.text };
   const labelStyle = { color: FE.faint };
-  // The SQL tables a question queries: SQL exercises and SQL compare cards share this field.
+  // The SQL tables an SQL exercise queries. Compare cards have their own field (create/CompareTables.tsx).
   // Each table sits in a grey panel, so its fields and buttons take the card colour, not grey.
   const panelInputStyle = { ...inputStyle, background: FE.card };
   const renderSqlTables = (q: CourseQuestion) => (
@@ -3317,9 +3317,9 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
 
                           {/* Question text -- hidden for review types; they use the project brief field inside the config panel */}
                           {!(['code_review', 'excel_review', 'dashboard_critique', 'document_review', 'written_response', 'sql_exercise', 'python_exercise'] as const).includes(qType as any) && (
-                          <div>
-                            <label className={labelCls} style={labelStyle}>Question</label>
-                            <input type="text" value={q.question} onChange={e => handleUpdateQuestion(q.id, { question: e.target.value })} className={inputCls} style={inputStyle}
+                          <div className={qType === 'compare' ? `cq ${FE === FE_DARK ? 'cq-dark' : ''}` : undefined}>
+                            <label className={qType === 'compare' ? 'cq-lb' : labelCls} style={qType === 'compare' ? undefined : labelStyle}>Question</label>
+                            <input type="text" value={q.question} onChange={e => handleUpdateQuestion(q.id, { question: e.target.value })} className={qType === 'compare' ? 'cq-in' : inputCls} style={qType === 'compare' ? undefined : inputStyle}
                               autoFocus={!q.question}
                               placeholder={qType === 'fill_blank' ? 'e.g. The capital of France is ___' : 'Enter your question...'} />
                             {qType === 'fill_blank' && (
@@ -3358,7 +3358,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                           )}
 
                           {qType === 'compare' && (
-                            <CompareEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} tablesField={renderSqlTables(q)} />
+                            <CompareEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} onRemoveFile={deleteUploadedFile} />
                           )}
                           {qType === 'chart_fix' && <ChartFixEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}
                           {qType === 'chart_find' && <ChartFindEditor q={q} onUpdate={u => handleUpdateQuestion(q.id, u)} />}

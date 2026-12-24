@@ -3525,7 +3525,7 @@ export function CourseTaker({
                   {/* -- Compare: pick the better of 2-4 cards -- */}
                   {questionType === 'compare' && (
                     <CompareQuestion key={currentQuestion.id} q={currentQuestion} isDark={isDark} accent={accent}
-                      rightInk={rightInk} wrongInk={wrongInk} selected={selectedOption} checked={isChecking}
+                      selected={selectedOption} checked={isChecking}
                       onSelect={id => { if (!isChecking) setSelectedOption(id); }} />
                   )}
 

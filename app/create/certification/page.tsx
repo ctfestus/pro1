@@ -1206,9 +1206,7 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
   if (type === 'compare') {
     const useShared = q.compareSharedData !== false;
     return <CompareEditor q={q} onUpdate={onUpdate} tables={compareTables(q, sharedData)}
-      tablesField={(
-        <div className="space-y-3">
-          {sharedData && (
+      sharedField={sharedData && (
             <div className="flex items-center justify-between gap-3 px-3 py-3 rounded-lg" style={{ background: C.input }}>
               <div>
                 <span className="text-xs font-medium" style={{ color: C.text }}>Use shared certification data</span>
@@ -1216,9 +1214,6 @@ function TypeFields({ q, type, C, inputStyle, onUpdate, sharedData }: { q: Cours
               </div>
               <Switch on={useShared} onChange={() => onUpdate({ compareSharedData: !useShared })} label="Use shared certification data" C={C} />
             </div>
-          )}
-          <SqlTablesEditor C={C} inputStyle={inputStyle} tables={q.sqlTables ?? []} onChange={t => onUpdate({ sqlTables: t })} />
-        </div>
       )} />;
   }
 
