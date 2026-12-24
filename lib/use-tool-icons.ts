@@ -12,23 +12,28 @@
  * missing but a page cannot break, and the next mount retries.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_TOOL_ICONS, resolveToolIcon } from '@/lib/tool-icons';
+import { DEFAULT_TOOL_ICONS, normalizeToolName, resolveToolIcon, toolLabel } from '@/lib/tool-icons';
 
 type IconMap = Record<string, string>;
+/** `names` holds only the display names set by hand, keyed like the icons. */
+type ToolSet = { icons: IconMap; names: Record<string, string> };
 
-let cache: IconMap | null = null;
-let inFlight: Promise<IconMap> | null = null;
-const listeners = new Set<(icons: IconMap) => void>();
+const DEFAULTS: ToolSet = { icons: DEFAULT_TOOL_ICONS, names: {} };
 
-function load(): Promise<IconMap> {
+let cache: ToolSet | null = null;
+let inFlight: Promise<ToolSet> | null = null;
+const listeners = new Set<(set: ToolSet) => void>();
+
+function load(): Promise<ToolSet> {
   if (cache) return Promise.resolve(cache);
   if (!inFlight) {
     inFlight = fetch('/api/tool-icons')
       .then(res => (res.ok ? res.json() : { icons: [] }))
       .then(({ icons }) => {
-        const merged: IconMap = { ...DEFAULT_TOOL_ICONS };
+        const merged: ToolSet = { icons: { ...DEFAULT_TOOL_ICONS }, names: {} };
         for (const row of icons ?? []) {
-          if (row?.name && row?.image) merged[row.name] = row.image;
+          if (row?.name && row?.image) merged.icons[row.name] = row.image;
+          if (row?.name && row?.label) merged.names[row.name] = row.label;
         }
         cache = merged;
         listeners.forEach(notify => notify(merged));
@@ -38,7 +43,7 @@ function load(): Promise<IconMap> {
         // Clear the in-flight promise rather than caching the failure, so the next mount tries
         // again instead of showing defaults for the rest of the session.
         inFlight = null;
-        return DEFAULT_TOOL_ICONS;
+        return DEFAULTS;
       });
   }
   return inFlight;
@@ -70,15 +75,25 @@ export function useToolIcons(): (name: string) => string | undefined {
  * to know what exists. Everywhere else wants the lookup above.
  */
 export function useToolIconMap(): IconMap {
-  const [icons, setIcons] = useState<IconMap>(cache ?? DEFAULT_TOOL_ICONS);
+  return useToolSet().icons;
+}
+
+/** Returns a lookup: pass a tool as stored or typed, get the name to show for it. */
+export function useToolNames(): (name: string) => string {
+  const { names } = useToolSet();
+  return useCallback((name: string) => names[normalizeToolName(name)] ?? toolLabel(name), [names]);
+}
+
+function useToolSet(): ToolSet {
+  const [set, setSet] = useState<ToolSet>(cache ?? DEFAULTS);
 
   useEffect(() => {
     let alive = true;
-    const notify = (next: IconMap) => { if (alive) setIcons(next); };
+    const notify = (next: ToolSet) => { if (alive) setSet(next); };
     listeners.add(notify);
     load().then(notify);
     return () => { alive = false; listeners.delete(notify); };
   }, []);
 
-  return icons;
+  return set;
 }

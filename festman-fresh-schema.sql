@@ -1074,9 +1074,12 @@ CREATE TABLE public.site_settings (
 -- replaces a logo instead of accumulating duplicates. `image` holds a Cloudinary public_id,
 -- resolved at render -- never a baked URL, which is what broke every cover when the Cloudinary
 -- account changed. The code defaults in lib/tool-icons.ts still cover the built-in thirteen.
+-- `label` is the name people read, when one is set (migration 266); a built-in tool that is only
+-- renamed has no `image`.
 CREATE TABLE public.tool_icons (
   name        text        PRIMARY KEY CHECK (name = lower(btrim(name)) AND length(name) BETWEEN 1 AND 80),
-  image       text        NOT NULL CHECK (length(btrim(image)) > 0),
+  label       text        CHECK (length(btrim(label)) BETWEEN 1 AND 80),
+  image       text        CHECK (length(btrim(image)) > 0),
   created_by  uuid        REFERENCES auth.users(id) ON DELETE SET NULL,
   created_at  timestamptz NOT NULL DEFAULT now(),
   updated_at  timestamptz NOT NULL DEFAULT now()

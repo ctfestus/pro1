@@ -14,6 +14,7 @@ import { veProgressPct, veCompletionCounts } from '@/lib/ve-completion';
 import { EmptyState, ProgressBar } from '@/components/student/shared';
 import { useFreeAccess } from '@/lib/use-free-access';
 import { LearningCard, LearningCardsSkeleton, deadlineTag, matchesStatus, progressStatus, type LearningStatusFilter } from '@/components/student/learning-card';
+import { useToolNames } from '@/lib/use-tool-icons';
 import { matchesSearch } from '@/lib/plain-text';
 import { publicGuide, GuideCard } from '@/components/ve/guide';
 import VeInstructorReview from '@/components/VeInstructorReview';
@@ -46,6 +47,7 @@ function VirtualExperienceDetailPane({ form, attempt, C, onClose, focusReview = 
   const isStarted   = !!attempt && !isCompleted;
   const actionLabel = isCompleted ? 'Review Project' : isStarted ? 'Continue Project' : 'Start Project';
   const guide = publicGuide(cfg);
+  const toolName = useToolNames();
 
   return (
     <>
@@ -146,7 +148,7 @@ function VirtualExperienceDetailPane({ form, attempt, C, onClose, focusReview = 
                 {(cfg.tools as string[]).map((t: string) => (
                   <span key={t} className="text-xs px-3 py-1 rounded-lg font-medium"
                     style={{ background: isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.05)', color: C.text }}>
-                    {t}
+                    {toolName(t)}
                   </span>
                 ))}
               </div>

@@ -22,6 +22,7 @@ import { PricingFaq } from '@/components/pricing/PricingFaq';
 import { PricingHero } from '@/components/pricing/PricingHero';
 import { FOCUS, H2, INK, PRESS, SECTION } from '@/components/pricing/style';
 import { featuredOffer, runningOffer } from '@/lib/pricing-offer';
+import { useToolNames } from '@/lib/use-tool-icons';
 import { freeCell, KIND_LABEL, kindLevel, planCell, listed, planFeatures, type ContentNames, type PlanContent } from '@/lib/plan-content';
 import { startPlanCheckout } from '@/lib/start-plan-checkout';
 import { CONTENT_KINDS, type PricingPageData, type PricingPrice } from '@/lib/pricing-contract';
@@ -137,11 +138,12 @@ export function PricingPageClient(props: PricingPageClientProps) {
   const openPlan = plans.find(plan => plan.id === openPlanId) ?? recommended;
   const view = plans.find(plan => plan.id === viewId) ?? recommended;
 
+  const toolName = useToolNames();
   const page = useMemo(() => {
     const names: ContentNames = {
       titles: new Map(programmes.map(item => [item.id, item.title])),
       paths: new Map(programmes.filter(item => item.type === 'path')
-        .map(item => [item.id, { tool: item.tools?.[0], items: (item.pathCourses ?? []).map(course => course.id) }])),
+        .map(item => [item.id, { tool: item.tools?.[0] && toolName(item.tools[0]), items: (item.pathCourses ?? []).map(course => course.id) }])),
     };
     const freeIds = new Set(content?.free);
     const opens = (planId: string, id: string) => !!content?.opens[planId]?.includes(id);
@@ -180,7 +182,7 @@ export function PricingPageClient(props: PricingPageClientProps) {
       ],
       covers: paths.map(path => path.item.imageUrl).filter(Boolean).slice(0, 3),
     };
-  }, [programmes, content, plans, props.free]);
+  }, [programmes, content, plans, props.free, toolName]);
 
   const [busyPriceId, setBusyPriceId] = useState('');
   const buy = async (price: PricingPrice) => {

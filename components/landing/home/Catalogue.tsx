@@ -10,11 +10,11 @@ import { VideoBadge, WatchVideoButton } from '@/components/CoverVideoPlayer';
 import { useLandingPreview } from '@/components/landing/ProgrammeCard';
 import { Heading } from '@/components/landing/home/shared';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { firstOfEach, toolLabel, topTools } from '@/lib/home-catalogue';
+import { firstOfEach, topTools } from '@/lib/home-catalogue';
 import { landingHref } from '@/lib/landing-href';
 import { groupByField } from '@/lib/landing-nav';
 import { toPlainText } from '@/lib/plain-text';
-import { useToolIcons } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolNames } from '@/lib/use-tool-icons';
 
 const BLUE = '#3E93FF';
 const SHOWN = 3;
@@ -37,6 +37,7 @@ function Cover({ item, shape }: { item: ProgrammeItem; shape: string }) {
 /** The tools the catalogue teaches most, each with its logo. */
 export function ToolsRow({ programmes }: { programmes: ProgrammeItem[] }) {
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const tools = topTools(programmes, name => !!toolIcon(name));
   if (tools.length < 3) return null;
   return (
@@ -46,7 +47,7 @@ export function ToolsRow({ programmes }: { programmes: ProgrammeItem[] }) {
         <div className="flex flex-wrap gap-x-10 gap-y-[18px]">
           {tools.map(tool => (
             <span key={tool} className="inline-flex items-center gap-2.5 text-lg font-bold">
-              <img src={toolIcon(tool)} alt="" className="h-7 w-7 object-contain" />{tool}
+              <img src={toolIcon(tool)} alt="" className="h-7 w-7 object-contain" />{toolName(tool)}
             </span>
           ))}
         </div>
@@ -154,6 +155,7 @@ export function HomePaths({ paths, user, font }: { paths: ProgrammeItem[]; user:
 
 export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[]; user: unknown; font?: string }) {
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   return (
     <section id="section-ves" className="hp-w hp-s">
       <Heading title="Virtual experiences" sub="Take on a job role and complete a full project, from the first brief to the final report." font={font}
@@ -172,7 +174,7 @@ export function HomeExperiences({ items, user, font }: { items: ProgrammeItem[];
                   <span className="flex flex-wrap gap-x-4 gap-y-2">
                     {item.tools.slice(0, SHOWN).map(tool => {
                       const icon = toolIcon(tool);
-                      return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolLabel(tool)}</span>;
+                      return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolName(tool)}</span>;
                     })}
                   </span>
                 )}

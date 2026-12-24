@@ -10,7 +10,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { AlertCircle, ArrowLeft, Check, CheckCircle2, ChevronDown, ChevronUp, Loader2, Pencil, Plus, Sparkles, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { ChartBar, PencilSimple, Stack, Trash } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
-import { useToolIcons, useToolIconMap } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolIconMap, useToolNames } from '@/lib/use-tool-icons';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { toPlainText } from '@/lib/plain-text';
 import { uploadToCloudinary } from '@/lib/uploadToCloudinary';
@@ -176,6 +176,7 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
   };
 
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const toolIconMap = useToolIconMap();
   // Skills, audience bullets and tools are all "a list of short strings" in the editor. One
   // setter rather than three near-identical ones.
@@ -508,14 +509,14 @@ export function LearningPathsSection({ C: theme, forms }: { C: ThemeColors; form
               <div>
                 <span className={label} style={{ color: C.muted }}>Tools</span>
                 <div className="flex flex-wrap gap-2">
-                  {Object.keys(toolIconMap).sort((a, b) => a.localeCompare(b)).map(name => {
+                  {Object.keys(toolIconMap).sort((a, b) => toolName(a).localeCompare(toolName(b))).map(name => {
                     const picked = (editing.tools ?? []).includes(name);
                     return (
                       <button key={name} type="button" aria-pressed={picked}
                         onClick={() => setList('tools', picked ? (editing.tools ?? []).filter((t: string) => t !== name) : [...(editing.tools ?? []), name])}
                         className="inline-flex items-center gap-2 h-8 px-3 rounded-full text-xs font-semibold" style={chip(picked)}>
                         {toolIcon(name) && <img src={toolIcon(name) as string} alt="" className="h-4 w-4 object-contain"/>}
-                        {name}
+                        {toolName(name)}
                       </button>
                     );
                   })}

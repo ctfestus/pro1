@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_TOOL_ICONS, normalizeToolName, resolveToolIcon, getToolIcon } from '@/lib/tool-icons';
+import { DEFAULT_TOOL_ICONS, normalizeToolName, resolveToolIcon, getToolIcon, toolLabel } from '@/lib/tool-icons';
 
 // The icon lookup is an exact match on text a human typed -- a course category, a learner's
 // skill -- so normalization is the whole contract: the writer and every reader must agree, or a
@@ -63,5 +63,12 @@ describe('getToolIcon', () => {
 
   it('returns undefined for a tool nobody has an icon for', () => {
     expect(getToolIcon('n8n')).toBeUndefined();
+  });
+});
+
+describe('toolLabel', () => {
+  it('tidies a lowercase name and keeps any capitals typed', () => {
+    expect(['power bi', 'sql', 'chatgpt', 'perplexity ai', 'looker studio', 'PowerPoint'].map(toolLabel))
+      .toEqual(['Power BI', 'SQL', 'ChatGPT', 'Perplexity AI', 'Looker Studio', 'PowerPoint']);
   });
 });
