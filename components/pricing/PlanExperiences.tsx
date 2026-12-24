@@ -5,9 +5,8 @@ import { ArrowRight } from '@phosphor-icons/react';
 import { FitTags } from '@/components/CardMeta';
 import { LevelBars } from '@/components/CataloguePreview';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
-import { toolLabel } from '@/lib/home-catalogue';
 import { landingHref } from '@/lib/landing-href';
-import { useToolIcons } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolNames } from '@/lib/use-tool-icons';
 import { FOCUS, H2, INK, SECTION, SHADOW, SUB, TEXT } from '@/components/pricing/style';
 
 const SHOWN = 3;
@@ -23,6 +22,7 @@ export function PlanExperiences({ items, title, user, hFont }: {
   items: ProgrammeItem[]; title: string; user: unknown; hFont?: string;
 }) {
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const shown = [...items].sort((a, b) => (hours(a) === hours(b) ? 0 : hours(a) - hours(b))).slice(0, SHOWN);
   const viewAll = (className: string) => items.length > SHOWN && (
     <Link href="/virtual-experiences" className={`group min-h-11 items-center gap-2 font-bold whitespace-nowrap ${FOCUS} ${className}`} style={{ color: INK }}>
@@ -55,7 +55,7 @@ export function PlanExperiences({ items, title, user, hFont }: {
                 <span className="mt-auto flex flex-wrap gap-x-4 gap-y-2 pt-4 text-sm leading-5" style={{ color: '#344054' }}>
                   {item.tools.slice(0, SHOWN).map(tool => {
                     const icon = toolIcon(tool);
-                    return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolLabel(tool)}</span>;
+                    return <span key={tool} className="inline-flex items-center gap-[7px]">{icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}{toolName(tool)}</span>;
                   })}
                 </span>
               )}

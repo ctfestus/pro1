@@ -12,7 +12,7 @@ import Link from 'next/link';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { useTheme } from '@/components/ThemeProvider';
 import { useTenant } from '@/components/TenantProvider';
-import { useToolIcons } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolNames } from '@/lib/use-tool-icons';
 import { useC } from '@/lib/theme';
 import { Sk } from '@/components/student/shared';
 import { FRAMED_CARD } from '@/components/CardMeta';
@@ -84,13 +84,13 @@ function Section({ title, children, C }: { title: string; children: React.ReactN
 }
 
 /** A tool name with its logo, as a small chip. */
-function ToolChip({ name, small, C }: { name: string; small?: boolean; C: ReturnType<typeof useC> }) {
+function ToolChip({ name, label = name, small, C }: { name: string; label?: string; small?: boolean; C: ReturnType<typeof useC> }) {
   const toolIcon = useToolIcons();
   const icon = toolIcon(name);
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-lg font-medium ${small ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-[12.5px]'}`} style={{ background: C.pill, color: C.text }}>
       {icon && <img src={icon} alt="" className={`${small ? 'h-3 w-3' : 'h-3.5 w-3.5'} flex-shrink-0 object-contain`}/>}
-      {name}
+      {label}
     </span>
   );
 }
@@ -122,6 +122,7 @@ function Timeline({ entries, Icon, title, sub, C }: {
 function ProjectCard({ item, onOpen, C }: { item: any; onOpen: () => void; C: ReturnType<typeof useC> }) {
   const embedUrl = safePortfolioEmbed(item.url);
   const linkUrl = safeLinkUrl(item.url);
+  const toolName = useToolNames();
   const tools = toolsOf(item);
   return (
     <div className={FRAMED_CARD} style={{ background: C.card, cursor: 'default' }}>
@@ -137,7 +138,7 @@ function ProjectCard({ item, onOpen, C }: { item: any; onOpen: () => void; C: Re
           <p className="text-[15px] font-bold leading-5" style={{ color: C.text }}>{item.title}</p>
           {item.description && <p className="mt-1 line-clamp-3 text-[13px]" style={{ color: C.muted }}>{item.description}</p>}
         </div>
-        {tools.length > 0 && <div className="flex flex-wrap gap-1.5">{tools.map(tool => <ToolChip key={tool} name={tool} small C={C}/>)}</div>}
+        {tools.length > 0 && <div className="flex flex-wrap gap-1.5">{tools.map(tool => <ToolChip key={tool} name={tool} label={toolName(tool)} small C={C}/>)}</div>}
         {/* The picture opens the preview; this opens the project itself. */}
         {linkUrl && (
           <a href={linkUrl} target="_blank" rel="noreferrer" className="mt-auto inline-flex items-center gap-1 self-start text-[13px] font-semibold" style={{ color: C.text }}>
@@ -151,6 +152,7 @@ function ProjectCard({ item, onOpen, C }: { item: any; onOpen: () => void; C: Re
 
 function CertCard({ cert, C }: { cert: any; C: ReturnType<typeof useC> }) {
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const [broken, setBroken] = useState(false);
   const date = cert.issuedAt ? new Date(cert.issuedAt).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '';
   const tags: string[] = cert.tags ?? [];
@@ -176,8 +178,8 @@ function CertCard({ cert, C }: { cert: any; C: ReturnType<typeof useC> }) {
         <div className="mt-auto flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1 text-[13px] font-semibold" style={{ color: C.text }}><ArrowSquareOut size={13} weight="bold"/> View certificate</span>
           {tools.length > 0 && (
-            <span className="flex items-center gap-1.5" title={tools.join(', ')}>
-              {tools.map(tool => { const icon = toolIcon(tool); return icon ? <img key={tool} src={icon} alt={tool} className="h-[18px] w-[18px] object-contain"/> : null; })}
+            <span className="flex items-center gap-1.5" title={tools.map(toolName).join(', ')}>
+              {tools.map(tool => { const icon = toolIcon(tool); return icon ? <img key={tool} src={icon} alt={toolName(tool)} className="h-[18px] w-[18px] object-contain"/> : null; })}
             </span>
           )}
         </div>
@@ -190,6 +192,7 @@ function CertCard({ cert, C }: { cert: any; C: ReturnType<typeof useC> }) {
 function ProjectModal({ item, profile, onClose, C }: { item: any; profile: any; onClose: () => void; C: ReturnType<typeof useC> }) {
   const embedUrl = safePortfolioEmbed(item.url);
   const linkUrl = safeLinkUrl(item.url);
+  const toolName = useToolNames();
   const tools = toolsOf(item);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
@@ -203,7 +206,7 @@ function ProjectModal({ item, profile, onClose, C }: { item: any; profile: any; 
         style={{ background: C.card }} onClick={e => e.stopPropagation()}>
         <div className="flex flex-shrink-0 items-start justify-between gap-4 p-4 md:p-6">
           <div className="min-w-0 flex-1">
-            {tools.length > 0 && <div className="mb-2.5 flex flex-wrap gap-1.5">{tools.map(tool => <ToolChip key={tool} name={tool} C={C}/>)}</div>}
+            {tools.length > 0 && <div className="mb-2.5 flex flex-wrap gap-1.5">{tools.map(tool => <ToolChip key={tool} name={tool} label={toolName(tool)} C={C}/>)}</div>}
             <p className="text-base font-semibold md:text-lg" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{item.title}</p>
             <p className="mt-1 text-[13px]" style={{ color: C.muted }}>{profile.fullName || profile.username}</p>
             {item.description && <p className="mt-3 max-w-[620px] text-sm leading-relaxed" style={{ color: C.text }}>{item.description}</p>}

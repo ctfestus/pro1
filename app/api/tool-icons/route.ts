@@ -1,6 +1,6 @@
 /**
- * GET    /api/tool-icons  -- public list of { name, image }
- * POST   /api/tool-icons  -- add or replace one icon (admin/instructor)
+ * GET    /api/tool-icons  -- public list of { name, label, image }
+ * POST   /api/tool-icons  -- add or replace one tool's logo, display name or both (admin/instructor)
  * DELETE /api/tool-icons  -- remove one icon (admin/instructor)
  *
  * The GET is deliberately unauthenticated: these logos render on the public landing page and on
@@ -35,7 +35,7 @@ function validImageRef(raw: unknown): string | null {
 export async function GET() {
   const { data, error } = await adminClient()
     .from('tool_icons')
-    .select('name, image')
+    .select('name, label, image')
     .order('name');
 
   if (error) {
@@ -63,18 +63,30 @@ export async function POST(req: NextRequest) {
   if (name.length > 80) {
     return NextResponse.json({ error: 'That tool name is too long.' }, { status: 400 });
   }
-  const image = validImageRef(body?.image);
-  if (!image) {
-    return NextResponse.json({ error: 'An uploaded image is required.' }, { status: 400 });
+  // A logo, a display name, or both. Whichever is left out keeps its saved value.
+  const changes: { image?: string; label?: string } = {};
+  if (body?.label !== undefined) {
+    const label = typeof body.label === 'string' ? body.label.trim().replace(/\s+/g, ' ') : '';
+    if (!label || label.length > 80) {
+      return NextResponse.json({ error: 'Enter a name of up to 80 characters.' }, { status: 400 });
+    }
+    changes.label = label;
+  }
+  if (body?.image !== undefined || !changes.label) {
+    const image = validImageRef(body?.image);
+    if (!image) {
+      return NextResponse.json({ error: 'An uploaded image is required.' }, { status: 400 });
+    }
+    changes.image = image;
   }
 
   const { error } = await adminClient()
     .from('tool_icons')
-    .upsert({ name, image, created_by: auth.user.id }, { onConflict: 'name' });
+    .upsert({ name, ...changes, created_by: auth.user.id }, { onConflict: 'name' });
 
   if (error) {
     console.error('[tool-icons] upsert error:', error);
-    return NextResponse.json({ error: 'Could not save that icon.' }, { status: 500 });
+    return NextResponse.json({ error: 'Could not save that tool.' }, { status: 500 });
   }
   return NextResponse.json({ ok: true, name });
 }

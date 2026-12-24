@@ -22,17 +22,13 @@ export function firstOfEach(items: ProgrammeItem[], count: number): ProgrammeIte
   return picked;
 }
 
-/** A tool typed all in lower case reads as a name: "sql" as SQL, "claude" as Claude. */
-export const toolLabel = (tool: string) =>
-  tool !== tool.toLowerCase() ? tool : tool.length <= 3 ? tool.toUpperCase() : tool.replace(/(^|\s)\S/g, letter => letter.toUpperCase());
-
-/** The five tools used by the most items, leaving out any without a logo. */
+/** The five tools used by the most items, leaving out any without a logo, as they are typed on the items. */
 export function topTools(items: ProgrammeItem[], hasIcon: (tool: string) => boolean): string[] {
-  const uses = new Map<string, { label: string; count: number }>();
+  const uses = new Map<string, { tool: string; count: number }>();
   for (const tool of items.flatMap(item => item.tools ?? [])) {
     if (!hasIcon(tool)) continue;
     const key = normalizeToolName(tool);
-    uses.set(key, { label: uses.get(key)?.label ?? toolLabel(tool), count: (uses.get(key)?.count ?? 0) + 1 });
+    uses.set(key, { tool: uses.get(key)?.tool ?? tool, count: (uses.get(key)?.count ?? 0) + 1 });
   }
-  return [...uses.values()].sort((a, b) => b.count - a.count).slice(0, 5).map(use => use.label);
+  return [...uses.values()].sort((a, b) => b.count - a.count).slice(0, 5).map(use => use.tool);
 }

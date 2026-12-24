@@ -101,6 +101,26 @@ describe('POST /api/tool-icons', () => {
     expect(h.upsert).not.toHaveBeenCalled();
   });
 
+  it('renames a tool without touching its logo or its lookup key', async () => {
+    mockRole.mockResolvedValue(staff as any);
+    const res = await send(POST, { name: 'Power BI', label: '  Microsoft   Power BI ' });
+    expect(res.status).toBe(200);
+    expect(h.upsert).toHaveBeenCalledWith({ name: 'power bi', label: 'Microsoft Power BI', created_by: 'i1' }, { onConflict: 'name' });
+  });
+
+  it('replaces a logo without touching the display name', async () => {
+    mockRole.mockResolvedValue(staff as any);
+    await send(POST, { name: 'excel', image: 'users/i1/tool-icons/x' });
+    expect(h.upsert).toHaveBeenCalledWith({ name: 'excel', image: 'users/i1/tool-icons/x', created_by: 'i1' }, { onConflict: 'name' });
+  });
+
+  it.each(['   ', 'x'.repeat(81), 42])('rejects an unusable display name (%s)', async (label) => {
+    mockRole.mockResolvedValue(staff as any);
+    const res = await send(POST, { name: 'excel', label });
+    expect(res.status).toBe(400);
+    expect(h.upsert).not.toHaveBeenCalled();
+  });
+
   it('rejects a missing tool name', async () => {
     mockRole.mockResolvedValue(staff as any);
     const res = await send(POST, { name: '   ', image: 'users/i1/tool-icons/x' });

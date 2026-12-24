@@ -56,6 +56,17 @@ export function normalizeToolName(raw: unknown): string {
 }
 
 /**
+ * The name to show for a tool nobody has named by hand: capitals typed on a course are kept, and
+ * an all-lowercase name is tidied ("power bi" is "Power BI", "sql" is "SQL"). A name set under
+ * Tool logos comes first; components read both through `useToolNames()`.
+ */
+export function toolLabel(tool: string): string {
+  if (tool !== tool.toLowerCase()) return tool;
+  if (normalizeToolName(tool) === 'chatgpt') return 'ChatGPT';
+  return tool.replace(/\S+/g, word => (word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)));
+}
+
+/**
  * Look a name up in an already-merged map. Returns a deliverable URL, width-capped and
  * format-negotiated for an icon, or undefined when the tool has no logo.
  */

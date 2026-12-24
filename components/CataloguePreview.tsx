@@ -15,10 +15,9 @@ import { formatMoney } from '@/lib/books/format';
 import type { CataloguePathItem } from '@/lib/catalogue-path-items';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import type { CoverVideo } from '@/lib/course-schema';
-import { toolLabel } from '@/lib/home-catalogue';
 import { toPlainText } from '@/lib/plain-text';
 import { LIGHT_C } from '@/lib/theme';
-import { useToolIcons } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolNames } from '@/lib/use-tool-icons';
 
 export type CatalogueType = 'course' | 'learning_path' | 'virtual_experience' | 'certification' | 'book';
 
@@ -109,6 +108,7 @@ export function CataloguePreview({ item, href, startHeight, C, font, headingFont
 }) {
   const isLight = C.page === LIGHT_C.page;
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const isPath = item.type === 'learning_path';
   const coverUrl = resolvedCover(item.coverImage);
   const description = toPlainText(item.description);
@@ -175,7 +175,7 @@ export function CataloguePreview({ item, href, startHeight, C, font, headingFont
                 ? <ToolLogos tools={tools} muted={C.muted} large />
                 : tools.map(tool => {
                   const icon = toolIcon(tool);
-                  return <Fact key={tool} icon={icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}>{toolLabel(tool)}</Fact>;
+                  return <Fact key={tool} icon={icon && <img src={icon} alt="" className="h-5 w-5 object-contain" />}>{toolName(tool)}</Fact>;
                 })}
               <span className={`${tools.length ? 'ml-auto' : ''} flex flex-wrap items-center gap-x-3.5 gap-y-2`}>
                 {pathItems > 0 && <Fact>{pathItems} learning item{pathItems === 1 ? '' : 's'}</Fact>}

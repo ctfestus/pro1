@@ -51,7 +51,8 @@ import { SOCIAL_LOGOS } from '@/components/social-logos';
 import { DetailPage, type PageChrome } from '@/components/public-page/DetailPage';
 import { DetailPageSkeleton } from '@/components/public-page/DetailPageSkeleton';
 import { itemOffer } from '@/components/public-page/offer';
-import { Audience, Instructor, Manager, Outcomes, Outline, PathSteps, Skills, toolLabel, ToolsAndTopics, type PathStep } from '@/components/public-page/sections';
+import { useToolNames } from '@/lib/use-tool-icons';
+import { Audience, Instructor, Manager, Outcomes, Outline, PathSteps, Skills, ToolsAndTopics, type PathStep } from '@/components/public-page/sections';
 import { CertificationPriceCard } from './CertificationPriceCard';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import type { StoreInstructor } from '@/lib/books/store';
@@ -382,10 +383,11 @@ function PublicLearningPathOverview({ path, dark, authHref, signedIn, paystackEn
   const skills: string[] = path.skills ?? [];
   const who: string[] = path.whoShouldTake ?? [];
   const tools: string[] = path.tools ?? [];
+  const toolName = useToolNames();
 
   return (
     <DetailPage dark={dark} sitePrimary={sitePrimary} chrome={chrome} programmes={programmes}
-      crumb={{ label: 'Learning paths', href: '/learning-paths', current: tools.length === 1 ? toolLabel(tools[0]) : undefined }}
+      crumb={{ label: 'Learning paths', href: '/learning-paths', current: tools.length === 1 ? toolName(tools[0]) : undefined }}
       title={path.title}
       lead={description && <AuthoredText value={description} className="dp-lead" />}
       facts={[

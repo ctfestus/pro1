@@ -40,7 +40,7 @@ import type { BusinessQuestion } from '@/lib/course-schema';
 import { promotionToSend, type Promotion } from '@/lib/free-promotions';
 import { NEW_BUSINESS_QUESTION } from '@/lib/business-question';
 import { CoverVideoField } from '@/components/CoverVideoField';
-import { useToolIconMap } from '@/lib/use-tool-icons';
+import { useToolIconMap, useToolNames } from '@/lib/use-tool-icons';
 import GeneratingOverlay from '@/components/GeneratingOverlay';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { AiTextarea } from '@/components/AiTextarea';
@@ -721,6 +721,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
   // Course tags are typed one at a time; tools are picked from the tool icon library.
   const [tagDraft, setTagDraft]               = useState('');
   const toolIconMap = useToolIconMap();
+  const toolName = useToolNames();
   const [selectedCohortIds, setSelectedCohortIds] = useState<string[]>([]);
   const [courseAvailableToEveryone, setCourseAvailableToEveryone] = useState(false);
   const [courseFreeUntil, setCourseFreeUntil] = useState('');
@@ -2647,7 +2648,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                   <div>
                     <label className={labelCls} style={labelStyle}>Tools</label>
                     <div className="flex max-w-full flex-wrap gap-2">
-                      {Object.keys(toolIconMap).sort((a, b) => a.localeCompare(b)).map(name => {
+                      {Object.keys(toolIconMap).sort((a, b) => toolName(a).localeCompare(toolName(b))).map(name => {
                         const on = (formConfig.tools ?? []).includes(name);
                         return (
                           <button key={name} type="button" aria-pressed={on}
@@ -2655,7 +2656,7 @@ export default function FormEditor({ formId, contentType, onSaved, publishContro
                             className="inline-flex min-h-8 items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold transition-all"
                             style={{ background: on ? accentColor : FE.card, color: on ? '#fff' : FE.muted, boxShadow: on ? 'none' : `inset 0 0 0 1px ${FE.divider}` }}>
                             <img src={toolIconMap[name]} alt="" className="h-4 w-4 object-contain" />
-                            {name}
+                            {toolName(name)}
                           </button>
                         );
                       })}

@@ -11,22 +11,16 @@ import { useMemo, useState } from 'react';
 import { MagnifyingGlass, Shapes } from '@phosphor-icons/react';
 import { LESSON_ICONS, LESSON_ICON_GROUPS, LESSON_ICON_KEYS, resolveLessonIconKey, toolIconName, toolIconValue, type LessonIconKey, type LessonIconValue } from '@/lib/lesson-icons';
 import { resolveToolIcon } from '@/lib/tool-icons';
-import { useToolIconMap } from '@/lib/use-tool-icons';
+import { useToolIconMap, useToolNames } from '@/lib/use-tool-icons';
 import { LessonIcon, useLessonIconMap } from '@/components/lesson/LessonIcon';
 import { StyleMenu } from '@/components/lesson/nodes/StyleControls';
 
 const keepSelection = (e: React.MouseEvent) => e.preventDefault();
 
-/** Tool names are stored lower case: "power bi" -> "Power BI", "sql" -> "SQL", "chatgpt" -> "ChatGPT". */
-const toolLabel = (name: string) => (name === 'chatgpt' ? 'ChatGPT' : name
-  .split(' ')
-  .map((word) => (word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)))
-  .join(' '));
-
 /** A readable name for a stored icon, for a button's label. */
-function iconLabel(value: LessonIconValue): string {
+function iconLabel(value: LessonIconValue, toolName: (name: string) => string): string {
   const tool = toolIconName(value);
-  return tool ? toolLabel(tool) : LESSON_ICONS[value as LessonIconKey].label;
+  return tool ? toolName(tool) : LESSON_ICONS[value as LessonIconKey].label;
 }
 
 export function LessonIconPanel({ value, onChange, noneLabel = 'No icon', otherChoice = false, autoFocus = false }: {
@@ -41,6 +35,7 @@ export function LessonIconPanel({ value, onChange, noneLabel = 'No icon', otherC
 }) {
   const { map } = useLessonIconMap();
   const toolMap = useToolIconMap();
+  const toolName = useToolNames();
   const [query, setQuery] = useState('');
   const selected = otherChoice ? null : resolveLessonIconKey(value);
 
@@ -52,9 +47,9 @@ export function LessonIconPanel({ value, onChange, noneLabel = 'No icon', otherC
     return Object.keys(toolMap).sort().filter((name) => {
       if (seen.has(toolMap[name])) return false;
       seen.add(toolMap[name]);
-      return !q || name.includes(q) || 'logo tool brand'.includes(q);
+      return !q || name.includes(q) || toolName(name).toLowerCase().includes(q) || 'logo tool brand'.includes(q);
     });
-  }, [query, toolMap]);
+  }, [query, toolMap, toolName]);
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -111,7 +106,7 @@ export function LessonIconPanel({ value, onChange, noneLabel = 'No icon', otherC
                     onClick={() => onChange(value)}
                   >
                     <img src={resolveToolIcon(toolMap, name)} alt="" width={20} height={20} draggable={false} />
-                    <span>{toolLabel(name)}</span>
+                    <span>{toolName(name)}</span>
                   </button>
                 );
               })}
@@ -165,13 +160,14 @@ export function LessonIconButton({ value, onChange, className, title, fallback, 
   noneLabel?: string;
   size?: number;
 }) {
+  const toolName = useToolNames();
   const key = resolveLessonIconKey(value);
   const shown = key || fallback || '';
   return (
     <StyleMenu
       width={340}
       triggerClassName={className}
-      triggerTitle={shown ? `${title}: ${iconLabel(shown)}${key ? '' : ' (automatic)'}` : title}
+      triggerTitle={shown ? `${title}: ${iconLabel(shown, toolName)}${key ? '' : ' (automatic)'}` : title}
       trigger={shown
         ? <LessonIcon name={shown} size={size} className="lesson-icon-btn__icon" />
         : <Shapes weight="duotone" width={size} height={size} aria-hidden="true" />}

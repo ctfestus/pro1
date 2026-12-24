@@ -3,7 +3,8 @@ import { act, createElement as h, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { itemOffer } from '@/components/public-page/offer';
-import { Outline, PathSteps, toolLabel } from '@/components/public-page/sections';
+import { Outline, PathSteps } from '@/components/public-page/sections';
+import { toolLabel } from '@/lib/tool-icons';
 import { monthsFree } from '@/lib/pricing-offer';
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;

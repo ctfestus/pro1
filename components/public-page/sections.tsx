@@ -11,7 +11,7 @@ import { initials } from '@/components/books/store/card-style';
 import { LinkedInIcon } from '@/components/LinkedInIcon';
 import { guideRole, type GuideSnapshot } from '@/components/ve/guide';
 import { outcomeIcon } from '@/lib/lesson-icons';
-import { useToolIcons } from '@/lib/use-tool-icons';
+import { useToolIcons, useToolNames } from '@/lib/use-tool-icons';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { contentPath } from '@/lib/content-link';
 import { toPlainText } from '@/lib/plain-text';
@@ -30,13 +30,9 @@ export function Outcomes({ outcomes, icons }: { outcomes: string[]; icons?: Reco
   );
 }
 
-/** Tools are typed by hand, so "power bi" is shown as "Power BI"; any capitals typed are kept. */
-export const toolLabel = (tool: string) => (tool === tool.toLowerCase()
-  ? tool.replace(/[a-z]+/g, word => (word.length <= 3 ? word.toUpperCase() : word[0].toUpperCase() + word.slice(1)))
-  : tool);
-
 export function ToolsAndTopics({ tools, topics }: { tools?: string[]; topics?: string[] }) {
   const toolIcon = useToolIcons();
+  const toolName = useToolNames();
   const toolList = clean(tools);
   const topicList = clean(topics);
   if (!toolList.length && !topicList.length) return null;
@@ -45,7 +41,7 @@ export function ToolsAndTopics({ tools, topics }: { tools?: string[]; topics?: s
       {toolList.length > 0 && (
         <div>
           <b>Tools</b>
-          {toolList.map(tool => <span key={tool} className="dp-tool">{toolIcon(tool) && <img src={toolIcon(tool)} alt="" />}{toolLabel(tool)}</span>)}
+          {toolList.map(tool => <span key={tool} className="dp-tool">{toolIcon(tool) && <img src={toolIcon(tool)} alt="" />}{toolName(tool)}</span>)}
         </div>
       )}
       {topicList.length > 0 && <div><b>Topics</b>{topicList.map(topic => <span key={topic} className="dp-tag">{topic}</span>)}</div>}
