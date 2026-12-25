@@ -95,7 +95,8 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
   const syncedOnce = useRef(false);
 
   const editor = useEditor({
-    extensions: [...lessonExtensions, Placeholder.configure({ placeholder })],
+    // A story cannot hold another story, so a pasted one is left out.
+    extensions: [...(inStory ? lessonExtensions.filter(x => x.name !== 'scrollStory') : lessonExtensions), Placeholder.configure({ placeholder })],
     content: (doc ?? bodyFallback ?? '') as Record<string, unknown> | string,
     immediatelyRender: false, // required under Next SSR
     // A lesson that opens with a block (a chart, a picture) starts with that block selected, and the

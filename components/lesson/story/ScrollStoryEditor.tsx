@@ -17,24 +17,23 @@ import { LessonIconPanel } from '@/components/lesson/LessonIconPicker';
 import { StyleMenu } from '@/components/lesson/nodes/StyleControls';
 import { STAR, ScrollStoryPlayer } from '@/components/lesson/story/ScrollStoryPlayer';
 import { StoryPicture } from '@/components/lesson/story/StoryPicture';
-import { MAX_STORY_NOTES, MAX_TOPICS, STORY_LIMITS as L, inkOn, isLive, newTask, newTopic, withChart, type ScrollStoryData, type StoryNote, type StorySide, type StoryTask, type StoryTopic } from '@/lib/scroll-story';
+import { MAX_STORY_NOTES, MAX_TOPICS, STORY_LIMITS as L, inkOn, isLive, newTask, newTopic, switchTask, withChart, type ScrollStoryData, type StoryNote, type StorySide, type StoryTask, type StoryTopic } from '@/lib/scroll-story';
 import type { CourseQuestion } from '@/lib/course-schema';
 
 // The course editor's own chart question forms, loaded when an instructor opens one.
 const ChartFixEditor = dynamic(() => import('@/components/create/ChartQuestionEditor').then(m => m.ChartFixEditor), { ssr: false });
 const ChartFindEditor = dynamic(() => import('@/components/create/ChartQuestionEditor').then(m => m.ChartFindEditor), { ssr: false });
 
-
 /** A chart task: what learners do, the chart, and what they read once it is right. */
-function TaskForm({ task, save }: { task: StoryTask; save: (patch: Partial<StoryTask>) => void }) {
+function TaskForm({ task, save }: { task: StoryTask; save: (f: (task: StoryTask) => StoryTask) => void }) {
   const Form = task.type === 'chart_find' ? ChartFindEditor : ChartFixEditor;
   const text = (e: { target: { value: string } }) => e.target.value.replace(/\n/g, ' ').slice(0, L.task);
   return (
     <div style={{ marginTop: 12 }}>
-      <Seg label="What learners do" at={task.type === 'chart_find' ? 'chart_find' : 'chart_fix'} set={type => { if (type !== task.type) save(newTask(type)); }} items={[['chart_fix', 'Fix the chart'], ['chart_find', 'Find the answer']]} />
-      <label className="lse-f" style={{ marginTop: 12 }}>What should learners do?<textarea rows={2} value={task.question} onChange={e => save({ question: text(e) })} /></label>
-      <Form key={task.type} q={task as CourseQuestion} onUpdate={save} />
-      <label className="lse-f" style={{ marginTop: 12 }}>What they read when it is right<textarea rows={2} value={task.explanation ?? ''} onChange={e => save({ explanation: text(e) })} /></label>
+      <Seg label="What learners do" at={task.type === 'chart_find' ? 'chart_find' : 'chart_fix'} set={type => { if (type !== task.type) save(x => switchTask(x, type)); }} items={[['chart_fix', 'Fix the chart'], ['chart_find', 'Find the answer']]} />
+      <label className="lse-f" style={{ marginTop: 12 }}>What should learners do?<textarea rows={2} value={task.question} onChange={e => { const question = text(e); save(x => ({ ...x, question })); }} /></label>
+      <Form key={task.type} q={task as CourseQuestion} onUpdate={patch => save(x => ({ ...x, ...patch } as StoryTask))} />
+      <label className="lse-f" style={{ marginTop: 12 }}>What they read when it is right<textarea rows={2} value={task.explanation ?? ''} onChange={e => { const explanation = text(e); save(x => ({ ...x, explanation })); }} /></label>
     </div>
   );
 }
@@ -193,7 +192,7 @@ function StoryForm({ d, justChosen, save, dark, deleteButton }: {
                           {t.notes.length < MAX_STORY_NOTES && <button type="button" className="cx-ln" onClick={() => setNotes([...t.notes, { text: '', on: '' }])}><Plus size={14} weight="bold" /> Add a note</button>}
                         </Group>}
                         {t.visual === 'elements' && <div style={{ marginTop: 12 }}><LessonEditor key={i} inStory doc={t.doc ?? undefined} placeholder="Write, or add an interactive element..." onChange={({ doc }) => setTopic(i, { doc })} isDark={dark} accentColor={t.color} /></div>}
-                        {t.visual === 'task' && t.task && <TaskForm key={i} task={t.task} save={patch => editTopic(i, x => ({ ...x, task: { ...x.task!, ...patch } }))} />}
+                        {t.visual === 'task' && t.task && <TaskForm key={i} task={t.task} save={f => editTopic(i, x => ({ ...x, task: f(x.task!) }))} />}
                         {isLive(t) ? null : t.visual === 'chart'
                           ? <ChartScope dark={dark}><LessonChartEditor key={i} inStory d={t.chart} save={chart => editTopic(i, x => withChart(x, chart))} dark={dark} accent={t.color} /></ChartScope>
                           : (

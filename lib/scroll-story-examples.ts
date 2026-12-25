@@ -79,7 +79,7 @@ export const STORY_EXAMPLES: { name: string; about: string; story: ScrollStoryDa
       elements(1, 'GROUP BY', 'hierarchy', text('`GROUP BY region` puts the returned orders from the same region together. Each color is one group.'), table(['region', 'status', 'amount'], ['Lakeside', 'Capital', 'Midlands'].flatMap(r => ORDERS.filter(o => o[0] === r && o[1] === 'Returned')), PAINT),
         check('SUM adds up the amounts in each group. What will the total for Lakeside be?', ['60', '120', '180'], 2, 'Lakeside has two returned orders, 120 and 60, so its total is 180.')),
       elements(2, 'SELECT and ORDER BY', 'sort', text('`SELECT` returns one row for each group. `ORDER BY total DESC` then puts the largest total first.'), table(['region', 'total'], [['Midlands', 210], ['Lakeside', 180], ['Capital', 140]], PAINT), text('Midlands has the most returned sales, with $210.')),
-      elements(4, 'Run it yourself', 'play', text("Run the query. Then change `'Returned'` to `'Completed'` and run it again."), { type: 'runnableCode', attrs: { language: 'sql', code: QUERY, setupSql: ORDERS_SQL, dataScope: 'shared' } }),
+      elements(4, 'Run it yourself', 'play', text("Run the query. Then change `'Returned'` to `'Completed'` and run it again."), { type: 'runnableCode', attrs: { language: 'sql', code: QUERY, setupSql: ORDERS_SQL, dataScope: 'own' } }),
     ]) },
   { name: 'Blank story', about: 'One topic with a sample chart to replace.', story: story('', '', [newTopic(0)]) },
 ];

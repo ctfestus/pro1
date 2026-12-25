@@ -8,13 +8,13 @@
 // the words) the same story shows as a plain page.
 
 import './story.css';
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { ChartScope } from '@/components/charts/parts';
 import { LessonChartPanelView } from '@/components/charts/LessonChartBlock';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
-import { StoryTaskView } from '@/components/lesson/story/StoryTaskView';
+import { StoryTaskView, type TaskAnswer } from '@/components/lesson/story/StoryTaskView';
 import { StoryPicture } from '@/components/lesson/story/StoryPicture';
 import { resolveLessonIconKey } from '@/lib/lesson-icons';
 import { BACK, HIGHLIGHT_TYPES, MENU, NOTE, RISE, chartForNote, inkOn, isLive, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
@@ -54,9 +54,12 @@ function TopicVisual({ t, dark, height, on = '' }: { t: StoryTopic; dark: boolea
   );
 }
 
+/** Each chart task's answer, by topic. */
+interface Answers { at: Record<number, TaskAnswer>; set: Dispatch<SetStateAction<Record<number, TaskAnswer>>> }
+
 /** A topic learners work in: lesson elements, or a chart task. */
-function TopicContent({ t, dark }: { t: StoryTopic; dark: boolean }) {
-  if (t.visual === 'task') return t.task && <StoryTaskView task={t.task} dark={dark} />;
+function TopicContent({ t, i, dark, answers }: { t: StoryTopic; i: number; dark: boolean; answers: Answers }) {
+  if (t.visual === 'task') return t.task && <StoryTaskView task={t.task} dark={dark} at={answers.at[i]} set={a => answers.set(all => ({ ...all, [i]: a }))} />;
   return t.doc && <LessonRenderer inStory doc={t.doc} isDark={dark} accentColor={t.color} />;
 }
 
@@ -68,15 +71,17 @@ export function ScrollStoryPlayer({ d, dark, startAt }: {
   const [plain, setPlain] = useState<TooSmall | 'always' | null>(null);
   // How far through the story the learner is, kept when it changes between the two layouts.
   const place = useRef(0);
+  // Chart task answers, kept the same way.
+  const [at, set] = useState<Answers['at']>({}), answers = { at, set };
   return plain
-    ? <PlainStory d={d} dark={dark} small={plain === 'always' ? null : plain} place={place} again={() => setPlain(null)} />
-    : <PinnedStory d={d} dark={dark} startAt={startAt} place={place} cannotPin={setPlain} />;
+    ? <PlainStory d={d} dark={dark} answers={answers} small={plain === 'always' ? null : plain} place={place} again={() => setPlain(null)} />
+    : <PinnedStory d={d} dark={dark} answers={answers} startAt={startAt} place={place} cannotPin={setPlain} />;
 }
 
 /** The scrolling area, and the size it had when the story did not fit. */
 interface TooSmall { root: HTMLElement; w: number; h: number }
 
-function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark: boolean; small: TooSmall | null; place: RefObject<number>; again: () => void }) {
+function PlainStory({ d, dark, answers, small, place, again }: { d: ScrollStoryData; dark: boolean; answers: Answers; small: TooSmall | null; place: RefObject<number>; again: () => void }) {
   const page = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = page.current;
@@ -100,7 +105,7 @@ function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark
       {d.topics.map((t, i) => !t.hidden && (
         <div key={i} className="ls-topic">
           <div className="ls-bar" style={{ background: t.color, color: inkOn(t.color) }}><LessonIcon name={t.icon} size={24} /><span>{topicName(t, i)}</span></div>
-          {isLive(t) ? <TopicContent t={t} dark={dark} /> : <><TopicVisual t={t} dark={dark} height={260} />{shownNotes(t).map((n, j) => <p key={j}>{n.text}</p>)}</>}
+          {isLive(t) ? <TopicContent t={t} i={i} dark={dark} answers={answers} /> : <><TopicVisual t={t} dark={dark} height={260} />{shownNotes(t).map((n, j) => <p key={j}>{n.text}</p>)}</>}
         </div>
       ))}
       {d.compare.on && (
@@ -114,7 +119,7 @@ function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark
   );
 }
 
-function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryData; dark: boolean; startAt?: number; place: RefObject<number>; cannotPin: (why: TooSmall | 'always') => void }) {
+function PinnedStory({ d, dark, answers, startAt, place, cannotPin }: { d: ScrollStoryData; dark: boolean; answers: Answers; startAt?: number; place: RefObject<number>; cannotPin: (why: TooSmall | 'always') => void }) {
   // How far, in steps, each topic's content is taller than its card. Answers and results make it grow.
   const [tall, setTall] = useState<number[]>([]);
   const plan = useMemo(() => storyPlan(d, tall), [d, tall]);
@@ -150,7 +155,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     const unit = () => root.clientHeight * 0.62;
     const top = () => topIn(el, root) - GAP;
     // Hiding the button in use would leave the keyboard nowhere, so the story takes the focus.
-    const letGo = (e: HTMLElement) => { if (e === document.activeElement) el.focus({ preventScroll: true }); };
+    const letGo = (e: HTMLElement) => { if (e.contains(document.activeElement)) el.focus({ preventScroll: true }); };
 
     const put = (k: string, y: number, o: number, h?: number, transform = '') => {
       const e = $(k);
@@ -321,7 +326,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     const onKey = (e: KeyboardEvent) => {
       const by = e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? 1 : e.key === 'PageUp' || e.key === ' ' ? -1 : 0, on = e.target as HTMLElement;
       if (!by || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || want <= 0 || want >= plan.end) return;
-      if (on.closest('input, textarea, select, [contenteditable="true"]') || (e.key === ' ' && on.closest('button, a'))) return;
+      if (on.closest('input, textarea, select, [contenteditable="true"]') || (e.key === ' ' && on.closest('button, a, audio, video, [role="application"]'))) return;
       const next = by > 0 ? holds.find(x => x > want + 0.05) : holds.findLast(x => x < want - 0.05);
       if (next === undefined) return;
       e.preventDefault();
@@ -345,7 +350,8 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
   // Tabbing to something outside the card scrolls the story until it shows.
   const showFocus = (e: React.FocusEvent) => {
     const at = e.target.getBoundingClientRect(), card = e.currentTarget.getBoundingClientRect();
-    if (at.height > card.height) return;
+    // Not on a click: the button would move away before the click lands.
+    if (at.height > card.height || !e.target.matches(':focus-visible')) return;
     const by = at.bottom > card.bottom ? at.bottom - card.bottom + PAD : at.top < card.top ? at.top - card.top - PAD : 0;
     if (by) findScroller(film.current!)?.scrollBy({ top: by });
   };
@@ -388,7 +394,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
         <div className="ls-col ls-bars">
           {d.topics.map((t, i) => !t.hidden && isLive(t) && (
             <div key={i} className="ls-card ls-live" ref={ref(`card${i}`)} style={{ '--ls-c': t.color } as React.CSSProperties} onFocus={showFocus}>
-              <div ref={ref(`live${i}`)}><TopicContent t={t} dark={dark} /></div>
+              <div ref={ref(`live${i}`)}><TopicContent t={t} i={i} dark={dark} answers={answers} /></div>
             </div>
           ))}
           {d.topics.map((t, i) => !t.hidden && (

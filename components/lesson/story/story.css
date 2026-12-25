@@ -6,7 +6,7 @@
   color: var(--ls-ink); font-family: var(--platform-body-font, var(--font-sans)), system-ui, sans-serif; font-size: 18px; line-height: 1.45;
 }
 .lesson-story[data-dark="true"], .lesson-story-plain[data-dark="true"] { --ls-card: #1e1f26; --ls-ink: #eef1f5; --ls-a: #6cb0ff; --ls-b: #3fcf9f; --ls-note: #2f3540; }
-.lesson-content :is(.lesson-story, .lesson-story-plain) p:not(.lesson-content .lesson-content p) { max-width: none; margin: 0; }
+.lesson-content :is(.lesson-story, .lesson-story-plain) p:not(:is(.lesson-story, .lesson-story-plain) .lesson-content p) { max-width: none; margin: 0; }
 
 /* Tall before it is measured, so the scrolling area it sits in can be found. */
 .lesson-story { position: relative; height: 4000px; }

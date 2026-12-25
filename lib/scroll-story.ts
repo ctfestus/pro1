@@ -88,12 +88,24 @@ export function newTask(type: 'chart_fix' | 'chart_find'): StoryTask {
     : { ...both, question: 'Which region sold the least?', chart: { type: 'column', zero: true, data }, correctAnswer: 'Highlands', explanation: 'Highlands sold $91K, the lowest of the four regions.' };
 }
 
+/** The other kind of chart task on the same chart. Words the instructor has not changed become the new
+ *  kind's sample words, or empty where the chart is their own. */
+export function switchTask(t: StoryTask, type: 'chart_fix' | 'chart_find'): StoryTask {
+  const from = newTask(t.type === 'chart_find' ? 'chart_find' : 'chart_fix'), to = newTask(type);
+  const sample = JSON.stringify(t.chart?.data) === JSON.stringify(from.chart?.data);
+  const words = (k: 'question' | 'explanation' | 'chartTitle' | 'chartUnit') => (t[k] !== from[k] ? t[k] : sample ? to[k] : '') ?? '';
+  return {
+    type, question: words('question'), explanation: words('explanation'), correctAnswer: sample || type === 'chart_fix' ? to.correctAnswer : '',
+    chartTitle: words('chartTitle'), chartUnit: words('chartUnit'), chartSeries: t.chartSeries, chart: { ...to.chart!, ...t.chart, zero: to.chart!.zero },
+  };
+}
+
 function normalizeTask(v: unknown): StoryTask | null {
   if (!v || typeof v !== 'object') return null;
   const q = obj(v), c = obj(q.chart), type = q.type === 'chart_find' ? 'chart_find' : 'chart_fix';
   const names = (Array.isArray(q.chartSeries) ? q.chartSeries : []).slice(0, MAX_CHART_SERIES).map(n => str(n, 40));
   const num = (x: unknown) => (Number.isFinite(Number(x)) ? Number(x) : 0), flag = (x: unknown) => (typeof x === 'boolean' ? x : undefined);
-  const data = (Array.isArray(c.data) ? c.data : []).slice(0, MAX_CHART_ROWS).map(r => ({ label: str(obj(r).label, 80), value: num(obj(r).value), ...(Array.isArray(obj(r).values) ? { values: (obj(r).values as unknown[]).slice(0, MAX_CHART_SERIES).map(num) } : {}) }));
+  const data = (Array.isArray(c.data) ? c.data : []).slice(0, MAX_CHART_ROWS).map(r => ({ label: str(typeof obj(r).label === 'number' ? String(obj(r).label) : obj(r).label, 80), value: num(obj(r).value), ...(Array.isArray(obj(r).values) ? { values: (obj(r).values as unknown[]).slice(0, MAX_CHART_SERIES).map(num) } : {}) }));
   return {
     type, question: str(q.question, STORY_LIMITS.task), explanation: str(q.explanation, STORY_LIMITS.task), correctAnswer: str(q.correctAnswer, 2000),
     chartTitle: str(q.chartTitle, 120), chartUnit: str(q.chartUnit, 40), chartSeries: names.length > 1 ? names : undefined, chartHideValues: flag(q.chartHideValues), multiSelect: flag(q.multiSelect),
@@ -105,7 +117,7 @@ function normalizeTask(v: unknown): StoryTask | null {
 function normalizeDoc(v: unknown): LessonDoc | null {
   const d = obj(v) as LessonDoc;
   if (d.type !== 'doc' || !Array.isArray(d.content)) return null;
-  const strip = (n: LessonDoc): LessonDoc => (Array.isArray(n.content) ? { ...n, content: n.content.filter(x => x?.type !== 'scrollStory').map(strip) } : n);
+  const strip = (n: LessonDoc): LessonDoc => (Array.isArray(n.content) ? { ...n, content: n.content.filter(x => x && x.type !== 'scrollStory').map(strip) } : n);
   return strip(d);
 }
 
