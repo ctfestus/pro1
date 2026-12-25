@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, ClipboardText } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
-import { useC } from '@/lib/theme';
+import { DARK_C, useC } from '@/lib/theme';
 import { AssignmentDetail } from '@/components/student/assignments';
 import { AssignmentPageSkeleton } from '@/components/student/assignment-details';
 import { getStudentMode, installStudentModeFetchBridge } from '@/lib/student-mode-client';
@@ -19,7 +19,7 @@ type LearnerContext = {
 };
 
 export default function StudentAssignmentPage() {
-  const C = useC();
+  const C = { ...useC(), cta: DARK_C.cta }; // the lighter blue, as on the assignments list
   const router = useRouter();
   const params = useParams<{ id: string }>();
   const assignmentId = Array.isArray(params.id) ? params.id[0] : params.id;

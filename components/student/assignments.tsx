@@ -540,7 +540,8 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
     // Scenario-based standard assignments use Google Sans throughout (matching the VE look),
     // so the brief card, group panel, and the player all share one typeface. The scoped style
     // overrides .rich-content, which otherwise pins Inter via --font-sans.
-    <div className={isScenarioStandard ? 'sa-scenario-font' : undefined} style={isScenarioStandard ? { fontFamily: "'Google Sans Text', 'Inter', sans-serif" } : undefined}>
+    <div className={`assignment-page ${isScenarioStandard ? 'sa-scenario-font' : ''}`} style={isScenarioStandard ? { fontFamily: "'Google Sans Text', 'Inter', sans-serif" } : undefined}>
+      <style>{`.assignment-page .rich-content a { color: ${C.cta}; }`}</style>
       {isScenarioStandard && <style>{`.sa-scenario-font .rich-content { font-family: 'Google Sans Text', 'Inter', sans-serif; }`}</style>}
       {forum}
       {/* A scenario assignment stays mounted behind the forum, so unsent answers survive the visit. */}
