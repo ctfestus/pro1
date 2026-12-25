@@ -1,7 +1,8 @@
 /**
  * The look of a certification exam: the questions, the review and the result. Everything sits
  * under `.ex`, and the chart and compare questions the courses share are only restyled inside it.
- * `--site` is the Site Settings primary colour, which the passed result sits on.
+ * `--site` is the Site Settings primary colour, which the passed result sits on. The certification's own
+ * accent comes from accentRule; without it the exam is in the platform's blue.
  */
 const LIGHT = '--page:#FFFFFF;--card:#FFFFFF;--ink:#101828;--body:#344054;--muted:#475467;--line:#E6EAEF;--edge:#D5DBE3;--tint:#EAF3FF;--pick:#EAF3FF;--chip:#F1F3F5;--num:#EEF1F5;--dash:#B4BDC9;--track:#E3E8EF;--hero:var(--site);--ok:#15803D;--link:#1D6FD8;--warnbg:#FFF4DF;--warnink:#8A4B08;--bad:#C81E3A;--code:#F6F8FA;--credbg:#DCEBFF;--scrim:rgba(16,24,40,.55);--shadow:0 0 0 1px rgba(16,24,40,.05),0 2px 4px rgba(16,24,40,.03),0 16px 36px -10px rgba(16,24,40,.13);--kw:#CF222E;--fn:#953800;--str:#0A3069;--lit:#0550AE;--note:#6E7781';
 const DARK = '--page:#17181E;--card:#1E1F26;--ink:#F3F5F8;--body:#C9D1DB;--muted:#A8B5C2;--line:rgba(255,255,255,.10);--edge:rgba(255,255,255,.18);--tint:rgba(62,147,255,.13);--pick:rgba(62,147,255,.16);--chip:#2A2B34;--num:#2A2B34;--dash:#4C5462;--track:#33353F;--hero:#1A6CD4;--ok:#4ADE80;--link:#7DB6FF;--warnbg:rgba(245,158,11,.14);--warnink:#F7C873;--bad:#FF8A9B;--code:#111318;--credbg:#22324D;--scrim:rgba(0,0,0,.65);--shadow:0 0 0 1px rgba(255,255,255,.07),0 20px 40px -16px rgba(0,0,0,.5);--kw:#FF7B72;--fn:#FFA657;--str:#A5D6FF;--lit:#79C0FF;--note:#8B949E';
@@ -18,8 +19,8 @@ const CSS = `
 .ex-btn{border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:700;min-height:46px;padding:0 22px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;box-sizing:border-box;text-decoration:none;transition:background-color .2s,transform .15s}
 .ex-btn:active{transform:scale(.98)}
 .ex-btn:disabled{opacity:.45;cursor:not-allowed}
-.ex .ex-pri{background:#3E93FF;color:#FFFFFF}
-.ex-pri:hover:not(:disabled){background:#2B82F0}
+.ex .ex-pri{background:var(--accent,#3E93FF);color:#FFFFFF}
+.ex-pri:hover:not(:disabled){background:var(--accent-hover,#2B82F0)}
 .ex .ex-sec{background:var(--chip);color:var(--ink)}
 .ex .ex-end{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
 .ex .ex-end:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 20%,transparent)}
@@ -30,7 +31,7 @@ const CSS = `
 .ex-head{position:sticky;top:0;z-index:20;background:var(--page)}
 .ex-head>div{height:72px;display:flex;align-items:center;gap:20px}
 .ex-bar{flex:1;min-width:0;height:8px;border-radius:4px;background:var(--track);overflow:hidden}
-.ex-bar>div{height:100%;border-radius:4px;background:#3E93FF;transition:width .3s}
+.ex-bar>div{height:100%;border-radius:4px;background:var(--accent,#3E93FF);transition:width .3s}
 .ex-time{display:inline-flex;align-items:center;gap:6px;height:36px;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--muted)}
 .ex-time[data-low="true"]{color:var(--bad)}
 .ex-toast{position:fixed;top:76px;left:0;right:0;z-index:30;display:flex;justify-content:center;pointer-events:none}
@@ -69,28 +70,28 @@ const CSS = `
 .ex-opts{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .ex-opt{width:100%;box-sizing:border-box;border:0;cursor:pointer;font:inherit;font-size:14px;line-height:21px;text-align:left;color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge);border-radius:8px;min-height:56px;padding:10px 18px;display:flex;align-items:center;gap:14px;transition:box-shadow .15s,background-color .15s}
 .ex-opt>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}
-.ex-opt:hover{box-shadow:inset 0 0 0 1px #3E93FF}
-.ex-opt[aria-pressed="true"]{background:var(--pick);box-shadow:inset 0 0 0 2px #3E93FF;font-weight:500}
+.ex-opt:hover{box-shadow:inset 0 0 0 1px var(--accent,#3E93FF)}
+.ex-opt[aria-pressed="true"]{background:var(--pick);box-shadow:inset 0 0 0 2px var(--accent,#3E93FF);font-weight:500}
 .ex-arrange{gap:10px}
 .ex-arrange .ex-opt{min-height:52px}
 .ex-num{flex:none;min-width:12px;text-align:right;font-size:13px;font-weight:700;color:var(--muted)}
 [aria-pressed="true"]>.ex-num{color:var(--link)}
 .ex-box{width:20px;height:20px;flex:none;box-sizing:border-box;border-radius:5px;border:1.5px solid var(--dash);display:grid;place-items:center;color:transparent}
-[aria-pressed="true"]>.ex-box{background:#1D6FD8;border-color:#1D6FD8;color:#FFFFFF}
-.ex-key{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:50%;background:#1D6FD8;color:#FFFFFF;font-size:13px;font-weight:700}
+[aria-pressed="true"]>.ex-box{background:var(--accent-deep,#1D6FD8);border-color:var(--accent-deep,#1D6FD8);color:#FFFFFF}
+.ex-key{width:26px;height:26px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--accent-deep,#1D6FD8);color:#FFFFFF;font-size:13px;font-weight:700}
 .ex-rad{width:20px;height:20px;flex:none;box-sizing:border-box;border-radius:50%;border:1.5px solid var(--dash);margin-left:auto}
-[aria-pressed="true"]>.ex-rad{border:6px solid #3E93FF}
+[aria-pressed="true"]>.ex-rad{border:6px solid var(--accent,#3E93FF)}
 .ex-cards{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:16px}
 .ex-card{border:0;padding:16px 18px 20px;cursor:pointer;font:inherit;font-size:14px;line-height:21px;font-weight:500;text-align:left;color:var(--ink);background:var(--card);box-shadow:inset 0 0 0 1px var(--edge);border-radius:12px;display:flex;flex-direction:column;gap:12px;min-width:0;transition:box-shadow .15s}
-.ex-card:hover{box-shadow:inset 0 0 0 1px #3E93FF}
-.ex-card[aria-pressed="true"]{box-shadow:inset 0 0 0 2px #3E93FF}
+.ex-card:hover{box-shadow:inset 0 0 0 1px var(--accent,#3E93FF)}
+.ex-card[aria-pressed="true"]{box-shadow:inset 0 0 0 2px var(--accent,#3E93FF)}
 .ex-card img{width:100%;aspect-ratio:4/3;max-height:340px;object-fit:contain;border-radius:6px;background:#FFFFFF}
 .ex-mono{font-family:var(--font-mono),"JetBrains Mono",ui-monospace,monospace;font-size:13px;line-height:22px;font-variant-ligatures:none}
 .ex .ex-code{margin:0;background:var(--code);border-radius:8px;padding:16px 18px;overflow-x:auto;white-space:pre}
 .ex-code .kw{color:var(--kw);font-weight:700}.ex-code .fn{color:var(--fn)}.ex-code .str{color:var(--str)}.ex-code .lit{color:var(--lit)}.ex-code .note{color:var(--note)}
 .ex .ex-blanks{padding:14px 20px;font-size:14px;line-height:44px;white-space:pre-wrap}
 .ex-fld{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--dash);border-radius:8px;box-sizing:border-box}
-.ex .ex-fld:focus{outline:3px solid rgba(62,147,255,.35) !important;outline-offset:0;border-color:#3E93FF !important;box-shadow:none !important}
+.ex .ex-fld:focus{outline:3px solid color-mix(in srgb,var(--accent,#3E93FF) 35%,transparent) !important;outline-offset:0;border-color:var(--accent,#3E93FF) !important;box-shadow:none !important}
 .ex-fld::placeholder{color:var(--muted);opacity:1}
 .ex-blanks .ex-fld{height:36px;padding:0 12px;max-width:100%}
 .ex-answer{width:100%;height:50px;padding:0 16px;font-size:16px}
@@ -111,7 +112,7 @@ const CSS = `
 .ex-review{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;align-items:start}
 .ex-row{display:flex;align-items:center;gap:14px;min-height:60px;border-bottom:1px solid var(--line);font-size:15px;line-height:22px}
 .ex-row>span:first-child{width:30px;height:30px;border-radius:50%;flex:none;display:grid;place-items:center;font-size:13px;font-weight:700;box-shadow:inset 0 0 0 1.5px var(--dash)}
-.ex-row[data-ok="true"]>span:first-child{background:#1D6FD8;color:#FFFFFF;box-shadow:none}
+.ex-row[data-ok="true"]>span:first-child{background:var(--accent-deep,#1D6FD8);color:#FFFFFF;box-shadow:none}
 .ex-row[data-ok="true"]{color:var(--body)}
 .ex-row>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ex-row .ex-btn{min-height:44px;padding:0 16px;font-size:14px}
@@ -150,11 +151,11 @@ const CSS = `
 .ex .cq{margin-top:0}
 .ex .cq-pickers{gap:16px}
 .ex .cq-pick,.ex .cq-pick:hover:not([data-done='true'],[data-state='picked']){box-shadow:inset 0 0 0 1px var(--edge)}
-.ex .cq-pick:hover:not([data-done='true'],[data-state='picked']){box-shadow:inset 0 0 0 1px #3E93FF}
-.ex .cq-pick[data-state='picked']{box-shadow:inset 0 0 0 2px #3E93FF}
+.ex .cq-pick:hover:not([data-done='true'],[data-state='picked']){box-shadow:inset 0 0 0 1px var(--accent,#3E93FF)}
+.ex .cq-pick[data-state='picked']{box-shadow:inset 0 0 0 2px var(--accent,#3E93FF)}
 .ex .cq-hd:not([data-kind='excel'],[data-kind='claude']){background:transparent !important;color:var(--ink) !important;border-bottom:0}
 .ex .cq-rd{opacity:1;border:1.5px solid var(--dash)}
-.ex .cq-hd:not([data-kind='excel']) .cq-rd[data-on='true']{border:6px solid #3E93FF}
+.ex .cq-hd:not([data-kind='excel']) .cq-rd[data-on='true']{border:6px solid var(--accent,#3E93FF)}
 .ex .cq-hd:not([data-kind='excel']) .cq-rd[data-on='true']::after{display:none}
 .ex .cq-pick .cq-code{margin:0 2px;background:var(--code)}
 .ex .cq-pick .cq-code .cm-gutters{display:none}
@@ -189,8 +190,7 @@ const CSS = `
 .ex .cx.cx .cx-bs-t>svg:last-child{margin-left:auto}
 .ex .cx.cx .cx-bs-e{color:var(--muted);font-weight:500}
 .ex .cx.cx .cx-fo + .cx-fo{border-top:0}
-.ex .cx.cx .cx-fo-h{padding:0 0 8px;font-size:14px;pointer-events:none}
-.ex .cx.cx .cx-fo-h>svg{display:none}
+.ex .cx.cx .cx-fo-h{min-height:44px;padding:0;font-size:14px}
 .ex .cx.cx .cx-fo-p{padding:0 0 14px}
 .ex .cx.cx .cx-fo-format>.cx-es{font-weight:700}
 .ex .cx.cx .cx-fo-format>.cx-ef{font-weight:700}
@@ -211,8 +211,15 @@ const CSS = `
 }
 @media (prefers-reduced-motion:reduce){.ex *{animation:none !important;transition:none !important}}`;
 
-export function ExamStyles() {
-  return <style dangerouslySetInnerHTML={{ __html: CSS }} />;
+/**
+ * The colour picked in the certification editor, for a page's root class. The platform's blue has its
+ * own shades in each theme, so it needs nothing here.
+ */
+export const accentRule = (root: string, accent: string) => (accent.toUpperCase() === '#3E93FF' ? ''
+  : `${root}${root}{--accent:${accent};--accent-hover:color-mix(in srgb,${accent} 88%,#000000);--accent-deep:${accent};--link:${accent};--pick:color-mix(in srgb,${accent} 14%,transparent);--tint:color-mix(in srgb,${accent} 12%,transparent)}`);
+
+export function ExamStyles({ accent }: { accent: string }) {
+  return <style dangerouslySetInnerHTML={{ __html: CSS + accentRule('.ex', accent) }} />;
 }
 
 /** Everything in an exam is drawn inside this: its colours for the theme. */

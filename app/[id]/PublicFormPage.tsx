@@ -1083,10 +1083,12 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
         config={config}
         sessionToken={certAuth?.token || undefined}
         isDark={dark}
+        accentColor={accentColor}
         onExit={() => { window.location.href = certAuth ? '/student' : '/'; }}
         page={{
           chrome, sitePrimary, programmes, noAccess: certNoAccess, signedOut: certSignedOut,
           unlock: form.unlock, paystackEnabled, signInHref: backHere, signupOpen: publicSignupEnabled,
+          palette: { ...cardPalette(dark), accent: accentColor },
           more: <MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes} palette={cardPalette(dark)} />,
         }}
       />

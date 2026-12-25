@@ -148,13 +148,13 @@ interface AnswerProps { q: any; value: string; onChange: (value: string) => void
 
 const WIDE = ['compare', 'chart_fix', 'chart_find', 'chart_build', 'image'];
 
-export function QuestionView({ q, value, onChange, dark, shared }: AnswerProps & { dark: boolean; shared: PlaygroundData }) {
-  const { accentColor } = useTenant();
+export function QuestionView({ q, value, onChange, dark, accent, shared }: AnswerProps & { dark: boolean; accent: string; shared: PlaygroundData }) {
+  const { accentColor: siteAccent } = useTenant();
   const type: string = q.type ?? 'multiple_choice';
   const chart = { q, isDark: dark, value: value || null, onChange, checked: false, tall: window.innerWidth > 899 };
-  const answer = type === 'compare' ? <CompareQuestion q={q} isDark={dark} accent="#3E93FF" selected={value} onSelect={onChange} checked={false} tables={compareTables(q, shared)} />
+  const answer = type === 'compare' ? <CompareQuestion q={q} isDark={dark} accent={accent} selected={value} onSelect={onChange} checked={false} tables={compareTables(q, shared)} />
     : type === 'chart_fix' ? <ChartFixQuestion {...chart} />
-    : type === 'chart_find' ? <ChartFindQuestion {...chart} pickColor={accentColor} />
+    : type === 'chart_find' ? <ChartFindQuestion {...chart} pickColor={siteAccent} />
     : type === 'chart_build' ? <ChartBuildQuestion q={q} isDark={dark} value={value || null} onChange={onChange} />
     : type === 'image' ? <Pictures q={q} value={value} onChange={onChange} />
     : type === 'arrange' ? <Arrange q={q} value={value} onChange={onChange} />
