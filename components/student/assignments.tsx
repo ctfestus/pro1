@@ -16,7 +16,8 @@ import { RichTextEditor } from '@/components/RichTextEditor';
 import { buildReviewNotes, parseReviewNotes, isFullReport } from '@/lib/reviewRecord';
 import { DARK_C, LIGHT_C } from '@/lib/theme';
 import { DISPLAY_FONT, btnClass, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
-import { LearningCard, LearningCardsSkeleton, deadlineTag } from '@/components/student/learning-card';
+import { deadlineTag, type LearningCardStatus } from '@/components/student/learning-card';
+import { AssignmentRow, AssignmentRowsSkeleton } from '@/components/student/assignment-row';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
 import { getStudentMode } from '@/lib/student-mode-client';
 import { isScenarioConfig, parseTaskGrades, passMarkOf } from '@/lib/assignment-scenarios';
@@ -24,16 +25,18 @@ import type { AssignmentSolution } from '@/lib/assignment-solutions';
 import { SolutionFilesList } from '@/components/SolutionFilesList';
 import { GroupForum } from '@/components/student/GroupForum';
 import { Sk, EmptyState, StatusBadge } from '@/components/student/shared';
-import { BriefSection, DetailsLine, DetailsPanel, IconTile, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
-import { ClipboardList, Users } from 'lucide-react';
+import { BriefSection, DetailsLine, DetailsPanel, AssignmentPageSkeleton, GroupCard, IconTile, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
+import { ClipboardList } from 'lucide-react';
 import {
   ArrowLeft, ArrowRight, ArrowSquareOut, ArrowsClockwise, Briefcase, MonitorPlay, CalendarDots, Check, CheckCircle, CircleNotch,
-  ClipboardText, FileText, ListChecks, Medal, Megaphone, Paperclip, Plus, Star, Target, UploadSimple, WarningCircle, X,
+  ClipboardText, FileText, ListChecks, Medal, Megaphone, Paperclip, Plus, Star, Target, UploadSimple, UsersThree, WarningCircle, X,
 } from '@phosphor-icons/react';
 
 // --- Assignments section ---
 /** "Sun, Nov 29" for a plain YYYY-MM-DD date. */
 const formatDue = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+/** "Nov 29" */
+const formatDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const CodeReviewPlayer        = dynamic(() => import('@/components/CodeReviewPlayer'),        { ssr: false, loading: () => <div className="flex justify-center py-10"><CircleNotch weight="bold" className="w-6 h-6 animate-spin" style={{ color: '#888' }}/></div> });
 const ExcelReviewPlayer       = dynamic(() => import('@/components/ExcelReviewPlayer'),       { ssr: false, loading: () => <div className="flex justify-center py-10"><CircleNotch weight="bold" className="w-6 h-6 animate-spin" style={{ color: '#888' }}/></div> });
 const DashboardCritiquePlayer = dynamic(() => import('@/components/DashboardCritiquePlayer'), { ssr: false, loading: () => <div className="flex justify-center py-10"><CircleNotch weight="bold" className="w-6 h-6 animate-spin" style={{ color: '#888' }}/></div> });
@@ -379,10 +382,11 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
     setSavedFiles(prev => prev.filter(f => f.id !== fileId));
   };
 
-  async function handleResubmit() {
-    if (!submission) return;
+  /** Reopens a failed submission as a draft; true once it is open. */
+  async function handleResubmit(): Promise<boolean> {
+    if (!submission) return false;
     setSubmitError('');
-    if (closedReason) { setSubmitError(inStudentMode ? 'Resubmitting on a student behalf is disabled in Student Mode.' : closedReason); return; }
+    if (closedReason) { setSubmitError(inStudentMode ? 'Resubmitting on a student behalf is disabled in Student Mode.' : closedReason); return false; }
     setSubmitting(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -395,8 +399,10 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || 'Failed to resubmit');
       setSubmission((prev: any) => ({ ...prev, status: 'draft', score: null, feedback: null, task_grades: null, graded_by: null, graded_at: null }));
+      return true;
     } catch (err: any) {
       setSubmitError(err?.message || 'Failed to resubmit. Please try again.');
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -498,17 +504,37 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
     { icon: <ClipboardText weight="duotone" />, label: 'Type', value: TYPE_LABEL[assignmentType] ?? 'Assignment' },
   ];
 
+  // Participant selection -- all group assignment types, leader only.
+  const participantsCard = !loadingSub && !subLoadError && isGroupAssignment && isLeader && groupMembers.length > 0 && !isGraded && (
+    <div className={isScenarioStandard ? '' : 'rounded-2xl p-4 mb-4'} style={{ background: C.card }}>
+      <p className="text-[13px] font-semibold mb-2" style={{ color: C.text }}>Mark participants</p>
+      <p className="text-xs mb-3" style={{ color: C.muted }}>Indicate the members who participated in this assignment. Only checked members will receive this grade.</p>
+      <div className="flex flex-col gap-2">
+        {groupMembers.map((m: any) => {
+          const s = m.students ?? {};
+          return (
+            <label key={m.student_id} className="flex items-center gap-3 cursor-pointer rounded-xl px-3 py-2"
+              style={{ background: C.page, border: `1px solid ${C.divider}` }}>
+              <input type="checkbox" checked={selectedParticipants.includes(m.student_id)}
+                onChange={() => toggleParticipant(m.student_id)}
+                style={{ width: 15, height: 15, accentColor: C.cta, cursor: 'pointer' }}/>
+              <span className="text-sm" style={{ color: C.text }}>{s.full_name}</span>
+              {m.is_leader && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: '#f59e0b22', color: '#f59e0b' }}>Leader</span>}
+            </label>
+          );
+        })}
+      </div>
+    </div>
+  );
+
   // Focused discussion: takes over the whole detail area so the forum is the only thing on screen -
   // no left detail pane, members strip, brief, or submission panel competing for attention.
-  if (discussionOpen && isGroupAssignment && myGroupId) {
-    return (
-      <div className={isScenarioStandard ? 'sa-scenario-font' : undefined} style={isScenarioStandard ? { fontFamily: "'Google Sans Text', 'Inter', sans-serif" } : undefined}>
-        {isScenarioStandard && <style>{`.sa-scenario-font .rich-content { font-family: 'Google Sans Text', 'Inter', sans-serif; }`}</style>}
-        <GroupForum assignmentId={assignment.id} groupId={myGroupId} userId={userId} C={C} onBack={() => setDiscussionOpen(false)}
-          members={groupMembers.map((m: any) => ({ id: m.student_id ?? m.id, name: m.students?.full_name ?? null, avatar: m.students?.avatar_url ?? null }))}/>
-      </div>
-    );
-  }
+  const showForum = discussionOpen && isGroupAssignment && !!myGroupId;
+  const forum = showForum && (
+    <GroupForum assignmentId={assignment.id} groupId={myGroupId!} userId={userId} C={C} onBack={() => setDiscussionOpen(false)}
+      members={groupMembers.map((m: any) => ({ id: m.student_id ?? m.id, name: m.students?.full_name ?? null, avatar: m.students?.avatar_url ?? null }))}/>
+  );
+  if (forum && !isScenarioStandard) return <div>{forum}</div>;
 
   return (
     // Scenario-based standard assignments use Google Sans throughout (matching the VE look),
@@ -516,11 +542,16 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
     // overrides .rich-content, which otherwise pins Inter via --font-sans.
     <div className={isScenarioStandard ? 'sa-scenario-font' : undefined} style={isScenarioStandard ? { fontFamily: "'Google Sans Text', 'Inter', sans-serif" } : undefined}>
       {isScenarioStandard && <style>{`.sa-scenario-font .rich-content { font-family: 'Google Sans Text', 'Inter', sans-serif; }`}</style>}
-      <div className="mb-4">
-        <button type="button" onClick={onBack} className={btnSmClass} style={btnStyle('sec', C)}>
-          <ArrowLeft weight="bold" className="w-3.5 h-3.5"/> Assignments
-        </button>
-      </div>
+      {forum}
+      {/* A scenario assignment stays mounted behind the forum, so unsent answers survive the visit. */}
+      <div hidden={showForum}>
+      {(!isScenarioStandard || subLoadError) && (
+        <div className="mb-4">
+          <button type="button" onClick={onBack} className={btnSmClass} style={btnStyle('sec', C)}>
+            <ArrowLeft weight="bold" className="w-3.5 h-3.5"/> Assignments
+          </button>
+        </div>
+      )}
 
       {/* Every type but scenarios (whose player draws its own) and virtual experiences (which need
           the full width for their workplace) gets the details panel on the left; on a phone the
@@ -539,7 +570,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
       )}
 
       {/* Prominent entry to the group channel so students don't miss it. */}
-      {isGroupAssignment && myGroupId && (
+      {isGroupAssignment && myGroupId && !isScenarioStandard && (
         <button onClick={() => setDiscussionOpen(true)}
           className="w-full flex items-center gap-3 rounded-xl px-4 py-3.5 mb-4 text-left"
           style={{ background: C.card, cursor: 'pointer' }}>
@@ -621,7 +652,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
       )}
 
       {/* Group panel */}
-      {isGroupAssignment && groupMembers.length > 0 && (
+      {isGroupAssignment && groupMembers.length > 0 && !isScenarioStandard && (
         <div className="rounded-2xl px-4 py-3 mb-4" style={{ background: C.card }}>
           <div className="flex items-center justify-between gap-3 mb-4">
             <span className="text-sm font-bold" style={{ color: C.text }}>Members</span>
@@ -715,28 +746,8 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
         </div>
       )}
 
-      {/* Participant selection -- all group assignment types, leader only */}
-      {!loadingSub && !subLoadError && isGroupAssignment && isLeader && groupMembers.length > 0 && !isGraded && (
-        <div className="rounded-2xl p-4 mb-4" style={{ background: C.card }}>
-          <p className="text-[13px] font-semibold mb-2" style={{ color: C.text }}>Mark participants</p>
-          <p className="text-xs mb-3" style={{ color: C.muted }}>Indicate the members who participated in this assignment. Only checked members will receive this grade.</p>
-          <div className="flex flex-col gap-2">
-            {groupMembers.map((m: any) => {
-              const s = m.students ?? {};
-              return (
-                <label key={m.student_id} className="flex items-center gap-3 cursor-pointer rounded-xl px-3 py-2"
-                  style={{ background: C.page, border: `1px solid ${C.divider}` }}>
-                  <input type="checkbox" checked={selectedParticipants.includes(m.student_id)}
-                    onChange={() => toggleParticipant(m.student_id)}
-                    style={{ width: 15, height: 15, accentColor: C.cta, cursor: 'pointer' }}/>
-                  <span className="text-sm" style={{ color: C.text }}>{s.full_name}</span>
-                  {m.is_leader && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: '#f59e0b22', color: '#f59e0b' }}>Leader</span>}
-                </label>
-              );
-            })}
-          </div>
-        </div>
-      )}
+      {/* Scenario assignments ask for the participants on their review step instead. */}
+      {!isScenarioStandard && participantsCard}
 
       {/* AI / VE tools -- rendered outside the card, full-width */}
       {!loadingSub && !subLoadError && isAiType && (
@@ -887,41 +898,10 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
         </div>
       )}
 
-      {/* Scenario-based standard assignment -- plain, open, per-task */}
+      {/* Scenario-based standard assignment -- plain, open, per-task. It draws the whole page. */}
+      {loadingSub && isScenarioStandard && <AssignmentPageSkeleton C={C}/>}
       {!loadingSub && !subLoadError && isScenarioStandard && (
-        <div className="mb-4">
-          {isGraded && (() => {
-            const passed = submission.score != null && submission.score >= passMark;
-            const failed = submission.score != null && submission.score < passMark;
-            const perTask = Object.keys(parseTaskGrades(submission.task_grades)).length;
-            return (
-              <div className="rounded-2xl p-5 mb-4" style={{ background: C.card }}>
-                <div className="flex items-center gap-3 flex-wrap mb-2">
-                  <StatusBadge status="graded"/>
-                  {submission.score != null && <span className="text-sm font-semibold" style={{ color: passed ? '#10b981' : '#ef4444' }}>Score: {submission.score}</span>}
-                  {passed && <span className="text-xs font-bold px-2.5 py-0.5 rounded-full" style={{ background: 'rgba(16,185,129,0.12)', color: '#10b981' }}>Passed</span>}
-                  {failed && <span className="text-xs font-bold px-2.5 py-0.5 rounded-full" style={{ background: 'rgba(239,68,68,0.10)', color: '#ef4444' }}>Failed</span>}
-                </div>
-                {perTask > 0 && (
-                  <p className="text-xs mb-2" style={{ color: C.muted }}>Your instructor marked {perTask} {perTask === 1 ? 'task' : 'tasks'} individually. Each score and comment is shown with that task below.</p>
-                )}
-                {submission.feedback && (
-                  <div className="rounded-xl p-4" style={{ background: passed ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.07)', border: `1px solid ${passed ? 'rgba(16,185,129,0.22)' : 'rgba(239,68,68,0.22)'}` }}>
-                    <p className="text-xs font-semibold mb-1" style={{ color: passed ? '#10b981' : '#ef4444' }}>Instructor Feedback</p>
-                    <div className="rich-content text-sm" dangerouslySetInnerHTML={{ __html: sanitizeRichText(submission.feedback) }}/>
-                  </div>
-                )}
-                {failed && !pastWork && (
-                  <button onClick={handleResubmit} disabled={submitting}
-                    className="mt-3 w-full py-2.5 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
-                    style={{ background: 'rgba(239,68,68,0.08)', color: '#ef4444', border: '1.5px solid rgba(239,68,68,0.25)' }}>
-                    {submitting ? <CircleNotch weight="bold" className="w-4 h-4 animate-spin"/> : <ArrowsClockwise weight="bold" className="w-4 h-4"/>}
-                    Resubmit assignment
-                  </button>
-                )}
-              </div>
-            );
-          })()}
+        <div>
           <StandardAssignmentPlayer
             passMark={passMark}
             assignmentId={assignment.id}
@@ -941,6 +921,21 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
             courseTitle={assignment._course_title}
             courseHref={(assignment._course_slug || assignment.related_course) ? `/${assignment._course_slug || assignment.related_course}` : undefined}
             resources={resources}
+            onBack={onBack}
+            onResubmit={!pastWork && (!isGroupAssignment || isLeader) ? handleResubmit : undefined}
+            resubmitError={submitError}
+            group={isGroupAssignment && myGroupId ? (
+              <GroupCard C={C} onOpenChannel={() => setDiscussionOpen(true)}
+                people={groupMembers.map((m: any) => ({ id: m.id, name: m.students?.full_name ?? 'Group member', avatar: m.students?.avatar_url, leader: m.is_leader, me: m.student_id === userId }))}/>
+            ) : undefined}
+            participants={participantsCard || undefined}
+            solutions={solutions.length > 0 ? (
+              <section>
+                <h2 className="text-[18px] leading-[26px] font-bold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>Solution files</h2>
+                <p className="mt-1 mb-3 text-[14px]" style={{ color: C.muted }}>The model answer for this assignment, unlocked now that your work has been graded.</p>
+                <SolutionFilesList solutions={solutions} C={C}/>
+              </section>
+            ) : undefined}
           />
         </div>
       )}
@@ -1179,7 +1174,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
           their own work and feedback first. RLS releases these only once this student's (or their
           group's) submission is graded, so their presence here IS the release; renders for every
           assignment type. */}
-      {!loadingSub && !subLoadError && solutions.length > 0 && (
+      {!loadingSub && !subLoadError && !isScenarioStandard && solutions.length > 0 && (
         <div className="rounded-2xl p-5 mt-4" style={{ background: C.card }}>
           <div className="flex items-center gap-2 flex-wrap mb-1">
             <h3 className="text-sm font-bold" style={{ color: C.text }}>Solution files</h3>
@@ -1189,6 +1184,7 @@ export function AssignmentDetail({ assignment, userId, studentName, studentEmail
           <SolutionFilesList solutions={solutions} C={C}/>
         </div>
       )}
+      </div>
       </div>
       </div>
     </div>
@@ -1218,7 +1214,7 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
       const [{ data: student }, { data: gmRow }, { data: subs }] = await Promise.all([
         supabase.from('students').select('cohort_id').eq('id', userId).maybeSingle(),
         supabase.from('group_members').select('group_id').eq('student_id', userId).maybeSingle(),
-        supabase.from('assignment_submissions').select('assignment_id, status, score, group_id, participants')
+        supabase.from('assignment_submissions').select('assignment_id, status, score, group_id, participants, submitted_at, graded_at')
           .or(`student_id.eq.${userId},participants.cs.{${userId}}`),
       ]);
       // Work already handed in stays listed whatever cohort the learner is in now, so an
@@ -1270,69 +1266,64 @@ export function AssignmentsSection({ userId, C }: { userId: string; C: typeof LI
     load();
   }, [userId]);
 
-  if (loading) return <LearningCardsSkeleton C={C} bar={false}/>;
+  if (loading) return <AssignmentRowsSkeleton C={C}/>;
 
   if (!items.length) return (
     <EmptyState icon={ClipboardList} title="No assignments" body="You do not have any assignments assigned yet."/>
   );
 
-  const counts = { all: items.length, todo: 0, submitted: 0, graded: 0 };
-  for (const item of items) counts[assignmentState(item)]++;
-  const shown = items.filter(item => filter === 'all' || assignmentState(item) === filter);
-
-  // Grouped by course; the headings show only when there is more than one group.
-  const grouped: Record<string, any[]> = {};
-  for (const item of shown) {
-    const key = item._course_title ?? '__none__';
-    if (!grouped[key]) grouped[key] = [];
-    grouped[key].push(item);
-  }
-  const courseKeys = Object.keys(grouped).filter(k => k !== '__none__').sort();
-  if (grouped['__none__']) courseKeys.push('__none__');
   const open = (item: any) => router.push(`/student/assignments/${item.id}`);
+  // The nearest deadline first for work still to do, the latest first for work handed in; an
+  // assignment without a deadline comes last.
+  const inState = (state: AssignmentState) => items.filter(item => assignmentState(item) === state).sort((a, b) =>
+    !a.deadline_date || !b.deadline_date ? Number(!a.deadline_date) - Number(!b.deadline_date)
+      : a.deadline_date.localeCompare(b.deadline_date) * (state === 'todo' ? 1 : -1));
+  const sections = (['todo', 'submitted', 'graded'] as const)
+    .filter(state => filter === 'all' || filter === state)
+    .map(state => ({ state, rows: inState(state) }))
+    .filter(section => section.rows.length > 0);
 
   return (
     <div>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Show">
         {(['all', 'todo', 'submitted', 'graded'] as const).map(key => (
           <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}
-            className="h-8 rounded-full px-3 text-xs font-semibold"
+            className="h-9 rounded-lg px-3.5 text-[13px] font-semibold"
             style={filter === key ? { background: DARK_C.cta, color: '#ffffff' } : { background: C.card, color: C.text, boxShadow: `inset 0 0 0 1px ${C.divider}` }}>
-            {STATE_LABEL[key]} <span className="ml-0.5 opacity-70">{counts[key]}</span>
+            {STATE_LABEL[key]}
           </button>
         ))}
       </div>
 
-      {shown.length === 0 && (
+      {sections.length === 0 && (
         <p className="py-10 text-center text-sm" style={{ color: C.muted }}>No {STATE_LABEL[filter].toLowerCase()} assignments.</p>
       )}
-      {courseKeys.map(key => (
-        <section key={key} className="mt-5">
-          {courseKeys.length > 1 && (
-            <h3 className="mb-3 text-base font-semibold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>
-              {key === '__none__' ? 'Other assignments' : key}
-            </h3>
-          )}
-          <div className="grid grid-cols-1 gap-4 min-[520px]:grid-cols-2 lg:grid-cols-3 sm:gap-6">
-            {grouped[key].map(item => {
+      {sections.map(({ state, rows }) => (
+        <section key={state} className="mt-6">
+          <h3 className="mb-3 text-[17px] leading-6 font-semibold" style={{ color: C.text, fontFamily: DISPLAY_FONT }}>{STATE_LABEL[state]}</h3>
+          <div className="grid gap-3">
+            {rows.map(item => {
               const sub = item._sub;
-              const state = assignmentState(item);
               const passMark = passMarkOf(item.config); // this assignment's configured passing grade
               const kind = (item.type || 'standard') as string;
+              const isGroup = item.group_ids?.length > 0;
+              const doneAt = state === 'graded' ? sub.graded_at : state === 'submitted' ? sub.submitted_at : null;
+              const status: LearningCardStatus = state === 'todo' ? { label: sub?.status === 'draft' ? 'Draft' : 'Not started', tone: 'mute' }
+                : state === 'submitted' ? { label: 'Awaiting grade', tone: 'warn' }
+                // A graded submission without a score is neither passed nor failed, as on its page.
+                : sub.score == null ? { label: 'Graded', tone: 'good' }
+                : sub.score >= passMark ? { label: `Passed, ${sub.score}%`, tone: 'good' }
+                : { label: `Not passed, ${sub.score}%`, tone: 'bad' };
               return (
-                <LearningCard key={item.id} C={C} cover={item.cover_image} fallbackIcon={item.group_ids?.length ? Users : ClipboardList}
-                  category={item.group_ids?.length ? 'Group' : kind !== 'standard' ? sentence(kind.replaceAll('_', ' ')) : null}
-                  // A plain date, due by the end of that day where the learner is, as the calendar reads it.
-                  tag={deadlineTag(item.deadline_date ? new Date(`${item.deadline_date}T23:59:59`) : null, state !== 'todo')}
+                <AssignmentRow key={item.id} C={C} cover={item.cover_image} FallbackIcon={isGroup ? UsersThree : ClipboardText}
                   title={item.title}
-                  meta={item.deadline_date ? `Due ${formatDue(item.deadline_date)}` : undefined}
-                  status={state === 'todo' ? { label: sub?.status === 'draft' ? 'Draft' : 'Not started', tone: 'mute' }
-                    : state === 'submitted' ? { label: 'Awaiting grade', tone: 'warn' }
-                    // A graded submission without a score is neither passed nor failed, as on its page.
-                    : sub.score == null ? { label: 'Graded', tone: 'good' }
-                    : sub.score >= passMark ? { label: `Passed, ${sub.score}%`, tone: 'good' }
-                    : { label: `Not passed, ${sub.score}%`, tone: 'bad' }}
-                  action={{ label: state === 'todo' ? (sub ? 'Continue' : 'Start') : 'View', onClick: () => open(item), quiet: state !== 'todo' }}
+                  subtitle={[item._course_title, isGroup ? 'Group assignment' : kind !== 'standard' ? sentence(kind.replaceAll('_', ' ')) : null].filter(Boolean).join(', ')}
+                  due={item.deadline_date ? `Due ${formatDue(item.deadline_date)}` : undefined}
+                  // A plain date, due by the end of that day where the learner is, as the calendar reads it.
+                  note={doneAt ? { label: `${STATE_LABEL[state]} ${formatDay(new Date(doneAt))}`, tone: 'muted' }
+                    : deadlineTag(item.deadline_date ? new Date(`${item.deadline_date}T23:59:59`) : null, state !== 'todo')}
+                  status={status}
+                  action={state === 'todo' ? (sub ? 'Continue' : 'Start') : 'View'} quiet={state !== 'todo'}
                   onOpen={() => open(item)}/>
               );
             })}

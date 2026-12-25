@@ -91,13 +91,18 @@ export async function POST(req: NextRequest) {
     const upd: any = { response_text: responseText, status };
     if (!asDraft) upd.submitted_at = now;
     if (isGroupAssignment && groupId) { upd.submitted_by = user.id; upd.participants = participantIds; }
-    return supabase.from('assignment_submissions').update(upd).eq('id', id).select().single();
+    const update = supabase.from('assignment_submissions').update(upd).eq('id', id);
+    // Drafts save by themselves, so one from a second tab may arrive after the submission. It must
+    // not take the work back out of the instructor's queue.
+    return (asDraft ? update.eq('status', 'draft') : update).select().maybeSingle();
   };
+  const alreadySubmitted = () => NextResponse.json({ error: 'This has already been submitted.' }, { status: 409 });
 
   let saved: any;
   if (existing?.id) {
     const { data, error } = await applyUpdate(existing.id);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return alreadySubmitted();
     saved = data;
   } else {
     const ins: any = { assignment_id: assignmentId, student_id: user.id, response_text: responseText, status };
@@ -113,6 +118,7 @@ export async function POST(req: NextRequest) {
         if (!raced?.id) return NextResponse.json({ error: 'Could not save your submission. Please try again.' }, { status: 409 });
         const { data: udata, error: uerr } = await applyUpdate(raced.id);
         if (uerr) return NextResponse.json({ error: uerr.message }, { status: 500 });
+        if (!udata) return alreadySubmitted();
         saved = udata;
       } else {
         return NextResponse.json({ error: error.message }, { status: 500 });

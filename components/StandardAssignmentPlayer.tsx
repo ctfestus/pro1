@@ -1,19 +1,18 @@
 'use client';
 
-// Plain, OPEN runtime for a Standard (scenario-based) assignment. Renders scenarios and
-// their tasks as ordinary cards -- no manager/emails/chat, no gating: the student works
-// through the tasks in any order and submits everything at once. AI-review tasks run inline
-// and show feedback (informational); MCQ is auto-marked right/wrong into a preliminary score;
-// written/upload tasks are collected for the instructor. The instructor sets the final grade.
+// Plain, OPEN runtime for a Standard (scenario-based) assignment. It opens on an overview, then
+// shows one task at a time beside the task list -- no manager/emails/chat, no gating: the student
+// works through the tasks in any order and submits everything at once from the review step.
+// Drafts save themselves; submitted work stays editable until graded and is sent again on purpose.
+// AI-review tasks run inline and show feedback (informational); the instructor sets the grade.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTheme } from '@/components/ThemeProvider';
 import { useC } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 import { reviewGate } from '@/lib/review-gate';
 import { sanitizeRichText } from '@/lib/sanitize';
-import { hasRichContent } from '@/lib/plain-text';
+import { hasRichContent, toPlainText } from '@/lib/plain-text';
 import { RichTextEditor } from '@/components/RichTextEditor';
 import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import { resolveCoverUrl } from '@/lib/cloudinary-url';
@@ -22,9 +21,9 @@ import CodeReviewPlayer from '@/components/CodeReviewPlayer';
 import ExcelReviewPlayer from '@/components/ExcelReviewPlayer';
 import DashboardCritiquePlayer from '@/components/DashboardCritiquePlayer';
 import DocumentReviewPlayer from '@/components/DocumentReviewPlayer';
-import { ArrowSquareOut, CalendarDots, Check, CheckCircle, CircleNotch, Code, DownloadSimple, FileText, FileXls, ListChecks, Medal, MonitorPlay, PencilSimpleLine, SquaresFour, Stack, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
-import { DISPLAY_FONT } from '@/components/dashboard/subscriptions/ui';
-import { DetailsLine, DetailsPanel, IconTile, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
+import { ArrowLeft, ArrowSquareOut, Briefcase, CalendarDots, Check, CircleNotch, CloudCheck, DownloadSimple, FileText, ListChecks, Medal, MonitorPlay, UploadSimple, WarningCircle, X } from '@phosphor-icons/react';
+import { DISPLAY_FONT, btnSmClass, btnStyle } from '@/components/dashboard/subscriptions/ui';
+import { DetailsPanel, IconTile, ResultCard, assignmentStatus, formatDueShort, type DetailRow } from '@/components/student/assignment-details';
 import {
   type ScenarioConfig, type AssignmentTask, type RawTaskAnswer, type TaskGradeMap,
   TASK_TYPE_LABEL, isAiTaskType, flattenTasks, parseSubmissionRecord, isAllowedUpload, hasRichText,
@@ -64,6 +63,17 @@ interface Props {
   resources?: Array<{ id: string; name?: string; url: string; resource_type?: string }>;
   /** The assignment's pass mark, shown in the details panel. */
   passMark?: number;
+  /** Back to the assignments list. Left out of the editor's preview. */
+  onBack?: () => void;
+  /** Reopens a failed submission as a draft; true once it is open. */
+  onResubmit?: () => Promise<boolean>;
+  resubmitError?: string;
+  /** The learner's group, under the details panel. */
+  group?: ReactNode;
+  /** Who took part in the group's work, on the review step. */
+  participants?: ReactNode;
+  /** The released solution files, on the overview. */
+  solutions?: ReactNode;
 }
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
@@ -81,27 +91,28 @@ function seedAnswers(submission: any): Record<string, AnswerState> {
   return out;
 }
 
-const RESOURCES_TAB = '__resources__';
+const AUTOSAVE_DELAY = 1200;
 
 export default function StandardAssignmentPlayer({
   assignmentId, config, userId, initialSubmission,
   graded = false, submitted = false, canSubmit = true, disabledReason, previewMode = false, taskGrades,
   onSubmit, onSaveDraft,
   title, coverImage, deadline, courseTitle, courseHref, resources = [], passMark,
+  onBack, onResubmit, resubmitError, group, participants, solutions,
 }: Props) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const reduceMotion = useReducedMotion();
   const C = useC();
   // One brand colour for actions and selection on every assignment type; green is kept for
   // meaning (a task or scenario that is done).
   const scenarioAccent = C.cta;
   const scenarioAccentSoft = `${C.cta}17`;
-  const scenarioAccentText = C.cta;
   const doneGreen = '#16a34a';
-  const [activeTab, setActiveTab] = useState<string>(() => config.scenarios[0]?.id ?? RESOURCES_TAB);
-  // Below 900px: the details panel becomes one line above the brief, padding tightens, and the
-  // footer buttons go full width.
+  const [view, setView] = useState<'overview' | 'work' | 'done'>('overview');
+  const [step, setStep] = useState(0); // a task's place in `flat`; one past the last is the review
+  const [visited, setVisited] = useState<string[]>([]);
+  const [panel, setPanel] = useState<'tasks' | 'brief' | 'confirm' | null>(null);
+  // Below 900px: one column, and the task list opens from a button.
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900);
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth < 900);
@@ -123,13 +134,10 @@ export default function StandardAssignmentPlayer({
   const [uploading, setUploading] = useState<Record<string, boolean>>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
-  const [justSubmitted, setJustSubmitted] = useState(false);
-  const [savingDraft, setSavingDraft] = useState(false);
-  const [draftSaved, setDraftSaved] = useState(false);
-  const [confirmIncomplete, setConfirmIncomplete] = useState(false);
+  const [resubmitting, setResubmitting] = useState(false);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  const locked = graded; // graded = review + reveal MCQ answers; submitted stays editable until graded
   // Non-leaders (and student-mode viewers) get a fully read-only view: they can see the group
   // leader's saved draft/submission but cannot type, upload, or submit.
   const readOnly = graded || !canSubmit;
@@ -176,9 +184,9 @@ export default function StandardAssignmentPlayer({
 
   // Raw answers only -- scoring, MCQ correctness, and the stored record are all derived on the
   // server, which never trusts a client-provided score or answer key.
-  function buildRawAnswers(): RawTaskAnswer[] {
+  function buildRawAnswers(from = answers): RawTaskAnswer[] {
     return flat.map(({ task }) => {
-      const a = answers[task.id] ?? {};
+      const a = from[task.id] ?? {};
       const base: RawTaskAnswer = { taskId: task.id };
       if (task.type === 'text') return { ...base, text: a.text };
       if (task.type === 'upload') return { ...base, fileUrl: a.fileUrl, fileName: a.fileName };
@@ -187,34 +195,66 @@ export default function StandardAssignmentPlayer({
     });
   }
 
+  // -- saving ---
+  // Guard against reverting a finalized group row to draft (e.g. a leader who unchecked
+  // themselves in Mark Participants sees submitted!==true but the row is already submitted).
+  const alreadyFinal = submitted || initialSubmission?.status === 'submitted' || initialSubmission?.status === 'graded';
+  const autosaves = !!onSaveDraft && !previewMode && !readOnly && !alreadyFinal;
+  const [savedAnswers, setSavedAnswers] = useState(answers);
+  const unsaved = answers !== savedAnswers && !readOnly && !previewMode;
+  const saving = useRef<Promise<void> | null>(null);
+  const submittingRef = useRef(false);
+
+  // One save at a time, so an older answer never lands after a newer one. The student can close the
+  // tab and resume later: the draft re-seeds every answer, including uploaded files and AI reports.
+  async function saveDraft() {
+    if (saving.current) await saving.current;
+    const { answers: now, savedAnswers: last, autosaves: allowed, onSaveDraft: save } = latest.current;
+    if (!allowed || !save || submittingRef.current || saving.current || now === last) return;
+    setSaveState('saving');
+    saving.current = save(buildRawAnswers(now)).then(
+      () => { latest.current.savedAnswers = now; setSavedAnswers(now); setSaveState('saved'); },
+      () => setSaveState('failed'),
+    );
+    await saving.current;
+    saving.current = null;
+  }
+  const latest = useRef({ answers, savedAnswers, autosaves, onSaveDraft, saveDraft });
+  useEffect(() => { latest.current = { answers, savedAnswers, autosaves, onSaveDraft, saveDraft }; });
+
+  useEffect(() => {
+    if (!autosaves || !unsaved) return;
+    const timer = setTimeout(() => void latest.current.saveDraft(), AUTOSAVE_DELAY);
+    return () => clearTimeout(timer);
+  }, [answers, savedAnswers, autosaves, unsaved]);
+  // Leaving the page or the tab saves at once.
+  useEffect(() => {
+    const now = () => { if (document.visibilityState === 'hidden') void latest.current.saveDraft(); };
+    document.addEventListener('visibilitychange', now);
+    return () => { document.removeEventListener('visibilitychange', now); void latest.current.saveDraft(); };
+  }, []);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+
   async function handleSubmit() {
     if (!onSubmit || previewMode) return;
+    setPanel(null);
     setSubmitError('');
     setSubmitting(true);
+    submittingRef.current = true; // no draft may follow the submission
     try {
+      if (saving.current) await saving.current;
       const sub = await onSubmit(buildRawAnswers());
-      if (sub !== undefined) setJustSubmitted(true);
+      if (sub !== undefined) { setSavedAnswers(answers); show('done'); }
     } catch (err: any) {
       setSubmitError(err?.message || 'Failed to submit. Please try again.');
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
-    }
-  }
-
-  // Save progress without submitting; the student can close the tab and resume later (the
-  // draft is reloaded and re-seeds every answer, including uploaded files and AI reports).
-  async function handleSaveDraft() {
-    if (!onSaveDraft || previewMode) return;
-    setSubmitError('');
-    setSavingDraft(true);
-    try {
-      await onSaveDraft(buildRawAnswers());
-      setDraftSaved(true);
-      setTimeout(() => setDraftSaved(false), 2500);
-    } catch (err: any) {
-      setSubmitError(err?.message || 'Failed to save draft. Please try again.');
-    } finally {
-      setSavingDraft(false);
     }
   }
 
@@ -229,11 +269,11 @@ export default function StandardAssignmentPlayer({
         {(task.options ?? []).filter(Boolean).map((opt, i) => {
           const selected = a.selectedOption === opt;
           return (
-            <button key={i} type="button" disabled={readOnly} role="radio" aria-checked={selected}
+            <button key={i} type="button" disabled={readOnly} aria-pressed={selected}
               onClick={() => patch(task.id, { selectedOption: opt })}
-              style={{ display: 'flex', alignItems: 'center', gap: 10, textAlign: 'left', padding: '11px 12px', borderRadius: 10, border: `1px solid ${selected ? scenarioAccent : C.divider}`, background: selected ? scenarioAccentSoft : C.card, color: C.text, fontSize: 14, cursor: readOnly ? 'default' : 'pointer' }}>
-              <span aria-hidden style={{ width: 16, height: 16, flexShrink: 0, borderRadius: '50%', boxSizing: 'border-box', border: selected ? `5px solid ${scenarioAccent}` : `2px solid ${C.faint}` }} />
-              <span style={{ flex: 1 }}>{opt}</span>
+              style={{ display: 'flex', alignItems: 'center', gap: 14, textAlign: 'left', minHeight: 52, padding: '12px 16px', borderRadius: 10, border: 'none', boxShadow: selected ? `inset 0 0 0 2px ${scenarioAccent}` : `inset 0 0 0 1px ${C.divider}`, background: selected ? scenarioAccentSoft : C.card, color: C.text, fontSize: 15, fontWeight: selected ? 500 : 400, cursor: readOnly ? 'default' : 'pointer' }}>
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{opt}</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: C.muted }}>{i + 1}</span>
             </button>
           );
         })}
@@ -263,7 +303,7 @@ export default function StandardAssignmentPlayer({
             <button type="button" onClick={() => fileRefs.current[task.id]?.click()} disabled={busy}
               onDragOver={e => e.preventDefault()}
               onDrop={e => { e.preventDefault(); const file = e.dataTransfer.files?.[0]; if (file && !busy) void uploadFile(task, file); }}
-              style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: 16, borderRadius: 10, border: `1.5px dashed ${C.cta}59`, background: isDark ? C.card : `${C.cta}08`, color: C.muted, fontSize: 13, cursor: busy ? 'not-allowed' : 'pointer' }}>
+              style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, padding: '40px 16px', borderRadius: 10, border: `1.5px dashed ${C.cta}59`, background: isDark ? C.card : `${C.cta}08`, color: C.muted, fontSize: 13, cursor: busy ? 'not-allowed' : 'pointer' }}>
               {busy ? <CircleNotch weight="bold" style={{ width: 20, height: 20 }} className="animate-spin" /> : <UploadSimple weight="bold" style={{ width: 20, height: 20 }} />}
               <b style={{ color: C.text }}>{busy ? 'Uploading...' : 'Choose a file'}</b>
               {!busy && <span style={{ fontSize: 12.5, color: C.faint }}>or drop it here</span>}
@@ -330,236 +370,380 @@ export default function StandardAssignmentPlayer({
     const g = taskGrades?.[task.id];
     const hasComment = hasRichText(g?.feedback);
     if (!g || (g.score == null && !hasComment)) return null;
-    return (
-      <div style={{ marginTop: 14, borderRadius: 12, padding: '12px 14px', background: isDark ? 'rgba(16,185,129,0.08)' : 'rgba(16,185,129,0.06)', border: '1px solid rgba(16,185,129,0.25)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: hasComment ? 6 : 0 }}>
-          <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#10b981' }}>Instructor feedback</span>
-          {g.score != null && (
-            <span style={{ marginLeft: 'auto', fontSize: 12.5, fontWeight: 800, color: C.text }}>{g.score}/100</span>
-          )}
+    return hasComment ? (
+      <div style={{ marginTop: 14 }}>
+        <h4 style={{ fontSize: 14, fontWeight: 700, color: C.text, margin: '0 0 4px' }}>Instructor comment</h4>
+        <div className="rich-content" style={{ fontSize: 14, lineHeight: 1.6, color: C.muted }}
+          dangerouslySetInnerHTML={{ __html: sanitizeRichText(g.feedback as string) }}/>
+      </div>
+    ) : null;
+  }
+
+  const total = flat.length;
+  const current = Math.min(step, total);
+  const atReview = !readOnly && current === total;
+  const active = flat[atReview ? total - 1 : Math.min(current, total - 1)];
+  const status = assignmentStatus(graded ? 'graded' : submitted ? 'submitted' : initialSubmission?.status, initialSubmission?.score);
+  const started = answeredCount > 0 || initialSubmission?.status === 'draft';
+  const pct = total ? Math.round((answeredCount / total) * 100) : 0;
+  const taskName = (task: AssignmentTask, index: number) => task.title?.trim() || `Task ${index + 1}`;
+  const scenarioName = (index: number) => config.scenarios[index]?.title?.trim() || `Scenario ${index + 1}`;
+
+  // The step's heading takes focus, so a screen reader and the keyboard follow the change.
+  const top = useRef<HTMLDivElement>(null);
+  function show(next: typeof view, at = step) {
+    if (next === 'work' && flat[at]) setVisited(prev => prev.includes(flat[at].task.id) ? prev : [...prev, flat[at].task.id]);
+    setStep(at);
+    setView(next);
+    setPanel(null);
+    setSubmitError('');
+    if (view === 'work' && next !== 'done') void saveDraft();
+    window.scrollTo({ top: 0 });
+    requestAnimationFrame(() => top.current?.querySelector<HTMLElement>('[data-step-heading]:not([hidden] *)')?.focus({ preventScroll: true }));
+  }
+  function start() {
+    const firstOpen = flat.findIndex(({ task }) => !isAnswered(task));
+    show('work', readOnly ? 0 : alreadyFinal || firstOpen < 0 ? total : firstOpen);
+  }
+  async function resubmit() {
+    if (!onResubmit) return;
+    setResubmitting(true);
+    if (await onResubmit()) show('work', 0);
+    setResubmitting(false);
+  }
+
+  // Buttons: the brand colour for the main action, a white outlined one beside it, and grey with
+  // readable text while disabled.
+  const btnBase: React.CSSProperties = { padding: '11px 20px', borderRadius: 10, border: 'none', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
+  const primaryBtn = (disabled = false): React.CSSProperties => ({ ...btnBase, background: disabled ? C.pill : C.cta, color: disabled ? C.muted : C.ctaText, cursor: disabled ? 'not-allowed' : 'pointer' });
+  const ghostBtn: React.CSSProperties = { ...btnBase, background: C.card, color: C.text, boxShadow: `inset 0 0 0 1px ${C.divider}`, cursor: 'pointer' };
+  const card: React.CSSProperties = { borderRadius: 12, background: C.card, padding: isMobile ? 16 : '24px 28px' };
+  const h2: React.CSSProperties = { fontSize: 18, lineHeight: '26px', fontWeight: 700, color: C.text, margin: 0, fontFamily: DISPLAY_FONT };
+  const iconBtn: React.CSSProperties = { width: 40, height: 40, display: 'grid', placeItems: 'center', border: 'none', borderRadius: 10, background: 'none', color: C.muted, cursor: 'pointer', flexShrink: 0 };
+
+  const resourceList = resources.length > 0 && (
+    <section>
+      <h2 style={h2}>Resources</h2>
+      <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+        {resources.map(r => (
+          <a key={r.id} href={r.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, background: C.card, border: `1px solid ${C.divider}`, textDecoration: 'none' }}>
+            <IconTile C={C} icon={r.resource_type === 'file' ? <FileText weight="duotone" /> : <ArrowSquareOut weight="bold" />} />
+            <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', fontSize: 14, fontWeight: 600, color: C.text }}>{r.name || r.url}</span>
+            {r.resource_type === 'file' && <DownloadSimple weight="bold" style={{ width: 15, height: 15, flexShrink: 0, color: C.faint }} />}
+          </a>
+        ))}
+      </div>
+    </section>
+  );
+
+  const tick = (done: boolean, size = 22) => (
+    <span role="img" aria-label={done ? 'Answered' : 'Not answered'} style={{ width: size, height: size, flexShrink: 0, borderRadius: '50%', display: 'grid', placeItems: 'center', background: done ? doneGreen : 'transparent', boxShadow: done ? 'none' : `inset 0 0 0 1.5px ${C.faint}`, color: '#ffffff' }}>
+      {done && <Check weight="bold" style={{ width: size * .55, height: size * .55 }} />}
+    </span>
+  );
+
+  const taskList = (
+    <>
+      {config.scenarios.map((scenario, sIdx) => (
+        <div key={scenario.id} style={{ marginBottom: 14 }}>
+          <h2 style={{ fontSize: 14, lineHeight: '20px', fontWeight: 700, color: C.text, margin: 0, padding: '8px 10px' }}>{scenarioName(sIdx)}</h2>
+          {scenario.tasks.map((task, tIdx) => {
+            const at = flat.findIndex(f => f.task.id === task.id);
+            const on = !atReview && at === current;
+            return (
+              <button key={task.id} type="button" className="sa-item" aria-current={on ? 'step' : undefined} onClick={() => show('work', at)}
+                style={{ width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: '6px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, lineHeight: '20px', fontWeight: on ? 700 : 500, color: on ? C.text : C.muted, background: on ? C.pill : undefined }}>
+                {tick(isAnswered(task))}
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{taskName(task, tIdx)}</span>
+              </button>
+            );
+          })}
         </div>
-        {hasComment && (
-          <div className="rich-content" style={{ fontSize: 13.5, lineHeight: 1.6, color: C.text }}
-            dangerouslySetInnerHTML={{ __html: sanitizeRichText(g.feedback as string) }}/>
+      ))}
+      <button type="button" className="sa-item" onClick={() => setPanel('brief')}
+        style={{ width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: '6px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, fontWeight: 500, color: C.muted }}>
+        <Briefcase weight="duotone" style={{ width: 22, height: 22, flexShrink: 0 }} /> Scenario and resources
+      </button>
+    </>
+  );
+
+  const detailRows: DetailRow[] = [
+    ...(deadline ? [{ icon: <CalendarDots weight="duotone" />, label: 'Deadline', value: formatDueShort(deadline) }] : []),
+    ...(passMark != null ? [{ icon: <Medal weight="duotone" />, label: 'Pass mark', value: `${passMark}%` }] : []),
+    ...(courseTitle ? [{ icon: <MonitorPlay weight="duotone" />, label: 'Related course', value: courseHref ? <a href={courseHref} style={{ color: C.text, textDecoration: 'underline', textUnderlineOffset: 2 }}>{courseTitle}</a> : courseTitle }] : []),
+  ];
+
+  function renderOverview() {
+    const failed = graded && passMark != null && initialSubmission?.score != null && initialSubmission.score < passMark;
+    const heading = title && <h1 data-step-heading tabIndex={-1} style={{ fontSize: isMobile ? 22 : 26, fontWeight: 700, lineHeight: 1.25, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>{title}</h1>;
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '260px minmax(0,1fr)', gap: 18, alignItems: 'start' }}>
+        {isMobile && heading}
+        <div style={{ display: 'grid', gap: 16 }}>
+          <DetailsPanel C={C} status={status} rows={detailRows}
+            cover={coverImage ? (
+              <img src={resolveCoverUrl(coverImage)} alt="" style={{ width: '100%', aspectRatio: '16 / 9', display: 'block', objectFit: 'cover', borderRadius: 10, marginBottom: 12 }} onError={e => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
+            ) : undefined}>
+            {!graded && total > 0 && (
+              <div style={{ marginTop: 18 }}>
+                {started && !alreadyFinal && progressBar({ marginBottom: 14 })}
+                <button type="button" onClick={start} style={{ ...(alreadyFinal || readOnly ? ghostBtn : primaryBtn()), width: '100%' }}>
+                  {readOnly ? (alreadyFinal ? 'View submission' : 'View tasks') : alreadyFinal ? 'Edit submission' : started ? 'Continue' : 'Start assignment'}
+                </button>
+                {alreadyFinal && !readOnly && <p style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, color: C.muted }}>You can edit and resubmit until your work is graded.</p>}
+                {readOnly && <p style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, color: C.muted }}>{disabledReason || (alreadyFinal ? 'Your group leader submitted this for the group.' : 'Your group leader will submit this for the group.')}</p>}
+              </div>
+            )}
+          </DetailsPanel>
+          {group}
+        </div>
+
+        <main style={{ minWidth: 0 }}>
+          {graded && passMark != null && (
+            <ResultCard C={C} score={initialSubmission?.score ?? null} passMark={passMark} feedback={initialSubmission?.feedback}
+              onResubmit={failed && onResubmit ? resubmit : undefined} busy={resubmitting} error={resubmitError} />
+          )}
+          <div style={{ ...card, display: 'grid', gap: 28 }}>
+            {!isMobile && heading}
+            {(config.introDoc || hasRichContent(config.introBody)) && (
+              <section><h2 style={{ ...h2, marginBottom: 8 }}>Overview</h2>{renderRich(config.introDoc, config.introBody, { color: C.muted })}</section>
+            )}
+            {!graded && (
+              <section>
+                <h2 style={h2}>What you will complete</h2>
+                <ol style={{ position: 'relative', listStyle: 'none', margin: '16px 0 0', padding: 0, display: 'grid', gap: 22 }}>
+                  {config.scenarios.map((scenario, sIdx) => {
+                    const done = scenario.tasks.length > 0 && scenario.tasks.every(isAnswered);
+                    const about = toPlainText(scenario.description?.match(/<p>.*?\S.*?<\/p>/)?.[0] ?? scenario.description).replace(/ ([.,])/g, '$1');
+                    return (
+                      <li key={scenario.id} style={{ position: 'relative', display: 'grid', gridTemplateColumns: '32px minmax(0,1fr)', gap: 16 }}>
+                        {sIdx < config.scenarios.length - 1 && <span aria-hidden style={{ position: 'absolute', left: 15, top: 36, bottom: -18, borderLeft: `2px dashed ${C.faint}` }} />}
+                        <span style={{ width: 32, height: 32, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 14, fontWeight: 700, background: done ? doneGreen : C.pill, color: done ? '#ffffff' : C.text }}>{done ? <Check weight="bold" aria-label="Answered" style={{ width: 16, height: 16 }} /> : sIdx + 1}</span>
+                        <div style={{ minWidth: 0, paddingTop: 4 }}>
+                          <h3 style={{ fontSize: 16, lineHeight: '24px', fontWeight: 700, color: C.text, margin: 0 }}>{scenarioName(sIdx)}</h3>
+                          {about && <p style={{ margin: '2px 0 0', fontSize: 14, lineHeight: '22px', color: C.muted, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{about}</p>}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+            {graded && config.scenarios.map((scenario, sIdx) => (
+              <section key={scenario.id}>
+                {sIdx === 0 && <h2 style={{ ...h2, marginBottom: 6 }}>Your work</h2>}
+                <h3 style={{ fontSize: 16, lineHeight: '24px', fontWeight: 700, color: C.text, margin: 0 }}>{scenarioName(sIdx)}</h3>
+                <div style={{ marginTop: 4 }}>{renderRich(scenario.doc, scenario.description, { color: C.muted })}</div>
+                <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
+                  {scenario.tasks.map((task, tIdx) => {
+                    const mark = taskGrades?.[task.id]?.score;
+                    return (
+                      <div key={task.id} style={{ border: `1px solid ${C.divider}`, borderRadius: 12, padding: isMobile ? 14 : 18 }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 16, marginBottom: 10 }}>
+                          <h4 style={{ fontSize: 15, lineHeight: '22px', fontWeight: 700, color: C.text, margin: 0, minWidth: 0 }}>{taskName(task, tIdx)}</h4>
+                          {mark != null && <span style={{ fontSize: 15, lineHeight: '22px', fontWeight: 700, whiteSpace: 'nowrap', color: C.text }}>{mark} / 100</span>}
+                        </div>
+                        <div style={{ marginBottom: 12, color: C.muted }}>{renderRich(task.doc, task.description)}</div>
+                        {renderTaskBody(task)}
+                        {renderTaskGrade(task)}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
+            {solutions}
+            {resourceList}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  function progressBar(style?: React.CSSProperties) {
+    return (
+      <div role="progressbar" aria-label="Assignment progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ flex: 1, height: 8, borderRadius: 4, background: isDark ? C.pill : '#dfe4ec', overflow: 'hidden', ...style }}>
+        <div style={{ height: '100%', width: `${pct}%`, borderRadius: 4, background: C.cta, transition: 'width .3s' }} />
+      </div>
+    );
+  }
+
+  function renderTask(task: AssignmentTask, at: number) {
+    const { scenario } = flat[at];
+    const first = scenario.tasks[0]?.id === task.id;
+    const name = taskName(task, scenario.tasks.findIndex(t => t.id === task.id));
+    // A plain question is its own heading; its title ("Question 1") already names it in the list.
+    const question = task.type === 'mcq' && !/<(img|table|ul|ol|pre|code|a|h[1-6])\b/i.test(task.description ?? '') ? toPlainText(task.description) : '';
+    const heading = <h1 data-step-heading tabIndex={-1} style={{ fontSize: 21, lineHeight: '30px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>{question || name}</h1>;
+    const instructions = renderRich(task.doc, task.description, { color: C.muted });
+    return (
+      <div key={task.id} hidden={atReview || at !== current}>
+        {first && <div style={{ marginBottom: 20 }}>{renderRich(scenario.doc, scenario.description, { color: C.muted })}</div>}
+        {task.type === 'mcq' ? (
+          <>{heading}<div style={{ margin: '8px 0 20px' }}>{!question && instructions}</div>{renderTaskBody(task)}</>
+        ) : (
+          // An AI review's report needs the full width, so it goes under the instructions.
+          <div className={answers[task.id]?.report ? undefined : 'sa-split'}>
+            <div style={{ minWidth: 0 }}>{heading}{instructions && <div style={{ marginTop: 10 }}>{instructions}</div>}</div>
+            <div className="sa-answer" style={{ minWidth: 0 }}>
+              <h2 style={{ fontSize: 15, lineHeight: '30px', fontWeight: 700, color: C.text, margin: '0 0 8px' }}>{TASK_TYPE_LABEL[task.type]}</h2>
+              {renderTaskBody(task)}
+            </div>
+          </div>
         )}
       </div>
     );
   }
 
-  const totalTasks = flat.length;
-  const scenarioCount = config.scenarios.length;
-  const activeScenario = config.scenarios.find(s => s.id === activeTab);
-  const scoreVal = initialSubmission?.score;
-  // Guard against reverting a finalized group row to draft (e.g. a leader who unchecked
-  // themselves in Mark Participants sees submitted!==true but the row is already submitted).
-  const alreadyFinal = initialSubmission?.status === 'submitted' || initialSubmission?.status === 'graded';
-  const status = assignmentStatus(graded ? 'graded' : submitted ? 'submitted' : initialSubmission?.status, scoreVal);
-  // A scenario is "done" once every one of its tasks is answered (ticks its step).
-  const scenarioDone = (s: ScenarioConfig['scenarios'][number]) => s.tasks.length > 0 && s.tasks.every(t => isAnswered(t));
-  const timelineSteps = [
-    ...(resources.length > 0 ? [{ key: RESOURCES_TAB, title: 'Resources', done: false, isResources: true, num: 0 }] : []),
-    ...config.scenarios.map((s, i) => ({ key: s.id, title: s.title?.trim() || `Scenario ${i + 1}`, done: scenarioDone(s), isResources: false, num: i + 1 })),
-  ];
-  // Bottom nav: Save-and-continue + Next through the steps; Submit shows only on the final step
-  // (the last scenario), so students can't submit before reaching the end.
-  const unansweredCount = flat.length - answeredCount;
-  const currentStepIndex = timelineSteps.findIndex(s => s.key === activeTab);
-  const isLastStep = timelineSteps.length > 0 && currentStepIndex === timelineSteps.length - 1;
-  const goNext = () => {
-    const next = timelineSteps[currentStepIndex + 1];
-    if (next) { setActiveTab(next.key); setConfirmIncomplete(false); }
-  };
-  const detailRows: DetailRow[] = [
-    ...(deadline ? [{ icon: <CalendarDots weight="duotone" />, label: 'Deadline', value: formatDueShort(deadline) }] : []),
-    ...(passMark != null ? [{ icon: <Medal weight="duotone" />, label: 'Pass mark', value: `${passMark}%` }] : []),
-    ...(courseTitle ? [{ icon: <MonitorPlay weight="duotone" />, label: 'Related course', value: courseHref ? <a href={courseHref} style={{ color: C.text, textDecoration: 'underline', textUnderlineOffset: 2 }}>{courseTitle}</a> : courseTitle }] : []),
-    { icon: <Stack weight="duotone" />, label: 'Scenarios', value: scenarioCount },
-    { icon: <ListChecks weight="duotone" />, label: 'Tasks', value: totalTasks },
-    ...(!readOnly ? [{ icon: <CheckCircle weight="duotone" />, label: 'Answered', value: `${answeredCount} of ${totalTasks}` }] : []),
-  ];
-  const taskTypeIcon = (type: AssignmentTask['type']) => {
-    if (type === 'text') return <PencilSimpleLine weight="duotone" />;
-    if (type === 'upload') return <UploadSimple weight="bold" />;
-    if (type === 'mcq') return <ListChecks weight="duotone" />;
-    if (type === 'code_review') return <Code weight="bold" />;
-    if (type === 'excel_review') return <FileXls weight="duotone" />;
-    if (type === 'dashboard_critique') return <SquaresFour weight="duotone" />;
-    return <FileText weight="duotone" />;
-  };
-  // Buttons: the brand colour for the main action, a white outlined one beside it, and grey with
-  // readable text while disabled.
-  const btnBase: React.CSSProperties = { padding: '11px 20px', borderRadius: 10, border: 'none', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 };
-  const primaryBtn = (disabled: boolean): React.CSSProperties => ({ ...btnBase, background: disabled ? C.pill : C.cta, color: disabled ? C.muted : C.ctaText, cursor: disabled ? 'not-allowed' : 'pointer' });
-  const ghostBtn = (disabled: boolean): React.CSSProperties => ({ ...btnBase, background: C.card, color: disabled ? C.faint : C.text, boxShadow: `inset 0 0 0 1px ${C.divider}`, cursor: disabled ? 'not-allowed' : 'pointer' });
-  const renderScenarioBody = (scenario: ScenarioConfig['scenarios'][number]) => (
-    <>
-      {(scenario.doc || scenario.description) && (
-        <div style={{ marginBottom: 4 }}>{renderRich(scenario.doc, scenario.description, { color: C.muted })}</div>
-      )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 12 }}>
-        {scenario.tasks.map((task, tIdx) => {
-          const done = isAnswered(task);
-          return (
-            // Each task in its own outlined card: a tile, its type and title, and a tick once answered.
-            <div key={task.id} style={{ border: `1px solid ${C.divider}`, borderRadius: 12, padding: isMobile ? 14 : 16 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '36px minmax(0,1fr) 22px', gap: 12, alignItems: 'center', marginBottom: 12 }}>
-                <IconTile C={C} icon={taskTypeIcon(task.type)} />
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: C.faint }}>{TASK_TYPE_LABEL[task.type]}</span>
-                  <span style={{ display: 'block', fontSize: 14.5, lineHeight: 1.35, fontWeight: 700, color: C.text }}>{task.title || `Task ${tIdx + 1}`}</span>
-                </span>
-                <span aria-label={done ? 'Task completed' : 'Task not completed'} style={{ display: 'grid', placeItems: 'center' }}>
-                  {done
-                    ? <motion.span initial={reduceMotion ? false : { scale: 0 }} animate={{ scale: 1 }} style={{ display: 'grid' }}><CheckCircle weight="fill" style={{ width: 22, height: 22, color: doneGreen }} /></motion.span>
-                    : <span style={{ width: 18, height: 18, borderRadius: '50%', border: `2px solid ${C.faint}66`, boxSizing: 'border-box' }} />}
-                </span>
-              </div>
-              {(task.doc || task.description) && (
-                <div style={{ margin: '-4px 0 10px', fontSize: 14, color: C.muted }}>{renderRich(task.doc, task.description)}</div>
+  function renderReview() {
+    const missing = answeredCount < total;
+    return (
+      <>
+        <h1 data-step-heading tabIndex={-1} style={{ fontSize: 24, lineHeight: '32px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>Review and submit</h1>
+        <p style={{ margin: '6px 0 0', fontSize: 15, color: C.muted }}>{missing ? 'Some tasks are not answered. Complete them now, or submit without them.' : 'Every task is answered. Check your work, then submit.'}</p>
+        <ul style={{ listStyle: 'none', margin: '16px 0 0', padding: 0 }}>
+          {flat.map(({ scenario, task }, at) => {
+            const done = isAnswered(task);
+            const name = taskName(task, scenario.tasks.indexOf(task));
+            const question = task.type === 'mcq' ? toPlainText(task.description) : '';
+            return (
+              <li key={task.id} style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 60, padding: '8px 0', borderBottom: `1px solid ${C.divider}` }}>
+                {tick(done, 24)}
+                <span style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: 'anywhere', color: C.text }}>{question || name}</span>
+                <button type="button" onClick={() => show('work', at)} aria-label={`${done ? 'Edit' : 'Answer'}: ${question || name}`}
+                  style={done ? { ...btnBase, background: 'none', color: C.muted, cursor: 'pointer' } : ghostBtn}>{done ? 'Edit' : 'Answer'}</button>
+              </li>
+            );
+          })}
+        </ul>
+        {participants && <div style={{ marginTop: 28 }}>{participants}</div>}
+      </>
+    );
+  }
+
+  const saveLabel = alreadyFinal ? (unsaved ? 'Resubmit to send your changes' : 'Submitted')
+    : saveState === 'failed' ? 'Not saved' : unsaved || saveState === 'saving' ? 'Saving' : started ? 'Saved' : '';
+
+  function renderWork() {
+    const busy = submitting || anyUploading;
+    const answered = !atReview && active && isAnswered(active.task);
+    const last = current >= total - 1;
+    return (
+      <>
+        <header style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 44, marginBottom: 14 }}>
+          <button type="button" className="sa-item" onClick={() => show('overview')} aria-label="Close" title="Close" style={{ ...iconBtn, marginLeft: -10 }}><X weight="bold" style={{ width: 20, height: 20 }} /></button>
+          {progressBar()}
+          {!readOnly && !previewMode && saveLabel && (
+            <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 14, fontWeight: 600, color: saveState === 'failed' ? '#ef4444' : C.muted }}>
+              {saveState === 'failed' ? <WarningCircle weight="duotone" style={{ width: 20, height: 20 }} /> : <CloudCheck style={{ width: 20, height: 20 }} />} {saveLabel}
+            </span>
+          )}
+          {saveState === 'failed' && !alreadyFinal && <button type="button" onClick={() => void saveDraft()} className={btnSmClass} style={btnStyle('sec', C)}>Try again</button>}
+          {isMobile && <button type="button" className="sa-item" onClick={() => setPanel('tasks')} aria-label="All tasks" style={iconBtn}><ListChecks style={{ width: 22, height: 22 }} /></button>}
+        </header>
+        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '260px minmax(0,1fr)', gap: 18, alignItems: 'start' }}>
+          {!isMobile && <nav aria-label="Tasks" className="sticky top-3" style={{ borderRadius: 12, background: C.card, padding: '12px 10px', maxHeight: 'calc(100vh - 24px)', overflowY: 'auto' }}>{taskList}</nav>}
+          <main style={{ ...card, minWidth: 0, containerType: 'inline-size' }}>
+            {/* Opened tasks stay mounted, so a chosen file or a running review survives moving on. */}
+            {flat.map(({ task }, at) => visited.includes(task.id) && renderTask(task, at))}
+            {atReview && renderReview()}
+            {submitError && (
+              <p role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '20px 0 0', fontSize: 13, color: '#ef4444' }}>
+                <WarningCircle weight="duotone" style={{ width: 15, height: 15, flexShrink: 0 }} /> {submitError}
+              </p>
+            )}
+            {previewMode && atReview && <p style={{ margin: '20px 0 0', fontSize: 13, color: C.muted }}>Preview - submissions are disabled.</p>}
+            <div style={{ display: 'flex', gap: 10, marginTop: 28 }}>
+              {current > 0 && <button type="button" onClick={() => show('work', current - 1)} style={ghostBtn}><ArrowLeft weight="bold" style={{ width: 16, height: 16 }} /> Back</button>}
+              {atReview ? (
+                <button type="button" disabled={busy || previewMode} onClick={() => (answeredCount < total ? setPanel('confirm') : void handleSubmit())} style={{ ...primaryBtn(busy || previewMode), marginLeft: 'auto', minWidth: 150 }}>
+                  {submitting && <CircleNotch weight="bold" style={{ width: 16, height: 16 }} className="animate-spin" />}
+                  {submitting ? 'Submitting...' : anyUploading ? 'Uploading...' : alreadyFinal ? 'Resubmit assignment' : 'Submit assignment'}
+                </button>
+              ) : (
+                <button type="button" onClick={() => (readOnly && last ? show('overview') : show('work', current + 1))} style={{ ...(answered || readOnly ? primaryBtn() : ghostBtn), marginLeft: 'auto', minWidth: 130 }}>
+                  {readOnly ? (last ? 'Return to overview' : 'Next') : !answered ? 'Skip' : last ? 'Review and submit' : 'Continue'}
+                </button>
               )}
-              {renderTaskBody(task)}
-              {renderTaskGrade(task)}
             </div>
-          );
-        })}
-        {scenario.tasks.length === 0 && <p style={{ fontSize: 13, color: C.faint }}>No tasks in this scenario yet.</p>}
-      </div>
-    </>
-  );
+          </main>
+        </div>
+      </>
+    );
+  }
 
   return (
-    // Two columns: the details panel and the brief with its scenario steps. Below 900px the panel
-    // folds into one line above the brief. The scoped style overrides .rich-content, which
-    // otherwise pins Inter via --font-sans.
-    <div className="sa-scenario-font" style={{ fontFamily: "'Google Sans Text', 'Inter', sans-serif" }}>
+    // The scoped style overrides .rich-content, which otherwise pins Inter via --font-sans.
+    <div ref={top} className="sa-scenario-font" style={{ fontFamily: "'Google Sans Text', 'Inter', sans-serif" }}>
       <style>{`
         .sa-scenario-font .rich-content, .sa-scenario-font .lesson-content { font-family: 'Google Sans Text', 'Inter', sans-serif; overflow-wrap: break-word; }
         .sa-scenario-font .rich-content img, .sa-scenario-font .lesson-content img { max-width: 100%; height: auto; border-radius: 10px; }
+        .sa-answer { margin-top: 20px; }
+        @container (min-width: 720px) { .sa-split { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 36px; align-items: start; } .sa-split > .sa-answer { margin-top: 0; } }
+        .sa-item { background: none; } .sa-item:hover { background: ${C.pill} !important; }
       `}</style>
-      <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '260px minmax(0,1fr)', gap: 18 }}>
 
-        {!isMobile && (
-          <DetailsPanel C={C} status={status} rows={detailRows}
-            cover={coverImage ? (
-              <img src={resolveCoverUrl(coverImage)} alt={title || 'Assignment'} style={{ width: '100%', display: 'block', objectFit: 'cover', borderRadius: 10, maxHeight: 160, marginBottom: 12 }} onError={e => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
-            ) : undefined} />
-        )}
-
-        <main style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {isMobile && <DetailsLine C={C} status={status} due={deadline} passMark={passMark} />}
-          <div style={{ borderRadius: 12, background: C.card, padding: isMobile ? 16 : '22px 24px' }}>
-          {title && <h1 style={{ fontSize: isMobile ? 21 : 24, fontWeight: 700, lineHeight: 1.25, color: C.text, margin: '0 0 10px', fontFamily: DISPLAY_FONT }}>{title}</h1>}
-          {(config.introDoc || config.introBody) && (
-            <div style={{ marginBottom: 14 }}>{renderRich(config.introDoc, config.introBody, { color: C.muted })}</div>
-          )}
-
-          {/* Named steps: a number (a tick once done) and the scenario's own title. */}
-          {timelineSteps.length > 0 && (
-            <div role="tablist" aria-label="Assignment scenarios" style={{ width: '100%', overflowX: 'auto', scrollbarWidth: 'thin', paddingBottom: 16, marginBottom: 16, borderBottom: `1px solid ${C.divider}` }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 'max-content' }}>
-                {timelineSteps.map(step => {
-                  const active = activeTab === step.key;
-                  return (
-                    <motion.button key={step.key} type="button" role="tab" aria-selected={active} onClick={() => setActiveTab(step.key)} title={step.title}
-                      whileTap={reduceMotion ? undefined : { scale: .97 }}
-                      style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 8, padding: '7px 12px 7px 8px', border: 'none', borderRadius: 999, cursor: 'pointer', fontSize: 14, fontWeight: 600,
-                        background: active ? scenarioAccentSoft : 'transparent', color: active ? scenarioAccentText : C.muted, boxShadow: active ? 'none' : `inset 0 0 0 1px ${C.divider}` }}>
-                      <span style={{ width: 22, height: 22, borderRadius: '50%', display: 'grid', placeItems: 'center', fontSize: 12, fontWeight: 700,
-                        background: step.done ? doneGreen : active ? scenarioAccent : C.pill, color: step.done || active ? '#ffffff' : C.muted }}>
-                        {step.isResources ? <DownloadSimple weight="bold" style={{ width: 12, height: 12 }} /> : step.done ? <Check weight="bold" style={{ width: 12, height: 12 }} /> : step.num}
-                      </span>
-                      <span>{step.title}</span>
-                    </motion.button>
-                  );
-                })}
-              </div>
+      {view === 'overview' && (
+        <>
+          {onBack && (
+            <div className="mb-4">
+              <button type="button" onClick={onBack} className={btnSmClass} style={btnStyle('sec', C)}>
+                <ArrowLeft weight="bold" className="w-3.5 h-3.5"/> Assignments
+              </button>
             </div>
           )}
-
-          {activeTab === RESOURCES_TAB ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <h2 style={{ fontSize: 19, fontWeight: 700, color: C.text, margin: '0 0 6px', fontFamily: DISPLAY_FONT }}>Resources</h2>
-              {resources.map(r => (
-                <a key={r.id} href={r.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, background: C.card, border: `1px solid ${C.divider}`, textDecoration: 'none' }}>
-                  <IconTile C={C} icon={r.resource_type === 'file' ? <FileText weight="duotone" /> : <ArrowSquareOut weight="bold" />} />
-                  <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: C.text }}>{r.name || r.url}</span>
-                  <DownloadSimple weight="bold" style={{ width: 15, height: 15, color: C.faint }} />
-                </a>
-              ))}
+          {renderOverview()}
+        </>
+      )}
+      {/* Hidden, not removed: the opened tasks keep their state while the learner reads the overview. */}
+      {!graded && (view === 'work' || visited.length > 0) && <div hidden={view !== 'work'}>{renderWork()}</div>}
+      {view === 'done' && (
+        <main style={{ minHeight: '70vh', display: 'grid', placeItems: 'center' }}>
+          <section style={{ width: '100%', maxWidth: 480, padding: 36, borderRadius: 12, textAlign: 'center', background: C.card }}>
+            <span style={{ width: 64, height: 64, margin: '0 auto 18px', borderRadius: '50%', display: 'grid', placeItems: 'center', background: doneGreen, color: '#ffffff' }}><Check weight="bold" style={{ width: 32, height: 32 }} /></span>
+            <h1 data-step-heading tabIndex={-1} style={{ fontSize: 24, lineHeight: '32px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>Assignment submitted</h1>
+            <p style={{ margin: '10px 0 0', fontSize: 15, color: C.muted }}>Your instructor will review your work. You can edit and resubmit until it is graded.</p>
+            <div style={{ display: 'grid', gap: 10, marginTop: 24 }}>
+              {onBack && <button type="button" onClick={onBack} style={primaryBtn()}>Return to assignments</button>}
+              <button type="button" onClick={() => show('overview')} style={ghostBtn}>View submission</button>
             </div>
-          ) : activeScenario ? (
-            <div>
-              <p style={{ margin: 0, fontSize: 12.5, color: C.faint }}>Scenario {Math.max(1, config.scenarios.findIndex(s => s.id === activeScenario.id) + 1)} of {scenarioCount}</p>
-              <h2 style={{ fontSize: 19, fontWeight: 700, color: C.text, margin: '2px 0 4px', fontFamily: DISPLAY_FONT }}>{activeScenario.title || 'Scenario'}</h2>
-              {renderScenarioBody(activeScenario)}
-            </div>
-          ) : (
-            <p style={{ fontSize: 13, color: C.faint }}>No scenarios yet.</p>
-          )}
-          </div>
-
-          {/* Submit */}
-          {!locked && (
-            <div>
-              {submitError && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, fontSize: 13, color: '#ef4444' }}>
-                  <WarningCircle weight="duotone" style={{ width: 15, height: 15 }} /> {submitError}
-                </div>
-              )}
-              {previewMode ? (
-                <p style={{ fontSize: 13, color: C.faint }}>Preview - submissions are disabled.</p>
-              ) : !canSubmit ? (
-                <p style={{ fontSize: 13, textAlign: 'center', padding: '10px 14px', borderRadius: 10, background: C.card, color: C.muted }}>
-                  {disabledReason || 'Your group leader will submit this for the group.'}
-                </p>
-              ) : (
-                <>
-                  {submitted && !justSubmitted && (
-                    <p style={{ fontSize: 12.5, marginBottom: 10, padding: '8px 12px', borderRadius: 8, background: C.card, color: C.muted }}>Submitted - you can still edit and resubmit until it is graded.</p>
-                  )}
-                  {justSubmitted ? (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderRadius: 12, background: C.card, boxShadow: 'inset 0 0 0 1px rgba(22,163,74,0.28)' }}>
-                      <Check weight="bold" style={{ width: 18, height: 18, color: doneGreen }} />
-                      <span style={{ fontSize: 14, fontWeight: 600, color: doneGreen }}>Submitted for review.</span>
-                    </div>
-                  ) : (
-                    <>
-                      {isLastStep && confirmIncomplete && unansweredCount > 0 && (
-                        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 12, padding: '10px 12px', borderRadius: 10, background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.3)' }}>
-                          <WarningCircle weight="duotone" style={{ width: 16, height: 16, color: '#f59e0b', flexShrink: 0, marginTop: 1 }} />
-                          <span style={{ fontSize: 13, color: C.text }}>{unansweredCount} of {flat.length} {unansweredCount === 1 ? 'task is' : 'tasks are'} not answered. Go back and complete {unansweredCount === 1 ? 'it' : 'them'}, or submit anyway.</span>
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', flexDirection: isMobile ? 'column' : 'row', justifyContent: isMobile ? 'stretch' : 'flex-end', alignItems: isMobile ? 'stretch' : 'center' }}>
-                        {onSaveDraft && !submitted && !alreadyFinal && (
-                          <button type="button" onClick={handleSaveDraft} disabled={savingDraft || submitting || anyUploading}
-                            style={ghostBtn(savingDraft || submitting || anyUploading)}>
-                            {savingDraft ? <CircleNotch weight="bold" style={{ width: 16, height: 16 }} className="animate-spin" /> : null}
-                            {savingDraft ? 'Saving...' : draftSaved ? 'Saved' : 'Save and continue'}
-                          </button>
-                        )}
-                        {!isLastStep ? (
-                          <button type="button" onClick={goNext} style={primaryBtn(false)}>
-                            {activeScenario && currentStepIndex < timelineSteps.length - 1 && !timelineSteps[currentStepIndex + 1]?.isResources ? 'Next scenario' : 'Next'}
-                          </button>
-                        ) : (
-                          <button type="button"
-                            onClick={() => { if (unansweredCount > 0 && !confirmIncomplete) { setConfirmIncomplete(true); return; } handleSubmit(); }}
-                            disabled={submitting || anyUploading}
-                            style={primaryBtn(submitting || anyUploading)}>
-                            {submitting ? <CircleNotch weight="bold" style={{ width: 16, height: 16 }} className="animate-spin" /> : null}
-                            {submitting ? 'Submitting...' : (confirmIncomplete && unansweredCount > 0) ? 'Submit anyway' : submitted ? 'Resubmit for review' : 'Submit for review'}
-                          </button>
-                        )}
-                      </div>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+          </section>
         </main>
-      </div>
+      )}
+
+      {panel === 'tasks' && <SidePanel C={C} label="All tasks" onClose={() => setPanel(null)}>{taskList}</SidePanel>}
+      {panel === 'brief' && active && (
+        <SidePanel C={C} label={scenarioName(config.scenarios.indexOf(active.scenario))} onClose={() => setPanel(null)}>
+          <div style={{ display: 'grid', gap: 26, padding: '0 10px' }}>{renderRich(active.scenario.doc, active.scenario.description, { color: C.muted })}{resourceList}</div>
+        </SidePanel>
+      )}
+      {panel === 'confirm' && (
+        <SidePanel C={C} centered label="Submit with unanswered tasks?" onClose={() => setPanel(null)}>
+          <p style={{ margin: '0 10px', fontSize: 15, color: C.muted }}>Unanswered tasks are submitted blank. You can edit and resubmit until your work is graded.</p>
+          <div style={{ display: 'grid', gap: 10, margin: '20px 10px 6px' }}>
+            <button type="button" onClick={() => setPanel(null)} style={primaryBtn()}>Return to review</button>
+            <button type="button" onClick={() => void handleSubmit()} style={ghostBtn}>Submit anyway</button>
+          </div>
+        </SidePanel>
+      )}
     </div>
+  );
+}
+
+/** A dialog from the side of the page, or in its centre. Escape and the backdrop close it. */
+function SidePanel({ label, centered, onClose, children, C }: { label: string; centered?: boolean; onClose: () => void; children: ReactNode; C: ReturnType<typeof useC> }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return (
+    <dialog ref={ref} aria-label={label} onClose={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+      style={{ margin: centered ? 'auto' : '0 0 0 auto', width: centered ? 'min(420px, calc(100vw - 32px))' : 'min(440px, 100vw)', maxWidth: 'none', height: centered ? 'fit-content' : '100dvh', maxHeight: '100dvh', padding: 0, border: 'none', borderRadius: centered ? 12 : 0, background: C.card, color: C.text }}>
+      <div style={{ padding: '16px 14px 24px' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 10 }}>
+          <h2 style={{ fontSize: 19, lineHeight: '27px', fontWeight: 700, margin: 0, padding: '6px 10px', fontFamily: DISPLAY_FONT }}>{label}</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="sa-item" style={{ width: 40, height: 40, display: 'grid', placeItems: 'center', border: 'none', borderRadius: 10, color: C.muted, cursor: 'pointer', flexShrink: 0 }}><X weight="bold" style={{ width: 18, height: 18 }} /></button>
+        </div>
+        {children}
+      </div>
+    </dialog>
   );
 }
