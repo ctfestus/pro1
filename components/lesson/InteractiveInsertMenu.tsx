@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Editor } from '@tiptap/react';
-import { BracketsCurly, CaretDown, ChartBar, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, CursorClick, GridFour, HandTap, Info, Layout, ListChecks, MagnifyingGlass, Question, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
+import { BracketsCurly, CaretDown, ChartBar, CaretUpDown, ChatTeardropText, ClockCounterClockwise, Cube, CursorClick, GridFour, HandTap, Info, Layout, ListChecks, MagnifyingGlass, Question, Scroll, Slideshow, SquaresFour, Stack, TerminalWindow, MicrosoftExcelLogo, type Icon as PhosphorIcon } from '@phosphor-icons/react';
 import { EXCEL_SHEET_STARTER } from '@/components/lesson/nodes/ExcelSheet';
 import { LESSON_CHART_STARTER } from '@/components/lesson/nodes/LessonChart';
 import { insertStepCards } from '@/lib/lesson-step-cards';
@@ -32,6 +32,7 @@ const ITEMS: InsertItem[] = [
   { id: 'callout', label: 'Callout', description: 'Highlight a note, tip, warning, or insight.', category: 'Engage', Icon: Info, content: { type: 'callout', attrs: { variant: 'note' }, content: [{ type: 'paragraph' }] } },
   { id: 'flip-cards', label: 'Flip cards', description: 'Create tap-to-reveal terms and answers.', category: 'Engage', Icon: Stack, content: { type: 'flipCardDeck', content: [{ type: 'flipCard', attrs: { front: '', back: '' } }, { type: 'flipCard', attrs: { front: '', back: '' } }] } },
   { id: 'chart', label: 'Chart', description: 'Show one chart, or two side by side, to teach a chart design choice.', category: 'Engage', Icon: ChartBar, content: LESSON_CHART_STARTER },
+  { id: 'scroll-story', label: 'Scroll story', description: 'Tell a story that moves as learners scroll: topics, charts and notes one at a time.', category: 'Engage', Icon: Scroll, content: { type: 'scrollStory' } },
   { id: 'prompt', label: 'AI prompt', description: 'Let learners copy or launch a prepared prompt.', category: 'Engage', Icon: ChatTeardropText, content: { type: 'promptBlock', attrs: { title: 'Try this prompt', prompt: '', showChatGpt: true, showClaude: true } } },
   { id: 'button', label: 'Button', description: 'Send learners to a link with one click.', category: 'Engage', Icon: CursorClick, content: { type: 'linkButton' } },
   { id: 'knowledge-check', label: 'Knowledge check', description: 'Add ungraded practice: multiple choice, fill in, or a written response.', category: 'Practice', Icon: Question, content: { type: 'knowledgeCheck', attrs: { question: '', format: 'choice', options: ['', ''], correctIndex: 0, explanation: '' } } },
