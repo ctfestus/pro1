@@ -25,7 +25,7 @@ const KINDS = [
 ] as const;
 
 /** Where the button goes: a page, with what it says while that page opens, or something it starts. */
-export type OfferAction = { href: string; opening?: string } | { onClick: () => void };
+export type OfferAction = { href: string; opening?: string } | { onClick: () => void; disabled?: boolean };
 
 export interface Offer {
   ribbon?: string;
@@ -42,10 +42,10 @@ function LinkLabel({ label, opening }: { label: string; opening?: string }) {
 export function OfferButton({ action, label, id }: { action: OfferAction; label: string; id?: string }) {
   return 'href' in action
     ? <Link id={id} href={action.href} className="dp-cta"><LinkLabel label={label} opening={action.opening} /></Link>
-    : <button id={id} type="button" onClick={action.onClick} className="dp-cta">{label}</button>;
+    : <button id={id} type="button" onClick={action.onClick} disabled={action.disabled} className="dp-cta">{label}</button>;
 }
 
-function Ticks({ lines }: { lines: string[] }) {
+export function Ticks({ lines }: { lines: string[] }) {
   return (
     <ul className="dp-ticks">
       {lines.map(line => <li key={line}><CheckCircle weight="fill" size={20} color="#16A34A" style={{ flex: 'none' }} />{line}</li>)}
@@ -158,7 +158,7 @@ export function itemOffer({ kind, itemId, locked, unlock, paystackEnabled, signe
         </div>
         <OfferButton id="enroll" action={action} label={label} />
         {extra}
-        <Ticks lines={includes} />
+        {includes.length > 0 && <Ticks lines={includes} />}
       </>
     ),
   });

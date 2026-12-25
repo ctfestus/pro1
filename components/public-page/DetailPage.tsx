@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The frame of a public course, learning path or virtual experience page: the site's own header
+ * The frame of a public course, learning path, virtual experience or certification page: the site's own header
  * and footer, the coloured header with the title, the offer card beside it, the section tabs, and
  * a bar that repeats the offer once its button has scrolled away. Each page supplies its facts,
  * its offer (components/public-page/offer) and its sections (components/public-page/sections).
@@ -34,7 +34,7 @@ export interface PageSection {
   content: ReactNode;
 }
 
-export function DetailPage({ dark, sitePrimary, font, chrome, programmes, crumb, title, lead, line, facts, cover, video, CoverIcon, offer, shareText, sections, more, children }: {
+export function DetailPage({ dark, sitePrimary, font, chrome, programmes, crumb, title, lead, line, facts, cover, video, CoverIcon, card, offer, shareText, sections, more, children }: {
   dark: boolean;
   /** Site Settings primary colour. */
   sitePrimary: string;
@@ -52,6 +52,8 @@ export function DetailPage({ dark, sitePrimary, font, chrome, programmes, crumb,
   video?: CoverVideo | null;
   /** Drawn in the card when there is no cover image. */
   CoverIcon: Icon;
+  /** Takes the icon's place when there is no cover, such as a certification's credential. */
+  card?: ReactNode;
   offer: Offer;
   shareText: string;
   sections: (PageSection | null | false | undefined)[];
@@ -93,7 +95,7 @@ export function DetailPage({ dark, sitePrimary, font, chrome, programmes, crumb,
                 <div className="dp-cover">
                   {video
                     ? <CoverVideoPlayer video={video} poster={cover} floatOnScroll embedded />
-                    : cover ? <img src={cover} alt="" /> : <div className="dp-nocover"><CoverIcon size={56} /></div>}
+                    : cover ? <img src={cover} alt="" /> : card ?? <div className="dp-nocover"><CoverIcon size={56} /></div>}
                   {offer.ribbon && <span className="dp-ribbon">{offer.ribbon}</span>}
                 </div>
                 <div className="dp-offer">

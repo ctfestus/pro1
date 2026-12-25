@@ -19,8 +19,9 @@ import { python } from '@codemirror/lang-python';
 import { HighlightStyle, syntaxHighlighting, bracketMatching } from '@codemirror/language';
 import { tags as t } from '@lezer/highlight';
 
+// Keywords take the weight of the surface around them: an exam sets --cm-keyword-weight to bold.
 const lightHighlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: '#cf222e' },
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: '#cf222e', fontWeight: 'var(--cm-keyword-weight, inherit)' },
   { tag: [t.string, t.special(t.string), t.regexp], color: '#0a3069' },
   { tag: [t.number, t.bool, t.null], color: '#0550ae' },
   { tag: [t.comment, t.lineComment, t.blockComment], color: '#6e7781', fontStyle: 'italic' },
@@ -31,7 +32,7 @@ const lightHighlight = HighlightStyle.define([
 ]);
 
 const darkHighlight = HighlightStyle.define([
-  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: '#ff7b72' },
+  { tag: [t.keyword, t.controlKeyword, t.operatorKeyword, t.modifier], color: '#ff7b72', fontWeight: 'var(--cm-keyword-weight, inherit)' },
   { tag: [t.string, t.special(t.string), t.regexp], color: '#a5d6ff' },
   { tag: [t.number, t.bool, t.null], color: '#79c0ff' },
   { tag: [t.comment, t.lineComment, t.blockComment], color: '#8b949e', fontStyle: 'italic' },

@@ -18,7 +18,12 @@ import dynamic from 'next/dynamic';
 // while it checks progress, rather than a blank page. (Options must stay inline object literals.)
 const CourseTaker = dynamic(() => import('@/components/CourseTaker').then((m) => m.CourseTaker), { ssr: false, loading: () => <PlayerLoading /> });
 const VirtualExperienceTaker = dynamic(() => import('@/components/VirtualExperienceTaker'), { ssr: false, loading: () => <PlayerLoading /> });
-const CertificationTaker = dynamic(() => import('@/components/CertificationTaker'), { ssr: false, loading: () => <DetailSkeleton /> });
+const CertificationTaker = dynamic(() => import('@/components/CertificationTaker'), { ssr: false, loading: () => <CertificationLoading /> });
+
+/** The certification page before its code arrives, in the site's own primary colour. */
+function CertificationLoading() {
+  return <DetailPageSkeleton sitePrimary={useTenant().primaryColor} />;
+}
 
 function PlayerLoading() {
   return (
@@ -46,19 +51,16 @@ import { StudentModeBanner } from '@/components/student/StudentModeBanner';
 import { pathCoreOnly } from '@/components/student/courses-paths';
 import { publicGuide } from '@/components/ve/guide';
 import { MoreLikeThis } from './MoreLikeThis';
-import { DetailSkeleton } from '@/components/DetailSkeleton';
 import { SOCIAL_LOGOS } from '@/components/social-logos';
 import { DetailPage, type PageChrome } from '@/components/public-page/DetailPage';
 import { DetailPageSkeleton } from '@/components/public-page/DetailPageSkeleton';
 import { itemOffer } from '@/components/public-page/offer';
 import { useToolNames } from '@/lib/use-tool-icons';
 import { Audience, Instructor, Manager, Outcomes, Outline, PathSteps, Skills, ToolsAndTopics, type PathStep } from '@/components/public-page/sections';
-import { CertificationPriceCard } from './CertificationPriceCard';
 import type { ProgrammeItem } from '@/lib/get-landing-page-data';
 import type { StoreInstructor } from '@/lib/books/store';
 import { clearStudentMode, getStudentMode, installStudentModeFetchBridge, type StudentModeContext } from '@/lib/student-mode-client';
 import { useC } from '@/lib/theme';
-import { enrollLabel, leadOffer, pricingHrefFor } from '@/lib/unlock-pricing';
 import { signInHref } from '@/lib/auth-redirect';
 import { toPlainText, looksLikeHtml } from '@/lib/plain-text';
 import { PromoCard } from '@/components/PromoCard';
@@ -960,8 +962,7 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
       }
   };
 
-  if (loading && catalogueType === 'certification') return <DetailSkeleton />;
-  if (loading && (catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path')) {
+  if (loading && (catalogueType === 'certification' || catalogueType === 'course' || catalogueType === 'virtual_experience' || catalogueType === 'learning_path')) {
     return <DetailPageSkeleton sitePrimary={sitePrimary} />;
   }
   if (loading) {
@@ -1073,30 +1074,22 @@ function PublicFormPageView({ promotions = [], publicEventPath = null, paystackE
     const certSignedOut = !certAuth && signedOut;
     // Only wait when a session is actually still resolving: a signed-out visitor has none coming.
     if (!certAuth && !certNoAccess && !certSignedOut) {
-      return <><StudentModeBanner context={studentMode} fixed /><DetailSkeleton /></>;
+      return <><StudentModeBanner context={studentMode} fixed /><DetailPageSkeleton sitePrimary={sitePrimary} /></>;
     }
     return (
       <><StudentModeBanner context={studentMode} fixed />
+      <style>{googleFontImport}</style>
       <CertificationTaker
         certificationId={form.id}
-        slug={form.slug}
         config={config}
-        studentName={certAuth?.name ?? ''}
-        studentEmail={certAuth?.email ?? ''}
         sessionToken={certAuth?.token || undefined}
         isDark={dark}
-        accentColor={accentColor}
-        logoUrl={logoUrl}
-        logoDarkUrl={logoDarkUrl}
-        locked={certNoAccess || certSignedOut}
-        unlockLabel={certNoAccess ? enrollLabel(form.unlock) : 'Sign in to start'}
-        unlockHref={certNoAccess ? pricingHrefFor(form.id, 'certification') : backHere}
         onExit={() => { window.location.href = certAuth ? '/student' : '/'; }}
-        priceCard={certNoAccess && leadOffer(form.unlock)
-          ? <CertificationPriceCard itemId={form.id} unlock={form.unlock} paystackEnabled={paystackEnabled} dark={dark} />
-          : undefined}
-        more={<MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes}
-          palette={dark ? { text: '#f0f0f0', muted: '#8f8f8f', tile: '#242424', card: '#1e1e1e', dark: true, accent: accentColor } : { text: '#111111', muted: '#666666', tile: '#F6F8FB', card: '#ffffff', dark: false, accent: accentColor }} />}
+        page={{
+          chrome, sitePrimary, font: fontFace, programmes, noAccess: certNoAccess, signedOut: certSignedOut,
+          unlock: form.unlock, paystackEnabled, signInHref: backHere, signupOpen: publicSignupEnabled,
+          more: <MoreLikeThis kind="certification" currentId={form.id} category={config.certType === 'career' ? 'Career' : 'Technology'} programmes={programmes} palette={cardPalette(dark)} />,
+        }}
       />
       {/* Only while the overview is all there is: a signed-in candidate with access may be mid-exam. */}
       {(certNoAccess || certSignedOut) && <DiscountScrollPopup paystackEnabled={paystackEnabled} promotion={promotionForItem(promotions, certNoAccess, form.unlock)} />}

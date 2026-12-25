@@ -41,6 +41,8 @@ interface ChartQuestionProps {
   onChange: (answer: string) => void;
   /** True once the answer is checked: right and wrong show, and changes stop. */
   checked: boolean;
+  /** A taller chart where there is room beside or under it, as in an exam. */
+  tall?: boolean;
 }
 
 const SWITCH_HELP: Record<ChartSwitch, string> = {
@@ -48,19 +50,19 @@ const SWITCH_HELP: Record<ChartSwitch, string> = {
 };
 
 /** The fix question's chart with the settings (JSON) that are showing. */
-function FixPlot({ q, isDark, settings }: { q: CourseQuestion; isDark: boolean; settings: string }) {
+function FixPlot({ q, isDark, settings, tall }: { q: CourseQuestion; isDark: boolean; settings: string; tall?: boolean }) {
   const [lit, setLit] = useState<string | null>(null);
   const chart = useMemo((): ChartSpec => ({ ...q.chart, ...JSON.parse(settings) }), [q.chart, settings]);
   const plot = useMemo(() => questionPlot(chart, chart.data ?? [], q, isDark), [chart, q, isDark]);
   return (
     <>
       <SeriesLegend plot={plot} />
-      <Plot spec={plot} dark={isDark} height={300} lit={lit} onLit={setLit} label={`${q.chartTitle ? `${q.chartTitle}. ` : ''}${chartSummary(chart, chart.data ?? [], q.chartUnit, false, q.chartSeries)}`} />
+      <Plot spec={plot} dark={isDark} height={tall ? 360 : 300} lit={lit} onLit={setLit} label={`${q.chartTitle ? `${q.chartTitle}. ` : ''}${chartSummary(chart, chart.data ?? [], q.chartUnit, false, q.chartSeries)}`} />
     </>
   );
 }
 
-export function ChartFixQuestion({ q, isDark, value, onChange, checked }: ChartQuestionProps) {
+export function ChartFixQuestion({ q, isDark, value, onChange, checked, tall }: ChartQuestionProps) {
   const [picked, setView] = useState<'original' | 'mine' | 'fixed'>('mine');
   // Checking an answer shows the learner's own chart first.
   const [wasChecked, setWasChecked] = useState(checked);
@@ -85,7 +87,7 @@ export function ChartFixQuestion({ q, isDark, value, onChange, checked }: ChartQ
             {!checked && <button type="button" className="cx-ib cx-tx" disabled={!changed} onClick={() => { setView('mine'); onChange(''); }}><ArrowCounterClockwise size={16} weight="bold" aria-hidden="true" /> Reset</button>}
           </div>
           <Heading q={q} />
-          <FixPlot q={q} isDark={isDark} settings={shownKey} />
+          <FixPlot q={q} isDark={isDark} settings={shownKey} tall={tall} />
         </div>
         <div className="cx-fx-p">
           <p className="cx-lb">Chart type{marked && rules.types.length > 0 && <Mark ok={ok.type} />}</p>
@@ -108,17 +110,20 @@ export function ChartFixQuestion({ q, isDark, value, onChange, checked }: ChartQ
   );
 }
 
-export function ChartFindQuestion({ q, isDark, value, onChange, checked }: ChartQuestionProps) {
+export function ChartFindQuestion({ q, isDark, value, onChange, checked, tall, pickColor }: ChartQuestionProps & {
+  /** Exams fill the picked mark with this colour rather than outlining it and fading the rest. */
+  pickColor?: string;
+}) {
   const [lit, setLit] = useState<string | null>(null);
   const chart: ChartSpec = useMemo(() => q.chart ?? { type: 'column' }, [q.chart]), many = !!q.multiSelect;
   const plot = useMemo(() => questionPlot(chart, chart.data ?? [], q, isDark), [chart, q, isDark]);
   const picked = useMemo(() => splitLabels(value), [value]), right = useMemo(() => splitLabels(q.correctAnswer), [q.correctAnswer]);
-  const state = useMemo(() => (picked.length === 0 ? undefined : (l: string) => {
+  const state = useMemo(() => (picked.length === 0 || pickColor ? undefined : (l: string) => {
     const mine = picked.includes(l);
     if (!checked) return mine ? { tone: 'pick' as const } : undefined;
     if (right.includes(l)) return { tone: 'right' as const, tag: mine ? 'Correct' : many ? 'Missed' : 'Right answer' };
     return mine ? { tone: 'wrong' as const, tag: many ? 'Not this one' : 'Your answer' } : undefined;
-  }), [picked, right, checked, many]);
+  }), [picked, right, checked, many, pickColor]);
   const pick = (l: string) => { if (!checked) onChange((many ? (picked.includes(l) ? picked.filter(x => x !== l) : [...picked, l]) : [l]).join('|||')); };
 
   return (
@@ -134,7 +139,7 @@ export function ChartFindQuestion({ q, isDark, value, onChange, checked }: Chart
         </div>
         <SeriesLegend plot={plot} />
         {/* A tagged mark says enough: its tooltip would sit on the tag. */}
-        <Plot spec={plot} dark={isDark} height={310} lit={lit} onLit={setLit} onPick={pick} state={state} tips={!q.chartHideValues && !(checked && !!lit && !!state?.(lit))}
+        <Plot spec={plot} dark={isDark} height={tall ? 370 : 310} lit={lit} onLit={setLit} onPick={pick} state={state} fill={pickColor ? l => (picked.includes(l) ? pickColor : undefined) : undefined} tips={!q.chartHideValues && !(checked && !!lit && !!state?.(lit))}
           label={`${q.chartTitle ? `${q.chartTitle}. ` : ''}${chartSummary(chart, chart.data ?? [], q.chartUnit, q.chartHideValues, q.chartSeries)}. Use the arrow keys to move and Enter to pick.`} />
       </div>
     </ChartScope>
