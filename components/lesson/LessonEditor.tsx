@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useEditor, EditorContent, type Editor } from '@tiptap/react';
 import { generateHTML, type JSONContent } from '@tiptap/core';
+import { Selection } from '@tiptap/pm/state';
 import Placeholder from '@tiptap/extension-placeholder';
 import { BookBookmark, Code, DeviceMobile, DeviceTablet, Eye, FileCode, ImageSquare, LinkSimple, ListBullets, ListNumbers, Monitor, Paperclip, PencilSimple, Quotes, Shapes, Table, TextB, TextHThree, TextHTwo, TextItalic, TextStrikethrough, TextUnderline, Waveform } from '@phosphor-icons/react';
 import { useTheme } from '@/components/ThemeProvider';
@@ -33,6 +34,7 @@ import { AttachmentPicker } from '@/components/AttachmentPicker';
 import { InteractiveInsertMenu } from '@/components/lesson/InteractiveInsertMenu';
 import { suggestLessonIcons } from '@/lib/lesson-auto-icons';
 import { NodeTextInput } from '@/components/lesson/nodes/NodeTextInput';
+import { LessonRenderer } from '@/components/lesson/LessonRenderer';
 import { sanitizeRichText } from '@/lib/sanitize';
 import { collectRunnableSetup, inlineGlossaryDefinitions, sameContent, type LessonDoc } from '@/lib/lesson-doc';
 
@@ -94,6 +96,12 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
     extensions: [...lessonExtensions, Placeholder.configure({ placeholder })],
     content: (doc ?? bodyFallback ?? '') as Record<string, unknown> | string,
     immediatelyRender: false, // required under Next SSR
+    // A lesson that opens with a block (a chart, a picture) starts with that block selected, and the
+    // author's first click in the text then lands in the wrong place. Start in the first text instead.
+    onCreate: ({ editor }) => {
+      const text = Selection.findFrom(editor.state.doc.resolve(0), 1, true);
+      if (text) editor.view.dispatch(editor.state.tr.setSelection(text));
+    },
     onUpdate: ({ editor }) => {
       skipNextSync.current = true;
       // Canonical doc keeps the glossary marks; the lossy body fallback would drop the
@@ -165,11 +173,6 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
       },
     });
   }, [editor]);
-
-  useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(!previewMode, false);
-  }, [editor, previewMode]);
 
   // Glossary term: preserve the selected range while the compact details panel is
   // open, then restore that range before applying or removing the mark.
@@ -397,7 +400,9 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
           style={lessonAccent ? ({ '--lesson-accent-base': lessonAccent } as React.CSSProperties) : undefined}
         >
           <LessonRuntimeProvider setupSql={sharedSetupSql} setupPython={sharedSetupPython} dark={dark}>
-            <EditorContent editor={editor} />
+            {/* Preview is the learner's own view. The editor stays mounted, so its undo history is kept. */}
+            <div hidden={previewMode}><EditorContent editor={editor} /></div>
+            {previewMode && <LessonRenderer doc={editor.getJSON() as LessonDoc} isDark={dark} accentColor={lessonAccent} />}
           </LessonRuntimeProvider>
         </div>
       </div>

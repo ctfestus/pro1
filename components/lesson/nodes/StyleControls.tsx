@@ -5,7 +5,7 @@
 // reflects the resulting attrs. Free color picking is intentional here -- authors
 // style their own lesson content (the editor chrome itself stays on-brand).
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowCounterClockwise, DotsThree, DotsThreeVertical } from '@phosphor-icons/react';
 import { useTheme } from '@/components/ThemeProvider';
@@ -136,7 +136,8 @@ export function StyleMenu({ children, width = 240, triggerLabel, accentColor, tr
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Under the trigger, right-aligned to it and kept on screen. False once the trigger is out of
+  // Under the trigger, or above it when the panel would run off the bottom of the window (a block at
+  // the end of a lesson). Right-aligned to it and kept on screen. False once the trigger is out of
   // view: off the window, or scrolled out of a scrolling box it sits in (the editor's body).
   const place = useCallback((): boolean => {
     const el = triggerRef.current;
@@ -148,7 +149,10 @@ export function StyleMenu({ children, width = 240, triggerLabel, accentColor, tr
       if (r.bottom < b.top || r.top > b.bottom) return false;
     }
     const panelWidth = Math.min(width, window.innerWidth - 16);
-    setPos({ top: r.bottom + 6, left: Math.max(8, Math.min(r.right - panelWidth, window.innerWidth - panelWidth - 8)) });
+    const panelHeight = panelRef.current?.offsetHeight ?? 0;
+    const above = r.top - 6 - panelHeight;
+    const top = r.bottom + 6 + panelHeight > window.innerHeight && above >= 8 ? above : r.bottom + 6;
+    setPos({ top, left: Math.max(8, Math.min(r.right - panelWidth, window.innerWidth - panelWidth - 8)) });
     return true;
   }, [width]);
 
@@ -159,6 +163,10 @@ export function StyleMenu({ children, width = 240, triggerLabel, accentColor, tr
     place();
     setOpen(true);
   };
+
+  // Once the panel is drawn its height is known, so place it again before it is seen.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useLayoutEffect(() => { if (open) place(); }, [open, place]);
 
   useEffect(() => {
     if (!open) return;
