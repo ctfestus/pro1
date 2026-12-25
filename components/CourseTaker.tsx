@@ -38,7 +38,7 @@ import { lessonPlainText } from '@/lib/lesson-doc';
 import { LessonMedia } from '@/components/course/LessonMedia';
 import { LessonTutorPanel, TutorSignalMark } from '@/components/lesson/LessonTutorPanel';
 import { supabase } from '@/lib/supabase';
-import { postWithFreshSession } from '@/lib/fresh-session-fetch';
+import { SignInError, fetchWithFreshSession, postWithFreshSession, requestFailureMessage } from '@/lib/fresh-session-fetch';
 import { supabaseSession } from '@/lib/fresh-session-supabase';
 import { getFontById, loadGoogleFont } from '@/lib/fonts';
 import { ScoreGauge } from '@/components/ScoreGauge';
@@ -1066,10 +1066,7 @@ export function CourseTaker({
     if (reviewMode) return null;
     const scorePct = totalQuestions > 0 ? Math.round((Math.min(finalScore, totalQuestions) / totalQuestions) * 100) : 100;
     const passed   = totalQuestions === 0 ? true : scorePct >= passmark;
-    const { data: { session } } = await supabase.auth.getSession();
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (session?.access_token) headers['Authorization'] = `Bearer ${session.access_token}`;
-    const body = JSON.stringify({
+    const body = {
       action:                 'complete-attempt',
       course_id:              formId,
       score:                  scorePct,
@@ -1077,13 +1074,13 @@ export function CourseTaker({
       points:                 totalPoints,
       current_question_index: totalQuestions,
       final_answers:          answersRef.current,
-    });
+    };
 
     let lastErr: unknown;
     for (let attempt = 0; attempt < 3; attempt++) {
       if (attempt > 0) await new Promise(r => setTimeout(r, 1500 * attempt));
       try {
-        const res = await fetch('/api/course', { method: 'POST', headers, body });
+        const res = await fetchWithFreshSession('/api/course', body, freshSession);
         if (res.ok) {
           const json = await res.json().catch(() => ({}));
           return {
@@ -1102,12 +1099,12 @@ export function CourseTaker({
         }
         lastErr = new Error(`complete-attempt failed: ${res.status}`);
       } catch (err) {
-        if (err instanceof ShareRequiredError) throw err;
+        if (err instanceof ShareRequiredError || err instanceof SignInError) throw err;
         lastErr = err;
       }
     }
     throw lastErr;
-  }, [formId, studentEmail, totalQuestions, passmark, totalPoints, reviewMode]);
+  }, [formId, studentEmail, totalQuestions, passmark, totalPoints, reviewMode, freshSession]);
 
   const finishCourse = useCallback(async (finalScore: number) => {
     setSubmitError('');
@@ -1147,7 +1144,7 @@ export function CourseTaker({
         }
         return;
       }
-      setSubmitError('Could not save your result. Please check your connection and try again.');
+      setSubmitError(requestFailureMessage(err, 'Your result could not be saved.'));
     } finally {
       setSubmitSaving(false);
     }

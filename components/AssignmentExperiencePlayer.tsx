@@ -8,6 +8,8 @@ import { supabase } from '@/lib/supabase';
 import ShortAnswerReviewResult, { savedShortAnswerResult, shortAnswerProgressFields, shortAnswerResultOf, type ShortAnswerFeedback } from '@/components/ShortAnswerReviewResult';
 import type { RubricGrade } from '@/lib/review-gate';
 import { useSessionToken } from '@/lib/use-session-token';
+import { fetchWithFreshSession, requestFailureMessage } from '@/lib/fresh-session-fetch';
+import { supabaseSession } from '@/lib/fresh-session-supabase';
 import AiReviewUpgradePrompt, { AiReviewDailyLimitNotice } from '@/components/AiReviewUpgradePrompt';
 import { useAiReviewEntitlement, refreshAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { AI_REVIEW_UPGRADE_URL } from '@/lib/ai-review-upgrade';
@@ -315,11 +317,9 @@ export default function AssignmentExperiencePlayer({
       setSaving(true);
       setSaveError(null);
       try {
-        const res = await fetch('/api/guided-project-progress', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...await getAuthHeader() },
-          body: JSON.stringify({ formId, userId, progress: prog, currentModuleId: activeModule, currentLessonId: activeLesson, assignmentId: assignmentId || undefined }),
-        });
+        const res = await fetchWithFreshSession('/api/guided-project-progress',
+          { formId, userId, progress: prog, currentModuleId: activeModule, currentLessonId: activeLesson, assignmentId: assignmentId || undefined },
+          supabaseSession(undefined, () => sessionToken));
         if (!res.ok) {
           let message = 'Progress was not saved. Please refresh and try again.';
           try {
@@ -328,6 +328,8 @@ export default function AssignmentExperiencePlayer({
           } catch {}
           setSaveError(message);
         }
+      } catch (err) {
+        setSaveError(requestFailureMessage(err, 'Your progress was not saved.'));
       } finally { setSaving(false); }
     }, 800);
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -473,11 +475,9 @@ export default function AssignmentExperiencePlayer({
     clearTimeout(saveTimeout.current);
     setSaving(true);
     try {
-      const res = await fetch('/api/assignments/complete-ve-assignment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...await getAuthHeader() },
-        body: JSON.stringify({ assignmentId, progress, currentModuleId: activeModule, currentLessonId: activeLesson, groupId: groupId || undefined, participants: participants?.length ? participants : undefined }),
-      });
+      const res = await fetchWithFreshSession('/api/assignments/complete-ve-assignment',
+        { assignmentId, progress, currentModuleId: activeModule, currentLessonId: activeLesson, groupId: groupId || undefined, participants: participants?.length ? participants : undefined },
+        supabaseSession(undefined, () => sessionToken));
       let json: any = {};
       try { json = await res.json(); } catch (_) {}
       if (!res.ok) {
@@ -486,8 +486,8 @@ export default function AssignmentExperiencePlayer({
       }
       setDone(true);
       onComplete(json.submission);
-    } catch (_) {
-      setCompleteError('Failed to submit. Please try again.');
+    } catch (err) {
+      setCompleteError(requestFailureMessage(err, 'Your assignment could not be submitted.'));
     } finally {
       setSaving(false);
     }

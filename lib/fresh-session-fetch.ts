@@ -28,6 +28,14 @@ export class SignInError extends Error {
   }
 }
 
+/** The request itself failed, so the server never answered. Nothing else is a connection problem. */
+export class ConnectionError extends Error {
+  constructor() {
+    super('We could not reach the server. Check your connection and try again.');
+    this.name = 'ConnectionError';
+  }
+}
+
 export interface FreshSessionDeps {
   /** The current access token, refreshing it first if it has expired. */
   getToken: () => Promise<string | null>;
@@ -36,15 +44,46 @@ export interface FreshSessionDeps {
   fetchImpl?: typeof fetch;
 }
 
-function post(fetchImpl: typeof fetch, url: string, body: unknown, token: string | null) {
-  return fetchImpl(url, {
+async function post(fetchImpl: typeof fetch, url: string, body: unknown, token: string | null) {
+  const init: RequestInit = {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: JSON.stringify(body),
-  });
+  };
+  try {
+    return await fetchImpl(url, init);
+  } catch {
+    throw new ConnectionError();
+  }
+}
+
+/**
+ * POST JSON with a fresh session, renewing the sign-in and sending again after one 401. Returns the
+ * response whatever else the server said, and throws a SignInError when the learner has to sign in.
+ */
+export async function fetchWithFreshSession(url: string, body: unknown, deps: FreshSessionDeps): Promise<Response> {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const token = await deps.getToken().catch(() => null);
+  const res = await post(fetchImpl, url, body, token);
+  if (res.status !== 401) return res;
+  const renewed = await deps.refreshToken().catch(() => null);
+  if (!renewed) throw new SignInError(token ? SESSION_EXPIRED_MESSAGE : SIGN_IN_REQUIRED_MESSAGE);
+  const retried = await post(fetchImpl, url, body, renewed);
+  if (retried.status === 401) throw new SignInError(SESSION_EXPIRED_MESSAGE);
+  return retried;
+}
+
+/**
+ * What to tell a learner when a request failed. `what` is the start of the sentence, such as "Your
+ * answers could not be saved." The connection is blamed only when the request itself failed.
+ */
+export function requestFailureMessage(err: unknown, what: string): string {
+  if (err instanceof SignInError) return `${what} Refresh the page, sign in again and try once more.`;
+  if (err instanceof ConnectionError) return `${what} Check your connection and try again.`;
+  return `${what} Please try again in a moment.`;
 }
 
 /**
@@ -57,15 +96,7 @@ export async function postWithFreshSession<T = any>(
   fallbackError: string,
   deps: FreshSessionDeps,
 ): Promise<T> {
-  const fetchImpl = deps.fetchImpl ?? fetch;
-  const token = await deps.getToken().catch(() => null);
-  let res = await post(fetchImpl, url, body, token);
-  if (res.status === 401) {
-    const renewed = await deps.refreshToken().catch(() => null);
-    if (!renewed) throw new SignInError(token ? SESSION_EXPIRED_MESSAGE : SIGN_IN_REQUIRED_MESSAGE);
-    res = await post(fetchImpl, url, body, renewed);
-    if (res.status === 401) throw new SignInError(SESSION_EXPIRED_MESSAGE);
-  }
+  const res = await fetchWithFreshSession(url, body, deps);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || fallbackError);
   return data as T;

@@ -6,6 +6,8 @@ import { linkedInAddCertUrl } from '@/lib/linkedin-cert-url';
 import { ArrowCounterClockwise, Briefcase, CaretDown, CaretLeft, CaretRight, ChatTeardrop, CheckCircle, Circle, CircleNotch, DownloadSimple, Eye, LinkSimple, Medal, SkipForward, Star, Trophy, X } from '@phosphor-icons/react';
 import { supabase } from '@/lib/supabase';
 import { useSessionToken } from '@/lib/use-session-token';
+import { fetchWithFreshSession, requestFailureMessage } from '@/lib/fresh-session-fetch';
+import { supabaseSession } from '@/lib/fresh-session-supabase';
 import { FreeAccessNotice } from '@/components/FreeAccess';
 import { useAiReviewEntitlement } from '@/lib/use-ai-review-entitlement';
 import { sanitizeRichText } from '@/lib/sanitize';
@@ -91,6 +93,8 @@ export default function VirtualExperienceTaker({
 }: Props) {
   // Kept current, so a session left open does not send an expired token.
   const sessionToken = useSessionToken(initialSessionToken);
+  // For saves: the sign-in as it is when the save is sent, renewed once if the server refuses it.
+  const freshSession = useMemo(() => supabaseSession(undefined, () => sessionToken), [sessionToken]);
   const authHeader = useMemo(
     () => sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {} as Record<string, string>,
     [sessionToken],
@@ -392,17 +396,13 @@ export default function VirtualExperienceTaker({
       setSaving(true);
       setSaveError(null);
       try {
-        const res = await fetch('/api/guided-project-progress', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...authHeader },
-          body: JSON.stringify({
-            formId, studentEmail, studentName,
-            progress: prog,
-            currentModuleId: modId,
-            currentLessonId: lesId,
-            completedAt: completedAt || null,
-          }),
-        });
+        const res = await fetchWithFreshSession('/api/guided-project-progress', {
+          formId, studentEmail, studentName,
+          progress: prog,
+          currentModuleId: modId,
+          currentLessonId: lesId,
+          completedAt: completedAt || null,
+        }, freshSession);
         if (!res.ok) {
           let message = 'Progress was not saved. Please refresh and try again.';
           try {
@@ -411,11 +411,13 @@ export default function VirtualExperienceTaker({
           } catch {}
           setSaveError(message);
         }
+      } catch (err) {
+        setSaveError(requestFailureMessage(err, 'Your progress was not saved.'));
       } finally {
         setSaving(false);
       }
     }, 800);
-  }, [formId, studentEmail, studentName, authHeader, canPersistProgress]);
+  }, [formId, studentEmail, studentName, freshSession, canPersistProgress]);
 
   const toggleReq = (reqId: string) => {
     setProgress(prev => {
@@ -569,20 +571,17 @@ export default function VirtualExperienceTaker({
     if (!canPersistProgress) { setCompleted(true); return; }
     const now = new Date().toISOString();
     setSaving(true);
+    setSaveError(null);
     try {
-      const res = await fetch('/api/guided-project-progress', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({
-          formId, studentEmail, studentName,
-          progress, currentModuleId: currentModId,
-          currentLessonId: currentLesId, completedAt: now,
-        }),
-      });
+      const res = await fetchWithFreshSession('/api/guided-project-progress', {
+        formId, studentEmail, studentName,
+        progress, currentModuleId: currentModId,
+        currentLessonId: currentLesId, completedAt: now,
+      }, freshSession);
       if (!res.ok) throw new Error(`complete failed: ${res.status}`);
       setCompleted(true);
     } catch (err) {
-      alert('Could not save your completion. Please check your connection and try again.');
+      setSaveError(requestFailureMessage(err, 'Your completion could not be saved.'));
       console.error('[VE complete]', err);
     } finally {
       setSaving(false);
@@ -594,11 +593,8 @@ export default function VirtualExperienceTaker({
     setCertLoading(true);
     setCertError(null);
     try {
-      const res = await fetch('/api/guided-project-progress', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...authHeader },
-        body: JSON.stringify({ action: 'issue-certificate', veId: formId, studentEmail, studentName }),
-      });
+      const res = await fetchWithFreshSession('/api/guided-project-progress',
+        { action: 'issue-certificate', veId: formId, studentEmail, studentName }, freshSession);
       const json = await res.json();
       if (json.certId) {
         setCertId(json.certId);
@@ -614,7 +610,7 @@ export default function VirtualExperienceTaker({
         console.error('[VE cert]', json);
       }
     } catch (err) {
-      setCertError('Network error. Please try again.');
+      setCertError(requestFailureMessage(err, 'Your certificate could not be issued.'));
       console.error('[VE cert]', err);
     } finally {
       setCertLoading(false);
