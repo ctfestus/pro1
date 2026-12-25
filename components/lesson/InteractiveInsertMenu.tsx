@@ -47,7 +47,7 @@ const CATEGORY_META: Record<InsertCategory, { label: string; Icon: typeof Cube }
   Practice: { label: 'Practice & apply', Icon: Question },
 };
 
-export function InteractiveInsertMenu({ editor, dark, accentColor }: { editor: Editor; dark: boolean; accentColor: string }) {
+export function InteractiveInsertMenu({ editor, dark, accentColor, inStory }: { editor: Editor; dark: boolean; accentColor: string; inStory?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [position, setPosition] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
@@ -56,11 +56,11 @@ export function InteractiveInsertMenu({ editor, dark, accentColor }: { editor: E
   const searchRef = useRef<HTMLInputElement>(null);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = query.trim().toLowerCase(), items = inStory ? ITEMS.filter(item => item.id !== 'scroll-story') : ITEMS;
     return needle
-      ? ITEMS.filter((item) => `${item.label} ${item.description} ${item.category}`.toLowerCase().includes(needle))
-      : ITEMS;
-  }, [query]);
+      ? items.filter((item) => `${item.label} ${item.description} ${item.category}`.toLowerCase().includes(needle))
+      : items;
+  }, [query, inStory]);
 
   const grouped = useMemo(() => (['Organize', 'Engage', 'Practice'] as InsertCategory[])
     .map((category) => ({ category, items: filtered.filter((item) => item.category === category) }))

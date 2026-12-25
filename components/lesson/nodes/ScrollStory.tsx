@@ -11,6 +11,7 @@ import { NodeDeleteButton } from '@/components/lesson/nodes/NodeControls';
 import { useLessonRuntime } from '@/components/lesson/LessonRuntimeContext';
 import { ScrollStoryPlayer } from '@/components/lesson/story/ScrollStoryPlayer';
 import { ScrollStoryEditor } from '@/components/lesson/story/ScrollStoryEditor';
+import { lessonPlainText } from '@/lib/lesson-doc';
 import { normalizeScrollStory, scrollStoryText } from '@/lib/scroll-story';
 
 function ScrollStoryView({ node, editor, getPos, updateAttributes }: NodeViewProps) {
@@ -49,7 +50,9 @@ export const ScrollStory = Node.create({
 
   // Fallback HTML for surfaces that only keep sanitized HTML: the words and numbers as text.
   renderHTML({ node, HTMLAttributes }) {
-    return ['div', mergeAttributes(HTMLAttributes, { 'data-scroll-story': '' }), ...(node.attrs.story ? [['pre', scrollStoryText(normalizeScrollStory(node.attrs.story))]] : [])];
+    const d = node.attrs.story ? normalizeScrollStory(node.attrs.story) : null;
+    const elements = d?.topics.filter(t => t.visual === 'elements' && !t.hidden).map(t => lessonPlainText(t.doc)) ?? [];
+    return ['div', mergeAttributes(HTMLAttributes, { 'data-scroll-story': '' }), ...(d ? [['pre', [scrollStoryText(d), ...elements].join('\n')]] : [])];
   },
 
   // The block handles its own events, so the lesson editor never treats a click or a key in its fields as its own.

@@ -4,20 +4,40 @@
 // story in place and can start at any topic.
 
 import './story.css';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, CaretDown, CaretRight, Eye, EyeSlash, ImageSquare, PencilSimple, Play, Plus, Shapes, Trash } from '@phosphor-icons/react';
 import { ImageLibrary } from '@/components/ImageLibrary';
 import { ChartScope, Seg, Switch } from '@/components/charts/parts';
 import { Field, Group, Swatches } from '@/components/charts/editor-parts';
 import { LessonChartEditor } from '@/components/charts/LessonChartEditor';
+import { LessonEditor } from '@/components/lesson/LessonEditorLazy';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { LessonIconPanel } from '@/components/lesson/LessonIconPicker';
 import { StyleMenu } from '@/components/lesson/nodes/StyleControls';
-import { ScrollStoryPlayer } from '@/components/lesson/story/ScrollStoryPlayer';
+import { STAR, ScrollStoryPlayer } from '@/components/lesson/story/ScrollStoryPlayer';
 import { StoryPicture } from '@/components/lesson/story/StoryPicture';
-import { MAX_STORY_NOTES, MAX_TOPICS, STORY_LIMITS as L, TOPIC_COLORS, newTopic, withChart, type ScrollStoryData, type StoryNote, type StorySide, type StoryTopic } from '@/lib/scroll-story';
+import { MAX_STORY_NOTES, MAX_TOPICS, STORY_LIMITS as L, inkOn, isLive, newTask, newTopic, withChart, type ScrollStoryData, type StoryNote, type StorySide, type StoryTask, type StoryTopic } from '@/lib/scroll-story';
+import type { CourseQuestion } from '@/lib/course-schema';
 
-const COLOR_NAMES = ['Blue', 'Green', 'Amber', 'Red', 'Teal', 'Navy'];
+// The course editor's own chart question forms, loaded when an instructor opens one.
+const ChartFixEditor = dynamic(() => import('@/components/create/ChartQuestionEditor').then(m => m.ChartFixEditor), { ssr: false });
+const ChartFindEditor = dynamic(() => import('@/components/create/ChartQuestionEditor').then(m => m.ChartFindEditor), { ssr: false });
+
+
+/** A chart task: what learners do, the chart, and what they read once it is right. */
+function TaskForm({ task, save }: { task: StoryTask; save: (patch: Partial<StoryTask>) => void }) {
+  const Form = task.type === 'chart_find' ? ChartFindEditor : ChartFixEditor;
+  const text = (e: { target: { value: string } }) => e.target.value.replace(/\n/g, ' ').slice(0, L.task);
+  return (
+    <div style={{ marginTop: 12 }}>
+      <Seg label="What learners do" at={task.type === 'chart_find' ? 'chart_find' : 'chart_fix'} set={type => { if (type !== task.type) save(newTask(type)); }} items={[['chart_fix', 'Fix the chart'], ['chart_find', 'Find the answer']]} />
+      <label className="lse-f" style={{ marginTop: 12 }}>What should learners do?<textarea rows={2} value={task.question} onChange={e => save({ question: text(e) })} /></label>
+      <Form key={task.type} q={task as CourseQuestion} onUpdate={save} />
+      <label className="lse-f" style={{ marginTop: 12 }}>What they read when it is right<textarea rows={2} value={task.explanation ?? ''} onChange={e => save({ explanation: text(e) })} /></label>
+    </div>
+  );
+}
 
 type Example = { name: string; about: string; story: ScrollStoryData };
 
@@ -40,6 +60,24 @@ function StartFrom({ choose, dark, deleteButton }: { choose: (s: ScrollStoryData
         )}
       </div>
     </ChartScope>
+  );
+}
+
+/** The button that shows an icon on its color, and the menu to change both. */
+function IconAndColor({ of, label, icon, color, set, dark, star = false }: {
+  of: string; label: string; icon: string; color: string; set: (patch: { icon?: string; color?: string }) => void; dark: boolean; star?: boolean;
+}) {
+  return (
+    <StyleMenu width={340} triggerClassName="lse-ic" triggerTitle={`Icon and color of ${of}`} trigger={icon ? <LessonIcon name={icon} size={22} /> : star ? <svg viewBox="0 0 100 100" width={24} aria-hidden="true"><path d={STAR} stroke="currentColor" strokeWidth="11" /></svg> : <Shapes size={20} aria-hidden="true" />}>
+      {() => (
+        <>
+          <div className={dark ? 'cx cx-dark' : 'cx'} style={{ padding: '4px 4px 12px' }}>
+            <Swatches label={label} at={color} set={c => set({ color: c })} />
+          </div>
+          <LessonIconPanel value={icon} onChange={v => set({ icon: v })} noneLabel={star ? 'Star' : undefined} />
+        </>
+      )}
+    </StyleMenu>
   );
 }
 
@@ -110,7 +148,14 @@ function StoryForm({ d, justChosen, save, dark, deleteButton }: {
 
         {view ? <div className="lse-view" tabIndex={0} aria-label="Learner view"><ScrollStoryPlayer d={d} dark={dark} startAt={view.from} /></div> : (
           <>
-            <label className="lse-f">Opening title<input value={d.title} placeholder="Look inside the total" autoFocus={justChosen} onChange={e => change(() => ({ title: e.target.value.slice(0, L.title) }))} /></label>
+            <div className="lse-f">Opening title
+              <div className="lse-h">
+                <span style={{ '--lse-c': d.color, '--lse-on': inkOn(d.color) } as React.CSSProperties}>
+                  <IconAndColor of="the opening screen" label="Background color" icon={d.icon} color={d.color} set={p => change(() => p)} dark={dark} star />
+                </span>
+                <input aria-label="Opening title" value={d.title} placeholder="Look inside the total" autoFocus={justChosen} onChange={e => change(() => ({ title: e.target.value.slice(0, L.title) }))} />
+              </div>
+            </div>
             <label className="lse-f">Heading above the topics<input value={d.heading} placeholder="Four ways to look at the same sales" onChange={e => change(() => ({ heading: e.target.value.slice(0, L.heading) }))} /></label>
 
             <Group title="Topics">
@@ -121,17 +166,8 @@ function StoryForm({ d, justChosen, save, dark, deleteButton }: {
                 return (
                   <div key={i} className="lse-t" data-off={t.hidden}>
                     <div className="lse-h">
-                      <span style={{ '--lse-c': t.color } as React.CSSProperties}>
-                        <StyleMenu width={340} triggerClassName="lse-ic" triggerTitle={`Icon and color of topic ${i + 1}`} trigger={t.icon ? <LessonIcon name={t.icon} size={22} /> : <Shapes size={20} aria-hidden="true" />}>
-                          {() => (
-                            <>
-                              <div className={dark ? 'cx cx-dark' : 'cx'} style={{ padding: '4px 4px 12px' }}>
-                                <Swatches label="Topic color" at={t.color} set={color => setTopic(i, { color })} choices={TOPIC_COLORS.map((c, k) => ({ value: c, name: COLOR_NAMES[k], paint: c }))} />
-                              </div>
-                              <LessonIconPanel value={t.icon} onChange={icon => setTopic(i, { icon })} />
-                            </>
-                          )}
-                        </StyleMenu>
+                      <span style={{ '--lse-c': t.color, '--lse-on': inkOn(t.color) } as React.CSSProperties}>
+                        <IconAndColor of={`topic ${i + 1}`} label="Topic color" icon={t.icon} color={t.color} set={p => setTopic(i, p)} dark={dark} />
                       </span>
                       <input aria-label={`Name of topic ${i + 1}`} value={t.name} placeholder={`Topic ${i + 1}`} onChange={e => setTopic(i, { name: e.target.value.slice(0, L.name) })} />
                       <button type="button" className="cx-ib cx-tx" aria-expanded={more} onClick={() => setOpen(more ? -1 : i)}>{more ? <CaretDown size={15} weight="bold" aria-hidden="true" /> : <CaretRight size={15} weight="bold" aria-hidden="true" />} {more ? 'Close' : 'Edit'}</button>
@@ -143,8 +179,8 @@ function StoryForm({ d, justChosen, save, dark, deleteButton }: {
                     </div>
                     {more && (
                       <div className="lse-b">
-                        <Seg label="What the topic shows" at={t.visual} set={visual => setTopic(i, { visual })} items={[['chart', 'Chart'], ['image', 'Picture']]} />
-                        <Group title="Notes, shown one at a time">
+                        <Seg label="What the topic shows" at={t.visual} set={visual => setTopic(i, { visual, ...(visual === 'task' && !t.task ? { task: newTask('chart_fix') } : {}) })} items={[['chart', 'Chart'], ['image', 'Picture'], ['elements', 'Lesson elements'], ['task', 'Chart task']]} />
+                        {!isLive(t) && <Group title="Notes, shown one at a time">
                           {t.notes.map((n, j) => (
                             <div key={j} className="lse-n">
                               <textarea rows={2} aria-label={`Note ${j + 1}`} value={n.text} placeholder="What should learners notice?" onChange={e => setNote(j, { text: e.target.value.replace(/\n/g, ' ').slice(0, L.note) })} />
@@ -155,8 +191,10 @@ function StoryForm({ d, justChosen, save, dark, deleteButton }: {
                             </div>
                           ))}
                           {t.notes.length < MAX_STORY_NOTES && <button type="button" className="cx-ln" onClick={() => setNotes([...t.notes, { text: '', on: '' }])}><Plus size={14} weight="bold" /> Add a note</button>}
-                        </Group>
-                        {t.visual === 'chart'
+                        </Group>}
+                        {t.visual === 'elements' && <div style={{ marginTop: 12 }}><LessonEditor key={i} inStory doc={t.doc ?? undefined} placeholder="Write, or add an interactive element..." onChange={({ doc }) => setTopic(i, { doc })} isDark={dark} accentColor={t.color} /></div>}
+                        {t.visual === 'task' && t.task && <TaskForm key={i} task={t.task} save={patch => editTopic(i, x => ({ ...x, task: { ...x.task!, ...patch } }))} />}
+                        {isLive(t) ? null : t.visual === 'chart'
                           ? <ChartScope dark={dark}><LessonChartEditor key={i} inStory d={t.chart} save={chart => editTopic(i, x => withChart(x, chart))} dark={dark} accent={t.color} /></ChartScope>
                           : (
                             <div className="lse-p" style={{ marginTop: 12 }}>
