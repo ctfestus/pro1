@@ -1,14 +1,14 @@
 'use client';
 
 // Plain, OPEN runtime for a Standard (scenario-based) assignment. It opens on an overview, then
-// shows one task at a time beside the task list -- no manager/emails/chat, no gating: the student
+// shows one task at a time beside the list of sections -- no manager/emails/chat, no gating: the student
 // works through the tasks in any order and submits everything at once from the review step.
 // Drafts save themselves; submitted work stays editable until graded and is sent again on purpose.
 // AI-review tasks run inline and show feedback (informational); the instructor sets the grade.
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTheme } from '@/components/ThemeProvider';
-import { useC } from '@/lib/theme';
+import { DARK_C, useC } from '@/lib/theme';
 import { supabase } from '@/lib/supabase';
 import { reviewGate } from '@/lib/review-gate';
 import { sanitizeRichText } from '@/lib/sanitize';
@@ -102,16 +102,16 @@ export default function StandardAssignmentPlayer({
 }: Props) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
-  const C = useC();
+  const C = { ...useC(), cta: DARK_C.cta }; // the lighter blue, as on the assignments list
   // One brand colour for actions and selection on every assignment type; green is kept for
   // meaning (a task or scenario that is done).
   const scenarioAccent = C.cta;
   const scenarioAccentSoft = `${C.cta}17`;
   const doneGreen = '#16a34a';
   const [view, setView] = useState<'overview' | 'work' | 'done'>('overview');
-  const [step, setStep] = useState(0); // a task's place in `flat`; one past the last is the review
+  const [step, setStep] = useState(0); // a page's place in `steps`; one past the last is the review
   const [visited, setVisited] = useState<string[]>([]);
-  const [panel, setPanel] = useState<'tasks' | 'brief' | 'confirm' | null>(null);
+  const [panel, setPanel] = useState<'sections' | 'brief' | 'confirm' | null>(null);
   // Below 900px: one column, and the task list opens from a button.
   const [isMobile, setIsMobile] = useState(() => typeof window !== 'undefined' && window.innerWidth < 900);
   useEffect(() => {
@@ -380,9 +380,21 @@ export default function StandardAssignmentPlayer({
   }
 
   const total = flat.length;
-  const current = Math.min(step, total);
-  const atReview = !readOnly && current === total;
-  const active = flat[atReview ? total - 1 : Math.min(current, total - 1)];
+  // The pages in order: the overview, then each scenario's introduction and its tasks one by one.
+  // An overview or introduction that is empty has no page.
+  const steps = useMemo(() => {
+    const hasContent = (doc?: LessonDoc, html?: string) => hasRichContent(html) || !!doc?.content?.some(n => n.type !== 'paragraph' || n.content?.length);
+    const pages: { id: string; scenario?: ScenarioConfig['scenarios'][number]; task?: AssignmentTask }[] = [];
+    if (hasContent(config.introDoc, config.introBody)) pages.push({ id: 'overview' });
+    for (const scenario of config.scenarios) {
+      if (scenario.tasks.length && hasContent(scenario.doc, scenario.description)) pages.push({ id: scenario.id, scenario });
+      for (const task of scenario.tasks) pages.push({ id: task.id, scenario, task });
+    }
+    return pages;
+  }, [config]);
+  const current = Math.min(step, steps.length);
+  const atReview = !readOnly && current === steps.length;
+  const active = steps[Math.min(current, steps.length - 1)];
   const status = assignmentStatus(graded ? 'graded' : submitted ? 'submitted' : initialSubmission?.status, initialSubmission?.score);
   const started = answeredCount > 0 || initialSubmission?.status === 'draft';
   const pct = total ? Math.round((answeredCount / total) * 100) : 0;
@@ -392,7 +404,8 @@ export default function StandardAssignmentPlayer({
   // The step's heading takes focus, so a screen reader and the keyboard follow the change.
   const top = useRef<HTMLDivElement>(null);
   function show(next: typeof view, at = step) {
-    if (next === 'work' && flat[at]) setVisited(prev => prev.includes(flat[at].task.id) ? prev : [...prev, flat[at].task.id]);
+    const page = steps[at];
+    if (next === 'work' && page) setVisited(prev => prev.includes(page.id) ? prev : [...prev, page.id]);
     setStep(at);
     setView(next);
     setPanel(null);
@@ -402,8 +415,12 @@ export default function StandardAssignmentPlayer({
     requestAnimationFrame(() => top.current?.querySelector<HTMLElement>('[data-step-heading]:not([hidden] *)')?.focus({ preventScroll: true }));
   }
   function start() {
-    const firstOpen = flat.findIndex(({ task }) => !isAnswered(task));
-    show('work', readOnly ? 0 : alreadyFinal || firstOpen < 0 ? total : firstOpen);
+    let at = steps.findIndex(({ task }) => task && !isAnswered(task));
+    if (readOnly) return show('work', 0);
+    if (alreadyFinal || at < 0) return show('work', steps.length);
+    // A scenario not begun yet opens on its introduction, and the first one on the overview.
+    while (at > 0 && !steps[at - 1].task) at--;
+    show('work', at);
   }
   async function resubmit() {
     if (!onResubmit) return;
@@ -423,8 +440,8 @@ export default function StandardAssignmentPlayer({
 
   const resourceList = resources.length > 0 && (
     <section>
-      <h2 style={h2}>Resources</h2>
-      <div style={{ display: 'grid', gap: 8, marginTop: 12 }}>
+      <h2 style={{ ...h2, marginBottom: 12 }}>Resources</h2>
+      <div style={{ display: 'grid', gap: 8 }}>
         {resources.map(r => (
           <a key={r.id} href={r.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 10, background: C.card, border: `1px solid ${C.divider}`, textDecoration: 'none' }}>
             <IconTile C={C} icon={r.resource_type === 'file' ? <FileText weight="duotone" /> : <ArrowSquareOut weight="bold" />} />
@@ -442,26 +459,27 @@ export default function StandardAssignmentPlayer({
     </span>
   );
 
-  const taskList = (
+  const sectionList = (
     <>
-      {config.scenarios.map((scenario, sIdx) => (
-        <div key={scenario.id} style={{ marginBottom: 14 }}>
-          <h2 style={{ fontSize: 14, lineHeight: '20px', fontWeight: 700, color: C.text, margin: 0, padding: '8px 10px' }}>{scenarioName(sIdx)}</h2>
-          {scenario.tasks.map((task, tIdx) => {
-            const at = flat.findIndex(f => f.task.id === task.id);
-            const on = !atReview && at === current;
-            return (
-              <button key={task.id} type="button" className="sa-item" aria-current={on ? 'step' : undefined} onClick={() => show('work', at)}
-                style={{ width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: '6px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, lineHeight: '20px', fontWeight: on ? 700 : 500, color: on ? C.text : C.muted, background: on ? C.pill : undefined }}>
-                {tick(isAnswered(task))}
-                <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{taskName(task, tIdx)}</span>
-              </button>
-            );
-          })}
-        </div>
-      ))}
+      {steps[0]?.id === 'overview' && (
+        <button type="button" className="sa-item" aria-current={current === 0 ? 'step' : undefined} onClick={() => show('work', 0)}
+          style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, fontWeight: current === 0 ? 700 : 500, color: current === 0 ? C.text : C.muted, background: current === 0 ? C.pill : undefined }}>
+          <FileText weight="duotone" style={{ width: 22, height: 22, flexShrink: 0 }} /> Overview
+        </button>
+      )}
+      {config.scenarios.map((section, sIdx) => {
+        if (!section.tasks.length) return null;
+        const on = !atReview && active?.scenario === section;
+        return (
+          <button key={section.id} type="button" className="sa-item" title={scenarioName(sIdx)} aria-current={on ? 'step' : undefined} onClick={() => show('work', steps.findIndex(s => s.scenario === section))}
+            style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, lineHeight: '20px', fontWeight: on ? 700 : 500, color: on ? C.text : C.muted, background: on ? C.pill : undefined }}>
+            {tick(section.tasks.every(isAnswered))}
+            Scenario {sIdx + 1}
+          </button>
+        );
+      })}
       <button type="button" className="sa-item" onClick={() => setPanel('brief')}
-        style={{ width: '100%', minHeight: 44, display: 'flex', alignItems: 'center', gap: 12, padding: '6px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, fontWeight: 500, color: C.muted }}>
+        style={{ width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', gap: 12, padding: '8px 10px', border: 'none', borderRadius: 8, textAlign: 'left', cursor: 'pointer', fontSize: 14, fontWeight: 500, color: C.muted }}>
         <Briefcase weight="duotone" style={{ width: 22, height: 22, flexShrink: 0 }} /> Scenario and resources
       </button>
     </>
@@ -476,10 +494,16 @@ export default function StandardAssignmentPlayer({
   function renderOverview() {
     const failed = graded && passMark != null && initialSubmission?.score != null && initialSubmission.score < passMark;
     const heading = title && <h1 data-step-heading tabIndex={-1} style={{ fontSize: isMobile ? 22 : 26, fontWeight: 700, lineHeight: 1.25, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>{title}</h1>;
+    // Stays in view however long the overview is: in the sticky panel, or along the foot of a phone.
+    const startButton = (
+      <button type="button" onClick={start} style={{ ...(alreadyFinal || readOnly ? ghostBtn : primaryBtn()), width: '100%' }}>
+        {readOnly ? (alreadyFinal ? 'View submission' : 'View tasks') : alreadyFinal ? 'Edit submission' : started ? 'Continue' : 'Start assignment'}
+      </button>
+    );
     return (
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '260px minmax(0,1fr)', gap: 18, alignItems: 'start' }}>
         {isMobile && heading}
-        <div style={{ display: 'grid', gap: 16 }}>
+        <div className={isMobile ? undefined : 'sticky top-3'} style={{ display: 'grid', gap: 16 }}>
           <DetailsPanel C={C} status={status} rows={detailRows}
             cover={coverImage ? (
               <img src={resolveCoverUrl(coverImage)} alt="" style={{ width: '100%', aspectRatio: '16 / 9', display: 'block', objectFit: 'cover', borderRadius: 10, marginBottom: 12 }} onError={e => ((e.currentTarget as HTMLImageElement).style.display = 'none')} />
@@ -487,9 +511,7 @@ export default function StandardAssignmentPlayer({
             {!graded && total > 0 && (
               <div style={{ marginTop: 18 }}>
                 {started && !alreadyFinal && progressBar({ marginBottom: 14 })}
-                <button type="button" onClick={start} style={{ ...(alreadyFinal || readOnly ? ghostBtn : primaryBtn()), width: '100%' }}>
-                  {readOnly ? (alreadyFinal ? 'View submission' : 'View tasks') : alreadyFinal ? 'Edit submission' : started ? 'Continue' : 'Start assignment'}
-                </button>
+                {!isMobile && startButton}
                 {alreadyFinal && !readOnly && <p style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, color: C.muted }}>You can edit and resubmit until your work is graded.</p>}
                 {readOnly && <p style={{ margin: '12px 0 0', fontSize: 13, lineHeight: 1.5, color: C.muted }}>{disabledReason || (alreadyFinal ? 'Your group leader submitted this for the group.' : 'Your group leader will submit this for the group.')}</p>}
               </div>
@@ -505,7 +527,8 @@ export default function StandardAssignmentPlayer({
           )}
           <div style={{ ...card, display: 'grid', gap: 28 }}>
             {!isMobile && heading}
-            {(config.introDoc || hasRichContent(config.introBody)) && (
+            {/* Before grading, the overview is the assignment's first page, so it is not skipped. */}
+            {graded && steps[0]?.id === 'overview' && (
               <section><h2 style={{ ...h2, marginBottom: 8 }}>Overview</h2>{renderRich(config.introDoc, config.introBody, { color: C.muted })}</section>
             )}
             {!graded && (
@@ -556,6 +579,7 @@ export default function StandardAssignmentPlayer({
             {resourceList}
           </div>
         </main>
+        {isMobile && !graded && total > 0 && <div className="sticky bottom-0" style={{ padding: '12px 0', background: C.page }}>{startButton}</div>}
       </div>
     );
   }
@@ -568,17 +592,27 @@ export default function StandardAssignmentPlayer({
     );
   }
 
-  function renderTask(task: AssignmentTask, at: number) {
-    const { scenario } = flat[at];
-    const first = scenario.tasks[0]?.id === task.id;
-    const name = taskName(task, scenario.tasks.findIndex(t => t.id === task.id));
-    // A plain question is its own heading; its title ("Question 1") already names it in the list.
+  function renderStep({ id, scenario, task }: (typeof steps)[number], at: number) {
+    const opens = steps[at - 1]?.scenario !== scenario || !scenario; // a scenario's first page carries its title
+    return (
+      <div key={id} hidden={atReview || at !== current}>
+        {opens && <h1 data-step-heading tabIndex={-1} style={{ fontSize: 24, lineHeight: '32px', fontWeight: 700, color: C.text, margin: task ? '0 0 20px' : '0 0 10px', outline: 'none', fontFamily: DISPLAY_FONT }}>{scenario ? scenarioName(config.scenarios.indexOf(scenario)) : 'Overview'}</h1>}
+        {!scenario ? <div style={{ display: 'grid', gap: 26 }}>{renderRich(config.introDoc, config.introBody, { color: C.muted })}{resourceList}</div>
+          : task ? renderTask(task, scenario.tasks.indexOf(task), opens)
+          : renderRich(scenario.doc, scenario.description, { color: C.muted })}
+      </div>
+    );
+  }
+
+  function renderTask(task: AssignmentTask, index: number, underTitle: boolean) {
+    const name = taskName(task, index);
+    // A plain question is its own heading, in place of a title such as "Question 1".
     const question = task.type === 'mcq' && !/<(img|table|ul|ol|pre|code|a|h[1-6])\b/i.test(task.description ?? '') ? toPlainText(task.description) : '';
-    const heading = <h1 data-step-heading tabIndex={-1} style={{ fontSize: 21, lineHeight: '30px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>{question || name}</h1>;
+    const Heading = underTitle ? 'h2' : 'h1';
+    const heading = <Heading data-step-heading tabIndex={-1} style={{ fontSize: underTitle ? 19 : 21, lineHeight: '30px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>{question || name}</Heading>;
     const instructions = renderRich(task.doc, task.description, { color: C.muted });
     return (
-      <div key={task.id} hidden={atReview || at !== current}>
-        {first && <div style={{ marginBottom: 20 }}>{renderRich(scenario.doc, scenario.description, { color: C.muted })}</div>}
+      <>
         {task.type === 'mcq' ? (
           <>{heading}<div style={{ margin: '8px 0 20px' }}>{!question && instructions}</div>{renderTaskBody(task)}</>
         ) : (
@@ -586,12 +620,12 @@ export default function StandardAssignmentPlayer({
           <div className={answers[task.id]?.report ? undefined : 'sa-split'}>
             <div style={{ minWidth: 0 }}>{heading}{instructions && <div style={{ marginTop: 10 }}>{instructions}</div>}</div>
             <div className="sa-answer" style={{ minWidth: 0 }}>
-              <h2 style={{ fontSize: 15, lineHeight: '30px', fontWeight: 700, color: C.text, margin: '0 0 8px' }}>{TASK_TYPE_LABEL[task.type]}</h2>
+              <h3 style={{ fontSize: 15, lineHeight: '30px', fontWeight: 700, color: C.text, margin: '0 0 8px' }}>{TASK_TYPE_LABEL[task.type]}</h3>
               {renderTaskBody(task)}
             </div>
           </div>
         )}
-      </div>
+      </>
     );
   }
 
@@ -601,21 +635,25 @@ export default function StandardAssignmentPlayer({
       <>
         <h1 data-step-heading tabIndex={-1} style={{ fontSize: 24, lineHeight: '32px', fontWeight: 700, color: C.text, margin: 0, outline: 'none', fontFamily: DISPLAY_FONT }}>Review and submit</h1>
         <p style={{ margin: '6px 0 0', fontSize: 15, color: C.muted }}>{missing ? 'Some tasks are not answered. Complete them now, or submit without them.' : 'Every task is answered. Check your work, then submit.'}</p>
-        <ul style={{ listStyle: 'none', margin: '16px 0 0', padding: 0 }}>
-          {flat.map(({ scenario, task }, at) => {
-            const done = isAnswered(task);
-            const name = taskName(task, scenario.tasks.indexOf(task));
-            const question = task.type === 'mcq' ? toPlainText(task.description) : '';
-            return (
-              <li key={task.id} style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 60, padding: '8px 0', borderBottom: `1px solid ${C.divider}` }}>
-                {tick(done, 24)}
-                <span style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: 'anywhere', color: C.text }}>{question || name}</span>
-                <button type="button" onClick={() => show('work', at)} aria-label={`${done ? 'Edit' : 'Answer'}: ${question || name}`}
-                  style={done ? { ...btnBase, background: 'none', color: C.muted, cursor: 'pointer' } : ghostBtn}>{done ? 'Edit' : 'Answer'}</button>
-              </li>
-            );
-          })}
-        </ul>
+        {config.scenarios.map((section, sIdx) => section.tasks.length > 0 && (
+          <section key={section.id} style={{ marginTop: 24 }}>
+            <h2 style={{ fontSize: 16, lineHeight: '24px', fontWeight: 700, color: C.text, margin: 0 }}>{scenarioName(sIdx)}</h2>
+            <ul style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }}>
+              {section.tasks.map((task, tIdx) => {
+                const done = isAnswered(task);
+                const name = (task.type === 'mcq' && toPlainText(task.description)) || taskName(task, tIdx);
+                return (
+                  <li key={task.id} style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 60, padding: '8px 0', borderBottom: `1px solid ${C.divider}` }}>
+                    {tick(done, 24)}
+                    <span style={{ flex: 1, minWidth: 0, fontSize: 15, overflowWrap: 'anywhere', color: C.text }}>{name}</span>
+                    <button type="button" onClick={() => show('work', steps.findIndex(s => s.task === task))} aria-label={`${done ? 'Edit' : 'Answer'}: ${name}`}
+                      style={done ? { ...btnBase, background: 'none', color: C.muted, cursor: 'pointer' } : ghostBtn}>{done ? 'Edit' : 'Answer'}</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ))}
         {participants && <div style={{ marginTop: 28 }}>{participants}</div>}
       </>
     );
@@ -626,8 +664,8 @@ export default function StandardAssignmentPlayer({
 
   function renderWork() {
     const busy = submitting || anyUploading;
-    const answered = !atReview && active && isAnswered(active.task);
-    const last = current >= total - 1;
+    const answered = !atReview && active && (!active.task || isAnswered(active.task));
+    const last = current >= steps.length - 1;
     return (
       <>
         <header style={{ display: 'flex', alignItems: 'center', gap: 14, minHeight: 44, marginBottom: 14 }}>
@@ -639,13 +677,13 @@ export default function StandardAssignmentPlayer({
             </span>
           )}
           {saveState === 'failed' && !alreadyFinal && <button type="button" onClick={() => void saveDraft()} className={btnSmClass} style={btnStyle('sec', C)}>Try again</button>}
-          {isMobile && <button type="button" className="sa-item" onClick={() => setPanel('tasks')} aria-label="All tasks" style={iconBtn}><ListChecks style={{ width: 22, height: 22 }} /></button>}
+          {isMobile && <button type="button" className="sa-item" onClick={() => setPanel('sections')} aria-label="All scenarios" style={iconBtn}><ListChecks style={{ width: 22, height: 22 }} /></button>}
         </header>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : '260px minmax(0,1fr)', gap: 18, alignItems: 'start' }}>
-          {!isMobile && <nav aria-label="Tasks" className="sticky top-3" style={{ borderRadius: 12, background: C.card, padding: '12px 10px', maxHeight: 'calc(100vh - 24px)', overflowY: 'auto' }}>{taskList}</nav>}
+          {!isMobile && <nav aria-label="Scenarios" className="sticky top-3" style={{ borderRadius: 12, background: C.card, padding: '12px 10px', maxHeight: 'calc(100vh - 24px)', overflowY: 'auto' }}>{sectionList}</nav>}
           <main style={{ ...card, minWidth: 0, containerType: 'inline-size' }}>
-            {/* Opened tasks stay mounted, so a chosen file or a running review survives moving on. */}
-            {flat.map(({ task }, at) => visited.includes(task.id) && renderTask(task, at))}
+            {/* Opened pages stay mounted, so a chosen file or a running review survives moving on. */}
+            {steps.map((page, at) => visited.includes(page.id) && renderStep(page, at))}
             {atReview && renderReview()}
             {submitError && (
               <p role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '20px 0 0', fontSize: 13, color: '#ef4444' }}>
@@ -662,7 +700,7 @@ export default function StandardAssignmentPlayer({
                 </button>
               ) : (
                 <button type="button" onClick={() => (readOnly && last ? show('overview') : show('work', current + 1))} style={{ ...(answered || readOnly ? primaryBtn() : ghostBtn), marginLeft: 'auto', minWidth: 130 }}>
-                  {readOnly ? (last ? 'Return to overview' : 'Next') : !answered ? 'Skip' : last ? 'Review and submit' : 'Continue'}
+                  {readOnly ? (last ? 'Return to assignment' : 'Next') : !answered ? 'Skip' : last ? 'Review and submit' : 'Continue'}
                 </button>
               )}
             </div>
@@ -677,6 +715,7 @@ export default function StandardAssignmentPlayer({
     <div ref={top} className="sa-scenario-font" style={{ fontFamily: "'Google Sans Text', 'Inter', sans-serif" }}>
       <style>{`
         .sa-scenario-font .rich-content, .sa-scenario-font .lesson-content { font-family: 'Google Sans Text', 'Inter', sans-serif; overflow-wrap: break-word; }
+        .sa-scenario-font .rich-content a { color: ${C.cta}; }
         .sa-scenario-font .rich-content img, .sa-scenario-font .lesson-content img { max-width: 100%; height: auto; border-radius: 10px; }
         .sa-answer { margin-top: 20px; }
         @container (min-width: 720px) { .sa-split { display: grid; grid-template-columns: minmax(0,5fr) minmax(0,6fr); gap: 36px; align-items: start; } .sa-split > .sa-answer { margin-top: 0; } }
@@ -711,10 +750,13 @@ export default function StandardAssignmentPlayer({
         </main>
       )}
 
-      {panel === 'tasks' && <SidePanel C={C} label="All tasks" onClose={() => setPanel(null)}>{taskList}</SidePanel>}
+      {panel === 'sections' && <SidePanel C={C} label="All scenarios" onClose={() => setPanel(null)}>{sectionList}</SidePanel>}
       {panel === 'brief' && active && (
-        <SidePanel C={C} label={scenarioName(config.scenarios.indexOf(active.scenario))} onClose={() => setPanel(null)}>
-          <div style={{ display: 'grid', gap: 26, padding: '0 10px' }}>{renderRich(active.scenario.doc, active.scenario.description, { color: C.muted })}{resourceList}</div>
+        <SidePanel C={C} label={active.scenario ? scenarioName(config.scenarios.indexOf(active.scenario)) : 'Overview'} onClose={() => setPanel(null)}>
+          <div style={{ display: 'grid', gap: 26, padding: '0 10px' }}>
+            {active.scenario ? renderRich(active.scenario.doc, active.scenario.description, { color: C.muted }) : renderRich(config.introDoc, config.introBody, { color: C.muted })}
+            {resourceList}
+          </div>
         </SidePanel>
       )}
       {panel === 'confirm' && (
