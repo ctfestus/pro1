@@ -21,7 +21,10 @@ const CSS = `
 .ex .ex-pri{background:#3E93FF;color:#FFFFFF}
 .ex-pri:hover:not(:disabled){background:#2B82F0}
 .ex .ex-sec{background:var(--chip);color:var(--ink)}
-.ex .ex-red{background:#C81E3A;color:#FFFFFF}
+.ex .ex-end{background:color-mix(in srgb,var(--bad) 12%,transparent);color:var(--bad)}
+.ex .ex-end:hover:not(:disabled){background:color-mix(in srgb,var(--bad) 20%,transparent)}
+.ex .ex-two{flex-direction:column;gap:1px;min-height:62px;padding:8px 14px;line-height:21px}
+.ex-two small{font-size:13px;line-height:18px;font-weight:400;white-space:normal}
 .ex .ex-plain{background:none;color:var(--muted);padding:0 10px;font-size:14px}
 .ex .ex-plain:hover{color:var(--ink);background:var(--chip)}
 .ex-head{position:sticky;top:0;z-index:20;background:var(--page)}
@@ -129,10 +132,10 @@ const CSS = `
 .ex-note>svg,.ex-check>svg{flex:none;margin-top:1px}
 .ex-check{display:flex;gap:8px;margin-top:6px}
 .ex-scrim{position:fixed;inset:0;z-index:60;background:var(--scrim);display:grid;place-items:center;padding:20px}
-.ex-dialog{background:var(--card);border-radius:12px;padding:28px;max-width:440px;box-sizing:border-box;box-shadow:var(--shadow)}
+.ex-dialog{background:var(--card);border-radius:12px;padding:28px;width:100%;max-width:400px;box-sizing:border-box;box-shadow:var(--shadow)}
 .ex .ex-dialog h2{font-size:22px;line-height:28px;letter-spacing:-.02em}
 .ex .ex-dialog p{margin-top:12px;font-size:15px;line-height:23px;color:var(--body)}
-.ex-dialog>div{margin-top:24px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px}
+.ex-dialog>div{margin-top:24px;display:grid;gap:10px}
 @keyframes ex-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .ex-up{animation:ex-up .25s ease}
 @keyframes ex-tw{0%,100%{transform:scale(.8)}50%{transform:scale(1.2)}}

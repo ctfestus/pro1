@@ -7,7 +7,7 @@
 // paste and right-click, stops text selection, and records leaving the tab).
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { X, Clock, CircleNotch, ShieldWarning, SignOut } from '@phosphor-icons/react';
+import { X, Clock, CircleNotch, ShieldWarning } from '@phosphor-icons/react';
 import { CertificationLanding, type CertificationPage } from '@/components/certification/CertificationLanding';
 import { ExamDialog } from '@/components/certification/ExamDialog';
 import { ExamPythonExercise } from '@/components/certification/ExamPythonExercise';
@@ -318,19 +318,28 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   // Buttons call this (no args); the switch-confirm modal calls doStart(true).
   const startExam = useCallback(() => doStart(false), [doStart]);
 
-  // Quit an in-progress exam: costs one attempt and discards progress (confirmed via the modal below),
-  // then leave. Frees the student to start over or take a different certification.
-  const [showQuit, setShowQuit] = useState(false);
+  // Leaving an exam goes back to its page, which reads the attempt again. Without the hash it opens at the top.
+  const toCertification = useCallback(() => { window.location.href = window.location.pathname + window.location.search; }, []);
   const [showExit, setShowExit] = useState(false);
-  const [quitting, setQuitting] = useState(false);
-  const abandonExam = useCallback(async () => {
-    setQuitting(true);
-    try { await api('abandon-attempt'); } catch { /* leave regardless */ }
-    onExit();
-  }, [api, onExit]);
+  const [leaving, setLeaving] = useState<'' | 'save' | 'end'>('');
+  const [leaveError, setLeaveError] = useState('');
+  const closeExit = useCallback(() => { setShowExit(false); setLeaveError(''); }, []);
+  // Leave to resume later, with the answer on screen saved, or end the attempt: it counts as used and
+  // frees the learner to start over or take a different certification.
+  const leaveExam = async (how: 'save' | 'end') => {
+    setLeaving(how);
+    setLeaveError('');
+    try {
+      const res = how === 'end' ? await api('abandon-attempt')
+        : await api('save-progress', { current_question_index: indexRef.current, answers: answersRef.current, proctor: proctorRef.current });
+      if (!res.ok) throw new Error();
+      toCertification();
+    } catch {
+      setLeaving('');
+      setLeaveError(how === 'end' ? 'The attempt could not be ended. Check your connection and try again.' : 'Your answers could not be saved. Check your connection and try again.');
+    }
+  };
 
-  const closeExit = useCallback(() => setShowExit(false), []);
-  const closeQuit = useCallback(() => setShowQuit(false), []);
   const closeSwitch = useCallback(() => setSwitchPrompt(null), []);
   const closeNoAttempts = useCallback(() => { setShowNoAttempts(false); setPhase('intro'); }, []);
 
@@ -411,7 +420,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
 
   const title: string = config?.title || 'Certification';
   const theme = examTheme(isDark);
-  const site = { '--site': page.sitePrimary, fontFamily: page.font } as React.CSSProperties;
+  const site = { '--site': page.sitePrimary } as React.CSSProperties;
   const spinner = <CircleNotch size={16} weight="bold" className="animate-spin" />;
 
   if (phase === 'intro' || phase === 'blocked') {
@@ -446,7 +455,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
           <ExamResult result={result} title={title} passmark={result.passmark ?? config?.passmark ?? 70} isPreview={isPreview}
             attemptsLeft={attemptsLeft === null ? null : Math.max(0, attemptsLeft - 1)} maxAttempts={maxAttempts} retakeHours={retakeCooldownHours} starting={starting}
             // A finished attempt changes what can be done next, which the page reads again.
-            onBackToCertification={result.practice ? exitPractice : () => window.location.reload()} onPracticeAgain={startPractice} onLeave={onExit} />
+            onBackToCertification={result.practice ? exitPractice : toCertification} onPracticeAgain={startPractice} onLeave={onExit} />
         </div>
       </div>
     );
@@ -455,8 +464,8 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   const answered = !!currentQuestion && isAnswered(currentQuestion, answers[currentQuestion.id]);
   const progress = phase === 'review' ? 100 : total > 0 ? ((index + 1) / total) * 100 : 0;
   const clock = timeLeft === null ? '' : `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}`;
-  // Practice returns to its page, and a running timer is worth a warning before leaving.
-  const leave = () => { if (isPractice) exitPractice(); else if (!isPreview && timeLimitMin > 0) setShowExit(true); else onExit(); };
+  // Practice and preview record nothing, so there is nothing to decide before leaving.
+  const leave = () => { if (isPractice) exitPractice(); else if (isPreview) toCertification(); else setShowExit(true); };
 
   return (
     <div className={theme} style={site}>
@@ -467,7 +476,6 @@ export default function CertificationTaker({ certificationId, config, sessionTok
             <button type="button" className="ex-btn ex-plain" style={{ marginLeft: -10 }} onClick={leave} aria-label="Exit" title="Exit"><X size={20} weight="bold" /></button>
             <div className="ex-bar" role="progressbar" aria-label="Exam progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><div style={{ width: `${progress}%` }} /></div>
             {timeLeft !== null && <span className="ex-time" role="timer" aria-label="Time left" data-low={timeLeft <= 60}><Clock size={18} aria-hidden="true" />{clock}</span>}
-            {!isPractice && !isPreview && <button type="button" className="ex-btn ex-plain" style={{ marginRight: -10 }} onClick={() => setShowQuit(true)} aria-label="Quit exam" title="Quit exam"><SignOut size={20} weight="bold" /></button>}
           </div>
         </header>
 
@@ -504,14 +512,20 @@ export default function CertificationTaker({ certificationId, config, sessionTok
       </div>
 
       {showExit && (
-        <ExamDialog dark={isDark} title="Exit exam?" close={closeExit} action={<button type="button" className="ex-btn ex-pri" onClick={onExit}>Exit exam</button>}>
-          <p>The timer keeps running while you are away and cannot be paused.</p>
-          <p>You can resume before it ends, but any time that passes counts against you.</p>
-        </ExamDialog>
-      )}
-      {showQuit && (
-        <ExamDialog dark={isDark} title="Quit exam?" close={closeQuit} action={<button type="button" className="ex-btn ex-red" onClick={abandonExam} disabled={quitting}>{quitting && spinner}Quit exam</button>}>
-          <p>Are you sure you want to quit the exam? You will lose one attempt and your progress.</p>
+        <ExamDialog dark={isDark} title="Leave the exam?" close={closeExit}
+          action={(
+            <>
+              <button type="button" className="ex-btn ex-pri ex-two" onClick={() => leaveExam('save')} disabled={!!leaving}>
+                {leaving === 'save' ? spinner : 'Leave and come back later'}
+                <small>{timeLimitMin > 0 ? 'Answers are saved. The timer keeps running.' : 'Answers are saved.'}</small>
+              </button>
+              <button type="button" className="ex-btn ex-end ex-two" onClick={() => leaveExam('end')} disabled={!!leaving}>
+                {leaving === 'end' ? spinner : 'End this attempt'}
+                <small>Answers are lost.{maxAttempts > 0 && ` ${attemptsLeft === 1 ? 'Your last' : 'One'} attempt is used.`}</small>
+              </button>
+            </>
+          )}>
+          {leaveError && <p role="alert" style={{ color: 'var(--bad)' }}>{leaveError}</p>}
         </ExamDialog>
       )}
     </div>

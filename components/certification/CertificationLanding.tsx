@@ -8,7 +8,7 @@
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
-import { ArrowRight, ArrowsClockwise, ArrowSquareOut, Clock, Exam, FileText, ImageSquare, ListChecks, Medal, MonitorPlay, Path, Play, PlayCircle, SealCheck, ShieldCheck, ShieldWarning, Target, Timer, type Icon } from '@phosphor-icons/react';
+import { ArrowRight, ArrowsClockwise, ArrowSquareOut, Clock, Exam, FileText, ImageSquare, ListChecks, Medal, MonitorPlay, Path, Play, PlayCircle, SealCheck, ShieldWarning, Target, type Icon } from '@phosphor-icons/react';
 import { CardMeta } from '@/components/CardMeta';
 import { FreeAccessNotice } from '@/components/FreeAccess';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
@@ -32,7 +32,6 @@ import { useHoverPreview } from '@/lib/use-hover-preview';
 export interface CertificationPage {
   chrome: PageChrome;
   sitePrimary: string;
-  font?: string;
   programmes: ProgrammeItem[];
   /** No plan of the visitor's opens it. */
   noAccess: boolean;
@@ -86,14 +85,6 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
   const canPrepare = prepCards.length > 0 || practiceRun || resources.length > 0;
 
   const attempts = maxAttempts > 0 ? `${attemptsLeft ?? maxAttempts} of ${maxAttempts} attempts left` : 'Unlimited attempts';
-  const conditions = (
-    <ul className="cl-list">
-      <li className="dp-fact"><ArrowsClockwise size={20} aria-hidden="true" />{attempts}</li>
-      {waitHours > 0 && <li className="dp-fact"><Timer size={20} aria-hidden="true" />{waitHours}-hour wait before a retake</li>}
-      {protect && <li className="dp-fact"><ShieldCheck size={20} aria-hidden="true" />Protected exam</li>}
-    </ul>
-  );
-
   const usedUp = attemptsLeft === 0 && !canResume;
   const startAction = { onClick: onStart, disabled: starting || !!retakeWhen || usedUp };
   const startLabel = starting ? 'Opening exam' : retakeWhen ? 'Retake not available yet' : canResume ? 'Resume exam' : 'Start exam';
@@ -112,7 +103,7 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
     })
     : {
       action: startAction,
-      bar: { title: `${minutes ? plural(minutes, 'minute') : 'Untimed'}, ${plural(questions, 'question')}`, note: retakeWhen ? `Opens on ${retakeWhen}` : attempts, label: startLabel },
+      bar: { title, note: retakeWhen ? `Opens on ${retakeWhen}` : attempts, label: startLabel },
       body: (
         <>
           <div>
@@ -122,7 +113,7 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
           <OfferButton id="enroll" action={startAction} label={startLabel} />
           {error && !retakeWhen && <p role="alert" style={{ fontSize: 14, lineHeight: '20px', color: 'var(--bad)' }}>{error}</p>}
           {practiceRun && <button type="button" className="dp-second cl-second" onClick={onPractice} disabled={starting}><PlayCircle size={20} aria-hidden="true" />Practice run</button>}
-          {conditions}
+          {!usedUp && <p className="dp-fact"><ArrowsClockwise size={20} aria-hidden="true" />{attempts}</p>}
         </>
       ),
     };
@@ -139,12 +130,16 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
     ),
   };
 
-  const facts: [Icon, string, string][] = [
-    [Clock, minutes ? plural(minutes, 'minute') : 'Untimed', minutes ? 'Timed exam' : 'No time limit'],
-    [ListChecks, plural(questions, 'question'), sections.length === 2 ? 'Two sections' : 'One section'],
-    [Medal, `${passmark}%`, 'Needed to pass'],
-    [ArrowsClockwise, maxAttempts > 0 ? plural(maxAttempts, 'attempt') : 'Unlimited attempts', waitHours > 0 ? `${plural(waitHours, 'hour')} before a retake` : maxAttempts === 1 ? 'No retake' : 'Retake at any time'],
-  ];
+  // The rest of what the exam is like. The questions, time and pass mark are in the header, and a
+  // learner who can take the exam sees their attempts on the card.
+  const limit = !locked ? '' : maxAttempts === 0 ? 'There is no limit on attempts.' : `You have ${plural(maxAttempts, 'attempt')}.`;
+  const rules = [
+    sections.length === 2 ? 'The exam has two sections: a Technical section and a Practical / Case study section.'
+      : sections[0] === 'practical' ? 'This is a Practical / Case study exam.' : sections.length ? 'This is a Technical exam.' : '',
+    limit,
+    waitHours > 0 && !usedUp ? `If you do not pass, you can retake the exam after ${plural(waitHours, 'hour')}.` : '',
+  ].filter(Boolean).join(' ');
+
   const step = (StepIcon: Icon, name: string, text: string, sample?: ReactNode) => (
     <li className="cl-step">
       <div className="cl-rail"><span><StepIcon size={22} aria-hidden="true" /></span>{StepIcon !== Medal && <i aria-hidden="true" />}</div>
@@ -153,7 +148,7 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
   );
 
   return (
-    <DetailPage dark={isDark} sitePrimary={page.sitePrimary} font={page.font} chrome={page.chrome} programmes={page.programmes}
+    <DetailPage dark={isDark} sitePrimary={page.sitePrimary} chrome={page.chrome} programmes={page.programmes}
       crumb={{ label: 'Certifications', href: '/certifications', current: config?.certType === 'career' ? 'Career' : 'Technology' }}
       title={title}
       lead={config?.description && <p className="dp-lead">{config.description}</p>}
@@ -186,23 +181,16 @@ export function CertificationLanding({ certificationId, config, isDark, page, at
             </>
           ),
         },
-        {
+        (!!rules || protect) && {
           id: 'expect', tab: 'What to expect',
           content: (
             <>
               <h2>What to expect</h2>
-              {sections.length > 0 && (
-                <p className="dp-text">
-                  {sections.length === 2 ? 'The exam has two sections: a Technical section and a Practical / Case study section.' : sections[0] === 'practical' ? 'This is a Practical / Case study exam.' : 'This is a Technical exam.'}
-                </p>
-              )}
-              <ul className="cl-facts">
-                {facts.map(([FactIcon, value, label]) => <li key={label}><span><FactIcon size={22} aria-hidden="true" /></span><strong>{value}</strong><small>{label}</small></li>)}
-              </ul>
+              {rules && <p className="dp-text">{rules}</p>}
               {protect && (
                 <div className="cl-warn">
                   <ShieldWarning size={24} aria-hidden="true" />
-                  <p style={{ margin: 0 }}><strong>This is a protected exam.</strong> Copying, pasting and right-click are disabled, leaving the tab is recorded, and the timer cannot be paused.</p>
+                  <p style={{ margin: 0 }}><strong>This is a protected exam.</strong> Copying, pasting and right-click are disabled, and leaving the tab is recorded.</p>
                 </div>
               )}
             </>

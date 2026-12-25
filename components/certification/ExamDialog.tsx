@@ -10,7 +10,7 @@ export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel'
   children: ReactNode;
   close: () => void;
   closeLabel?: string;
-  /** The button that goes ahead. */
+  /** The buttons that go ahead, above the one that closes. */
   action?: ReactNode;
 }) {
   useEffect(() => {
@@ -25,8 +25,8 @@ export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel'
           <h2>{title}</h2>
           {children}
           <div>
-            <button type="button" autoFocus onClick={close} className={`ex-btn ${action ? 'ex-sec' : 'ex-pri'}`}>{closeLabel}</button>
             {action}
+            <button type="button" autoFocus onClick={close} className={`ex-btn ${action ? 'ex-sec' : 'ex-pri'}`}>{closeLabel}</button>
           </div>
         </div>
       </div>

@@ -2,8 +2,8 @@
 
 /**
  * A certification's credential as a landscape card: the platform's name, one line, the title and
- * the seal. It sizes itself to its box. `soft` is the light version for a page's own surfaces;
- * otherwise it is on the tenant's primary colour, as a shared card is.
+ * the seal. It sizes itself to its box. `soft` is the light version for a page's own surfaces,
+ * without the platform's name; otherwise it is on the tenant's primary colour, as a shared card is.
  */
 import { useTenant } from '@/components/TenantProvider';
 import { SEAL_CHECK, SEAL_EDGE, SEAL_RIBBONS, onColour } from '@/lib/share-card';
@@ -31,8 +31,8 @@ export function CredentialCard({ line, title, soft = false }: { line: string; ti
         <circle cx="160" cy="160" r="104" fill="none" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="3" strokeDasharray="6 8" />
         <path d={SEAL_CHECK} fill="none" stroke="#FFFFFF" strokeWidth="18" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {appName && <div style={{ position: 'absolute', left: '5%', right: '45%', top: '9%', fontSize: '3.4cqw', lineHeight: 1.3, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName}</div>}
-      <div style={{ position: 'absolute', left: '5%', right: '38%', top: '30%' }}>
+      {!soft && appName && <div style={{ position: 'absolute', left: '5%', right: '45%', top: '9%', fontSize: '3.4cqw', lineHeight: 1.3, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{appName}</div>}
+      <div style={{ position: 'absolute', left: '5%', right: '38%', top: soft ? '16%' : '30%' }}>
         <div style={{ fontSize: '3.6cqw', lineHeight: 1.3, fontWeight: 700 }}>{line}</div>
         {/* A long title is set smaller so it stays inside the card. */}
         <div style={{ marginTop: '1.4cqw', fontSize: title.length > 70 ? '4.4cqw' : '5.67cqw', lineHeight: 1.08, letterSpacing: '-0.03em', fontWeight: 700, overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: 5, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{title}</div>

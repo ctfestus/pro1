@@ -4,14 +4,8 @@ const CSS = `
 .dp.dp-dark{--link:#7DB6FF;--warnbg:rgba(245,158,11,0.14);--warnink:#F7C873;--credbg:#22324D;--track:#33353F;--faintbar:#4C5462;--bad:#FF8A9B}
 .cl-start{font-size:20px;line-height:27px;letter-spacing:-0.01em;font-weight:700}
 .dp .dp-offer .cl-second{margin-top:-6px}
-.cl-list{display:grid;gap:10px}
 .cl-pass{border-top:1px solid var(--line);padding-top:16px}
 .dp .dp-outs.cl-skills li{flex-direction:row;align-items:center;padding:18px;font-weight:700;line-height:23px}
-.dp .cl-facts{margin-top:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.cl-facts li{padding:20px 18px;background:var(--tint);border-radius:12px}
-.cl-facts li>span:first-child{width:40px;height:40px;border-radius:8px;background:var(--disc);display:grid;place-items:center}
-.cl-facts strong{display:block;margin-top:14px;font-size:19px;line-height:24px;letter-spacing:-0.01em}
-.cl-facts small{display:block;margin-top:2px;font-size:14px;line-height:20px;color:var(--body)}
 .cl-warn{margin-top:16px;display:flex;gap:14px;padding:18px 20px;border-radius:12px;background:var(--warnbg);font-size:15px;line-height:23px}
 .cl-warn svg{flex:none;color:var(--warnink)}
 .dp .cl-steps{margin-top:24px}
@@ -54,7 +48,6 @@ const CSS = `
 .cl-row strong{display:block;font-size:16px;line-height:23px;color:var(--ink)}
 .cl-row .dp-second{width:auto;padding:0 18px}
 @media (max-width:899px){
-.dp .cl-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cl-step{grid-template-columns:36px minmax(0,1fr);gap:14px}
 .cl-fix,.cl-res,.cl-prep{grid-template-columns:minmax(0,1fr);gap:20px}
 .cl-sample{padding:14px}
