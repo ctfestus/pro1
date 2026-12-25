@@ -9,11 +9,12 @@
 
 import './story.css';
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { ArrowDown } from '@phosphor-icons/react';
 import { ChartScope } from '@/components/charts/parts';
 import { LessonChartPanelView } from '@/components/charts/LessonChartBlock';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
 import { StoryPicture } from '@/components/lesson/story/StoryPicture';
-import { BACK, HIGHLIGHT_TYPES, NOTE, RISE, chartForNote, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
+import { BACK, HIGHLIGHT_TYPES, MENU, NOTE, RISE, chartForNote, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
 
 const MIN_HEIGHT = 380;
 /** Space above and below the pinned screen, so it sits in the lesson card like the other blocks. */
@@ -152,20 +153,15 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
       if (skipOff) letGo($('skip')!);
       $('skip')!.hidden = skipOff;
 
-      // Opening: the title rises word by word, a line drops, then all of it leaves upwards.
+      // Opening: the title and a sign to scroll. Then a line drops, and all of it leaves upwards.
       const out = ramp(p, 1.35, 2);
       $('blue')!.style.opacity = String(1 - out);
-      put('open', mix(SH * 0.2, -SH * 0.35, out), 1 - ramp(p, 1.5, 2));
+      // Higher up on a phone, so the sign to scroll is above the bottom bar on arrival.
+      const top = SH * (cw < 560 ? 0.08 : 0.2), under = top + $('open')!.offsetHeight + 20;
+      put('open', mix(top, -SH * 0.35, out), 1 - ramp(p, 1.5, 2));
       $('spin')!.setAttribute('transform', `rotate(${calm ? 0 : p * 95} 50 50)`);
-      // A long title brings its words in faster, so the last one is there before the title leaves.
-      const words = $('open')!.querySelectorAll<HTMLElement>('[data-w]'), pace = Math.min(0.13, 0.9 / words.length);
-      words.forEach((s, i) => {
-        // The first word is there from the start, so the screen is never empty on arrival.
-        const k = calm || !i ? 1 : ramp(p, 0.05 + (i - 1) * pace, 0.35 + (i - 1) * pace);
-        s.style.opacity = String(k);
-        s.style.transform = `translateY(${(1 - k) * 26}px)`;
-      });
-      put('cord', mix(Math.max(SH * 0.68, SH * 0.2 + $('open')!.offsetHeight + 20), -SH * 0.1, out), 1 - ramp(p, 1.7, 2), SH * 0.32 * (calm ? 1 : ramp(p, 0.35, 1.1)));
+      put('cue', Math.min(under, SH - 60), calm ? Number(p < 1) : 1 - ramp(p, 0.1, 0.4));
+      put('cord', mix(Math.max(SH * 0.68, under), -SH * 0.1, out), calm ? 0 : 1 - ramp(p, 1.7, 2), SH * 0.32 * ramp(p, 0.35, 1.1));
 
       // Menu, and the topic that opens from it.
       const begun = ramp(p, first.a, first.a + RISE);
@@ -327,7 +323,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
         <div className="ls-col" ref={ref('col')} inert>
           <div className="ls-open" ref={ref('open')}>
             <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#0d8a62" /><g ref={e => { at.current.spin = e as unknown as HTMLElement; }} stroke="#ffc93d" strokeWidth="9"><path d="M50 16V84M16 50H84M26 26L74 74M74 26L26 74" /></g></svg>
-            <div className="ls-title">{words.map((w, i) => <span key={i}><span data-w>{w}</span>{' '}</span>)}</div>
+            <div className="ls-title">{words.map((w, i) => <span key={i}><span data-w style={{ animationDelay: `${Math.min(0.09, 1 / words.length) * i}s` }}>{w}</span>{' '}</span>)}</div>
           </div>
           <div className="ls-cord" ref={ref('cord')} />
           <div className="ls-heading" ref={ref('heading')}>{d.heading}</div>
@@ -353,6 +349,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
               <LessonIcon name={t.icon} size={28} /><span>{topicName(t, i)}</span>
             </button>
           ))}
+          <button type="button" className="ls-cue" ref={ref('cue')} onClick={() => seek.current(MENU - 0.15)}>Scroll to begin <ArrowDown size={20} weight="bold" aria-hidden="true" /></button>
         </div>
         <button type="button" className="ls-skip" ref={ref('skip')} onClick={() => skip.current()}>Skip the story</button>
       </div>
