@@ -42,16 +42,15 @@ const CSS = `
 .ex-foot::before{content:'';position:absolute;left:0;right:0;bottom:100%;height:28px;pointer-events:none;background:linear-gradient(to top,var(--page),transparent)}
 .ex-foot>div{min-height:76px;display:flex;align-items:center;justify-content:flex-end;gap:12px}
 .ex-foot .ex-pri{min-width:150px}
-.ex h1.ex-q{font-size:22px;line-height:30px;letter-spacing:-.01em;text-wrap:pretty !important;max-width:72ch;overflow-wrap:anywhere}
-.ex h1.ex-q[data-long="true"]{font-size:16px;line-height:26px;letter-spacing:0;font-weight:600}
-.ex-split h1.ex-q{font-size:16px;line-height:26px;letter-spacing:0}
+/* Every question reads in one font, size and weight, whether it is plain text or a scenario. */
+.ex h1.ex-q{font-family:inherit;font-size:16px;line-height:25px;font-weight:600;text-wrap:pretty !important;max-width:72ch;overflow-wrap:anywhere}
 .ex .ex-hint{margin-top:8px;font-size:14px;line-height:21px;color:var(--muted)}
 .ex-rich{font-size:16px;line-height:25px;overflow-wrap:anywhere}
 .ex-rich>:first-child{margin-top:0}
 .ex-rich>:last-child{margin-bottom:0}
 .ex .ex-rich p{margin:0 0 12px}
-.ex .ex-rich :is(h1,h2,h3){margin:0 0 10px;font-size:18px;line-height:26px;font-weight:700}
-.ex-rich strong{font-weight:700}
+.ex .ex-rich :is(h1,h2,h3){margin:0 0 12px;font-family:inherit;font-size:16px;line-height:25px;font-weight:600}
+.ex-rich strong{font-weight:600}
 .ex-rich ul{list-style:disc}
 .ex-rich ol{list-style:decimal}
 .ex-rich :is(ul,ol){margin:0 0 12px;padding-left:22px}

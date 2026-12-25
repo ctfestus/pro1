@@ -43,8 +43,7 @@ export function QuestionText({ q, hint }: { q: any; hint?: string }) {
       )}
       {rich
         ? <div className="ex-rich" dangerouslySetInnerHTML={{ __html: sanitizeQuestionContent(text) }} />
-        // A question of more than one full sentence reads as text rather than as a heading.
-        : <h1 className="ex-q" data-long={text.length > 80 && /[.!?]\s+\S/.test(text)}>{text}</h1>}
+        : <h1 className="ex-q">{text}</h1>}
       {hint && <p className="ex-hint">{hint}</p>}
     </>
   );
@@ -83,7 +82,7 @@ function Arrange({ q, value, onChange }: AnswerProps) {
         const place = order.indexOf(option);
         return (
           <button key={i} type="button" className="ex-opt" aria-pressed={place >= 0} onClick={() => onChange((place >= 0 ? order.filter(x => x !== option) : [...order, option]).join(SEP))}>
-            <span className="ex-mono" style={{ fontWeight: 500 }}>{option}</span>
+            <span>{option}</span>
             {place >= 0 && <span className="ex-key">{place + 1}</span>}
           </button>
         );
