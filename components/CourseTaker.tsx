@@ -3443,7 +3443,7 @@ export function CourseTaker({
                   })()}
                   {/* Questions of more than one sentence (scenarios) read as plain body text; one-sentence questions keep the heading. */}
                   {/* Inline textWrap: the global h2 balance rule outranks Tailwind's layered utilities and would halve the lines. */}
-                  <h2 className={`${/[.!?]\s+\S/.test(String(currentQuestion.question ?? '')) ? 'text-sm font-normal leading-relaxed mb-5 sm:mb-6' : 'text-lg sm:text-2xl font-semibold leading-snug mb-5 sm:mb-8'} ${textColor}`}
+                  <h2 className={`${/[.!?]\s+\S/.test(String(currentQuestion.question ?? '')) ? 'text-base font-semibold leading-relaxed mb-5 sm:mb-6' : 'text-lg sm:text-2xl font-semibold leading-snug mb-5 sm:mb-8'} ${textColor}`}
                     style={/[.!?]\s+\S/.test(String(currentQuestion.question ?? '')) ? { textWrap: 'pretty' } : undefined}>
                     {questionType === 'fill_blank' && /_{3,}/.test(currentQuestion.question)
                       ? currentQuestion.question.split(/_{3,}/).map((part: string, partIdx: number, parts: string[]) => (
@@ -3761,7 +3761,7 @@ export function CourseTaker({
                               {showWrong && <XCircle weight="fill" className="w-4 h-4" style={{ color: wrongInk }} />}
                               {!showCorrect && !showWrong && <span className="w-3.5 h-3.5 rounded-full border-2" style={{ borderColor: isSelected ? accent : (isDark ? '#52525b' : '#d4d4d8'), background: isSelected ? accent : 'transparent', boxShadow: isSelected ? `inset 0 0 0 3px ${isDark ? '#24252b' : '#fff'}` : 'none' }} />}
                             </span>
-                            <span className="flex-1 text-[15px] font-medium leading-snug">{option}</span>
+                            <span className="flex-1 text-sm font-medium leading-snug">{option}</span>
                             <span className="hidden sm:block min-w-4 flex-shrink-0 text-right text-[12px] font-bold tabular-nums" style={{ color: stateColor || txtFaint }}>
                               {idx + 1}
                             </span>
