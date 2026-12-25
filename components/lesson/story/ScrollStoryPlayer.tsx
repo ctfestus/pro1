@@ -16,6 +16,8 @@ import { StoryPicture } from '@/components/lesson/story/StoryPicture';
 import { BACK, HIGHLIGHT_TYPES, NOTE, RISE, chartForNote, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
 
 const MIN_HEIGHT = 380;
+/** Space above and below the pinned screen, so it sits in the lesson card like the other blocks. */
+const GAP = 16;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const ramp = (p: number, a: number, b: number) => { const k = clamp((p - a) / (b - a)); return k * k * (3 - 2 * k); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -128,7 +130,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     let listTop = 0, bh = 0, gap = 0, ht = 0, barH = 62, ct = 0, cardSpace = 0;
     const $ = (k: string) => at.current[k];
     const unit = () => root.clientHeight * 0.62;
-    const top = () => topIn(el, root);
+    const top = () => topIn(el, root) - GAP;
     // Hiding the button in use would leave the keyboard nowhere, so the story takes the focus.
     const letGo = (e: HTMLElement) => { if (e === document.activeElement) el.focus({ preventScroll: true }); };
 
@@ -241,21 +243,14 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
       if (!root.clientHeight) return;
       // The Continue button on phones stays on screen, so the story ends above it.
       const foot = [...root.querySelectorAll<HTMLElement>('[data-pinned-foot]')].find(e => getComputedStyle(e).position === 'sticky');
-      SH = root.clientHeight - (foot?.offsetHeight ?? 0);
+      SH = root.clientHeight - (foot?.offsetHeight ?? 0) - 2 * GAP;
       const tooSmall = () => { place.current = want / plan.end; cannotPin({ root, w: root.clientWidth, h: root.clientHeight }); };
       if (SH < MIN_HEIGHT) { tooSmall(); return; }
       st.style.height = `${SH}px`;
       const pad = parseFloat(getComputedStyle(root).paddingTop) || 0;
-      // At the top edge of the scrolling area, over any padding it has.
-      st.style.top = `${-pad}px`;
+      // Measured from the top edge of the scrolling area, whatever padding it has.
+      st.style.top = `${GAP - pad}px`;
       el.style.height = `${SH + plan.end * unit()}px`;
-      // Fills the lesson card from edge to edge, up to a point.
-      const box = el.parentElement!.getBoundingClientRect();
-      let edge: HTMLElement | null = el.parentElement;
-      while (edge && edge !== document.body && getComputedStyle(edge).overflowX === 'visible') edge = edge.parentElement;
-      const e = edge!.getBoundingClientRect(), left = e.left + edge!.clientLeft;
-      el.style.marginLeft = `${-clamp(box.left - left, 0, 40)}px`;
-      el.style.marginRight = `${-clamp(left + edge!.clientWidth - box.right, 0, 40)}px`;
       cw = $('col')!.clientWidth;
       nameH = [0, 1].map(i => $(`name${i}`)?.offsetHeight ?? 0);
       cardH = [0, 1].map(i => $(`say${i}`)?.offsetHeight ?? 0);

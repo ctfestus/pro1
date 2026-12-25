@@ -2,15 +2,15 @@
    width (container units), so it fits the lesson column, a phone and the editor's learner view. */
 .lesson-content .lesson-story-block { margin: 1.25rem 0; }
 .lesson-story, .lesson-story-plain {
-  --ls-soft: #f2f6fa; --ls-card: #fff; --ls-ink: #14202e; --ls-a: #1f6fdb; --ls-b: #0d7a57; --ls-say-b: #0d7a57; --ls-note: #fff;
+  --ls-card: #fff; --ls-ink: #14202e; --ls-a: #1f6fdb; --ls-b: #0d7a57; --ls-say-b: #0d7a57; --ls-note: #fff;
   color: var(--ls-ink); font-family: var(--platform-body-font, var(--font-sans)), system-ui, sans-serif; font-size: 18px; line-height: 1.45;
 }
-.lesson-story[data-dark="true"], .lesson-story-plain[data-dark="true"] { --ls-soft: #1b2027; --ls-card: #1e1f26; --ls-ink: #eef1f5; --ls-a: #6cb0ff; --ls-b: #3fcf9f; --ls-note: #2f3540; }
+.lesson-story[data-dark="true"], .lesson-story-plain[data-dark="true"] { --ls-card: #1e1f26; --ls-ink: #eef1f5; --ls-a: #6cb0ff; --ls-b: #3fcf9f; --ls-note: #2f3540; }
 .lesson-content :is(.lesson-story, .lesson-story-plain) p { max-width: none; margin: 0; }
 
 /* Tall before it is measured, so the scrolling area it sits in can be found. */
 .lesson-story { position: relative; height: 4000px; }
-.ls-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; background: var(--ls-soft); container-type: inline-size; }
+.ls-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; border-radius: 12px; container-type: inline-size; }
 .ls-lay { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 .ls-blue { background: #1a5fd0; opacity: 1; }
 .ls-green { background: #0d8a62; }
