@@ -957,8 +957,9 @@ export default function VirtualExperienceTaker({
               const isContentExpanded = !isCollapsible || contentExpanded.has(currentLes.id);
               return (
             <>
-              {/* Single unified card: title + body + video + questions */}
-              <div className="rounded-xl overflow-hidden"
+              {/* Single unified card: title + body + video + questions. Clipped, not hidden: a scroll
+                  story in the brief pins to the screen, which overflow-hidden would stop. */}
+              <div className="rounded-xl overflow-clip"
                 style={{
                   background: isDark ? '#1e1e1e' : '#ffffff',
                 }}>
