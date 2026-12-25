@@ -1,5 +1,5 @@
 /**
- * The look of the public course, learning path and virtual experience pages. Plain CSS under one
+ * The look of the public course, learning path, virtual experience and certification pages. Plain CSS under one
  * `dp-` prefix, because the layout moves between grid rows at two widths and the theme is a set of
  * variables: `.dp` holds the light values, `.dp.dp-dark` the dark ones. `--site` is the Site
  * Settings primary colour, which the light header sits on.
@@ -46,6 +46,7 @@ const CSS = `
 .dp .dp-cta{color:#FFFFFF}
 .dp-cta:hover{background:#2B82F0}
 .dp-cta:active{transform:scale(.98)}
+.dp-cta:disabled,.dp-second:disabled{opacity:.55;cursor:not-allowed;transform:none}
 .dp-second{display:flex;align-items:center;justify-content:center;gap:8px;border:0;cursor:pointer;font:inherit;font-size:15px;font-weight:700;min-height:46px;width:100%;border-radius:8px;background:var(--chip);color:var(--ink)}
 .dp-ticks{display:grid;gap:8px}
 .dp-ticks li{display:flex;align-items:center;gap:10px;font-size:15px;line-height:22px}

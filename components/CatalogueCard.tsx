@@ -6,12 +6,12 @@
  * certification's required preparation, so both read as the catalogue does.
  */
 import Link from 'next/link';
-import type { ComponentType, MouseEventHandler } from 'react';
+import type { ComponentType, MouseEventHandler, ReactNode } from 'react';
 import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
 
 export type CatalogueCardPalette = { text: string; muted: string; tile: string; card: string; dark: boolean; accent?: string };
 
-export function CatalogueCard({ href, imageUrl, title, category, tags, level, note, tools, Icon, palette, className = '', onMouseEnter, onMouseLeave }: {
+export function CatalogueCard({ href, imageUrl, title, category, tags, level, note, tools, Icon, fallback, palette, className = '', onMouseEnter, onMouseLeave }: {
   href: string;
   imageUrl?: string;
   title: string;
@@ -23,6 +23,8 @@ export function CatalogueCard({ href, imageUrl, title, category, tags, level, no
   tools?: string[];
   /** Drawn on the cover when there is no image. */
   Icon: ComponentType<{ className?: string; weight?: 'duotone'; style?: React.CSSProperties }>;
+  /** Takes the icon's place when there is no image. */
+  fallback?: ReactNode;
   palette: CatalogueCardPalette;
   className?: string;
   onMouseEnter?: MouseEventHandler<HTMLAnchorElement>;
@@ -34,9 +36,9 @@ export function CatalogueCard({ href, imageUrl, title, category, tags, level, no
       <div className="relative aspect-video w-full overflow-hidden" style={{ background: imageUrl ? '#0b0b0d' : palette.tile }}>
         {imageUrl
           ? <img src={imageUrl} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.05]" />
-          : palette.accent
+          : fallback ?? (palette.accent
             ? <div className="grid h-full w-full place-items-center" style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${palette.accent} 22%, transparent), color-mix(in srgb, ${palette.accent} 6%, transparent))` }}><Icon weight="duotone" className="h-11 w-11" style={{ color: palette.accent }} /></div>
-            : <div className="grid h-full w-full place-items-center"><Icon className="h-8 w-8" style={{ color: palette.muted }} /></div>}
+            : <div className="grid h-full w-full place-items-center"><Icon className="h-8 w-8" style={{ color: palette.muted }} /></div>)}
         {category && (
           <span className="absolute left-0 top-3 max-w-[70%] truncate px-3 py-1 text-[11px] font-bold" style={{ background: '#F5D77A', color: '#3d2e00' }}>
             {category}

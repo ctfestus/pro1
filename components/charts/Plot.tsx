@@ -147,6 +147,7 @@ export function Plot({
   onLit,
   onPick,
   state,
+  fill,
   tips = true,
   label,
   ring,
@@ -169,6 +170,8 @@ export function Plot({
   onPick?: (l: string, j: number) => void;
   /** Marks for a question: the picked, right and wrong items. */
   state?: (l: string) => { tone: 'pick' | 'right' | 'wrong'; tag?: string } | undefined;
+  /** A colour of its own for some items, such as the pick in an exam: no outline, and the rest stay as they are. */
+  fill?: (l: string) => string | undefined;
   tips?: boolean;
   label: string;
 }) {
@@ -769,7 +772,7 @@ export function Plot({
   };
   const anyState = state && s.rows.some(r => state(r.l));
   const dim = (l?: string) => {
-    if (!l) return 1;
+    if (!l || fill?.(l)) return 1;
     if (anyState && !state!(l) && l !== lit) return 0.32;
     return lit && l !== lit && !anyState ? 0.35 : 1;
   };
@@ -831,6 +834,7 @@ export function Plot({
                       ? { tone: 'pick' as const }
                       : undefined))
                   : undefined,
+                own = q.l ? fill?.(q.l) : undefined,
                 id = t + key,
                 fade = { opacity: o, transition: 'opacity .15s' };
               if (t === 'rule')
@@ -857,7 +861,7 @@ export function Plot({
                 const d = `M${x + tl} ${y}H${x + w - tr}Q${x + w} ${y} ${x + w} ${y + tr}V${y + h - br}Q${x + w} ${y + h} ${x + w - br} ${y + h}H${x + bl}Q${x} ${y + h} ${x} ${y + h - bl}V${y + tl}Q${x} ${y} ${x + tl} ${y}Z`;
                 return (
                   <g key={id}>
-                    <path d={d} fill={q.f} style={fade} />
+                    <path d={d} fill={own ?? q.f} style={fade} />
                     {st && (
                       <rect
                         x={x - (q.all ? 1 : 4)}
@@ -879,8 +883,8 @@ export function Plot({
                     <circle
                       cx={n.x}
                       cy={n.y}
-                      r={lit && lit === q.l ? Math.max(5, n.r + 1.5) : n.r}
-                      fill={q.f}
+                      r={own || (lit && lit === q.l) ? Math.max(own ? 7 : 5, n.r + 1.5) : n.r}
+                      fill={own ?? q.f}
                       stroke={k.card}
                       strokeWidth={n.r < 4 ? 1 : 2}
                       style={{ opacity: anyState || q.op || s.type === 'scatter' ? o : n.o }}
@@ -908,7 +912,7 @@ export function Plot({
                   <path
                     key={id}
                     d={arc(n)}
-                    fill={q.f}
+                    fill={own ?? q.f}
                     stroke={st ? RING[st.tone] : k.card}
                     strokeWidth={st ? 3 : 2}
                     strokeLinejoin="round"
@@ -923,8 +927,8 @@ export function Plot({
                   textAnchor={q.a}
                   dominantBaseline="central"
                   fontSize={q.fs}
-                  fontWeight={q.w}
-                  fill={lit && q.l === lit && !q.solid && q.c === k.text ? k.head : q.c}
+                  fontWeight={own ? 700 : q.w}
+                  fill={(own || (lit && q.l === lit)) && !q.solid && q.c === k.text ? k.head : q.c}
                   transform={n.r ? `rotate(${n.r} ${n.x} ${n.y})` : undefined}
                   style={{
                     opacity: n.o * (q.op ? 0.6 : 1) * (q.l ? Math.max(0.55, dim(q.l)) : 1),
