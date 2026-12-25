@@ -2052,6 +2052,29 @@ input.lesson-xl__formula:focus { border-color: var(--x-sel); }
   .lesson-content .lesson-icon-grid[data-style="cards"] { padding: 16px; }
   .lesson-content .lesson-icon-grid__items > [data-node-view-content-react] { grid-template-columns: minmax(0, 1fr); }
 }
+/* Button that opens a link. */
+.lesson-content .lesson-link-button { margin: 1rem 0; }
+.lesson-content .lesson-link-button[data-align="center"] { text-align: center; }
+.lesson-content .lesson-link-button[data-align="right"] { text-align: right; }
+.lesson-content .lesson-link-button__face, .lesson-content.dark .lesson-link-button__face { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 12px 22px; border-radius: 8px; color: #ffffff; background: #3e93ff; font-size: 16px; font-weight: 700; line-height: 1.4; text-align: center; text-decoration: none; overflow-wrap: break-word; }
+.lesson-content .lesson-link-button__face[data-color] { background: var(--button-color); }
+/* A light button colour takes dark words. */
+@supports (color: oklch(from red l c h)) {
+  .lesson-content .lesson-link-button__face[data-color] { color: oklch(from var(--button-color) clamp(0.2, (0.78 - l) * 1000, 1) 0 0); }
+}
+.lesson-content a.lesson-link-button__face:hover { opacity: 0.9; }
+/* The site's focus ring would draw a square around the bare text field, so it goes on the rounded
+   button and link box instead. */
+.lesson-content .lesson-link-button input:focus-visible { outline: none !important; }
+.lesson-content a.lesson-link-button__face:focus-visible, .lesson-content .lesson-link-button__face:focus-within { outline: 2px solid #3e93ff; outline-offset: 3px; }
+.lesson-content .lesson-link-button__label { min-width: 90px; max-width: 100%; padding: 0; border: 0; outline: 0; color: inherit; background: transparent; font: inherit; text-align: center; field-sizing: content; }
+.lesson-content .lesson-link-button__label::placeholder { color: inherit; opacity: 0.75; }
+.lesson-content .lesson-link-button__url { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; padding: 7px 10px; border-radius: 8px; color: var(--lb-sub); background: var(--lb-chip); }
+.lesson-content .lesson-link-button__url > input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; color: var(--lb-text); background: transparent; font: inherit; font-size: 13px; }
+.lesson-content .lesson-link-button__url:focus-within { box-shadow: 0 0 0 2px #3e93ff; }
+.lesson-content .lesson-link-button__url[data-invalid] { box-shadow: 0 0 0 1px #ef4444; }
+.lesson-content .lesson-link-button__error { margin: 6px 0 0; color: #dc2626; font-size: 13px; text-align: left; }
+.lesson-content.dark .lesson-link-button__error { color: #f87171; }
 /* Tool logos (a "tool:" icon) keep their own colours, so wherever a plain icon sits on a fill of
    the lesson colour, a logo gets a white tile with a thin line instead. */
 /* Logos are drawn as they are: the general lesson image rule (rounded corners and spacing, for
