@@ -3390,7 +3390,7 @@ export function CourseTaker({
                         )}
 
                         {/* Continue button inside card; pinned to the bottom of the screen on phones */}
-                        <div className={`px-4 sm:px-8 pb-5 sm:pb-7 pt-2 ${PIN_ON_PHONES}`} style={{ background: cardBgSolid }}>
+                        <div data-pinned-foot className={`px-4 sm:px-8 pb-5 sm:pb-7 pt-2 ${PIN_ON_PHONES}`} style={{ background: cardBgSolid }}>
                           <button
                             onClick={handleNext}
                             className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-3.5 sm:py-3 rounded-xl text-[14px] font-semibold transition-all active:scale-[0.98]"
@@ -3807,7 +3807,7 @@ export function CourseTaker({
                     if (REVIEW_TYPES.includes(questionType)) {
                       const done = reviewCompleted.has(currentQuestion.id);
                       return (
-                        <div className={`px-4 sm:px-8 py-3 sm:py-4 flex justify-end ${PIN_ON_PHONES}`} style={{ background: cardBgSolid }}>
+                        <div data-pinned-foot className={`px-4 sm:px-8 py-3 sm:py-4 flex justify-end ${PIN_ON_PHONES}`} style={{ background: cardBgSolid }}>
                           <button
                             onClick={handleNext}
                             disabled={!done}

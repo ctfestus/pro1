@@ -17,8 +17,10 @@ import { LessonChartBlock, LessonChartPanelView } from '@/components/charts/Less
 const PIE_LIKE: MakeoverSpec['type'][] = ['pie', 'donut', 'treemap'];
 type Tab = 'chart' | 'colour' | 'text' | 'notes';
 
-export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
-  d: LessonChartData; save: (next: LessonChartData) => void; dark: boolean; accent: string; deleteButton: React.ReactNode;
+export function LessonChartEditor({ d, save, dark, accent, deleteButton, inStory = false }: {
+  d: LessonChartData; save: (next: LessonChartData) => void; dark: boolean; accent: string; deleteButton?: React.ReactNode;
+  /** Inside a Scroll story, which draws one chart at its own size on its own card, and has its own notes and learner view. */
+  inStory?: boolean;
 }) {
   const [sel, setSel] = useState<'0' | '1'>('0');
   const [openTab, setTab] = useState<Tab>('chart');
@@ -32,6 +34,9 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
   // The latest data, for an upload that finishes after other edits.
   const latest = useRef(d);
   useEffect(() => { latest.current = d; }, [d]);
+  // The file being read. Closing the data window or the chart drops it, so it never replaces newer data.
+  const reading = useRef<File | null>(null);
+  useEffect(() => () => { reading.current = null; }, []);
 
   const two = d.layout === 'two', i = two && sel === '1' ? 1 : 0;
   const panel = d.charts[i], s = panel.spec, t = d.table, cols = t.columns, items = t.rows.map(r => r.label).filter(Boolean);
@@ -88,14 +93,16 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
   // A file brings its own column names, units and series (up to three), and its name becomes the chart title.
   const importFile = async (f: File) => {
     setUploadError('');
+    reading.current = f;
     try {
       const table = tableFromCells(await tableFileCells(f), t.id, t.name, MAX_SERIES);
+      if (reading.current !== f) return false;
       if (!table) { setUploadError(NO_ROWS); return false; }
       setSheet(cellsOf(table));
       save(withTable(latest.current, table, undefined, { title: f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) }));
       return true;
     } catch {
-      setUploadError(UNREADABLE);
+      if (reading.current === f) setUploadError(UNREADABLE);
       return false;
     }
   };
@@ -123,7 +130,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
     saveSize(sized(height + dh, width + dw));
   };
 
-  const tabs: [Tab, string][] = plain ? [['chart', 'Chart'], ['text', 'Text']] : [['chart', 'Chart'], ['colour', 'Colour'], ['text', 'Text'], ['notes', 'Notes']];
+  const tabs: [Tab, string][] = plain ? [['chart', 'Chart'], ['text', 'Text']] : [['chart', 'Chart'], ['colour', 'Colour'], ['text', 'Text'], ...(inStory ? [] : [['notes', 'Notes'] as [Tab, string]])];
   const tab = tabs.some(([k]) => k === openTab) ? openTab : 'chart';
 
   return (
@@ -131,11 +138,11 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
       <div className="cx-ed-b">
         {!preview && (
           <>
-            <Seg label="Layout" at={d.layout} set={layout => { save({ ...d, layout }); setSel('0'); }} items={[['one', 'One chart'], ['two', 'Two versions']]} />
+            {!inStory && <Seg label="Layout" at={d.layout} set={layout => { save({ ...d, layout }); setSel('0'); }} items={[['one', 'One chart'], ['two', 'Two versions']]} />}
             <button type="button" className="cx-ib cx-tx" onClick={openSheet}><Table size={17} aria-hidden="true" /> Edit data</button>
           </>
         )}
-        <button type="button" className="cx-ib cx-tx" aria-pressed={preview} onClick={() => setPreview(!preview)}><Eye size={17} aria-hidden="true" /> Learner view</button>
+        {!inStory && <button type="button" className="cx-ib cx-tx" aria-pressed={preview} onClick={() => setPreview(!preview)}><Eye size={17} aria-hidden="true" /> Learner view</button>}
         <span className="cx-end">{deleteButton}</span>
       </div>
 
@@ -149,12 +156,12 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
               {s.title.trim() && <input className="cx-in-s" aria-label="Subtitle" placeholder="Add a subtitle" value={panel.subtitle ?? cols[0]?.unit ?? ''} onChange={e => setPanel({ subtitle: e.target.value.slice(0, 120) })} />}
               <LessonChartPanelView d={d} i={i} dark={dark} accent={accent} height={height - 50} lit={lit} onLit={setLit} head={false} ring={tab === 'colour' && oneSeries ? item : undefined}
                 onPick={plain || !oneSeries ? undefined : l => { if (items.includes(l)) { setPicked(l); setTab('colour'); } }} />
-              <span className="cx-rz" role="slider" tabIndex={0} aria-label="Chart size" aria-valuenow={height} aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]}
+              {!inStory && <span className="cx-rz" role="slider" tabIndex={0} aria-label="Chart size" aria-valuenow={height} aria-valuemin={HEIGHT_RANGE[0]} aria-valuemax={HEIGHT_RANGE[1]}
                 aria-valuetext={`${height} px high${two ? '' : `, ${width}% of the width`}`} title={two ? 'Drag to change the height' : 'Drag to resize'} onPointerDown={startResize} onKeyDown={resizeKey}>
                 <ArrowsOutSimple size={14} weight="bold" />
-              </span>
+              </span>}
             </div>
-            <textarea className="cx-in-k" rows={2} aria-label="Takeaway" placeholder="What learners should take from this (optional)" value={d.takeaway} onChange={e => save({ ...d, takeaway: e.target.value.replace(/\n/g, ' ').slice(0, 240) })} />
+            {!inStory && <textarea className="cx-in-k" rows={2} aria-label="Takeaway" placeholder="What learners should take from this (optional)" value={d.takeaway} onChange={e => save({ ...d, takeaway: e.target.value.replace(/\n/g, ' ').slice(0, 240) })} />}
           </div>
 
           <aside className="cx-ed-p" aria-label="Chart settings">
@@ -162,7 +169,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
 
             {tab === 'chart' && (
               <>
-                <TypeButtons small types={CHART_TYPES} at={s.type} set={setType} />
+                <TypeButtons small types={inStory ? CHART_TYPES.filter(k => k !== 'table') : CHART_TYPES} at={s.type} set={setType} />
                 {!oneSeries && bars && <Group title="Series"><Seg label="Series" at={panel.stacked ? 'stacked' : 'clustered'} set={v => setPanel({ stacked: v === 'stacked' })} items={[['clustered', 'Clustered'], ['stacked', 'Stacked']]} /></Group>}
                 {s.type !== 'treemap' && <Group title="Order"><Seg label="Order" at={s.sort} set={sort => set({ sort })} items={[['data', 'As in data'], ['desc', 'Largest'], ['asc', 'Smallest']]} /></Group>}
                 {axis && (
@@ -190,7 +197,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
                     {s.refLine !== 'none' && <Field label="Name"><input value={s.refLabel} placeholder={s.refLine === 'average' ? 'Average' : 'Target'} onChange={e => set({ refLabel: e.target.value.slice(0, 40) })} /></Field>}
                   </Group>
                 )}
-                {!plain && (
+                {!plain && !inStory && (
                   <Group title="Frame">
                     <Switch label="Border" on={s.frame} set={frame => set({ frame })} />
                     <Switch label="Background" on={s.background} set={background => set({ background })} />
@@ -236,9 +243,9 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
 
             {tab === 'text' && (
               <>
-                <Group title={two ? 'Name on the switch' : 'Caption'}>
+                {!inStory && <Group title={two ? 'Name on the switch' : 'Caption'}>
                   <input className="cx-fi" aria-label={two ? 'Name on the switch' : 'Caption'} value={panel.caption} placeholder={two ? `Chart ${i + 1}` : 'Shown above the chart (optional)'} onChange={e => setPanel({ caption: e.target.value.slice(0, 80) })} />
-                </Group>
+                </Group>}
                 {!plain && (
                   <>
                     <Group title="Values">
@@ -286,7 +293,7 @@ export function LessonChartEditor({ d, save, dark, accent, deleteButton }: {
       )}
 
       {sheet && (
-        <DataDialog dark={dark} cells={sheet} setCells={typed} names={cols.map(c => c.name)} label={t.cat} onHeader={setHeader} close={() => setSheet(null)}
+        <DataDialog dark={dark} cells={sheet} setCells={typed} names={cols.map(c => c.name)} label={t.cat} onHeader={setHeader} close={() => { reading.current = null; setSheet(null); }}
           upload={{ done: uploaded, setDone: setUploaded, take: importFile, error: uploadError }}>
           <button type="button" className="cx-ib cx-tx" disabled={cols.length >= MAX_SERIES} onClick={addSeries}><Plus size={15} weight="bold" /> Series</button>
           {!oneSeries && <button type="button" className="cx-ib cx-tx" onClick={removeSeries}><Minus size={15} weight="bold" /> Remove {cols[cols.length - 1].name || 'the last series'}</button>}

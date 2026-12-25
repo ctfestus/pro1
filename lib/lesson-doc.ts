@@ -11,6 +11,7 @@
 
 import { normalizeSheets, sheetsPlainText } from '@/lib/excel-sheet';
 import { lessonChartText, normalizeLessonChart } from '@/lib/lesson-chart';
+import { normalizeScrollStory, scrollStoryImages, scrollStoryText } from '@/lib/scroll-story';
 
 /**
  * Structural shape of a ProseMirror document node. This is intentionally a
@@ -71,6 +72,7 @@ export function extractDocImageUrls(doc: LessonDoc | null | undefined): string[]
       if (node.type === 'image') push(node.attrs.src);
       if (node.type === 'carouselSlide') push(node.attrs.cover);
       if (node.type === 'accordionItem') push(node.attrs.logoUrl);
+      if (node.type === 'scrollStory' && node.attrs.story) scrollStoryImages(normalizeScrollStory(node.attrs.story)).forEach(push);
     }
     if (Array.isArray(node.content)) node.content.forEach(visit);
   };
@@ -210,6 +212,7 @@ export function lessonPlainText(
       // A workbook's values and formulas, so the tutor can talk about the sheet.
       if (node.type === 'excelSheet') push(sheetsPlainText(String(node.attrs.title ?? ''), normalizeSheets(node.attrs.sheets)));
       if (node.type === 'lessonChart') push(lessonChartText(normalizeLessonChart(node.attrs.chart)));
+      if (node.type === 'scrollStory' && node.attrs.story) push(scrollStoryText(normalizeScrollStory(node.attrs.story)));
       if (includeCode && node.type === 'runnableCode') {
         pushCode(node.attrs.code);
         pushCode(node.attrs.setupSql, sqlSchemaOnly);

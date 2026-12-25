@@ -1,0 +1,107 @@
+/* Scroll story, for learners (ls-) and in the lesson editor (lse-). Sizes follow the story's own
+   width (container units), so it fits the lesson column, a phone and the editor's learner view. */
+.lesson-content .lesson-story-block { margin: 1.25rem 0; }
+.lesson-story, .lesson-story-plain {
+  --ls-card: #fff; --ls-ink: #14202e; --ls-a: #1f6fdb; --ls-b: #0d7a57; --ls-say-b: #0d7a57; --ls-note: #fff;
+  color: var(--ls-ink); font-family: var(--platform-body-font, var(--font-sans)), system-ui, sans-serif; font-size: 18px; line-height: 1.45;
+}
+.lesson-story[data-dark="true"], .lesson-story-plain[data-dark="true"] { --ls-card: #1e1f26; --ls-ink: #eef1f5; --ls-a: #6cb0ff; --ls-b: #3fcf9f; --ls-note: #2f3540; }
+.lesson-content :is(.lesson-story, .lesson-story-plain) p { max-width: none; margin: 0; }
+
+/* Tall before it is measured, so the scrolling area it sits in can be found. */
+.lesson-story { position: relative; height: 4000px; }
+.ls-stage { position: sticky; top: 0; height: 100vh; overflow: hidden; border-radius: 12px; container-type: inline-size; }
+.ls-lay { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.ls-blue { background: #1a5fd0; opacity: 1; }
+.ls-green { background: #0d8a62; }
+.ls-navy { background: #0f3f86; }
+.ls-edge { position: absolute; right: 0; top: 0; z-index: 3; width: 6px; height: 0; background: linear-gradient(#1fc3d6, #3e93ff 55%, #e5a50a); }
+.ls-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: pre-line; }
+.ls-col { position: absolute; inset: 0; width: min(720px, 100% - 32px); margin: auto; }
+.ls-col > *, .ls-col > div > :is(.ls-pic, .ls-name, .ls-say) { position: absolute; left: 0; right: 0; }
+.ls-col > div:not([class]) { position: static; }
+.ls-bars { pointer-events: none; }
+
+.ls-title, .ls-heading, .ls-name, .ls-bar { font-family: var(--platform-heading-font, var(--platform-body-font, var(--font-sans))), system-ui, sans-serif; font-weight: 900; text-wrap: balance; }
+.ls-title, .ls-heading { font-size: clamp(30px, 7cqw, 54px); line-height: 1.12; text-align: center; }
+.ls-open { color: #fff; }
+.ls-open svg { display: block; width: 108px; margin: 0 auto 30px; }
+.ls-open [data-w] { display: inline-block; }
+.lesson-story .ls-col > .ls-cord { left: 50%; right: auto; width: 2px; background: #ffc93d; }
+
+.lesson-content .ls-bar { display: flex; align-items: center; justify-content: center; gap: 14px; height: 62px; padding: 0 14px; border: 0; border-radius: 12px; color: #fff; font-size: 22px; line-height: 1.1; cursor: pointer; }
+.lesson-content .ls-bar span { color: inherit; }
+.ls-bar svg, .ls-bar img { flex: none; }
+.lesson-story:focus { outline: none; }
+.lesson-content .ls-bar:focus-visible { outline: 3px solid var(--ls-ink) !important; outline-offset: 2px; }
+.lesson-content .ls-skip:focus-visible { outline: 3px solid #fff !important; box-shadow: 0 0 0 6px #14202e; }
+.ls-card { overflow: hidden; padding: 16px 16px 0; border-radius: 12px; background: var(--ls-card); box-shadow: 0 0 0 2px var(--ls-c), 0 10px 30px rgba(10, 20, 32, 0.1); opacity: 0; }
+.lesson-content .ls-card > img { display: block; width: 100%; height: calc(100% - var(--ls-notes, 16px)); margin: 0; border-radius: 8px; object-fit: contain; }
+.ls-card .cx-pl { transform-origin: center; }
+/* The value is already written at the point. */
+.ls-card[data-labels="true"] .cx-pl-tip { display: none; }
+.ls-notes { position: absolute; inset: auto 16px 16px; }
+.ls-note { position: absolute; left: 0; right: 0; bottom: 0; width: fit-content; max-width: 460px; margin: auto; padding: 13px 16px; border-radius: 8px; background: var(--ls-note); box-shadow: 0 6px 24px rgba(10, 20, 32, 0.25); font-size: 17px; line-height: 1.42; text-wrap: pretty; opacity: 0; }
+
+.lesson-content :is(.ls-pic, .ls-sides) :is(svg, img) { display: block; width: 100%; height: 100%; margin: 0; object-fit: cover; }
+.ls-pic { overflow: hidden; border-radius: 12px; }
+.ls-name { font-size: clamp(27px, 6.2cqw, 46px); line-height: 1.1; text-align: center; color: color-mix(in srgb, #fff var(--ls-w, 100%), var(--ls-a)); }
+.ls-name[data-side="1"] { color: color-mix(in srgb, #fff var(--ls-w, 100%), var(--ls-b)); }
+.lesson-story .ls-col > .ls-vs { left: 50%; right: auto; display: grid; place-items: center; width: 150px; height: 48px; border-radius: 8px; background: #ffc93d; color: #14202e; font-size: 20px; font-weight: 900; }
+.ls-say { padding: 18px 24px; border-radius: 12px; color: #fff; background: color-mix(in srgb, #fff var(--ls-i, 0%), #1f6fdb); }
+.ls-say[data-side="1"] { background: color-mix(in srgb, #fff var(--ls-i, 0%), var(--ls-say-b)); }
+.ls-stage[data-inv="true"] .ls-say { color: #14202e; }
+.ls-ct { font-size: 20px; font-weight: 900; }
+.lesson-content .ls-skip { position: absolute; right: 20px; bottom: 12px; z-index: 4; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; color: #fff; background: rgba(20, 32, 46, 0.62); font-size: 15px; font-weight: 700; cursor: pointer; }
+.lesson-content .lesson-story[data-dark="true"] .ls-skip { background: #3a424e; }
+.lesson-content .ls-skip[hidden] { display: none; }
+@container (max-width: 592px) {
+  .ls-open svg { width: 88px; margin-bottom: 22px; }
+  .lesson-content .ls-bar { gap: 10px; font-size: 19px; }
+  .ls-card { padding: 12px 12px 0; }
+  .ls-note { padding: 11px 13px; font-size: 16px; }
+  .ls-say { padding: 12px 16px; font-size: 16px; }
+}
+
+/* The same story as a plain page, where the screen cannot pin. */
+.lesson-story-plain { container-type: inline-size; display: grid; gap: 20px; }
+.lesson-content .lesson-story-plain .ls-title { padding: 32px 20px; border-radius: 12px; color: #fff; background: #1a5fd0; }
+.lesson-story-plain .ls-heading { font-size: clamp(24px, 5cqw, 34px); }
+.lesson-story-plain .ls-topic { display: grid; gap: 14px; }
+.lesson-content .lesson-story-plain .ls-bar { cursor: default; }
+.lesson-content .lesson-story-plain .ls-topic > img { width: 100%; margin: 0; border-radius: 12px; }
+.ls-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.lesson-content .ls-sides :is(svg, img) { height: 160px; border-radius: 12px; margin-bottom: 12px; }
+.ls-side { font-size: 22px; font-weight: 900; }
+
+/* The editing form. Fields, switches and buttons come from charts.css. */
+.lesson-content .cx.cx .lse { padding: 16px; border-radius: 12px; box-shadow: 0 0 0 1px var(--cx-line); }
+.lse-f { display: grid; gap: 6px; margin-bottom: 14px; font-size: 14px; font-weight: 700; }
+.lse-f :is(input, textarea) { width: 100%; }
+.lse-t { margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--cx-soft); }
+.lse-t[data-off="true"] .lse-h input { opacity: 0.5; }
+.lse-h { display: flex; align-items: center; gap: 6px; }
+.lse-h > input { flex: 1; }
+.lse-h .cx-ib { width: 34px; }
+.lesson-content .cx.cx .lse-ic { display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 8px; color: #fff; background: var(--lse-c); cursor: pointer; }
+.lse-b { margin-top: 10px; padding: 14px; border-radius: 8px; background: var(--cx-card); }
+.lse-b .cx.cx .cx-ed { padding: 14px 0 0; }
+.lse-n { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: start; margin-bottom: 8px; padding: 10px; border-radius: 8px; background: var(--cx-soft); }
+.lse-n .cx-ef { grid-column: 1 / -1; margin: 0 !important; }
+.lse-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 8px; }
+.lse-2 > div { padding: 12px; border-radius: 10px; background: var(--cx-soft); }
+.lesson-content .lse-p :is(img, svg) { display: block; width: 100%; height: 130px; margin: 0; border-radius: 8px; object-fit: cover; }
+.lse-b .lse-p img { height: 220px; object-fit: contain; }
+.lse-view { height: 620px; max-height: 80vh; overflow-y: auto; border-radius: 10px; }
+/* The writing area grows with the learner view, so there is one place to scroll. */
+.lesson-content:has(.lse-view) { max-height: none; }
+.lse-u { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; }
+@container cx (max-width: 560px) {
+  .lse-h { flex-wrap: wrap; gap: 2px; }
+  .lse-h > input { flex: 1 1 calc(100% - 52px); }
+}
+
+.lse-s { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.lesson-content .cx.cx .lse-s button { display: grid; align-content: start; gap: 4px; padding: 14px; border: 0; border-radius: 10px; background: var(--cx-soft); color: var(--cx-ink); font: 400 14px/1.45 var(--cx-f); text-align: left; cursor: pointer; }
+.lesson-content .cx.cx .lse-s button:hover { box-shadow: 0 0 0 2px var(--cx-b); }
+.lse-s b { font-size: 15px; }

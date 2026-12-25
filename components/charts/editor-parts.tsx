@@ -27,15 +27,19 @@ export interface Swatch { value: string; name: string; paint: string }
 const COURSE_COLOURS: Swatch[] = Object.entries(THEME_ACCENT_COLORS).map(([k, v]) => ({ value: v, name: capital(k), paint: v }));
 
 /** The course colours, with any extra choices around them and a picker for any other colour. */
-export function Swatches({ label, at, set, first, extra = [] }: { label: string; at: string; set: (v: string) => void; first: Swatch; extra?: Swatch[] }) {
-  const all = [first, ...COURSE_COLOURS, ...extra], same = (a: string) => a.toLowerCase() === at.toLowerCase(), custom = !all.some(s => same(s.value));
+export function Swatches({ label, at, set, first, extra = [], choices }: {
+  label: string; at: string; set: (v: string) => void; first?: Swatch; extra?: Swatch[];
+  /** In place of the course colours, with no other colour to pick. */
+  choices?: Swatch[];
+}) {
+  const all = [...(first ? [first] : []), ...(choices ?? COURSE_COLOURS), ...extra], same = (a: string) => a.toLowerCase() === at.toLowerCase(), custom = !all.some(s => same(s.value));
   return (
     <div className="cx-sws" role="group" aria-label={label}>
       {all.map(s => <button key={s.name} type="button" title={s.name} aria-label={s.name} aria-pressed={same(s.value)} style={{ background: s.paint }} onClick={() => set(s.value)} />)}
-      <label title="Any colour" data-on={custom} style={{ background: custom ? at : 'conic-gradient(#f43f5e,#f59e0b,#a3e635,#10b981,#06b6d4,#3b82f6,#ec4899,#f43f5e)' }}>
+      {!choices && <label title="Any colour" data-on={custom} style={{ background: custom ? at : 'conic-gradient(#f43f5e,#f59e0b,#a3e635,#10b981,#06b6d4,#3b82f6,#ec4899,#f43f5e)' }}>
         <Plus size={11} weight="bold" />
         <input type="color" aria-label={`${label}: any colour`} value={at.startsWith('#') ? at : BLUE} onChange={e => set(e.target.value)} />
-      </label>
+      </label>}
     </div>
   );
 }
