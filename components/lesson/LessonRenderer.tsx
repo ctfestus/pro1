@@ -22,9 +22,11 @@ interface LessonRendererProps {
   isDark?: boolean;
   className?: string;
   accentColor?: string;
+  /** Inside a Scroll story, which sits in a lesson that already has the styles and the shared data. */
+  inStory?: boolean;
 }
 
-export function LessonRenderer({ doc, isDark = false, className = '', accentColor }: LessonRendererProps) {
+export function LessonRenderer({ doc, isDark = false, className = '', accentColor, inStory }: LessonRendererProps) {
   const { primaryColor } = useTenant();
   const lessonAccent = accentColor || primaryColor;
   // Combined setup from the lesson's shared runnable blocks seeds one shared runtime.
@@ -62,11 +64,15 @@ export function LessonRenderer({ doc, isDark = false, className = '', accentColo
       className={`lesson-content ${isDark ? 'dark' : ''} ${className}`.trim()}
       style={lessonAccent ? ({ '--lesson-accent-base': lessonAccent } as React.CSSProperties) : undefined}
     >
-      <LessonContentStyles />
-      <LessonRuntimeProvider setupSql={setupSql} setupPython={setupPython} dark={isDark}>
-        <EditorContent editor={editor} />
-      </LessonRuntimeProvider>
-      <GlossaryTooltip />
+      {inStory ? <EditorContent editor={editor} /> : (
+        <>
+          <LessonContentStyles />
+          <LessonRuntimeProvider setupSql={setupSql} setupPython={setupPython} dark={isDark}>
+            <EditorContent editor={editor} />
+          </LessonRuntimeProvider>
+          <GlossaryTooltip />
+        </>
+      )}
     </div>
   );
 }

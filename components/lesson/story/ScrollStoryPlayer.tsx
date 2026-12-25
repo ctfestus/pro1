@@ -8,19 +8,27 @@
 // the words) the same story shows as a plain page.
 
 import './story.css';
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { ArrowDown } from '@phosphor-icons/react';
 import { ChartScope } from '@/components/charts/parts';
 import { LessonChartPanelView } from '@/components/charts/LessonChartBlock';
 import { LessonIcon } from '@/components/lesson/LessonIcon';
+import { LessonRenderer } from '@/components/lesson/LessonRenderer';
+import { StoryTaskView, type TaskAnswer } from '@/components/lesson/story/StoryTaskView';
 import { StoryPicture } from '@/components/lesson/story/StoryPicture';
-import { BACK, HIGHLIGHT_TYPES, MENU, NOTE, RISE, chartForNote, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
+import { resolveLessonIconKey } from '@/lib/lesson-icons';
+import { BACK, HIGHLIGHT_TYPES, MENU, NOTE, RISE, chartForNote, inkOn, isLive, scrollStoryText, shownNotes, storyHolds, storyPlan, topicName, topicStop, type ScrollStoryData, type StoryTopic } from '@/lib/scroll-story';
 
+/** The opening screen's star, which turns as the learner scrolls. */
+export const STAR = 'M50 16V84M16 50H84M26 26L74 74M74 26L26 74';
 const MIN_HEIGHT = 380;
 /** Space above and below the pinned screen, so it sits in the lesson card like the other blocks. */
 const GAP = 16;
+/** Space inside the card of a topic learners work in. */
+const PAD = 16;
 const clamp = (x: number, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const ramp = (p: number, a: number, b: number) => { const k = clamp((p - a) / (b - a)); return k * k * (3 - 2 * k); };
+const isBlue = (hex: string) => { const n = parseInt(hex.slice(1), 16), b = n & 255; return b > n >> 16 && b > ((n >> 8) & 255); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** The player's scrolling area. Null when there is none, or when something in between cuts off the
@@ -46,6 +54,15 @@ function TopicVisual({ t, dark, height, on = '' }: { t: StoryTopic; dark: boolea
   );
 }
 
+/** Each chart task's answer, by topic. */
+interface Answers { at: Record<number, TaskAnswer>; set: Dispatch<SetStateAction<Record<number, TaskAnswer>>> }
+
+/** A topic learners work in: lesson elements, or a chart task. */
+function TopicContent({ t, i, dark, answers }: { t: StoryTopic; i: number; dark: boolean; answers: Answers }) {
+  if (t.visual === 'task') return t.task && <StoryTaskView task={t.task} dark={dark} at={answers.at[i]} set={a => answers.set(all => ({ ...all, [i]: a }))} />;
+  return t.doc && <LessonRenderer inStory doc={t.doc} isDark={dark} accentColor={t.color} />;
+}
+
 export function ScrollStoryPlayer({ d, dark, startAt }: {
   d: ScrollStoryData; dark: boolean;
   /** Opens on this topic, for the instructor's learner view. */
@@ -54,15 +71,17 @@ export function ScrollStoryPlayer({ d, dark, startAt }: {
   const [plain, setPlain] = useState<TooSmall | 'always' | null>(null);
   // How far through the story the learner is, kept when it changes between the two layouts.
   const place = useRef(0);
+  // Chart task answers, kept the same way.
+  const [at, set] = useState<Answers['at']>({}), answers = { at, set };
   return plain
-    ? <PlainStory d={d} dark={dark} small={plain === 'always' ? null : plain} place={place} again={() => setPlain(null)} />
-    : <PinnedStory d={d} dark={dark} startAt={startAt} place={place} cannotPin={setPlain} />;
+    ? <PlainStory d={d} dark={dark} answers={answers} small={plain === 'always' ? null : plain} place={place} again={() => setPlain(null)} />
+    : <PinnedStory d={d} dark={dark} answers={answers} startAt={startAt} place={place} cannotPin={setPlain} />;
 }
 
 /** The scrolling area, and the size it had when the story did not fit. */
 interface TooSmall { root: HTMLElement; w: number; h: number }
 
-function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark: boolean; small: TooSmall | null; place: RefObject<number>; again: () => void }) {
+function PlainStory({ d, dark, answers, small, place, again }: { d: ScrollStoryData; dark: boolean; answers: Answers; small: TooSmall | null; place: RefObject<number>; again: () => void }) {
   const page = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     const el = page.current;
@@ -81,13 +100,12 @@ function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark
   }, [small]);
   return (
     <section ref={page} className="lesson-story-plain" data-dark={dark} aria-label={d.title || 'Story'}>
-      {d.title && <p className="ls-title">{d.title}</p>}
+      {d.title && <p className="ls-title" style={{ background: d.color, color: inkOn(d.color) }}>{d.title}</p>}
       {d.heading && <p className="ls-heading">{d.heading}</p>}
       {d.topics.map((t, i) => !t.hidden && (
         <div key={i} className="ls-topic">
-          <div className="ls-bar" style={{ background: t.color }}><LessonIcon name={t.icon} size={24} /><span>{topicName(t, i)}</span></div>
-          <TopicVisual t={t} dark={dark} height={260} />
-          {shownNotes(t).map((n, j) => <p key={j}>{n.text}</p>)}
+          <div className="ls-bar" style={{ background: t.color, color: inkOn(t.color) }}><LessonIcon name={t.icon} size={24} /><span>{topicName(t, i)}</span></div>
+          {isLive(t) ? <TopicContent t={t} i={i} dark={dark} answers={answers} /> : <><TopicVisual t={t} dark={dark} height={260} />{shownNotes(t).map((n, j) => <p key={j}>{n.text}</p>)}</>}
         </div>
       ))}
       {d.compare.on && (
@@ -101,8 +119,12 @@ function PlainStory({ d, dark, small, place, again }: { d: ScrollStoryData; dark
   );
 }
 
-function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryData; dark: boolean; startAt?: number; place: RefObject<number>; cannotPin: (why: TooSmall | 'always') => void }) {
-  const plan = useMemo(() => storyPlan(d), [d]);
+function PinnedStory({ d, dark, answers, startAt, place, cannotPin }: { d: ScrollStoryData; dark: boolean; answers: Answers; startAt?: number; place: RefObject<number>; cannotPin: (why: TooSmall | 'always') => void }) {
+  // How far, in steps, each topic's content is taller than its card. Answers and results make it grow.
+  const [tall, setTall] = useState<number[]>([]);
+  const plan = useMemo(() => storyPlan(d, tall), [d, tall]);
+  // The topic the learner is in or past, and how far into it, to stay there when an earlier one grows.
+  const spot = useRef<{ i: number; past: number } | null>(null);
   const film = useRef<HTMLElement>(null), stage = useRef<HTMLDivElement>(null);
   const at = useRef<Record<string, HTMLElement | null>>({});
   const ref = (k: string) => (e: HTMLElement | null) => { at.current[k] = e; };
@@ -133,7 +155,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     const unit = () => root.clientHeight * 0.62;
     const top = () => topIn(el, root) - GAP;
     // Hiding the button in use would leave the keyboard nowhere, so the story takes the focus.
-    const letGo = (e: HTMLElement) => { if (e === document.activeElement) el.focus({ preventScroll: true }); };
+    const letGo = (e: HTMLElement) => { if (e.contains(document.activeElement)) el.focus({ preventScroll: true }); };
 
     const put = (k: string, y: number, o: number, h?: number, transform = '') => {
       const e = $(k);
@@ -159,7 +181,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
       // Higher up on a phone, so the sign to scroll is above the bottom bar on arrival.
       const top = SH * (cw < 560 ? 0.08 : 0.2), under = top + $('open')!.offsetHeight + 20;
       put('open', mix(top, -SH * 0.35, out), 1 - ramp(p, 1.5, 2));
-      $('spin')!.setAttribute('transform', `rotate(${calm ? 0 : p * 95} 50 50)`);
+      $('spin')?.setAttribute('transform', `rotate(${calm ? 0 : p * 95} 50 50)`);
       put('cue', Math.min(under, SH - 60), calm ? Number(p < 1) : 1 - ramp(p, 0.1, 0.4));
       put('cord', mix(Math.max(SH * 0.68, under), -SH * 0.1, out), calm ? 0 : 1 - ramp(p, 1.7, 2), SH * 0.32 * ramp(p, 0.35, 1.1));
 
@@ -179,8 +201,14 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
         b.style.zIndex = me ? '2' : '1';
 
         // Its card, with the notes one at a time.
-        const s = (p - q.a - RISE - q.lead) / NOTE, notes = shownNotes(d.topics[q.i]);
-        put(`card${q.i}`, ct, me ? ramp(r, 0.35, 1) : 0, cardSpace, calm ? '' : `translateY(${(1 - r) * 40}px)`);
+        const s = (p - q.a - RISE - q.lead) / NOTE, live = $(`live${q.i}`), notes = live ? [] : shownNotes(d.topics[q.i]);
+        put(`card${q.i}`, ct, me ? ramp(r, 0.35, 1) : 0, live ? Math.min(cardSpace, live.offsetHeight + 2 * PAD) : cardSpace, calm ? '' : `translateY(${(1 - r) * 40}px)`);
+        if (live) {
+          $(`card${q.i}`)!.style.pointerEvents = me && r > 0.9 ? 'auto' : 'none';
+          // Content taller than the card moves up as the learner scrolls, as it would on a page.
+          live.style.transform = `translateY(${-clamp(p - topicStop(q), 0, q.over) * unit()}px)`;
+          return;
+        }
         if (!me) return;
         const plot = $(`card${q.i}`)!.querySelector<HTMLElement>('.cx-pl');
         if (plot) {
@@ -223,7 +251,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
 
     function read(now = false) {
       want = clamp(-top() / unit(), 0, plan.end);
-      if (calm) want = holds.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+      if (calm && !plan.topics.some(q => q.over && want > topicStop(q) && want < topicStop(q) + q.over)) want = holds.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
       if (now || calm) { P = want; frame(P); } else if (!raf && want !== P) { last = performance.now(); raf = requestAnimationFrame(tick); }
     }
     function tick(t: number) {
@@ -266,10 +294,12 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
       });
       // Long words on a small screen: every name, chart and card has to fit, once the fonts are in.
       const names = Math.max(...plan.topics.map(q => ($(`bar${q.i}`)!.lastElementChild as HTMLElement).offsetHeight));
-      const fits = bh >= Math.max(36, names + 4) && plan.topics.every(q => next[q.i] >= 110)
+      const fits = bh >= Math.max(36, names + 4) && plan.topics.every(q => isLive(d.topics[q.i]) || next[q.i] >= 110)
         && (!d.compare.on || Math.max(nameH[0] + cardH[0], nameH[1] + cardH[1]) <= SH / 2 - 58);
       if (!fits && document.fonts.status === 'loaded') { tooSmall(); return; }
       setHeights(h => (h.length === next.length && h.every((x, i) => x === next[i]) ? h : next));
+      const over = d.topics.map((_, i) => { const e = $(`live${i}`); return e ? Math.max(0, e.offsetHeight + 2 * PAD - cardSpace) / unit() : 0; });
+      setTall(o => (over.every((x, i) => Math.abs(x - (o[i] ?? 0)) < 0.005) ? o : over));
       // Another height makes the story longer or shorter: keep the learner's place in it.
       if (step && step !== unit() && want > 0 && want < plan.end) go(top() + want * unit(), false);
       step = unit();
@@ -280,6 +310,8 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     skip.current = () => go(top() + el.offsetHeight, false);
 
     size();
+    const back = plan.topics.find(q => q.i === spot.current?.i);
+    if (back && want > 0 && want < plan.end && Math.abs(back.a + spot.current!.past - want) > 0.01) { go(top() + (back.a + spot.current!.past) * unit(), false); read(true); }
     if (place.current > 0 && place.current < 1) { go(top() + place.current * plan.end * unit(), false); read(true); }
     place.current = 0;
     if (startAt !== undefined && !started.current) {
@@ -294,7 +326,7 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     const onKey = (e: KeyboardEvent) => {
       const by = e.key === 'PageDown' || (e.key === ' ' && !e.shiftKey) ? 1 : e.key === 'PageUp' || e.key === ' ' ? -1 : 0, on = e.target as HTMLElement;
       if (!by || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || want <= 0 || want >= plan.end) return;
-      if (on.closest('input, textarea, select, [contenteditable="true"]') || (e.key === ' ' && on.closest('button, a'))) return;
+      if (on.closest('input, textarea, select, [contenteditable="true"]') || (e.key === ' ' && on.closest('button, a, audio, video, [role="application"]'))) return;
       const next = by > 0 ? holds.find(x => x > want + 0.05) : holds.findLast(x => x < want - 0.05);
       if (next === undefined) return;
       e.preventDefault();
@@ -304,30 +336,47 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
     const ro = new ResizeObserver(size);
     ro.observe(root);
     ro.observe(el.parentElement!);
+    d.topics.forEach((_, i) => { const e = $(`live${i}`); if (e) ro.observe(e); });
     let on = true;
     document.fonts.ready.then(() => on && size());
-    return () => { on = false; cancelAnimationFrame(raf); root.removeEventListener('scroll', onScroll); root.removeEventListener('keydown', onKey); ro.disconnect(); };
+    return () => {
+      const q = plan.topics.findLast(x => x.a <= want);
+      spot.current = q ? { i: q.i, past: want - q.a } : null;
+      on = false; cancelAnimationFrame(raf); root.removeEventListener('scroll', onScroll); root.removeEventListener('keydown', onKey); ro.disconnect();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, plan, startAt, shows]);
 
+  // Tabbing to something outside the card scrolls the story until it shows.
+  const showFocus = (e: React.FocusEvent) => {
+    const at = e.target.getBoundingClientRect(), card = e.currentTarget.getBoundingClientRect();
+    // Not on a click: the button would move away before the click lands.
+    if (at.height > card.height || !e.target.matches(':focus-visible')) return;
+    const by = at.bottom > card.bottom ? at.bottom - card.bottom + PAD : at.top < card.top ? at.top - card.top - PAD : 0;
+    if (by) findScroller(film.current!)?.scrollBy({ top: by });
+  };
+
+  const mark = resolveLessonIconKey(d.icon);
   const words = d.title.split(/\s+/).filter(Boolean);
   const text = useMemo(() => scrollStoryText(d), [d]);
 
   return (
     <section ref={film} tabIndex={-1} className="lesson-story" data-dark={dark} aria-label={d.title || 'Story'}>
       <div ref={stage} className="ls-stage">
-        <div className="ls-lay ls-blue" ref={ref('blue')} /><div className="ls-lay ls-green" ref={ref('green')} /><div className="ls-lay ls-navy" ref={ref('navy')} />
+        <div className="ls-lay ls-blue" style={{ background: d.color }} ref={ref('blue')} /><div className="ls-lay ls-green" ref={ref('green')} /><div className="ls-lay ls-navy" ref={ref('navy')} />
         <div className="ls-edge" ref={ref('edge')} />
         {/* The words and numbers once, in order, for screen readers; the moving picture is hidden from them. */}
         <p className="ls-sr">{text}</p>
         <div className="ls-col" ref={ref('col')} inert>
-          <div className="ls-open" ref={ref('open')}>
-            <svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="50" fill="#0d8a62" /><g ref={e => { at.current.spin = e as unknown as HTMLElement; }} stroke="#ffc93d" strokeWidth="9"><path d="M50 16V84M16 50H84M26 26L74 74M74 26L26 74" /></g></svg>
+          <div className="ls-open" ref={ref('open')} style={{ color: inkOn(d.color) }}>
+            <div className="ls-mark" data-on={isBlue(d.color) ? 'blue' : undefined} data-tool={mark.startsWith('tool:') || undefined}>
+              {mark ? <LessonIcon name={mark} size={66} /> : <svg viewBox="0 0 100 100" aria-hidden="true"><g ref={e => { at.current.spin = e as unknown as HTMLElement; }}><path d={STAR} stroke="currentColor" strokeWidth="9" /></g></svg>}
+            </div>
             <div className="ls-title">{words.map((w, i) => <span key={i}><span data-w style={{ animationDelay: `${Math.min(0.09, 1 / words.length) * i}s` }}>{w}</span>{' '}</span>)}</div>
           </div>
           <div className="ls-cord" ref={ref('cord')} />
           <div className="ls-heading" ref={ref('heading')}>{d.heading}</div>
-          {d.topics.map((t, i) => !t.hidden && (
+          {d.topics.map((t, i) => !t.hidden && !isLive(t) && (
             <div key={i} className="ls-card" data-labels={t.chart.charts[0].spec.labels} ref={ref(`card${i}`)} style={{ '--ls-c': t.color } as React.CSSProperties}>
               <TopicVisual t={t} dark={dark} height={heights[i] ?? 260} on={open.t === i ? shownNotes(t)[open.n]?.on : ''} />
               <div className="ls-notes">{shownNotes(t).map((n, j) => <div key={j} className="ls-note" ref={ref(`note${i}-${j}`)}>{n.text}</div>)}</div>
@@ -343,9 +392,14 @@ function PinnedStory({ d, dark, startAt, place, cannotPin }: { d: ScrollStoryDat
           {d.compare.on && <div className="ls-vs" ref={ref('vs')}>versus</div>}
         </div>
         <div className="ls-col ls-bars">
+          {d.topics.map((t, i) => !t.hidden && isLive(t) && (
+            <div key={i} className="ls-card ls-live" ref={ref(`card${i}`)} style={{ '--ls-c': t.color } as React.CSSProperties} onFocus={showFocus}>
+              <div ref={ref(`live${i}`)}><TopicContent t={t} i={i} dark={dark} answers={answers} /></div>
+            </div>
+          ))}
           {d.topics.map((t, i) => !t.hidden && (
-            <button key={i} type="button" className="ls-bar" ref={ref(`bar${i}`)} style={{ background: t.color }}
-              onClick={() => { const q = plan.topics.find(x => x.i === i); if (q) seek.current(topicStop(q)); }}>
+            <button key={i} type="button" className="ls-bar" ref={ref(`bar${i}`)} style={{ background: t.color, color: inkOn(t.color) }}
+              onClick={() => { const q = plan.topics.find(x => x.i === i); if (q) { film.current!.focus({ preventScroll: true }); seek.current(topicStop(q)); } }}>
               <LessonIcon name={t.icon} size={28} /><span>{topicName(t, i)}</span>
             </button>
           ))}
