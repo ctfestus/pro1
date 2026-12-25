@@ -32,6 +32,8 @@ interface Props {
   config: any;
   sessionToken?: string;
   isDark: boolean;
+  /** The colour picked in the certification editor, for buttons, selected answers and the progress bar. */
+  accentColor: string;
   /** Leaves the certification. */
   onExit: () => void;
   /** The page around it: the site's header and footer, and what the visitor may do. */
@@ -45,7 +47,7 @@ function isAnswered(q: CourseQuestion, raw?: string): boolean {
   try { const p = JSON.parse(raw); return !!p?.passed && !p?.skipped && !p?.solutionViewed; } catch { return false; }
 }
 
-export default function CertificationTaker({ certificationId, config, sessionToken: initialSessionToken, isDark, onExit, page }: Props) {
+export default function CertificationTaker({ certificationId, config, sessionToken: initialSessionToken, isDark, accentColor, onExit, page }: Props) {
   const locked = page.noAccess || page.signedOut;
   // Kept current, so a session left open does not send an expired token.
   const sessionToken = useSessionToken(initialSessionToken);
@@ -494,7 +496,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
     return (
       <CertificationLanding certificationId={certificationId} config={config} isDark={isDark} page={page} attemptsLeft={attemptsLeft} canResume={canResume}
         retakeWhen={retakeBlocked ? retakeWhen : ''} starting={starting} error={startError} onStart={startExam} onPractice={startPractice}>
-        <ExamStyles />
+        <ExamStyles accent={accentColor} />
         {switchPrompt && (
           <ExamDialog dark={isDark} title="Switch certification?" close={closeSwitch}
             action={<button type="button" className="ex-btn ex-pri" onClick={() => { setSwitchPrompt(null); doStart(true); }} disabled={starting}>{starting && spinner}Switch and start</button>}>
@@ -516,7 +518,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   if (phase === 'result' && result) {
     return (
       <div className={theme} style={site}>
-        <ExamStyles />
+        <ExamStyles accent={accentColor} />
         <div className="ex-page">
           <ExamResult result={result} title={title} passmark={result.passmark ?? config?.passmark ?? 70} isPreview={isPreview}
             attemptsLeft={attemptsLeft === null ? null : Math.max(0, attemptsLeft - 1)} maxAttempts={maxAttempts} retakeHours={retakeCooldownHours} starting={starting}
@@ -528,14 +530,14 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   }
 
   const answered = !!currentQuestion && isAnswered(currentQuestion, answers[currentQuestion.id]);
-  const progress = phase === 'review' ? 100 : total > 0 ? ((index + 1) / total) * 100 : 0;
+  const progress = phase === 'review' ? 100 : total > 0 ? (index / total) * 100 : 0;
   const clock = timeLeft === null ? '' : `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}`;
   // Practice and preview record nothing, so there is nothing to decide before leaving.
   const leave = () => { if (isPractice) exitPractice(); else if (isPreview) toCertification(); else setShowExit(true); };
 
   return (
     <div className={theme} style={site}>
-      <ExamStyles />
+      <ExamStyles accent={accentColor} />
       <div className={`ex-page${protect ? ' ex-lock' : ''}`}>
         <header className="ex-head">
           <div className="ex-in">
@@ -563,7 +565,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
                     if (!res.ok) throw new Error(d.error || 'Failed to check answer.');
                     return { passed: !!d.passed, message: d.message || 'Output does not match the expected result.', proof: d.proof };
                   }} />
-              ) : <QuestionView q={currentQuestion} value={answers[currentQuestion.id] ?? ''} onChange={v => setAnswer(currentQuestion.id, v)} dark={isDark} shared={sharedPlayground} />}
+              ) : <QuestionView q={currentQuestion} value={answers[currentQuestion.id] ?? ''} onChange={v => setAnswer(currentQuestion.id, v)} dark={isDark} accent={accentColor} shared={sharedPlayground} />}
             </main>
             <footer className="ex-foot">
               <div className="ex-in">

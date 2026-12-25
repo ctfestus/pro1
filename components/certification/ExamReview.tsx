@@ -36,7 +36,7 @@ export function ExamReview({ rows, canAnswer, submitting, error, onAnswer, onSub
           <div style={{ position: 'relative', width: 132, height: 132, margin: '0 auto' }}>
             <svg role="img" aria-label={`${done} of ${total} questions answered`} viewBox="0 0 132 132" style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}>
               <circle cx="66" cy="66" r="52" fill="none" stroke="var(--track)" strokeWidth="10" />
-              {done > 0 && <circle cx="66" cy="66" r="52" fill="none" stroke={open ? '#3E93FF' : '#16A34A'} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(done / total) * RING} ${RING}`} />}
+              {done > 0 && <circle cx="66" cy="66" r="52" fill="none" stroke={open ? 'var(--accent,#3E93FF)' : '#16A34A'} strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(done / total) * RING} ${RING}`} />}
             </svg>
             <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>
               {open

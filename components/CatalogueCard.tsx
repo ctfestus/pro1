@@ -7,11 +7,11 @@
  */
 import Link from 'next/link';
 import type { ComponentType, MouseEventHandler, ReactNode } from 'react';
-import { CardMeta, FRAMED_CARD } from '@/components/CardMeta';
+import { CardMeta, FRAMED_CARD, STILL_CARD } from '@/components/CardMeta';
 
 export type CatalogueCardPalette = { text: string; muted: string; tile: string; card: string; dark: boolean; accent?: string };
 
-export function CatalogueCard({ href, imageUrl, title, category, tags, level, note, tools, Icon, fallback, palette, className = '', onMouseEnter, onMouseLeave }: {
+export function CatalogueCard({ href, imageUrl, title, category, tags, level, note, tools, Icon, fallback, palette, className = '', still = false, onMouseEnter, onMouseLeave }: {
   href: string;
   imageUrl?: string;
   title: string;
@@ -27,11 +27,13 @@ export function CatalogueCard({ href, imageUrl, title, category, tags, level, no
   fallback?: ReactNode;
   palette: CatalogueCardPalette;
   className?: string;
+  /** Stays put under the pointer, where a hover preview grows out of it (useCataloguePreview). */
+  still?: boolean;
   onMouseEnter?: MouseEventHandler<HTMLAnchorElement>;
   onMouseLeave?: MouseEventHandler<HTMLAnchorElement>;
 }) {
   return (
-    <Link href={href} className={`${FRAMED_CARD} ${className}`} style={{ background: palette.card, textDecoration: 'none' }}
+    <Link href={href} className={`${still ? STILL_CARD : FRAMED_CARD} ${className}`} style={{ background: palette.card, textDecoration: 'none' }}
       onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave}>
       <div className="relative aspect-video w-full overflow-hidden" style={{ background: imageUrl ? '#0b0b0d' : palette.tile }}>
         {imageUrl

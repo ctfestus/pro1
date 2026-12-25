@@ -47,8 +47,8 @@ function toPreviewItem(item: ProgrammeItem): CatalogueItem {
 }
 
 // The public pages' own ink, a little deeper than the dashboard's.
-const PREVIEW_LIGHT = { ...LIGHT_C, text: '#101828', muted: '#475467' };
-const PREVIEW_DARK = { ...DARK_C, text: '#FFFFFF', muted: 'rgba(255,255,255,0.75)' };
+export const PREVIEW_LIGHT = { ...LIGHT_C, text: '#101828', muted: '#475467' };
+export const PREVIEW_DARK = { ...DARK_C, text: '#FFFFFF', muted: 'rgba(255,255,255,0.75)' };
 
 /** The hover preview for the public pages' cards. `font` is the body's. */
 export function useLandingPreview({ user, isDark, font, headingFont }: { user: unknown; isDark?: boolean; font?: string; headingFont?: string }) {

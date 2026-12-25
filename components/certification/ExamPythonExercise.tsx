@@ -40,7 +40,9 @@ export function ExamPythonExercise({ q, dark, saved, scored, onCheck, onAnswer }
   const [output, setOutput] = useState<{ text: string; plots: string[] } | null>(before.output ? { text: before.output, plots: [] } : null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'' | 'run' | 'submit'>('');
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(before.passed ? { ok: true, text: 'Answer accepted.' } : null);
+  const [message, setMessage] = useState('');
+  // An accepted answer is final: other code can still run, but it is not submitted.
+  const [accepted, setAccepted] = useState(!!before.passed);
   const [previews, setPreviews] = useState<Record<string, PythonDatasetPreview> | null>(null);
   const attempts = useRef(before.attempts ?? 0);
 
@@ -56,7 +58,7 @@ export function ExamPythonExercise({ q, dark, saved, scored, onCheck, onAnswer }
 
   /** Runs the code and shows what it printed. Null when it failed. */
   const run = async (): Promise<string | null> => {
-    setError(''); setMessage(null);
+    setError(''); setMessage('');
     const { runtime } = await prepare(q, 0);
     const result = await runPython(runtime, code);
     if (result.error) { setOutput(null); setError(result.error); return null; }
@@ -72,9 +74,9 @@ export function ExamPythonExercise({ q, dark, saved, scored, onCheck, onAnswer }
     const text = await run();
     if (text === null) { attempts.current += 1; onAnswer({ code, output: '', passed: false, attempts: attempts.current }); return; }
     const check = await onCheck(text);
-    if (scored && check.passed && !check.proof) { setMessage({ ok: false, text: 'Your answer could not be confirmed. Check your connection and submit again.' }); return; }
+    if (scored && check.passed && !check.proof) { setMessage('Your answer could not be confirmed. Check your connection and submit again.'); return; }
     if (!check.passed) attempts.current += 1;
-    setMessage(check.passed ? { ok: true, text: 'Answer accepted.' } : { ok: false, text: check.message });
+    if (check.passed) setAccepted(true); else setMessage(check.message);
     onAnswer({ code, output: text, passed: check.passed, attempts: attempts.current, feedback: check, proof: check.proof });
   });
 
@@ -97,8 +99,8 @@ export function ExamPythonExercise({ q, dark, saved, scored, onCheck, onAnswer }
             : <p>{busy ? 'Running' : previews ? 'Run your code to see the result.' : 'Loading Python. The first time takes a moment.'}</p>}
         </Workspace>
         <div className="ex-submit">
-          <span role="status" style={{ color: message?.ok ? 'var(--ok)' : 'var(--bad)' }}>{message?.text}</span>
-          {checkable && <button type="button" className="ex-btn ex-sec" onClick={submit} disabled={!output || !!busy || !!message?.ok}>{busy === 'submit' ? 'Checking' : 'Submit answer'}</button>}
+          <span role="status" style={{ color: accepted ? 'var(--ok)' : 'var(--bad)' }}>{accepted ? 'Answer accepted.' : message}</span>
+          {checkable && !accepted && <button type="button" className="ex-btn ex-sec" onClick={submit} disabled={!previews || !!busy}>{busy === 'submit' ? 'Checking' : 'Submit answer'}</button>}
         </div>
       </div>
     </div>
