@@ -26,7 +26,12 @@
 .ls-title, .ls-heading { font-size: clamp(30px, 7cqw, 54px); line-height: 1.12; text-align: center; }
 .ls-open { color: #fff; }
 .ls-open svg { display: block; width: 108px; margin: 0 auto 30px; }
-.ls-open [data-w] { display: inline-block; }
+.ls-open [data-w] { display: inline-block; animation: ls-rise 0.5s ease-out both; }
+@keyframes ls-rise { from { opacity: 0; transform: translateY(26px); } }
+.lesson-content .ls-cue { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; margin: auto; padding: 0 18px; border: 0; border-radius: 8px; background: #fff; color: #14202e; font-size: 17px; font-weight: 700; cursor: pointer; pointer-events: auto; }
+.ls-cue svg { animation: ls-nudge 1.4s ease-in-out infinite; }
+@keyframes ls-nudge { 50% { transform: translateY(5px); } }
+@media (prefers-reduced-motion: reduce) { .ls-open [data-w], .ls-cue svg { animation: none; } }
 .lesson-story .ls-col > .ls-cord { left: 50%; right: auto; width: 2px; background: #ffc93d; }
 
 .lesson-content .ls-bar { display: flex; align-items: center; justify-content: center; gap: 14px; height: 62px; padding: 0 14px; border: 0; border-radius: 12px; color: #fff; font-size: 22px; line-height: 1.1; cursor: pointer; }
@@ -34,7 +39,7 @@
 .ls-bar svg, .ls-bar img { flex: none; }
 .lesson-story:focus { outline: none; }
 .lesson-content .ls-bar:focus-visible { outline: 3px solid var(--ls-ink) !important; outline-offset: 2px; }
-.lesson-content .ls-skip:focus-visible { outline: 3px solid #fff !important; box-shadow: 0 0 0 6px #14202e; }
+:is(.lesson-content .ls-skip, .lesson-content .ls-cue):focus-visible { outline: 3px solid #fff !important; box-shadow: 0 0 0 6px #14202e; }
 .ls-card { overflow: hidden; padding: 16px 16px 0; border-radius: 12px; background: var(--ls-card); box-shadow: 0 0 0 2px var(--ls-c), 0 10px 30px rgba(10, 20, 32, 0.1); opacity: 0; }
 .lesson-content .ls-card > img { display: block; width: 100%; height: calc(100% - var(--ls-notes, 16px)); margin: 0; border-radius: 8px; object-fit: contain; }
 .ls-card .cx-pl { transform-origin: center; }
