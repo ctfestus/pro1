@@ -78,6 +78,29 @@ async function loadAccessibleCertification(
   return { cert };
 }
 
+// A recorded exercise the student skipped, or whose solution they viewed, cannot be answered again.
+function isForfeited(answer: unknown): boolean {
+  try {
+    const a = typeof answer === 'string' ? JSON.parse(answer) : answer;
+    return !!(a?.skipped || a?.solutionViewed);
+  } catch { return false; }
+}
+
+// Add a page's answers to the recorded ones. An answer the student changed replaces the recorded one only
+// when the page knew the recorded one (`replaces`: question id -> the values the page has loaded or sent).
+// If it did not, another tab saved it since: that newer answer stays, and `newerElsewhere` says so.
+function mergeAnswers(existing: Record<string, any>, incoming: Record<string, any>, replaces: Record<string, unknown>) {
+  const changed: Record<string, any> = {};
+  let newerElsewhere = false;
+  for (const [id, known] of Object.entries(replaces)) {
+    if (!Object.hasOwn(incoming, id) || !Object.hasOwn(existing, id) || existing[id] === incoming[id]) continue;
+    if (!Array.isArray(known) || !known.includes(existing[id])) newerElsewhere = true;
+    else if (!isForfeited(existing[id])) changed[id] = incoming[id];
+  }
+  // Existing answers win on conflict so a stale tab cannot overwrite recorded answers.
+  return { answers: { ...incoming, ...existing, ...changed }, newerElsewhere };
+}
+
 // Build a fn that attaches a case-study scenario (by scenarioId) to a delivered question. Scenarios
 // carry no answer key, so it is safe to ship to the client alongside the already-sanitized questions.
 function makeScenarioAttacher(scenarios: any): (q: any) => any {
@@ -158,6 +181,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
   const { action, certification_id } = body;
+  // The attempt the page opened, so an old page cannot act on a later attempt. A page opened before
+  // this was sent has none, and works on the active attempt as it did then.
+  const attemptId = typeof body.attempt_id === 'string' && body.attempt_id ? body.attempt_id : null;
 
   const sessionUser = await getSessionUser(req);
   if (!sessionUser) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -522,6 +548,7 @@ export async function POST(req: NextRequest) {
         remainingSeconds = Math.max(0, timeLimit * 60 - elapsed);
       }
       return NextResponse.json({
+        attemptId: attempt.id,
         questions: deliver(attempt.id, Array.isArray(attempt.question_ids) ? attempt.question_ids : []),
         remainingSeconds,
         currentIndex: attempt.current_question_index ?? 0,
@@ -536,7 +563,7 @@ export async function POST(req: NextRequest) {
 
   // -- Save in-progress attempt (UPDATE only; the attempt must already exist via start-attempt) --
   if (action === 'save-progress') {
-    const { current_question_index, answers, proctor } = body;
+    const { current_question_index, answers, proctor, replaces } = body;
     try {
       const access = await loadAccessibleCertification(supabase, certification_id, sessionUser, 'id, user_id, status, cohort_ids, available_to_everyone, time_limit');
       if ('error' in access) return access.error;
@@ -545,31 +572,42 @@ export async function POST(req: NextRequest) {
       const incomingIndex = Number.isFinite(Number(current_question_index)) ? Number(current_question_index) : 0;
       const incomingAnswers = answers && typeof answers === 'object' && !Array.isArray(answers) ? answers : {};
       const incomingProctor = proctor && typeof proctor === 'object' && !Array.isArray(proctor) ? proctor : {};
+      const incomingReplaces: Record<string, unknown> = replaces && typeof replaces === 'object' && !Array.isArray(replaces) ? replaces : {};
 
-      const { data: existing } = await supabase.from('certification_attempts')
-        .select('id, current_question_index, answers, proctor, started_at')
-        .eq('certification_id', certification_id).eq('student_id', sessionUser.id)
-        .is('completed_at', null)
-        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      // Another tab or device can save between the read and the write. The write goes through only if the
+      // row is still as it was read; otherwise the newer row is read and merged into instead.
+      for (let tries = 0; tries < 5; tries++) {
+        let active = supabase.from('certification_attempts')
+          .select('id, current_question_index, answers, proctor, started_at, updated_at')
+          .eq('certification_id', certification_id).eq('student_id', sessionUser.id)
+          .is('completed_at', null);
+        if (attemptId) active = active.eq('id', attemptId);
+        const { data: existing, error: readError } = await active
+          .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+        if (readError) throw readError;
 
-      // Update only: the attempt is created by start-attempt. No active attempt -> nothing to save
-      // (and we must NOT create one here, or started_at would be re-stamped and the timer reset).
-      if (!existing) return NextResponse.json({ ok: true, ignored: 'no_active_attempt' });
+        // Update only: the attempt is created by start-attempt. No active attempt -> nothing to save
+        // (and we must NOT create one here, or started_at would be re-stamped and the timer reset).
+        if (!existing) return NextResponse.json({ ok: true, ignored: 'no_active_attempt' });
 
-      // Reject writes after the time limit: no answers may be persisted past the deadline.
-      if (timeLimit > 0 && existing.started_at &&
-          (Date.now() - new Date(existing.started_at).getTime()) / 1000 > timeLimit * 60 + 5) {
-        return NextResponse.json({ ok: true, ignored: 'time_expired' });
+        // Reject writes after the time limit: no answers may be persisted past the deadline.
+        if (timeLimit > 0 && existing.started_at &&
+            (Date.now() - new Date(existing.started_at).getTime()) / 1000 > timeLimit * 60 + 5) {
+          return NextResponse.json({ ok: true, ignored: 'time_expired' });
+        }
+        const existingAnswers: Record<string, any> = existing.answers && typeof existing.answers === 'object' ? existing.answers : {};
+        const { answers: mergedAnswers, newerElsewhere } = mergeAnswers(existingAnswers, incomingAnswers, incomingReplaces);
+        const { data: saved, error: updateError } = await supabase.from('certification_attempts').update({
+          current_question_index: Math.max(existing.current_question_index ?? 0, incomingIndex),
+          answers: mergedAnswers,
+          proctor: { ...(existing.proctor ?? {}), ...incomingProctor },
+          // Always later than the row read, so two saves in the same millisecond still differ.
+          updated_at: new Date(Math.max(Date.now(), new Date(existing.updated_at).getTime() + 1)).toISOString(),
+        }).eq('id', existing.id).eq('updated_at', existing.updated_at).is('completed_at', null).select('id');
+        if (updateError) throw updateError;
+        if (saved?.length) return NextResponse.json(newerElsewhere ? { ok: true, ignored: 'newer_answer' } : { ok: true });
       }
-      const existingAnswers = existing.answers && typeof existing.answers === 'object' ? existing.answers : {};
-      await supabase.from('certification_attempts').update({
-        current_question_index: Math.max(existing.current_question_index ?? 0, incomingIndex),
-        // Existing answers win on conflict so a stale tab cannot overwrite recorded answers.
-        answers: { ...incomingAnswers, ...existingAnswers },
-        proctor: { ...(existing.proctor ?? {}), ...incomingProctor },
-        updated_at: new Date().toISOString(),
-      }).eq('id', existing.id);
-      return NextResponse.json({ ok: true });
+      throw new Error('the attempt kept changing while saving');
     } catch (err: any) {
       console.error('[certification-attempt/save-progress]', err);
       return NextResponse.json({ error: 'Failed to save progress.' }, { status: 500 });
@@ -578,7 +616,7 @@ export async function POST(req: NextRequest) {
 
   // -- Complete the active attempt: re-score server-side, issue cert on pass --
   if (action === 'complete-attempt') {
-    const { current_question_index, final_answers, proctor } = body;
+    const { current_question_index, final_answers, proctor, replaces } = body;
     try {
       const access = await loadAccessibleCertification(
         supabase, certification_id, sessionUser,
@@ -587,72 +625,91 @@ export async function POST(req: NextRequest) {
       if ('error' in access) return access.error;
       const cert = access.cert as any;
 
-      const attempt = (await supabase.from('certification_attempts')
-        .select('id, answers, started_at, question_ids')
-        .eq('certification_id', certification_id).eq('student_id', sessionUser.id)
-        .is('completed_at', null)
-        .order('updated_at', { ascending: false }).limit(1).maybeSingle()).data;
+      // An answer can be saved, or the attempt ended, while it is being scored. The result is written only
+      // if the attempt is still as it was read; otherwise it is read and scored again.
+      const scoreAttempt = async () => {
+        let active = supabase.from('certification_attempts')
+          .select('id, answers, started_at, question_ids, updated_at')
+          .eq('certification_id', certification_id).eq('student_id', sessionUser.id)
+          .is('completed_at', null);
+        if (attemptId) active = active.eq('id', attemptId);
+        const { data: attempt, error: readError } = await active
+          .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+        if (readError) throw readError;
 
-      // No create-if-missing: the attempt must already exist via start-attempt. Completing without an
-      // active attempt would mint a fresh started_at and let a client bypass the timer, so refuse.
-      if (!attempt) return NextResponse.json({ ok: true, ignored: 'no_active_attempt' });
+        // No create-if-missing: the attempt must already exist via start-attempt. Completing without an
+        // active attempt would mint a fresh started_at and let a client bypass the timer, so refuse.
+        if (!attempt) return NextResponse.json({ ok: true, ignored: 'no_active_attempt' });
 
-      const questions: any[] = Array.isArray(cert.questions) ? cert.questions : [];
-      const persistedAnswers: Record<string, any> = attempt.answers ?? {};
-      // Past the deadline, ignore client-supplied final_answers and score only what was persisted
-      // before time ran out -- the timer cannot be beaten by submitting late.
-      const timeLimit = Number(cert.time_limit) || 0;
-      const expired = timeLimit > 0 && (attempt as any).started_at &&
-        (Date.now() - new Date((attempt as any).started_at).getTime()) / 1000 > timeLimit * 60 + 5;
-      const storedAnswers: Record<string, any> = expired
-        ? { ...persistedAnswers }
-        : { ...persistedAnswers, ...(final_answers && typeof final_answers === 'object' ? final_answers : {}) };
-      const passmark = cert.passmark ?? 70;
+        const questions: any[] = Array.isArray(cert.questions) ? cert.questions : [];
+        const persistedAnswers: Record<string, any> = attempt.answers ?? {};
+        // Past the deadline, ignore client-supplied final_answers and score only what was persisted
+        // before time ran out -- the timer cannot be beaten by submitting late.
+        const timeLimit = Number(cert.time_limit) || 0;
+        const expired = timeLimit > 0 && (attempt as any).started_at &&
+          (Date.now() - new Date((attempt as any).started_at).getTime()) / 1000 > timeLimit * 60 + 5;
+        const finalAnswers: Record<string, any> = final_answers && typeof final_answers === 'object' ? final_answers : {};
+        // `replaces` comes only when the page submitted by itself as its time ran out. It must not put its
+        // answers over newer ones, so an out-of-date page submits nothing. A student's own submit has none.
+        const automatic = !expired && replaces && typeof replaces === 'object' && !Array.isArray(replaces)
+          ? mergeAnswers(persistedAnswers, finalAnswers, replaces) : null;
+        if (automatic?.newerElsewhere) return NextResponse.json({ ok: true, ignored: 'newer_answer' });
+        const storedAnswers: Record<string, any> = expired
+          ? { ...persistedAnswers }
+          : automatic ? automatic.answers : { ...persistedAnswers, ...finalAnswers };
+        const passmark = cert.passmark ?? 70;
 
-      // Grade only the questions THIS attempt was delivered (pooling-correct). Empty question_ids
-      // (legacy attempts, or randomize/pool off) = grade all scorable, as before.
-      const formIds: string[] = Array.isArray((attempt as any).question_ids) ? (attempt as any).question_ids : [];
-      const formSet = new Set(formIds);
-      const scorableAll = questions.filter(q => !q.lessonOnly && !q.isSection && !q.isDownloads);
-      const scorable = formIds.length ? scorableAll.filter(q => formSet.has(q.id)) : scorableAll;
-      let correct = 0;
-      const correctIds = new Set<string>();
-      for (const q of scorable) {
-        const ok = gradeQuestion(q, {
-          storedAnswers,
-          persistedAnswers,
-          // Proof must have been minted for THIS attempt (bound to attempt.id) -- blocks cross-attempt reuse.
-          verifyProof: (questionId, output, proof) => verifyProof(certification_id, questionId, output, proof, attempt.id),
-        });
-        if (ok) { correct++; correctIds.add(q.id); }
-      }
-      const total = scorable.length;
-      const scorePct = total === 0 ? 100 : Math.round((correct / total) * 100);
-      const passed = scorePct >= passmark;
+        // Grade only the questions THIS attempt was delivered (pooling-correct). Empty question_ids
+        // (legacy attempts, or randomize/pool off) = grade all scorable, as before.
+        const formIds: string[] = Array.isArray((attempt as any).question_ids) ? (attempt as any).question_ids : [];
+        const formSet = new Set(formIds);
+        const scorableAll = questions.filter(q => !q.lessonOnly && !q.isSection && !q.isDownloads);
+        const scorable = formIds.length ? scorableAll.filter(q => formSet.has(q.id)) : scorableAll;
+        let correct = 0;
+        const correctIds = new Set<string>();
+        for (const q of scorable) {
+          const ok = gradeQuestion(q, {
+            storedAnswers,
+            persistedAnswers,
+            // Proof must have been minted for THIS attempt (bound to attempt.id) -- blocks cross-attempt reuse.
+            verifyProof: (questionId, output, proof) => verifyProof(certification_id, questionId, output, proof, attempt.id),
+          });
+          if (ok) { correct++; correctIds.add(q.id); }
+        }
+        const total = scorable.length;
+        const scorePct = total === 0 ? 100 : Math.round((correct / total) * 100);
+        const passed = scorePct >= passmark;
 
-      // Per-skill-area breakdown for the result screen (only skills with mapped questions).
-      const skillAreas: { id: string; name: string }[] = Array.isArray(cert.skill_areas) ? cert.skill_areas : [];
-      const skills = skillAreas
-        .map(sa => {
-          const qs = scorable.filter(q => q?.skillAreaId === sa.id);
-          const c = qs.filter(q => correctIds.has(q.id)).length;
-          return { id: sa.id, name: sa.name, correct: c, total: qs.length, pct: qs.length ? Math.round((c / qs.length) * 100) : 0 };
-        })
-        .filter(s => s.total > 0);
+        // Per-skill-area breakdown for the result screen (only skills with mapped questions).
+        const skillAreas: { id: string; name: string }[] = Array.isArray(cert.skill_areas) ? cert.skill_areas : [];
+        const skills = skillAreas
+          .map(sa => {
+            const qs = scorable.filter(q => q?.skillAreaId === sa.id);
+            const c = qs.filter(q => correctIds.has(q.id)).length;
+            return { id: sa.id, name: sa.name, correct: c, total: qs.length, pct: qs.length ? Math.round((c / qs.length) * 100) : 0 };
+          })
+          .filter(s => s.total > 0);
 
-      const { error: updateError } = await supabase.from('certification_attempts').update({
-        completed_at:           new Date().toISOString(),
-        passed,
-        score:                  scorePct,
-        current_question_index: Math.max(Number(current_question_index) || 0, questions.length),
-        answers:                storedAnswers,
-        proctor:                proctor && typeof proctor === 'object' ? proctor : (attempt as any).proctor,
-        updated_at:             new Date().toISOString(),
-      }).eq('id', attempt.id);
-      if (updateError) {
-        console.error('[certification-attempt/complete-attempt] update failed', updateError);
-        return NextResponse.json({ error: 'Failed to complete attempt.' }, { status: 500 });
-      }
+        const { data: scored, error: updateError } = await supabase.from('certification_attempts').update({
+          completed_at:           new Date().toISOString(),
+          passed,
+          score:                  scorePct,
+          current_question_index: Math.max(Number(current_question_index) || 0, questions.length),
+          answers:                storedAnswers,
+          proctor:                proctor && typeof proctor === 'object' ? proctor : (attempt as any).proctor,
+          updated_at:             new Date().toISOString(),
+        }).eq('id', attempt.id).eq('updated_at', attempt.updated_at).is('completed_at', null).select('id');
+        if (updateError) {
+          console.error('[certification-attempt/complete-attempt] update failed', updateError);
+          return NextResponse.json({ error: 'Failed to complete attempt.' }, { status: 500 });
+        }
+        return scored?.length ? { correct, total, scorePct, passed, passmark, skills } : null;
+      };
+      let outcome = await scoreAttempt();
+      for (let tries = 1; !outcome && tries < 5; tries++) outcome = await scoreAttempt();
+      if (!outcome) throw new Error('the attempt kept changing while it was scored');
+      if (outcome instanceof NextResponse) return outcome;
+      const { correct, total, scorePct, passed, passmark, skills } = outcome;
 
       let certId: string | undefined;
       if (passed) {
@@ -688,11 +745,13 @@ export async function POST(req: NextRequest) {
   // active-enrollment lock so they can start over or switch to another certification. --
   if (action === 'abandon-attempt') {
     try {
-      const { error } = await supabase.from('certification_attempts')
+      let active = supabase.from('certification_attempts')
         .update({ completed_at: new Date().toISOString(), passed: false, score: 0, updated_at: new Date().toISOString() })
         .eq('certification_id', certification_id)
         .eq('student_id', sessionUser.id)
         .is('completed_at', null);
+      if (attemptId) active = active.eq('id', attemptId);
+      const { error } = await active;
       if (error) throw error;
       return NextResponse.json({ ok: true });
     } catch (err: any) {

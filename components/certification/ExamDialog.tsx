@@ -4,7 +4,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { examTheme } from '@/components/certification/exam-style';
 
-export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel', action }: {
+export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel', action, busy = false }: {
   dark: boolean;
   title: string;
   children: ReactNode;
@@ -12,12 +12,14 @@ export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel'
   closeLabel?: string;
   /** The buttons that go ahead, above the one that closes. */
   action?: ReactNode;
+  /** An action is under way, so the question cannot be closed until it finishes. */
+  busy?: boolean;
 }) {
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) close(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  }, [close, busy]);
   return (
     <div className={examTheme(dark)}>
       <div className="ex-scrim">
@@ -26,7 +28,7 @@ export function ExamDialog({ dark, title, children, close, closeLabel = 'Cancel'
           {children}
           <div>
             {action}
-            <button type="button" autoFocus onClick={close} className={`ex-btn ${action ? 'ex-sec' : 'ex-pri'}`}>{closeLabel}</button>
+            <button type="button" autoFocus onClick={close} disabled={busy} className={`ex-btn ${action ? 'ex-sec' : 'ex-pri'}`}>{closeLabel}</button>
           </div>
         </div>
       </div>

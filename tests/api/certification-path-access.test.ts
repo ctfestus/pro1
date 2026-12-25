@@ -171,7 +171,7 @@ describe('POST /api/certification-attempt learning-path access', () => {
       learning_paths: { data: { id: 'lp1' }, error: null },
       certification_attempts: [
         { data: { id: 'att1', answers: {}, started_at: null, question_ids: [] }, error: null },
-        { data: null, error: null },
+        { data: [{ id: 'att1' }], error: null },
       ],
     }));
 

@@ -19,6 +19,9 @@ import { DetailPageSkeleton } from '@/components/public-page/DetailPageSkeleton'
 import { setImmersive } from '@/lib/immersive';
 import { toPlainText } from '@/lib/plain-text';
 import { useSessionToken } from '@/lib/use-session-token';
+import { submitAtTimeUp } from '@/lib/exam-time-up';
+import { fetchWithFreshSession, requestFailureMessage } from '@/lib/fresh-session-fetch';
+import { supabaseSession } from '@/lib/fresh-session-supabase';
 import type { CourseQuestion, PlaygroundData } from '@/lib/course-schema';
 
 type Phase = 'loading' | 'intro' | 'exam' | 'review' | 'result' | 'blocked';
@@ -101,6 +104,18 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   const proctorRef = useRef<Proctor>({ hidden: 0, blur: 0 });
   const indexRef = useRef(0);
   const submittedRef = useRef(false);
+  // Answers changed since the last save the server confirmed, and the saves waiting their turn.
+  const unsavedRef = useRef(new Set<string>());
+  // Every value this page has loaded or sent for an answer. The server replaces a recorded answer only
+  // if it is one of these, so a newer one from another tab is kept.
+  const knownRef = useRef<Record<string, string[]>>({});
+  const attemptRef = useRef('');
+  // Set once the server says this page is behind another one, or its attempt is over.
+  const outdatedRef = useRef(false);
+  const timeUpRef = useRef(false);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  // Why the server no longer takes answers, once it says so.
+  const [closed, setClosed] = useState<'' | 'time_expired' | 'no_active_attempt' | 'newer_answer'>('');
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const warnTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Server-computed seconds left on a resumed attempt (from started_at + time_limit). Seeds the
@@ -115,11 +130,8 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   const retakeWhen = retakeAt ? new Date(retakeAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
 
   const api = useCallback((action: string, extra: Record<string, any> = {}) =>
-    fetch('/api/certification-attempt', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}) },
-      body: JSON.stringify({ action, certification_id: certificationId, ...extra }),
-    }), [certificationId, sessionToken]);
+    fetchWithFreshSession('/api/certification-attempt', { action, certification_id: certificationId, ...extra },
+      supabaseSession(undefined, () => sessionToken)), [certificationId, sessionToken]);
 
   // -- Initial load: resume / blocked / already-passed --
   useEffect(() => {
@@ -166,7 +178,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   const currentQuestion = questions[index];
 
   // -- Submit (server re-scores) --
-  const submit = useCallback(async () => {
+  const submitAnswers = useCallback(async (finalAnswers: Record<string, string>, replaces?: Record<string, string[]>) => {
     if (submittedRef.current) return;
     submittedRef.current = true;
     if (timerRef.current) clearInterval(timerRef.current);
@@ -196,26 +208,48 @@ export default function CertificationTaker({ certificationId, config, sessionTok
     }
     setSubmitting(true);
     setSubmitError('');
+    let reason = '';
     try {
       const res = await api('complete-attempt', {
+        attempt_id: attemptRef.current,
         current_question_index: total,
-        final_answers: answersRef.current,
+        final_answers: finalAnswers,
+        replaces,
         proctor: proctorRef.current,
       });
-      const d = await res.json();
-      if (!res.ok) throw new Error(d.error || 'Failed to submit.');
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) { reason = d.error || ''; throw new Error('submit refused'); }
+      // Nothing was scored: the attempt is over, or this page is out of date. There is no result to show.
+      if (d.ignored) { outdatedRef.current = true; setClosed(d.ignored); return; }
       setResult({ score: d.score ?? 0, passed: !!d.passed, certId: d.certId, passmark: d.passmark, correctQuestions: d.correctQuestions, totalQuestions: d.totalQuestions, skills: Array.isArray(d.skills) ? d.skills : [] });
       setPhase('result');
-    } catch (err: any) {
+    } catch (err) {
       submittedRef.current = false;
-      setSubmitError(err?.message || 'Could not submit your exam. Check your connection and try again.');
+      setSubmitError(reason || requestFailureMessage(err, 'Your exam could not be submitted.'));
     } finally {
       setSubmitting(false);
     }
   }, [api, total, isPreview, isPractice, questions]);
+  // The learner's own submit sends every answer on the page.
+  const submit = useCallback(() => submitAnswers(answersRef.current), [submitAnswers]);
 
   // -- Enforced timer --
   useEffect(() => {
+    // Only answers the server does not have yet are sent, so an old page cannot replace newer ones.
+    const timeUp = async () => {
+      if (isPreview) { submit(); return; }
+      if (timeUpRef.current) return;
+      timeUpRef.current = true;
+      await submitAtTimeUp({
+        save: () => sendProgress(answersRef.current, indexRef.current),
+        isOutdated: () => outdatedRef.current,
+        submit: () => {
+          const unsaved = Object.entries(answersRef.current).filter(([id]) => unsavedRef.current.has(id));
+          return submitAnswers(Object.fromEntries(unsaved), Object.fromEntries(unsaved.map(([id]) => [id, knownRef.current[id] ?? []])));
+        },
+      });
+      timeUpRef.current = false;
+    };
     if ((phase !== 'exam' && phase !== 'review') || !timeLimitMin || isPractice) return;
     // Resume uses the server-computed remaining seconds; a fresh start uses the full limit.
     setTimeLeft(prev => (prev === null ? (resumeRemainingRef.current ?? timeLimitMin * 60) : prev));
@@ -224,7 +258,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
       setTimeLeft(prev => {
         if (prev === null || prev <= 1) {
           if (timerRef.current) clearInterval(timerRef.current);
-          submit();
+          timeUp();
           return 0;
         }
         return prev - 1;
@@ -262,11 +296,33 @@ export default function CertificationTaker({ certificationId, config, sessionTok
     };
   }, [phase, protect, isPractice, flashWarning]);
 
+  // Resolves to whether the answers were recorded, and throws when the save failed. Saves go one at a
+  // time, so an older one cannot land last.
+  const sendProgress = useCallback((nextAnswers: Record<string, string>, nextIndex: number): Promise<boolean> => {
+    const save = saveQueue.current.then(async () => {
+      const changed = [...unsavedRef.current];
+      const replaces = Object.fromEntries(changed.map(id => [id, knownRef.current[id] ?? []]));
+      for (const id of changed) if (id in nextAnswers) knownRef.current[id] = [...replaces[id], nextAnswers[id]];
+      const res = await api('save-progress', { attempt_id: attemptRef.current, current_question_index: nextIndex, answers: nextAnswers, proctor: proctorRef.current, replaces });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || !d.ok) throw new Error('save refused');
+      if (d.ignored) {
+        if (d.ignored !== 'time_expired') outdatedRef.current = true;
+        if (!submittedRef.current) setClosed(d.ignored);
+        return false;
+      }
+      for (const id of changed) if (answersRef.current[id] === nextAnswers[id]) unsavedRef.current.delete(id);
+      return true;
+    });
+    saveQueue.current = save.catch(() => {});
+    return save;
+  }, [api]);
+
   const saveProgress = useCallback((nextAnswers: Record<string, string>, nextIndex: number) => {
-    if (isPractice) return; // practice is not persisted
-    api('save-progress', { current_question_index: nextIndex, answers: nextAnswers, proctor: proctorRef.current })
-      .catch(() => {});
-  }, [api, isPractice]);
+    if (isPractice || isPreview) return; // neither is persisted
+    // A failed save stays marked as unsaved and goes again with the next one.
+    sendProgress(nextAnswers, nextIndex).catch(() => {});
+  }, [sendProgress, isPractice, isPreview]);
 
   const doStart = useCallback(async (doSwitch: boolean) => {
     setStartError('');
@@ -300,6 +356,10 @@ export default function CertificationTaker({ certificationId, config, sessionTok
       const savedAnswers = d.answers && typeof d.answers === 'object' ? d.answers : {};
       setAnswers(savedAnswers);
       answersRef.current = savedAnswers;
+      unsavedRef.current.clear();
+      knownRef.current = Object.fromEntries(Object.entries(savedAnswers).map(([id, value]) => [id, [value as string]]));
+      attemptRef.current = d.attemptId || '';
+      outdatedRef.current = false;
       const startIndex = Math.min(Number(d.currentIndex ?? 0), Math.max(0, loaded.length - 1));
       setIndex(startIndex);
       indexRef.current = startIndex;
@@ -309,8 +369,8 @@ export default function CertificationTaker({ certificationId, config, sessionTok
       setTimeLeft(null); // re-seed from resumeRemainingRef in the timer effect
       submittedRef.current = false;
       setPhase('exam');
-    } catch {
-      setStartError('Could not start the exam. Check your connection and try again.');
+    } catch (err) {
+      setStartError(requestFailureMessage(err, 'The exam could not be started.'));
     } finally {
       setStarting(false);
     }
@@ -330,13 +390,17 @@ export default function CertificationTaker({ certificationId, config, sessionTok
     setLeaving(how);
     setLeaveError('');
     try {
-      const res = how === 'end' ? await api('abandon-attempt')
-        : await api('save-progress', { current_question_index: indexRef.current, answers: answersRef.current, proctor: proctorRef.current });
-      if (!res.ok) throw new Error();
+      if (how === 'save') {
+        if (!await sendProgress(answersRef.current, indexRef.current)) { setLeaving(''); setShowExit(false); return; }
+      } else {
+        await saveQueue.current;
+        const res = await api('abandon-attempt', { attempt_id: attemptRef.current });
+        if (!res.ok) throw new Error('end refused');
+      }
       toCertification();
-    } catch {
+    } catch (err) {
       setLeaving('');
-      setLeaveError(how === 'end' ? 'The attempt could not be ended. Check your connection and try again.' : 'Your answers could not be saved. Check your connection and try again.');
+      setLeaveError(requestFailureMessage(err, how === 'end' ? 'The attempt could not be ended.' : 'Your answers could not be saved.'));
     }
   };
 
@@ -382,6 +446,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
   }, []);
 
   const setAnswer = useCallback((qid: string, value: string) => {
+    unsavedRef.current.add(qid);
     setAnswers(prev => ({ ...prev, [qid]: value }));
   }, []);
 
@@ -407,6 +472,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
 
   // An exercise saves its result as soon as it is checked.
   const recordExercise = useCallback((qid: string, payload: any) => {
+    unsavedRef.current.add(qid);
     setAnswers(prev => {
       const updated = { ...prev, [qid]: JSON.stringify(payload) };
       answersRef.current = updated;
@@ -483,7 +549,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
 
         {phase === 'review' ? (
           <ExamReview rows={questions.map(q => ({ id: q.id, text: toPlainText(String(q.question ?? '')).replace(/\s+/g, ' ').trim(), answered: isAnswered(q, answers[q.id]) }))}
-            canAnswer={timeLeft === null || timeLeft > 0} submitting={submitting} error={submitError}
+            canAnswer={timeLeft === null || timeLeft > 0} submitting={submitting} error={closed ? '' : submitError}
             onAnswer={i => { setReturnToReview(true); setIndex(i); setPhase('exam'); }} onSubmit={submit} />
         ) : currentQuestion && (
           <>
@@ -501,7 +567,7 @@ export default function CertificationTaker({ certificationId, config, sessionTok
             </main>
             <footer className="ex-foot">
               <div className="ex-in">
-                {submitError && <span role="alert" style={{ marginRight: 'auto', fontSize: 14, color: 'var(--bad)' }}>{submitError}</span>}
+                {submitError && !closed && <span role="alert" style={{ marginRight: 'auto', fontSize: 14, color: 'var(--bad)' }}>{submitError}</span>}
                 {returnToReview && <button type="button" className="ex-btn ex-sec" onClick={() => { setReturnToReview(false); setPhase('review'); }}>Back to review</button>}
                 {!answered && !returnToReview && <button type="button" className="ex-btn ex-sec" onClick={advance}>Skip</button>}
                 {answered && <button type="button" className="ex-btn ex-pri" onClick={advance}>{returnToReview ? 'Save answer' : index >= total - 1 ? 'Review answers' : 'Continue'}</button>}
@@ -511,8 +577,20 @@ export default function CertificationTaker({ certificationId, config, sessionTok
         )}
       </div>
 
-      {showExit && (
-        <ExamDialog dark={isDark} title="Leave the exam?" close={closeExit}
+      {closed && (
+        <ExamDialog dark={isDark} title={closed === 'time_expired' ? 'Time is up' : closed === 'newer_answer' ? 'This page is out of date' : 'This attempt has ended'} close={toCertification} closeLabel="Return to certification"
+          action={closed === 'time_expired' && <button type="button" className="ex-btn ex-pri" onClick={submit} disabled={submitting}>{submitting && spinner}Submit exam</button>}>
+          <p>{closed === 'time_expired'
+            ? 'Answers saved before the time ended will be scored. Later answers do not count.'
+            : closed === 'newer_answer'
+              ? 'A newer answer was saved in another tab or on another device. Return to the certification and resume the exam to continue from it.'
+              : 'It was submitted or ended earlier, so no more answers can be added to it.'}</p>
+          {submitError && <p role="alert" style={{ color: 'var(--bad)' }}>{submitError}</p>}
+        </ExamDialog>
+      )}
+
+      {showExit && !closed && (
+        <ExamDialog dark={isDark} title="Leave the exam?" close={closeExit} busy={!!leaving}
           action={(
             <>
               <button type="button" className="ex-btn ex-pri ex-two" onClick={() => leaveExam('save')} disabled={!!leaving}>

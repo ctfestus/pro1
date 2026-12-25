@@ -1512,7 +1512,7 @@ export function CoursesSection({ userEmail, userId: userIdProp, C, isOutstanding
     <EmptyState
       icon={RefreshCw}
       title="Could not load your courses"
-      body="Check your connection and try again."
+      body={navigator.onLine ? 'Please try again in a moment.' : 'Check your connection and try again.'}
       action={(
         <button type="button" onClick={() => setRefreshKey(key => key + 1)}
           className="text-sm font-semibold px-4 py-3 rounded-xl"

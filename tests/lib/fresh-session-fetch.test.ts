@@ -2,7 +2,7 @@
 // got a bare "Unauthorized" and blamed their query. These pin the recovery: read the token at send
 // time, refresh once on a 401, and say plainly when signing in again is the only way out.
 import { describe, expect, it, vi } from 'vitest';
-import { postWithFreshSession, SESSION_EXPIRED_MESSAGE, SIGN_IN_REQUIRED_MESSAGE, SignInError } from '@/lib/fresh-session-fetch';
+import { ConnectionError, fetchWithFreshSession, postWithFreshSession, requestFailureMessage, SESSION_EXPIRED_MESSAGE, SIGN_IN_REQUIRED_MESSAGE, SignInError } from '@/lib/fresh-session-fetch';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const authOf = (call: unknown[]) => ((call[1] as RequestInit).headers as Record<string, string>).Authorization;
@@ -82,5 +82,40 @@ describe('postWithFreshSession', () => {
     await expect(postWithFreshSession('/api/course', {}, 'fail', {
       getToken: async () => 't', refreshToken: async () => 't', fetchImpl,
     })).rejects.toThrow('SQL exercise not found.');
+  });
+});
+
+describe('fetchWithFreshSession', () => {
+  it('renews the sign-in once, and hands back any other refusal for the caller to read', async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(json(401, { error: 'Unauthorized' }))
+      .mockResolvedValueOnce(json(409, { error: 'share_required' }));
+    const res = await fetchWithFreshSession('/api/course', {}, { getToken: async () => 'stale', refreshToken: async () => 'renewed', fetchImpl });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: 'share_required' });
+    expect(authOf(fetchImpl.mock.calls[1])).toBe('Bearer renewed');
+  });
+});
+
+describe('ConnectionError', () => {
+  it('is thrown when the request fails, on the first send or after a renewal', async () => {
+    const deps = { getToken: async () => 'stale', refreshToken: async () => 'renewed' };
+    const down = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(fetchWithFreshSession('/api/course', {}, { ...deps, fetchImpl: down })).rejects.toBeInstanceOf(ConnectionError);
+    const drops = vi.fn().mockResolvedValueOnce(json(401, {})).mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(fetchWithFreshSession('/api/course', {}, { ...deps, fetchImpl: drops })).rejects.toBeInstanceOf(ConnectionError);
+  });
+});
+
+describe('requestFailureMessage', () => {
+  it('blames the connection only when the server was never reached', () => {
+    const what = 'Your answers could not be saved.';
+    expect(requestFailureMessage(new ConnectionError(), what)).toContain('Check your connection');
+    // A mistake in our own code is a TypeError too, and is not the learner's network.
+    expect(requestFailureMessage(new TypeError('x is not a function'), what)).not.toContain('connection');
+    expect(requestFailureMessage(new SignInError('expired'), what)).toContain('sign in again');
+    const server = requestFailureMessage(new Error('complete failed: 500'), what);
+    expect(server.startsWith(what)).toBe(true);
+    expect(server).not.toContain('connection');
   });
 });
