@@ -1247,7 +1247,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
             const hover = hovered === i && !selected;
             return (
               <button key={i} onClick={() => choose(opt)} {...hoverProps(i)}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, textAlign: 'left', padding: '18px 22px', borderRadius: 14, background: selected ? `${accentColor}1f` : hover ? t.cardHover : t.card, border: `1.5px solid ${selected ? accentColor : hover ? `${accentColor}80` : t.border}`, color: t.text, fontSize: 15.5, transform: hover ? 'translateY(-1px)' : 'none', transition: 'all 130ms ease', cursor: 'pointer' }}>
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, textAlign: 'left', padding: '18px 22px', borderRadius: 14, background: selected ? `${accentColor}1f` : hover ? t.cardHover : t.card, border: `1.5px solid ${selected ? accentColor : hover ? `${accentColor}80` : t.border}`, color: t.text, fontSize: 14, transform: hover ? 'translateY(-1px)' : 'none', transition: 'all 130ms ease', cursor: 'pointer' }}>
                 <span>{opt}</span>
                 {multi
                   ? <span style={{ width: 22, height: 22, borderRadius: 6, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', border: `1.5px solid ${selected ? accentColor : t.muted}`, background: selected ? accentColor : 'transparent' }}>{selected && <Check weight="bold" className="w-3.5 h-3.5" style={{ color: '#ffffff' }} />}</span>
@@ -1325,7 +1325,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
             const hover = hovered === i && !selected;
             return (
               <button key={i} onClick={() => toggle(opt)} {...hoverProps(i)}
-                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, textAlign: 'left', padding: '16px 20px', borderRadius: 12, background: selected ? `${accentColor}1f` : hover ? t.cardHover : t.card, border: `1.5px solid ${selected ? accentColor : hover ? `${accentColor}80` : t.border}`, color: t.text, fontSize: 15, transform: hover ? 'translateY(-1px)' : 'none', transition: 'all 130ms ease', cursor: 'pointer' }}>
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, textAlign: 'left', padding: '16px 20px', borderRadius: 12, background: selected ? `${accentColor}1f` : hover ? t.cardHover : t.card, border: `1.5px solid ${selected ? accentColor : hover ? `${accentColor}80` : t.border}`, color: t.text, fontSize: 14, transform: hover ? 'translateY(-1px)' : 'none', transition: 'all 130ms ease', cursor: 'pointer' }}>
                 <span>{opt}</span>
                 {selected && <span style={{ width: 24, height: 24, borderRadius: 999, background: accentColor, color: '#ffffff', fontSize: 12, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{pos + 1}</span>}
               </button>
@@ -1376,7 +1376,7 @@ export function CertificationQuestionView({ q, qType, value, onChange, t, accent
     </>
   ) : (
     longPlain
-      ? <h2 style={{ fontSize: 14, fontWeight: 400, textAlign: 'left', textWrap: 'pretty', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.65, color: t.text }}>{q.question}</h2>
+      ? <h2 style={{ fontSize: 16, fontWeight: 600, textAlign: 'left', textWrap: 'pretty', marginBottom: leftPanel ? 20 : 24, lineHeight: 1.65, color: t.text }}>{q.question}</h2>
       : <h2 style={{ fontSize: 22, fontWeight: 700, textAlign: 'center', marginBottom: leftPanel ? 22 : 28, lineHeight: 1.4, color: t.text }}>{q.question}</h2>
   );
   const sectionName = q.section === 'practical' ? 'Practical / Case study' : q.section === 'technical' ? 'Technical' : '';
