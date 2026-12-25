@@ -16,7 +16,7 @@ export type LearningCardTag = { label: string; tone: 'red' | 'amber' | 'green' |
 /** What the learner has done: Not started, 40% done, Completed, Not passed. */
 export type LearningCardStatus = { label: string; tone: Tone };
 
-const TAG_COLOR: Record<LearningCardTag['tone'], string> = {
+export const TAG_COLOR: Record<LearningCardTag['tone'], string> = {
   red: '#D93025', amber: '#b45309', green: '#16a34a', muted: '#555555',
 };
 
