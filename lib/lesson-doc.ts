@@ -51,6 +51,10 @@ export function sameContent(
   try { return JSON.stringify(a) === JSON.stringify(b); } catch { return false; }
 }
 
+/** The topics of a Scroll story block, whose lesson elements are lesson content of their own. */
+const storyTopics = (node: Record<string, unknown>) =>
+  (node.type === 'scrollStory' && isObject(node.attrs) && node.attrs.story ? normalizeScrollStory(node.attrs.story).topics : []);
+
 /**
  * Walk a lesson doc and collect every uploaded image URL referenced by an
  * `image` node (attrs.src). Used by the asset-cleanup path so inline images
@@ -73,6 +77,7 @@ export function extractDocImageUrls(doc: LessonDoc | null | undefined): string[]
       if (node.type === 'carouselSlide') push(node.attrs.cover);
       if (node.type === 'accordionItem') push(node.attrs.logoUrl);
       if (node.type === 'scrollStory' && node.attrs.story) scrollStoryImages(normalizeScrollStory(node.attrs.story)).forEach(push);
+      storyTopics(node).forEach(t => visit(t.doc));
     }
     if (Array.isArray(node.content)) node.content.forEach(visit);
   };
@@ -213,6 +218,7 @@ export function lessonPlainText(
       if (node.type === 'excelSheet') push(sheetsPlainText(String(node.attrs.title ?? ''), normalizeSheets(node.attrs.sheets)));
       if (node.type === 'lessonChart') push(lessonChartText(normalizeLessonChart(node.attrs.chart)));
       if (node.type === 'scrollStory' && node.attrs.story) push(scrollStoryText(normalizeScrollStory(node.attrs.story)));
+      storyTopics(node).forEach(t => { if (t.visual === 'elements' && !t.hidden) visit(t.doc); });
       if (includeCode && node.type === 'runnableCode') {
         pushCode(node.attrs.code);
         pushCode(node.attrs.setupSql, sqlSchemaOnly);
@@ -273,6 +279,7 @@ export function collectRunnableSetup(doc: LessonDoc | null | undefined): { setup
       if (typeof s === 'string' && s.trim() && !sql.includes(s)) sql.push(s);
       if (typeof p === 'string' && p.trim() && !py.includes(p)) py.push(p);
     }
+    storyTopics(node).forEach(t => { if (t.visual === 'elements') visit(t.doc); });
     if (Array.isArray(node.content)) node.content.forEach(visit);
   };
   visit(doc as unknown);

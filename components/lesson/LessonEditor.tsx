@@ -45,6 +45,8 @@ interface LessonEditorProps {
   placeholder?: string;
   isDark?: boolean;
   accentColor?: string;
+  /** Inside a Scroll story: no story within a story, and code uses the lesson's shared data. */
+  inStory?: boolean;
 }
 
 interface GlossaryEditorState {
@@ -63,7 +65,7 @@ interface LinkEditorState {
   details: LinkDetails;
 }
 
-export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write the lesson...', isDark, accentColor }: LessonEditorProps) {
+export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write the lesson...', isDark, accentColor, inStory }: LessonEditorProps) {
   const { theme } = useTheme();
   const { primaryColor } = useTenant();
   const lessonAccent = accentColor || primaryColor;
@@ -93,7 +95,8 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
   const syncedOnce = useRef(false);
 
   const editor = useEditor({
-    extensions: [...lessonExtensions, Placeholder.configure({ placeholder })],
+    // A story cannot hold another story, so a pasted one is left out.
+    extensions: [...(inStory ? lessonExtensions.filter(x => x.name !== 'scrollStory') : lessonExtensions), Placeholder.configure({ placeholder })],
     content: (doc ?? bodyFallback ?? '') as Record<string, unknown> | string,
     immediatelyRender: false, // required under Next SSR
     // A lesson that opens with a block (a chart, a picture) starts with that block selected, and the
@@ -203,6 +206,14 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
   // every transaction) so a block's "Runnable" hint reflects the lesson's shared data.
   const { setupSql: sharedSetupSql, setupPython: sharedSetupPython } = collectRunnableSetup(editor.getJSON() as LessonDoc);
 
+  const content = (
+    <>
+      {/* Preview is the learner's own view. The editor stays mounted, so its undo history is kept. */}
+      <div hidden={previewMode}><EditorContent editor={editor} /></div>
+      {previewMode && <LessonRenderer doc={editor.getJSON() as LessonDoc} isDark={dark} accentColor={lessonAccent} inStory={inStory} />}
+    </>
+  );
+
   return (
     <div
       className="lesson-editor-shell rounded-lg overflow-hidden"
@@ -244,7 +255,7 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
           <Btn dark={dark} title="Code block" active={editor.isActive('codeBlock')} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><FileCode weight="duotone" /></Btn>
           <Btn dark={dark} title="Blockquote" active={editor.isActive('blockquote')} onClick={() => editor.chain().focus().toggleBlockquote().run()}><Quotes weight="duotone" /></Btn>
         </div>
-        <div className="lesson-editor-toolbar__group lesson-editor-toolbar__interactive"><InteractiveInsertMenu editor={editor} dark={dark} accentColor={lessonAccent} /></div>
+        <div className="lesson-editor-toolbar__group lesson-editor-toolbar__interactive"><InteractiveInsertMenu editor={editor} dark={dark} accentColor={lessonAccent} inStory={inStory} /></div>
         {/* Gives every step, event, tab, section and card without an icon one picked from its
             words, in one undoable step (lib/lesson-auto-icons). */}
         <div className="lesson-editor-toolbar__group" aria-label="Icons">
@@ -399,11 +410,7 @@ export function LessonEditor({ doc, bodyFallback, onChange, placeholder = 'Write
           data-preview-size={previewMode ? previewSize : undefined}
           style={lessonAccent ? ({ '--lesson-accent-base': lessonAccent } as React.CSSProperties) : undefined}
         >
-          <LessonRuntimeProvider setupSql={sharedSetupSql} setupPython={sharedSetupPython} dark={dark}>
-            {/* Preview is the learner's own view. The editor stays mounted, so its undo history is kept. */}
-            <div hidden={previewMode}><EditorContent editor={editor} /></div>
-            {previewMode && <LessonRenderer doc={editor.getJSON() as LessonDoc} isDark={dark} accentColor={lessonAccent} />}
-          </LessonRuntimeProvider>
+          {inStory ? content : <LessonRuntimeProvider setupSql={sharedSetupSql} setupPython={sharedSetupPython} dark={dark}>{content}</LessonRuntimeProvider>}
         </div>
       </div>
       {!previewMode ? <LessonAiMenu editor={editor} dark={dark} /> : null}
